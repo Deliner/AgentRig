@@ -2,37 +2,29 @@
 
 ## Focus
 
-RIG-209 (Ledger/Archive/RIG-209/RIG-209.md), final VAC: the acceptance record and the archive move. The record in
-Ledger/Archive/RIG-209/results/acceptance.md finds AC1–AC9 met; the card moves unchanged from Plan/ to Archive/, and
-D242 links it there.
+RIG-209 (Ledger/Archive/RIG-209/RIG-209.md), VAC: commit the pin of 55fb324, the gated head of the last Project change
+of the branch, before `just feature-merge`.
 
 ## Workspace
 
 Branch: feature/RIG-209-one-card-per-task
-Revision: 55fb324fa32b8d7a3ee44b11045bab03e6071979
-Changed: Ledger/Plan/RIG-209/ moved to Ledger/Archive/RIG-209/ with results/acceptance.md added; the card link of D242
-in Ledger/Decisions.md.
+Revision: 92fe3a61eae061c43e9c10c3947342933f2d3eb8
+Changed: tooling/distribution/stable.txt pins 55fb324fa32b8d7a3ee44b11045bab03e6071979 in place of 15ec766.
 
 ## Progress
 
-- 55fb324 makes a refused `init` create nothing, the AC1 violation that acceptance found; its gate passed and it is
-  pushed.
-- `just propose-pin HEAD` prepared the pin of 55fb324 without installing it, since the consent record names P203, P205
-  and P206, none of which lies in Plan/.
-- This VAC records the acceptance and archives the card.
+- 55fb324 makes a refused `init` create nothing; 92fe3a6 records the acceptance of AC1–AC9 and archives the card.
+- The user's `just approve` installed 55fb324 and only then wrote the pin.
 
 ## Verification
 
-- `just check --only memory` passes on the moved card under the installed 15ec766, and `just run lint` passes.
-- The gate of 55fb324 passed `memory` and 652 tests; the acceptance record cites the tests and live runs of each
-  criterion.
+- `just approve` built and installed 55fb324 (`agentrig 0.3.0`) and reported the pin to stage and commit.
+- The gates of 55fb324 and 92fe3a6 passed, the first with 652 tests.
 
 ## Blockers
 
-- The pin of 55fb324 waits for the user's `! just approve`, which installs and pins it; tooling/distribution/stable.txt
-  is then committed with State before `just feature-merge`.
 - RIG-140 waits for the user's AC2 decision (Ledger/Plan/RIG-140/results/delivery.md).
 
 ## Next action
 
-Commit this VAC; after the user's `! just approve`, commit the pin, run `just feature-merge` and start RIG-210.
+Commit the pin, run `just feature-merge`, then start RIG-210 from master.
