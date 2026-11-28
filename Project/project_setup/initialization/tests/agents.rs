@@ -153,7 +153,8 @@ fn init_collision_with_an_agent_file_preserves_files() {
         let root = temp.path().canonicalize().unwrap();
         write(&root, existing, "{\"model\": \"consumer-model\"}\n");
         let before = snapshot(&root);
-        let error = init(&root, &[]).unwrap_err().to_string();
+        let args = ["--key", "RIG"].map(str::to_owned);
+        let error = init(&root, &args).unwrap_err().to_string();
         assert!(error.contains("collision"), "{existing}: {error}");
         assert_eq!(snapshot(&root), before, "{existing}");
     }

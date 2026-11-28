@@ -68,7 +68,8 @@ fn project(runner: &Runner, tests: &str) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     git(&root, &["init", "-q", "-b", "trunk"]);
-    let initialized = invoke(&root, &["init", "--language", runner.language]);
+    let args = ["init", "--key", "RIG", "--language", runner.language];
+    let initialized = invoke(&root, &args);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     let crate_root = runner.runner == "cargo";
     if crate_root {

@@ -211,7 +211,7 @@ pub fn commit_identity(root: &Path) {
 pub fn initialized() -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let result = invoke(&root, &["init"]);
+    let result = invoke(&root, &["init", "--key", "RIG"]);
     assert_eq!(result.code, Some(0), "{}", result.output());
     (temp, root)
 }
@@ -247,7 +247,7 @@ pub fn configure(root: &Path, module: &str, addition: &str) {
 pub fn project(root: &Path, commands: &str, checks: &str) {
     let version = env!("CARGO_PKG_VERSION");
     let identity = format!(
-        "version: 1\nruntime: \"{version}\"\nconfig_skill: {REPAIR}\npaths:\n  sources: [src/**]\n  memory: notes\n  skills: guides\n  lint: lint.yaml\n  runtime: .runtime\n"
+        "version: 1\nruntime: \"{version}\"\nkey: RIG\nconfig_skill: {REPAIR}\npaths:\n  sources: [src/**]\n  memory: notes\n  skills: guides\n  lint: lint.yaml\n  runtime: .runtime\n"
     );
     let files = [
         (REPAIR, SKILL),
@@ -266,10 +266,6 @@ pub fn project(root: &Path, commands: &str, checks: &str) {
 pub fn memory(root: &Path) {
     let notes = root.join("notes");
     let indexes = [
-        (
-            "Plan",
-            "ID | Status | Depends on | Feature | User capability",
-        ),
         ("Decisions", "ID | Decision | Applies in"),
         ("Invariants", "ID | Invariant | Enforced by"),
     ];

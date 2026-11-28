@@ -1,12 +1,12 @@
 use crate::project_config::{
-    self, Access, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Paths, Program,
-    Route, RouteEvent, Rust, Tools, View, Views,
+    self, Access, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Key, Paths,
+    Program, Route, RouteEvent, Rust, Tools, View, Views,
 };
-use crate::project_memory::{GLOSSARY, NORTH_STAR};
+use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN};
 use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, clippy_settings};
 use crate::shared::calling_agent::Agent;
 use crate::structural_lint::{CargoLayout, cargo_layout};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use std::{collections::BTreeMap, path::Path};
 pub type Options<'a> = BTreeMap<&'a str, String>;
 // DECISION: D040
@@ -16,6 +16,8 @@ const MEMORY: &str = "Ledger";
 // DECISION: D189
 pub(super) const CACHE: &str = ".cache";
 const ORIGIN: &str = "origin";
+const KEY: &str = "key";
+const MISSING_KEY: &str = "init needs --key KEY: the queue key that names the cards, 2 to 10 uppercase Latin letters such as RIG";
 pub fn options<'a>(root: &Path, args: &'a [String]) -> Result<Options<'a>> {
     let mut options: Options<'_> = [
         ("language", "python"),
@@ -29,12 +31,13 @@ pub fn options<'a>(root: &Path, args: &'a [String]) -> Result<Options<'a>> {
     .collect();
     ensure!(
         args.len().is_multiple_of(2),
-        "init [--language python|rust] [--skills PATH] [--service PATH] [--base BRANCH] [--prefix PREFIX]"
+        "init --key KEY [--language python|rust] [--skills PATH] [--service PATH] [--base BRANCH] [--prefix PREFIX]"
     );
     for pair in args.as_chunks::<2>().0 {
-        let key = pair[0].strip_prefix("--").unwrap_or("");
-        ensure!(options.contains_key(key), "unknown init option {}", pair[0]);
-        options.insert(key, pair[1].clone());
+        let name = pair[0].strip_prefix("--").unwrap_or("");
+        let known = name == KEY || options.contains_key(name);
+        ensure!(known, "unknown init option {}", pair[0]);
+        options.insert(name, pair[1].clone());
     }
     let default_skills = !args
         .as_chunks::<2>()
@@ -122,10 +125,16 @@ fn config(options: &Options<'_>, rust: &CargoLayout, settings: Rust) -> Result<C
     let service = &options["service"];
     let repair = format!("{skill_root}/repair/SKILL.md");
     let discipline = format!("{skill_root}/complexity-discipline");
+    let key = options
+        .get(KEY)
+        .cloned()
+        .context(MISSING_KEY)
+        .and_then(Key::try_from)?;
     Ok(Config {
         version: 1,
         capabilities: project_config::Capabilities::default(),
         runtime: project_config::VERSION.into(),
+        key,
         config_skill: repair.clone(),
         paths: Paths {
             service: service.clone(),
@@ -395,24 +404,31 @@ fn routes(options: &Options<'_>) -> Vec<Route> {
     });
     routes
 }
+// DECISION: D242
 fn memory_routes(options: &Options<'_>) -> Vec<Route> {
     let skill_root = &options["skills"];
-    [
-        ("Plan", "edit-plan"),
-        ("Archive/Plan", "edit-plan"),
-        ("Backlog", "edit-backlog"),
+    let cards = [
+        (PLAN, "edit-plan"),
+        (ARCHIVE, "edit-plan"),
+        (BACKLOG, "edit-backlog"),
+    ]
+    .map(|(directory, skill)| (vec![format!("{MEMORY}/{directory}/**")], skill));
+    let registries = [
         ("Decisions", "edit-decisions"),
         ("Invariants", "edit-invariants"),
         ("State", "edit-state"),
     ]
-    .into_iter()
-    .map(|(file, skill)| Route {
-        include: memory_files(file),
-        skill: format!("{skill_root}/{skill}/SKILL.md"),
-        events: vec![RouteEvent::Edit, RouteEvent::Shell],
-        block: false,
-    })
-    .collect()
+    .map(|(file, skill)| (memory_files(file), skill));
+    cards
+        .into_iter()
+        .chain(registries)
+        .map(|(include, skill)| Route {
+            include,
+            skill: format!("{skill_root}/{skill}/SKILL.md"),
+            events: vec![RouteEvent::Edit, RouteEvent::Shell],
+            block: false,
+        })
+        .collect()
 }
 fn memory_files(file: &str) -> Vec<String> {
     vec![

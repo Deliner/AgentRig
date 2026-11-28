@@ -66,7 +66,7 @@ fn doctor_observes_registration_and_tools() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     git(&root, &["init", "-q"]);
-    let initialized = invoke(&root, &["init"]);
+    let initialized = invoke(&root, &["init", "--key", "RIG"]);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     assert_eq!(doctor(&root), Some(0));
     for (name, before, after, expected) in CHANGES {

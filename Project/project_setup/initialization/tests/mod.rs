@@ -121,7 +121,9 @@ fn init_collision_preserves_existing_files() {
     let root = temp.path().canonicalize().unwrap();
     let path = root.join("justfile");
     fs::write(&path, "user contents").unwrap();
-    let error = init(&root, &[]).unwrap_err().to_string();
+    let error = initialize(&root, &["--key", "RIG"])
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("collision"), "{error}");
     let entries: Vec<_> = fs::read_dir(&root)
         .unwrap()
@@ -147,20 +149,23 @@ fn init_refuses_an_existing_hook_registration_and_keeps_it() {
         let (_temp, root) = consumer();
         git(&root, &["init", "-q"]);
         git(&root, &["config", "core.hooksPath", registered]);
-        let error = initialize(&root, &[]).unwrap_err().to_string();
+        let error = initialize(&root, &["--key", "RIG"])
+            .unwrap_err()
+            .to_string();
         assert_eq!(error, refusal);
         assert_eq!(git(&root, &["config", "core.hooksPath"]), registered);
         assert!(!root.join(".agentrig").exists(), "{registered}");
     }
 }
 
+// DECISION: D244
 // INVARIANT: I020
 #[test]
 fn init_delivers_the_universal_capabilities_of_this_repository() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let language = ["--language".to_owned(), "python".to_owned()];
-    assert_eq!(init(&root, &language).unwrap(), 0);
+    let args = ["--key", "RIG", "--language", "python"];
+    assert_eq!(initialize(&root, &args).unwrap(), 0);
     let service = root.join(".agentrig");
     let delivered = capabilities(&service, &service.join("skills"), &WORKER_LOCAL_CHECKS);
     let live_service = repository().join(".agentrig");

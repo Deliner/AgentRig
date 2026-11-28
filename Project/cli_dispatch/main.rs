@@ -61,18 +61,14 @@ fn project_root(args: &mut Vec<String>, command: &str) -> Result<PathBuf> {
         None => env::current_dir()?,
     };
     let initializing = command == "init";
-    let interactive = initializing && args.iter().any(|arg| arg == "--interactive");
-    if interactive {
-        return agentrig::shared::paths::resolve(&env::current_dir()?.join(root));
-    }
     if initializing {
-        agentrig::shared::fs_with_context::create_dir_all(&root)?;
+        return agentrig::shared::paths::resolve(&env::current_dir()?.join(root));
     }
     Ok(agentrig::shared::fs_with_context::canonicalize(&root)?)
 }
 fn print_help() {
     console::stdout(
-        "agentrig\ninit [--interactive] | runtime-add | doctor | config-check | commands | run NAME [-- ARGS] | report\ncheck [--staged | --revision REV] [--only CHECK_ID] | memory-check | resume | feature-start NAME | feature-merge | feature-push | state-reset | approve | propose-pin REVISION\njobs | job-status RUN_ID | job-logs RUN_ID | job-start COMMAND | job-stop RUN_ID | job-cleanup [--branch BRANCH]\nhook --agent codex|claude-code | lint | lint-config-check | lint-rules | lint-rule ID [--json|--example] | lint-explain PATH [--json] | lint-edges PATH [--json] | lint-tree PATH | lint-structure PATH | guard-commit | guard-reference\nUse --root PATH to select the project. init accepts --language python|rust, --skills, --service, --base and --prefix.",
+        "agentrig\ninit --key KEY | init --interactive | runtime-add | doctor | config-check | commands | run NAME [-- ARGS] | report\ncheck [--staged | --revision REV] [--only CHECK_ID] | memory-check | resume | feature-start NAME | feature-merge | feature-push | state-reset | approve | propose-pin REVISION\njobs | job-status RUN_ID | job-logs RUN_ID | job-start COMMAND | job-stop RUN_ID | job-cleanup [--branch BRANCH]\nhook --agent codex|claude-code | lint | lint-config-check | lint-rules | lint-rule ID [--json|--example] | lint-explain PATH [--json] | lint-edges PATH [--json] | lint-tree PATH | lint-structure PATH | guard-commit | guard-reference\nUse --root PATH to select the project. init requires --key KEY, the queue key of 2 to 10 uppercase Latin letters, and accepts --language python|rust, --skills, --service, --base and --prefix.",
     );
 }
 // DECISION: D188

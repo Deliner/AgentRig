@@ -18,8 +18,9 @@ build targets Ubuntu 24.04 or compatible glibc 2.39+ systems. Install Git, Just 
 commands use bubblewrap on Linux and the built-in sandbox-exec on macOS.
 
 Create an environment with `agentrig init --root ./my-project --interactive` or non-interactively with
-`agentrig init --root ./my-project`. Run the installed binary's `config-check` and `doctor` from the consumer. Consumer
-projects use the shipped executable and their own checks; they do not need this repository's Rust build or test suite.
+`agentrig init --root ./my-project --key KEY`, where KEY is the queue key of 2 to 10 uppercase Latin letters. Run the
+installed binary's `config-check` and `doctor` from the consumer. Consumer projects use the shipped executable and their
+own checks; they do not need this repository's Rust build or test suite.
 
 This project is [MIT licensed](LICENSE). The binary archive includes dependency licenses and attribution. See [release
 notes](tooling/distribution/RELEASE.md).
@@ -38,10 +39,10 @@ catalog commands with `just run NAME -- ARGS`.
 - [Feature delivery skill](Project/shared/skills/execute-plan-feature/SKILL.md): VACs, evolving the plan,
   blockers and branch handoffs.
 
-Work explicitly selected for execution now and its acceptance live in [Plan](Ledger/Plan.md); future ideas and
-hypotheses are retained without priority in [Backlog](Ledger/Backlog.md). [Archive](Ledger/Archive/Plan.md) retains
-completed outcome cards; [State](Ledger/State.md) records the current task and next action. Compare State with Git
-before following it. [Decisions](Ledger/Decisions.md) links current owners and preserves historical rationale;
+Work explicitly selected for execution now and its acceptance live in `Ledger/Plan/`; future ideas and hypotheses
+are retained without priority in `Ledger/Backlog/`. `Ledger/Archive/` retains completed outcome cards;
+[State](Ledger/State.md) records the current task and next action. Compare State with Git before following it.
+[Decisions](Ledger/Decisions.md) links current owners and preserves historical rationale;
 [Invariants](Ledger/Invariants.md) links executable behavior checks. Detailed historical decisions are evidence, not a
 second set of current instructions; the index identifies their successors.
 

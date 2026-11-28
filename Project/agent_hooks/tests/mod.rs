@@ -18,7 +18,8 @@ const PROTECTED_LIST: &str = ".agentrig/project.yaml, .agentrig/git.yaml, .agent
 fn initialized(args: &[&str]) -> (tempfile::TempDir, std::path::PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let args: Vec<String> = args.iter().copied().map(str::to_owned).collect();
+    let keyed = ["--key", "RIG"].iter().chain(args);
+    let args: Vec<String> = keyed.copied().map(str::to_owned).collect();
     crate::project_setup::init(&root, &args).unwrap();
     (temp, root)
 }

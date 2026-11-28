@@ -12,7 +12,8 @@ use std::{
     time::Duration,
 };
 
-const QUESTIONS: usize = 8;
+const QUESTIONS: usize = 9;
+const KEY: usize = 6;
 const CONFIRMATION: &str = "Install this environment?";
 const CHANGE: &str = "User change after preview.\n";
 const COMPARED: [&str; 11] = [
@@ -38,9 +39,18 @@ fn wizard(base: &Path, root: &Path) -> Command {
     command
 }
 
+fn answered() -> [&'static str; QUESTIONS] {
+    let mut answers = [""; QUESTIONS];
+    answers[KEY] = "RIG";
+    answers
+}
+
+fn lines(answers: &[&str]) -> String {
+    answers.iter().map(|answer| format!("{answer}\n")).collect()
+}
+
 fn interactive(base: &Path, root: &Path, answers: &[&str]) -> Run {
-    let input: String = answers.iter().map(|answer| format!("{answer}\n")).collect();
-    run(&mut wizard(base, root), &input)
+    run(&mut wizard(base, root), &lines(answers))
 }
 
 fn installed(launcher: &Path, root: &Path) {
@@ -52,7 +62,7 @@ fn matches_declarative(language: &str) {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().canonicalize().unwrap();
     let target = base.join("interactive");
-    let mut answers = [""; QUESTIONS];
+    let mut answers = answered();
     answers[1] = language;
     answers[QUESTIONS - 1] = "yes";
     let result = interactive(&base, &target, &answers);
@@ -64,7 +74,7 @@ fn matches_declarative(language: &str) {
     );
     let ordinary = base.join("ordinary");
     fs::create_dir(&ordinary).unwrap();
-    let declared = ["--language".to_owned(), language.to_owned()];
+    let declared = ["--key", "RIG", "--language", language].map(str::to_owned);
     assert_eq!(init(&ordinary, &declared).unwrap(), 0);
     for name in COMPARED {
         let delivered = fs::read(target.join(name)).unwrap();
@@ -106,9 +116,10 @@ fn interactive_rust_init_matches_declarative_init() {
 
 #[test]
 fn interactive_cancellation_leaves_no_target() {
-    let skipped = [""; QUESTIONS - 1];
+    let answers = answered();
+    let skipped = &answers[..QUESTIONS - 1];
     let declined: Vec<&str> = skipped.iter().copied().chain(["no"]).collect();
-    let cases: [&[&str]; 4] = [&[], &["cancel"], &skipped, &declined];
+    let cases: [&[&str]; 4] = [&[], &["cancel"], skipped, &declined];
     for answers in cases {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
@@ -145,10 +156,10 @@ fn interactive_invalid_selection_preserves_existing_files() {
 fn interactive_selects_layout_and_checks() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let mut answers = [""; QUESTIONS];
+    let mut answers = answered();
     answers[2] = "wizard rig";
-    answers[6] = "lint,memory";
-    answers[7] = "yes";
+    answers[7] = "lint,memory";
+    answers[8] = "yes";
     let result = interactive(&root, &root, &answers);
     assert_eq!(result.code, Some(0), "{}", result.output());
     // DECISION: D187
@@ -179,7 +190,7 @@ fn interactive_preserves_changes_after_preview() {
         .unwrap();
     let mut stdin = child.stdin.take().unwrap();
     stdin
-        .write_all("\n".repeat(QUESTIONS - 1).as_bytes())
+        .write_all(lines(&answered()[..QUESTIONS - 1]).as_bytes())
         .unwrap();
     let (shown, reader) = preview(child.stdout.take().unwrap());
     let waited = shown.recv_timeout(Duration::from_secs(10));
