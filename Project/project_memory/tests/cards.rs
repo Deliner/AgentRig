@@ -100,12 +100,3 @@ fn the_registries_before_cards_stay_in_the_archive() {
     card(&root, "notes/Archive/RIG-2.md", "");
     accepts(&root);
 }
-
-#[test]
-fn cards_need_the_queue_key() {
-    let (_temp, root) = consumer();
-    edit(&root.join(".agentrig/project.yaml"), "key: RIG\n", "");
-    accepts(&root);
-    card(&root, "notes/Plan/RIG-1.md", "");
-    rejects(&root, CHECK, ".agentrig/project.yaml names none");
-}

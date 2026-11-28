@@ -19,7 +19,7 @@ git config user.name "Example Developer"
 git config user.email "example@example.invalid"
 git add .
 git commit -m "Initial example"
-"$WORKER_BINARY" init --language python --skills guides --base trunk --prefix topic/
+"$WORKER_BINARY" init --key DEMO --language python --skills guides --base trunk --prefix topic/
 just feature-start bootstrap
 ```
 
@@ -33,7 +33,7 @@ git config user.name "Example Developer"
 git config user.email "example@example.invalid"
 git add .
 git commit -m "Initial example"
-"$WORKER_BINARY" init --language rust --skills policies --base release --prefix change/
+"$WORKER_BINARY" init --key DEMO --language rust --skills policies --base release --prefix change/
 just feature-start bootstrap
 ```
 

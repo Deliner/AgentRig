@@ -211,7 +211,7 @@ pub fn commit_identity(root: &Path) {
 pub fn initialized() -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let result = invoke(&root, &["init"]);
+    let result = invoke(&root, &["init", "--key", "RIG"]);
     assert_eq!(result.code, Some(0), "{}", result.output());
     (temp, root)
 }

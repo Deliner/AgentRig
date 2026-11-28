@@ -33,7 +33,7 @@ pub fn check(context: &Context, memory: &Path) -> Result<()> {
     if none {
         return Ok(());
     }
-    let key = context.config.queue_key()?;
+    let key = &context.config.key;
     let cards = numbered(&context.root, key, entries)?;
     let mut order = BTreeMap::new();
     for (number, card) in &cards {
@@ -75,7 +75,7 @@ pub fn card_of(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
 }
 pub fn planned_cards(context: &Context) -> Result<Vec<String>> {
     let memory = context.path(&context.config.paths.memory)?;
-    let key = context.config.queue_key()?;
+    let key = &context.config.key;
     let mut numbers = BTreeSet::new();
     for entry in listed(&memory.join(PLAN))? {
         numbers.insert(Card::at(&context.root, entry)?.number(key)?);
@@ -86,7 +86,7 @@ pub fn planned_cards(context: &Context) -> Result<Vec<String>> {
         .collect())
 }
 fn carried(context: &Context, branch: &str) -> Option<String> {
-    let key = context.config.key.as_ref()?;
+    let key = &context.config.key;
     let name = branch.strip_prefix(context.config.git.prefix.as_str())?;
     let numbered = name.strip_prefix(&format!("{key}-"))?;
     let digits = numbered

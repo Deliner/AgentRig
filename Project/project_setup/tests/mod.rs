@@ -61,7 +61,7 @@ fn initialized(language: &str) -> (TempDir, PathBuf) {
     if linted_crate {
         example(language, &root);
     }
-    let args = ["--language", language].map(str::to_owned);
+    let args = ["--key", "RIG", "--language", language].map(str::to_owned);
     assert_eq!(init(&root, &args).unwrap(), 0);
     (temp, root)
 }

@@ -68,7 +68,8 @@ fn rust_init_refuses_an_older_or_missing_rust_before_writing_files() {
     for (path, found) in cases {
         let project = tempfile::tempdir().unwrap();
         let root = rust_project(project.path());
-        let result = agentrig(&root, &path, &["init", "--language", "rust"]);
+        let args = ["init", "--key", "RIG", "--language", "rust"];
+        let result = agentrig(&root, &path, &args);
         let output = result.output();
         assert_eq!(result.code, Some(2), "{output}");
         let requires = format!("requires {required} or newer");
@@ -91,7 +92,8 @@ fn rust_init_accepts_the_rig_rust_and_doctor_tells_it_from_an_older_one() {
     let older = older(&required);
     let root = rust_project(temp.path());
     let current = rustc(temp.path(), &required);
-    let initialized = agentrig(&root, &current, &["init", "--language", "rust"]);
+    let args = ["init", "--key", "RIG", "--language", "rust"];
+    let initialized = agentrig(&root, &current, &args);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     let accepted = agentrig(&root, &current, &["doctor"]);
     let line = format!("rust toolchain: found {required}, requires {required} or newer\n");
@@ -118,7 +120,8 @@ fn rust_init_writes_the_rig_rust_capability_section_and_python_init_does_not() {
     fs::create_dir_all(&python).unwrap();
     let python = python.canonicalize().unwrap();
     for (root, language) in [(&rust, "rust"), (&python, "python")] {
-        let initialized = agentrig(root, &path, &["init", "--language", language]);
+        let args = ["init", "--key", "RIG", "--language", language];
+        let initialized = agentrig(root, &path, &args);
         assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     }
     let rig = capability_section(&repository());
@@ -134,7 +137,8 @@ fn python_init_and_doctor_ignore_the_rust_version() {
     fs::create_dir_all(&root).unwrap();
     let root = root.canonicalize().unwrap();
     let path = rustc(temp.path(), &older(&rig_version()));
-    let initialized = agentrig(&root, &path, &["init", "--language", "python"]);
+    let args = ["init", "--key", "RIG", "--language", "python"];
+    let initialized = agentrig(&root, &path, &args);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     let doctor = agentrig(&root, &path, &["doctor"]);
     assert_eq!(doctor.code, Some(0), "{}", doctor.output());

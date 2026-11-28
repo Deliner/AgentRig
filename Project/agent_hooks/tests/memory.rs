@@ -248,7 +248,7 @@ fn every_renewed_context_receives_the_north_star_and_the_glossary_in_full() {
 // DECISION: D242
 #[test]
 fn the_session_start_names_the_card_of_the_branch_or_else_the_plan() {
-    let (_temp, root) = initialized(&["--key", "RIG"]);
+    let (_temp, root) = project();
     let card = "Ledger/Plan/RIG-7.md";
     write(&root, card, "# RIG-7 — Explain slow checks\n");
     let state = root.join("Ledger/State.md");

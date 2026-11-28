@@ -119,7 +119,7 @@ fn rust_init_adds_missing_thresholds_to_the_effective_clippy_file() {
     let completes = |name: &str| {
         let (_temp, root) = rust_project("Project");
         write(&root, name, TEAM);
-        let args = ["--language", "rust"];
+        let args = ["--key", "RIG", "--language", "rust"];
         assert_eq!(initialize(&root, &args).unwrap(), 0, "{name}");
         assert_eq!(
             read(&root.join(name)),
@@ -142,7 +142,7 @@ fn rust_init_completes_the_file_clippy_reads_first() {
     let (_temp, root) = rust_project(".");
     write(&root, ".clippy.toml", TEAM);
     write(&root, "clippy.toml", CONFLICT);
-    let args = ["--language", "rust"];
+    let args = ["--key", "RIG", "--language", "rust"];
     assert_eq!(initialize(&root, &args).unwrap(), 0);
     assert_eq!(
         read(&root.join(".clippy.toml")),
@@ -156,7 +156,7 @@ fn rust_init_refuses_a_conflicting_clippy_threshold() {
     let (_temp, root) = rust_project(".");
     write(&root, "clippy.toml", CONFLICT);
     let before = snapshot(&root);
-    let args = ["--language", "rust"];
+    let args = ["--key", "RIG", "--language", "rust"];
     let error = initialize(&root, &args).unwrap_err().to_string();
     assert!(error.contains("max-struct-bools = 3"), "{error}");
     assert_eq!(snapshot(&root), before);
@@ -166,7 +166,8 @@ fn rust_init_refuses_a_conflicting_clippy_threshold() {
 fn python_scaffold_has_no_clippy() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    assert_eq!(initialize(&root, &["--language", "python"]).unwrap(), 0);
+    let args = ["--key", "RIG", "--language", "python"];
+    assert_eq!(initialize(&root, &args).unwrap(), 0);
     let commands = yaml(&root.join(".agentrig/commands.yaml"));
     assert!(commands.get("clippy").is_none(), "{commands:?}");
     let checks = yaml(&root.join(".agentrig/checks.yaml"));

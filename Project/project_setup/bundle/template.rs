@@ -6,7 +6,7 @@ use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN};
 use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, clippy_settings};
 use crate::shared::calling_agent::Agent;
 use crate::structural_lint::{CargoLayout, cargo_layout};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use std::{collections::BTreeMap, path::Path};
 pub type Options<'a> = BTreeMap<&'a str, String>;
 // DECISION: D040
@@ -17,6 +17,7 @@ const MEMORY: &str = "Ledger";
 pub(super) const CACHE: &str = ".cache";
 const ORIGIN: &str = "origin";
 const KEY: &str = "key";
+const MISSING_KEY: &str = "init needs --key KEY: the queue key that names the cards, 2 to 10 uppercase Latin letters such as RIG";
 pub fn options<'a>(root: &Path, args: &'a [String]) -> Result<Options<'a>> {
     let mut options: Options<'_> = [
         ("language", "python"),
@@ -30,7 +31,7 @@ pub fn options<'a>(root: &Path, args: &'a [String]) -> Result<Options<'a>> {
     .collect();
     ensure!(
         args.len().is_multiple_of(2),
-        "init [--key KEY] [--language python|rust] [--skills PATH] [--service PATH] [--base BRANCH] [--prefix PREFIX]"
+        "init --key KEY [--language python|rust] [--skills PATH] [--service PATH] [--base BRANCH] [--prefix PREFIX]"
     );
     for pair in args.as_chunks::<2>().0 {
         let name = pair[0].strip_prefix("--").unwrap_or("");
@@ -124,7 +125,11 @@ fn config(options: &Options<'_>, rust: &CargoLayout, settings: Rust) -> Result<C
     let service = &options["service"];
     let repair = format!("{skill_root}/repair/SKILL.md");
     let discipline = format!("{skill_root}/complexity-discipline");
-    let key = options.get(KEY).cloned().map(Key::try_from).transpose()?;
+    let key = options
+        .get(KEY)
+        .cloned()
+        .context(MISSING_KEY)
+        .and_then(Key::try_from)?;
     Ok(Config {
         version: 1,
         capabilities: project_config::Capabilities::default(),

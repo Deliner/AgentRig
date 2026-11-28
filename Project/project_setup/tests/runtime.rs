@@ -20,7 +20,7 @@ fn initialized() -> (TempDir, PathBuf) {
     fs::create_dir(&root).unwrap();
     git(&root, &["init", "-q", "-b", "main"]);
     commit_identity(&root);
-    let result = invoke(&root, &["init"]);
+    let result = invoke(&root, &["init", "--key", "RIG"]);
     assert_eq!(result.code, Some(0), "{}", result.output());
     (temp, root)
 }

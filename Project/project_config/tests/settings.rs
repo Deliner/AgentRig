@@ -156,6 +156,11 @@ fn project_key_takes_two_to_ten_uppercase_latin_letters() {
             .contains("is not a key of 2 to 10 uppercase Latin letters");
         assert!(named, "{key}: {}", result.stderr);
     }
+    let (_temp, root) = configured("", GATE);
+    change(&root, "project.yaml", "key: RIG\n", "");
+    let missing = rejected(&root, "no key");
+    let named = missing.stderr.contains("missing field `key`");
+    assert!(named, "{}", missing.stderr);
 }
 
 // DECISION: D038

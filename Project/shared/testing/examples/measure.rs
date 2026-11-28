@@ -91,7 +91,7 @@ fn consumer_rows(worker: &Path, language: &str, samples: usize) -> Result<Vec<St
         .arg(example.join(language).join("."))
         .arg(root);
     launch(&mut copy, "")?;
-    let init = ["init", "--language", language, "--root"];
+    let init = ["init", "--key", "DEMO", "--language", language, "--root"];
     launch(Command::new(worker).args(init).arg(root), "")?;
     let mut rows = Vec::new();
     for operation in &OPERATIONS {

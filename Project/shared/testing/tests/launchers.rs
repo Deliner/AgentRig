@@ -121,7 +121,7 @@ fn stable_runtime_survives_a_candidate_build_failure() {
     let root = development_tree(temp.path());
     let installed = root.join(".cache/development").join(REVISION);
     fs::create_dir_all(&installed).unwrap();
-    let init = invoke(&installed, &["init"]);
+    let init = invoke(&installed, &["init", "--key", "RIG"]);
     assert_eq!(init.code, Some(0), "{}", init.output());
     let binary = installed_binary(&installed);
     let before = fs::read(&binary).unwrap();

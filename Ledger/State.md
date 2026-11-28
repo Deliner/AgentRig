@@ -2,36 +2,32 @@
 
 ## Focus
 
-P205 (B209, D242), the approval VAC: `init` routes `edit-plan` for `Plan/**` and `Archive/**` and `edit-backlog` for
-`Backlog/**`, its `file-size` skips the `assets/` and `results/` of cards and of the indexes only `Decisions.md` and
-`Invariants.md`, and its `directory-size` skips the three card directories; the rig has the same settings, which the
-user's `just approve` installed from the proposal (AC2, AC3, AC9).
+P205 (B209, D242, D244), R2b: `init` requires `--key KEY` and refuses without it before writing, and `key` is a
+required field of `.agentrig/project.yaml` without a default, which the card check reads directly (AC1). D244 records
+that the oracle tests of I020 and I022 pass `--key RIG`; their predicates do not change.
 
 ## Workspace
 
-Branch: feature/RIG-209-one-card-per-task. Revision: 1508893af1ace4e605b4c35982587f2732fdcd7e plus the approval VAC
-diff, the new `Ledger/Decisions/243.md` and the approved protected files. The installed runtime is c60786d; the
-candidate is built from this branch.
+Branch: feature/RIG-209-one-card-per-task. Revision: bfc117b90c060ea29d1f02ce832b21d27cb3170d plus the R2b diff and the
+new `Ledger/Decisions/244.md`. The installed runtime is c60786d; the candidate is built from this branch.
 
 ## Progress
 
-- project_memory exports `BACKLOG`, `ARCHIVE` and `STORED_MATERIALS`, which the card check and the init templates
-  share.
-- bundle/template.rs writes the card routes in positions 1 to 3, as the proposed hooks.yaml has them; bundle/lint.rs
-  writes the excludes of the proposed lint.yaml except `Ledger/Assets/**`, `Archive/Plan` and `Archive/Backlog`.
-- The hook tests use card paths; defaults.rs checks that file-size skips the two indexes and the materials of a card
-  but measures `Decisions/001.md` and the card file; rig.rs initializes with `--key RIG`.
-- D243 records that I007's test checks the guidance on `Plan/RIG-7.md` after compaction; D029 and D030 link their
-  successor D242; D048, D056 and D172 no longer link bundle/lint.rs; D242 links the lint and route settings, the init
-  lint and routes and their tests.
-- The user's `just approve` installed `key: RIG`, the three card routes, the lint excludes, `--key RIG` in
-  bootstrap.sh and the rig_differences entry, exactly as proposed.
+- config.rs holds `key: Key` without a serde default and no longer has `queue_key()`; cards.rs reads
+  `context.config.key`.
+- template.rs refuses a missing `--key` in `config()` before writing; its usage, the help in main.rs and a wizard
+  question name the key.
+- The init calls of the tests and fixtures pass `--key RIG`, and the agent_hooks helper adds it; the layout test also
+  refuses an init without a key, settings.rs refuses a `project.yaml` without `key`, and the cards test of a missing
+  key is deleted, since a configuration without the key no longer loads.
+- README.md, project_setup/README.md and the examples (with `--key DEMO`) name the key; `Invariants/022.md` names the
+  init with the key, and D244 links the two marked tests, I020, I022 and D242.
 
 ## Verification
 
-- Before the approval: `just run rustfmt`, `just run lint` and `just check --only memory` passed, and the whole suite
-  passed except I023, which named only differences that the approval resolves or lists.
-- After the approval: I023 (`project_setup::initialization::tests::rig`) and `just run lint` pass.
+- `just run rustfmt`, `just run lint` and `just check --only memory` pass.
+- The focused tests of project_setup, project_config, project_memory, agent_hooks, shared::testing and cli_dispatch
+  pass, 175 tests; the rustflags init test passed only after it got `--key RIG` as well.
 
 ## Blockers
 
@@ -39,5 +35,5 @@ candidate is built from this branch.
 
 ## Next action
 
-Commit this VAC with the approved files; then R2b (the key that `init` requires), `just propose-pin HEAD` under the
-user's consent and the migration (AC8) in the commit of the pin.
+Commit R2b through the gate; then `just propose-pin HEAD` under the user's consent and the migration (AC8) in the
+commit of the pin.

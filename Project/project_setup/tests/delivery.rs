@@ -121,6 +121,8 @@ fn install(layout: &Layout) -> (TempDir, PathBuf) {
         &root,
         &[
             "init",
+            "--key",
+            "RIG",
             "--language",
             language,
             "--skills",
@@ -288,7 +290,7 @@ fn integrate(root: &Path, layout: &Layout) {
     assert_eq!(git(root, &["branch", "--show-current"]), next);
     let cargo = root.join("Project/Cargo.toml").exists();
     assert_eq!(cargo, layout.language == "rust");
-    let repeated = agentrig(root, &["init"], "");
+    let repeated = agentrig(root, &["init", "--key", "RIG"], "");
     assert_eq!(repeated.code, Some(2), "{}", repeated.output());
 }
 

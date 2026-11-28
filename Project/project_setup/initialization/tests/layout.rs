@@ -54,14 +54,15 @@ fn adapters(root: &Path, service: &Path) {
 
 // DECISION: D040
 // DECISION: D187
+// DECISION: D244
 // INVARIANT: I022
 #[test]
 fn init_always_keeps_memory_in_ledger_and_sources_in_project() {
     let (_temp, root) = consumer();
     for option in ["--source", "--memory"] {
-        refused(&root, &[option, "Other"]);
+        refused(&root, &["--key", "RIG", option, "Other"]);
     }
-    let result = invoke(&root, &["init"]);
+    let result = invoke(&root, &["init", "--key", "RIG"]);
     assert_eq!(result.code, Some(0), "{}", result.output());
     assert!(
         !result.stdout.contains("lint-baseline"),
@@ -75,8 +76,9 @@ fn init_always_keeps_memory_in_ledger_and_sources_in_project() {
 }
 
 #[test]
-fn init_writes_the_queue_key_it_is_given_and_refuses_another_before_writing() {
+fn init_writes_the_queue_key_it_is_given_and_refuses_none_or_another_before_writing() {
     let (_temp, root) = consumer();
+    refused(&root, &[]);
     refused(&root, &["--key", "rig-1"]);
     assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
     let key = &yaml(&root.join(".agentrig/project.yaml"))["key"];
@@ -101,7 +103,7 @@ fn init_creates_backlog_plan_and_archive_without_card_indexes() {
 #[test]
 fn init_links_each_agent_skill_directory_to_the_installed_skills() {
     let (_temp, root) = consumer();
-    assert_eq!(initialize(&root, &[]).unwrap(), 0);
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
     let installed = fs::read_to_string(root.join(".agentrig/skills/repair/SKILL.md")).unwrap();
     for directory in AGENT_SKILLS {
         let target = fs::read_link(root.join(directory)).unwrap();
@@ -121,7 +123,8 @@ fn init_starts_a_repository_without_commits_on_its_base_with_an_empty_commit() {
             fs::write(root.join("notes.txt"), "staged\n").unwrap();
             git(&root, &["add", "notes.txt"]);
         }
-        assert_eq!(initialize(&root, &["--base", "main"]).unwrap(), 0);
+        let args = ["--key", "RIG", "--base", "main"];
+        assert_eq!(initialize(&root, &args).unwrap(), 0);
         assert_eq!(git(&root, &["symbolic-ref", "HEAD"]), "refs/heads/main");
         let subjects = git(&root, &["log", "--format=%s", "main"]);
         assert_eq!(subjects, "Start the repository", "{existing:?}");
@@ -138,7 +141,7 @@ fn init_starts_a_repository_without_commits_on_its_base_with_an_empty_commit() {
 fn init_names_lint_errors_in_existing_files_without_a_way_to_accept_them() {
     let (_temp, root) = consumer();
     fs::write(root.join("README.md"), format!("{}\n", "x".repeat(130))).unwrap();
-    let result = invoke(&root, &["init"]);
+    let result = invoke(&root, &["init", "--key", "RIG"]);
     assert_eq!(result.code, Some(0), "{}", result.output());
     let named =
         "Lint errors in existing files: 1. The gate refuses a commit while lint reports an error;";
@@ -161,14 +164,22 @@ fn init_rejects_invalid_layout_before_writing() {
         if let Some(name) = existing {
             fs::write(root.join(name), "user data").unwrap();
         }
-        refused(&root, args);
+        refused(&root, &[&["--key", "RIG"][..], args].concat());
     }
 }
 
 fn custom_service(language: &str) {
     let (_temp, root) = consumer();
     git(&root, &["init", "-q"]);
-    let args = ["init", "--language", language, "--service", SERVICE];
+    let args = [
+        "init",
+        "--key",
+        "RIG",
+        "--language",
+        language,
+        "--service",
+        SERVICE,
+    ];
     let result = invoke(&root, &args);
     assert_eq!(result.code, Some(0), "{}", result.output());
     let entries = fs::read_dir(root.join(".agentrig")).unwrap();
@@ -195,6 +206,6 @@ fn custom_rust_service_executes_installed_adapters() {
 fn invalid_service_leaves_consumer_untouched() {
     for service in ["../escape", "bad\npath", "{{injection}}"] {
         let (_temp, root) = consumer();
-        refused(&root, &["--service", service]);
+        refused(&root, &["--key", "RIG", "--service", service]);
     }
 }

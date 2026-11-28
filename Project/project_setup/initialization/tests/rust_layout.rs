@@ -45,7 +45,7 @@ libc = "0.2"
 const ROOT_TESTS: &str = "[cargo, test, --manifest-path, Cargo.toml]";
 
 fn rust(root: &Path, args: &[&str]) {
-    let args = [&["--language", "rust"][..], args].concat();
+    let args = [&["--key", "RIG", "--language", "rust"][..], args].concat();
     assert_eq!(initialize(root, &args).unwrap(), 0);
 }
 

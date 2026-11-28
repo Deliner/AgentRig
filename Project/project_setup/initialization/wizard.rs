@@ -77,21 +77,23 @@ fn selection(root: &Path) -> Result<Option<(PathBuf, Scaffold)>> {
 
 fn project_config(root: &Path) -> Result<Option<Scaffold>> {
     let mut options = bundle::options(root, &[])?;
-    for (key, label) in [
+    for (name, label) in [
         ("language", "Language: python/rust"),
         ("service", "Service directory"),
         ("skills", "Skills directory"),
         ("base", "Base branch"),
         ("prefix", "Feature branch prefix"),
+        ("key", "Queue key: 2 to 10 uppercase Latin letters"),
     ] {
-        let default = match key {
+        let default = match name {
             "skills" => format!("{}/skills", options["service"]),
-            _ => options[key].clone(),
+            "key" => String::new(),
+            _ => options[name].clone(),
         };
         let Some(value) = ask(label, default)? else {
             return Ok(None);
         };
-        options.insert(key, value);
+        options.insert(name, value);
     }
     let args: Vec<String> = options
         .iter()

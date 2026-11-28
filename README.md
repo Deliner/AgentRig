@@ -18,8 +18,9 @@ build targets Ubuntu 24.04 or compatible glibc 2.39+ systems. Install Git, Just 
 commands use bubblewrap on Linux and the built-in sandbox-exec on macOS.
 
 Create an environment with `agentrig init --root ./my-project --interactive` or non-interactively with
-`agentrig init --root ./my-project`. Run the installed binary's `config-check` and `doctor` from the consumer. Consumer
-projects use the shipped executable and their own checks; they do not need this repository's Rust build or test suite.
+`agentrig init --root ./my-project --key KEY`, where KEY is the queue key of 2 to 10 uppercase Latin letters. Run the
+installed binary's `config-check` and `doctor` from the consumer. Consumer projects use the shipped executable and their
+own checks; they do not need this repository's Rust build or test suite.
 
 This project is [MIT licensed](LICENSE). The binary archive includes dependency licenses and attribution. See [release
 notes](tooling/distribution/RELEASE.md).
