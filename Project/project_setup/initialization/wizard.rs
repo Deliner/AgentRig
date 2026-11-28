@@ -31,7 +31,6 @@ pub fn run(root: &Path) -> Result<i32> {
     let confirmed = matches!(answer.to_ascii_lowercase().as_str(), "yes" | "y");
     if confirmed {
         super::no_overwrite_init::prepare(&root, config, &files)?;
-        crate::shared::fs_with_context::create_dir_all(&root)?;
         super::no_overwrite_init::install(&root, &scaffold, &files)?;
         console::stdout("Installed the worker environment. Authentication remains separate.");
         super::no_overwrite_init::report_lint_errors(&root, config)?;

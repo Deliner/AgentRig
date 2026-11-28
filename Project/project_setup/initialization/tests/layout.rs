@@ -1,5 +1,5 @@
 use super::{consumer, flow, initialize, yaml};
-use crate::shared::testing::{git, hermetic, invoke, launch, run, snapshot};
+use crate::shared::testing::{Run, git, hermetic, invoke, launch, run, snapshot, worker};
 use std::{collections::BTreeSet, fs, path::Path};
 
 const MODULES: [&str; 8] = [
@@ -83,6 +83,32 @@ fn init_writes_the_queue_key_it_is_given_and_refuses_none_or_another_before_writ
     assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
     let key = &yaml(&root.join(".agentrig/project.yaml"))["key"];
     assert_eq!(key, &flow("RIG"));
+}
+
+fn declared(base: &Path, root: &Path, args: &[&str]) -> Run {
+    let mut command = hermetic(worker());
+    command.args(["init", "--root"]).arg(root).args(args);
+    run(command.current_dir(base), "")
+}
+
+// DECISION: D242
+#[test]
+fn init_creates_a_missing_root_only_when_it_accepts_the_key() {
+    let (_temp, base) = consumer();
+    let root = base.join("missing/consumer");
+    let refusals: [(&[&str], &str); 2] = [
+        (&[], "init needs --key KEY"),
+        (&["--key", "rig-1"], "is not a key"),
+    ];
+    for (args, reason) in refusals {
+        let refused = declared(&base, &root, args);
+        assert_eq!(refused.code, Some(2), "{args:?}: {}", refused.output());
+        assert!(refused.stderr.contains(reason), "{}", refused.stderr);
+        assert!(!base.join("missing").exists(), "{args:?}");
+    }
+    let accepted = declared(&base, &root, &["--key", "RIG"]);
+    assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+    assert!(root.join(".agentrig/project.yaml").is_file());
 }
 
 // DECISION: D242

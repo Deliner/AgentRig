@@ -2,37 +2,43 @@
 
 ## Focus
 
-RIG-209 (D242), AC8: the rig's memory moves to one card per task, committed together with the pin of 15ec766, whose
-memory check requires the card layout.
+RIG-209 (Ledger/Plan/RIG-209/RIG-209.md), VAC: a refused `init` creates nothing (AC1). Acceptance verification found
+that `init --root MISSING` without `--key` or with `--key rig-1` created MISSING before it refused. The root is now
+created only by `install`, after the options, the scaffold and the collision checks pass, as `init --interactive`
+already did.
 
 ## Workspace
 
-Branch: feature/RIG-209-one-card-per-task. Revision: 15ec7664ee1beea44555ecd11e1e295ad45c0c43 plus the migration and
-`tooling/distribution/stable.txt`. `just propose-pin HEAD` installed 15ec766 and pinned it under the user's consent.
+Branch: feature/RIG-209-one-card-per-task
+Revision: 8f9eb8f1d712be7e10a1a07ec8325dd3e37f00bf
+Changed: `project_root` in Project/cli_dispatch/main.rs resolves the root of `init` without creating it; `install` in
+Project/project_setup/initialization/no_overwrite_init.rs creates it before writing; wizard.rs drops its own creation;
+tests/layout.rs adds the command line test.
 
 ## Progress
 
-- The eleven Backlog cards are `Backlog/RIG-N.md` with the heading `# RIG-N — …`; their texts are unchanged.
-- The selected cards lie in Plan/: `RIG-140/` with `results/delivery.md`, the Delivery of P201 from `7b8e1e6` on the
-  retained `feature/structure-reference-rank`; `RIG-209/` with `results/delivery.md`, the Delivery of P205; and
-  `RIG-210.md`. Plan runs them in ascending order, so no card needs an `After:` line.
-- `Backlog.md`, `Plan.md`, `Requests.md`, `Norms.md` and `Plan/201.md`, `205.md` and `206.md` are deleted; the old
-  archive stays.
-- Decision rows drop their links to the deleted files, and D242's card link names `Plan/RIG-209/RIG-209.md`.
-- AGENTS.md and CLAUDE.md resume from what the session start names and route Archive instead of Archive/Plan; README
-  names the three directories.
+- Earlier commits of this branch implement AC1–AC9 and move the rig memory to one card per task with the pin of
+  15ec766 (8f9eb8f).
+- This VAC: the fix and `init_creates_a_missing_root_only_when_it_accepts_the_key`, which runs the worker with
+  `init --root BASE/missing/consumer` without a key and with `rig-1`, expects exit 2, the reason and no `missing`, then
+  succeeds with `--key RIG`.
 
 ## Verification
 
-- `just check --only memory` passes under the installed 15ec766 on the migrated memory, and `just run lint` passes.
+- `just run test -- project_setup::initialization::tests:: cli_dispatch::`: 37 passed, the new test among them.
+- The groups of the RIG-209 criteria (cards, plan, resume, pin, session memory, init, defaults, settings): 77 passed.
+- `just run rustfmt` and `just run lint` pass.
+- `just candidate init --root` into a missing scratch directory refuses without a key and with `rig-1` (exit 2) and
+  leaves no directory; with `--key RIG`, also through the `/tmp` link, it creates the project with `key: RIG` and
+  `Ledger/Backlog`, `Ledger/Plan` and `Ledger/Archive`.
 
 ## Blockers
 
-- RIG-140 waits for the user's decision on its AC2.
-- The consent record names P203, P205 and P206, which Plan/ no longer holds, so the pin of RIG-210 needs the user's
-  `! just consent` or `! just approve`.
+- The pin: this VAC changes Project, and the consent record names P203, P205 and P206, which no longer lie in Plan/, so
+  `just propose-pin HEAD` only prepares a proposal; the user's `! just approve` installs and pins it.
+- RIG-140 waits for the user's AC2 decision (Ledger/Plan/RIG-140/results/delivery.md).
 
 ## Next action
 
-Commit the migration with the pin through the gate; then record the acceptance of AC1–AC9 in `results/` and move
-`Plan/RIG-209/` to Archive/ in the final VAC.
+Commit this VAC through the gate, run `just propose-pin HEAD`, record the acceptance of RIG-209 in its `results/`,
+archive the card and merge once the pin is approved and committed.

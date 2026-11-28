@@ -88,6 +88,7 @@ fn validate_bundle(files: &Files) -> Result<()> {
 }
 pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result<()> {
     let config = &scaffold.config;
+    fs::create_dir_all(root)?;
     for (path, contents) in files {
         let executable = executable(config, path);
         let path = project_config::relative(root, path)?;
