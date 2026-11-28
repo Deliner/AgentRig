@@ -2,43 +2,37 @@
 
 ## Focus
 
-RIG-209 (Ledger/Plan/RIG-209/RIG-209.md), VAC: a refused `init` creates nothing (AC1). Acceptance verification found
-that `init --root MISSING` without `--key` or with `--key rig-1` created MISSING before it refused. The root is now
-created only by `install`, after the options, the scaffold and the collision checks pass, as `init --interactive`
-already did.
+RIG-209 (Ledger/Archive/RIG-209/RIG-209.md), final VAC: the acceptance record and the archive move. The record in
+Ledger/Archive/RIG-209/results/acceptance.md finds AC1–AC9 met; the card moves unchanged from Plan/ to Archive/, and
+D242 links it there.
 
 ## Workspace
 
 Branch: feature/RIG-209-one-card-per-task
-Revision: 8f9eb8f1d712be7e10a1a07ec8325dd3e37f00bf
-Changed: `project_root` in Project/cli_dispatch/main.rs resolves the root of `init` without creating it; `install` in
-Project/project_setup/initialization/no_overwrite_init.rs creates it before writing; wizard.rs drops its own creation;
-tests/layout.rs adds the command line test.
+Revision: 55fb324fa32b8d7a3ee44b11045bab03e6071979
+Changed: Ledger/Plan/RIG-209/ moved to Ledger/Archive/RIG-209/ with results/acceptance.md added; the card link of D242
+in Ledger/Decisions.md.
 
 ## Progress
 
-- Earlier commits of this branch implement AC1–AC9 and move the rig memory to one card per task with the pin of
-  15ec766 (8f9eb8f).
-- This VAC: the fix and `init_creates_a_missing_root_only_when_it_accepts_the_key`, which runs the worker with
-  `init --root BASE/missing/consumer` without a key and with `rig-1`, expects exit 2, the reason and no `missing`, then
-  succeeds with `--key RIG`.
+- 55fb324 makes a refused `init` create nothing, the AC1 violation that acceptance found; its gate passed and it is
+  pushed.
+- `just propose-pin HEAD` prepared the pin of 55fb324 without installing it, since the consent record names P203, P205
+  and P206, none of which lies in Plan/.
+- This VAC records the acceptance and archives the card.
 
 ## Verification
 
-- `just run test -- project_setup::initialization::tests:: cli_dispatch::`: 37 passed, the new test among them.
-- The groups of the RIG-209 criteria (cards, plan, resume, pin, session memory, init, defaults, settings): 77 passed.
-- `just run rustfmt` and `just run lint` pass.
-- `just candidate init --root` into a missing scratch directory refuses without a key and with `rig-1` (exit 2) and
-  leaves no directory; with `--key RIG`, also through the `/tmp` link, it creates the project with `key: RIG` and
-  `Ledger/Backlog`, `Ledger/Plan` and `Ledger/Archive`.
+- `just check --only memory` passes on the moved card under the installed 15ec766, and `just run lint` passes.
+- The gate of 55fb324 passed `memory` and 652 tests; the acceptance record cites the tests and live runs of each
+  criterion.
 
 ## Blockers
 
-- The pin: this VAC changes Project, and the consent record names P203, P205 and P206, which no longer lie in Plan/, so
-  `just propose-pin HEAD` only prepares a proposal; the user's `! just approve` installs and pins it.
+- The pin of 55fb324 waits for the user's `! just approve`, which installs and pins it; tooling/distribution/stable.txt
+  is then committed with State before `just feature-merge`.
 - RIG-140 waits for the user's AC2 decision (Ledger/Plan/RIG-140/results/delivery.md).
 
 ## Next action
 
-Commit this VAC through the gate, run `just propose-pin HEAD`, record the acceptance of RIG-209 in its `results/`,
-archive the card and merge once the pin is approved and committed.
+Commit this VAC; after the user's `! just approve`, commit the pin, run `just feature-merge` and start RIG-210.
