@@ -11,10 +11,11 @@ hand. No migration, upgrade path or compatibility shim is required until the use
 
 ## Resume and scope
 
-Read Ledger/State.md, Ledger/Plan.md and any relevant feature detail, then inspect Git status and recent commits.
-Reconcile recorded progress with live evidence; preserve unrelated work. Follow the current decision index and explicit
-successors, not superseded details. Apply complexity-discipline for non-trivial implementation, type-driven-discipline
-when a value carries an invariant, a mode or a lifecycle, and norm-or-choice for durable policy changes.
+Read Ledger/State.md and what the session start names, the card whose number the current branch carries or else
+Ledger/Plan/, then inspect Git status and recent commits. Reconcile recorded progress with live evidence; preserve
+unrelated work. Follow the current decision index and explicit successors, not superseded details. Apply
+complexity-discipline for non-trivial implementation, type-driven-discipline when a value carries an invariant, a
+mode or a lifecycle, and norm-or-choice for durable policy changes.
 
 Use the execute-plan-feature skill for VAC delivery, plan evolution, blockers and branch integration. Explicit
 maintenance instructions independently authorize tooling work; they do not authorize starting unrelated product
@@ -42,7 +43,7 @@ tests affected by the whole branch; retain the branch. Never commit directly to 
 
 ## Memory and skills
 
-Before editing Plan, Archive/Plan, Backlog, Decisions, Invariants or State (including detail files), read the matching
+Before editing Plan, Archive, Backlog, Decisions, Invariants or State (including detail files), read the matching
 edit-* skill. Skills keep one copy in Project/shared/skills, which Codex reads via .agents/skills and Claude Code via
 .claude/skills. Hook routes in .agentrig/hooks.yaml give skill guidance, and a blocking route stops the first
 matching edit, check or commit until its skill is read (D186, D047); for opaque shell writes, apply the skill yourself.
