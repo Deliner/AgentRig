@@ -2,29 +2,29 @@
 
 ## Focus
 
-RIG-210 in Plan/: card sections and readiness before Plan/. VAC A: after this change the memory check accepts only
-cards in the sections Goal, Criteria, Out of scope, Constraints, Materials and Open, refuses a card entering Plan/ with
-Open or with a criterion without a scenario, and keeps the prior sections only in Archive/; verify through the eight
-scenario rows of AC3 as memory-check tests and the updated card and plan tests.
+RIG-210 in Plan/: card sections and readiness before Plan/. VAC B: after this change edit-backlog and edit-plan
+describe the card sections, criteria with scenarios, Materials, readiness for Plan/, the gap list and the blind reading
+with its task verbatim, and execute-plan-feature takes Goal, Criteria, Out of scope and Constraints as the contract;
+verify through a search for the prior sections in the skills and a comparison of the stored task with RIG-210 AC5.
 
 ## Workspace
 
 Branch: feature/RIG-210-card-sections
-Revision: 532f771e3bccd6f535206af0b3086c8afa2d2509
-VAC A is uncommitted on this revision.
+Revision: a12e663cee8a5211f778be65049b4e15c21810b2
+VAC B is uncommitted on this revision.
 Installed and pinned runtime: 55fb324; consent holds while RIG-140 or RIG-210 stays in Plan/.
 
 ## Progress
 
-- card_text.rs reads sections, criteria, scenario tables, scenarios.md and the Materials list; cards.rs applies them per
-  directory; history.rs names the cards that the parent revisions hold in Plan/, so readiness is checked on entry.
-- D245 records the choice and supersedes D242's sections; markers in card_text.rs, cards.rs, history.rs, tests/cards.rs.
-- Remaining: VAC B (skills describe AC1 to AC5), AC6 translation of the open cards, propose-pin, acceptance.
+- VAC A, a12e663: the memory check reads the new sections, checks readiness when a card enters Plan/ and keeps the
+  prior sections in Archive/ (D245).
+- VAC B: the three skills describe RIG-210 AC1 to AC5; D245 links them.
+- Remaining: AC6 translation of the open cards, propose-pin, acceptance.
 
 ## Verification
 
-- `just run build`, `just run rustfmt` and `just run lint` pass; lint warns as before, project_memory has 15 entries.
-- `just run test -- project_memory::`: 51 passed.
+- The prior sections remain in the three skills only for archived cards, in edit-plan.
+- edit-plan holds the AC5 task character for character as RIG-210 gives it.
 - `just check --only memory` with the installed runtime: PASS.
 
 ## Blockers
@@ -35,5 +35,4 @@ Installed and pinned runtime: 55fb324; consent holds while RIG-140 or RIG-210 st
 
 ## Next action
 
-Commit VAC A, then VAC B: describe the card sections, the AC4 gap list and the AC5 prompt verbatim in edit-backlog,
-edit-plan and execute-plan-feature.
+Commit VAC B, then record the AC6 blocker and the retained branch in RIG-210's results/ and report it.
