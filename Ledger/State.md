@@ -2,39 +2,34 @@
 
 ## Focus
 
-RIG-210 in Plan/: card sections and readiness before Plan/. Plan-only VAC: after this change RIG-140, deferred by the
-user, lies in Backlog/ with its blocker record, and RIG-210's results/ gives the resume order that the pin allows;
-verify through `just check --only memory`.
+RIG-210 in Plan/: card sections and readiness before Plan/. VAC: after this change RIG-112, RIG-126 and RIG-215
+carry the bounds the user approved in chat, in the prior layout, so the AC6 translation moves them into Out of scope
+without new words; verify through `just check --only memory`.
 
 ## Workspace
 
 Branch: feature/RIG-210-card-sections
-Revision: 5a6aa3563421e6ff481635d0ba3d9dbfd5bd725f
-The plan-only VAC is uncommitted on this revision.
+Revision: 2429b18d876a85775ae0efda2270ca3bc1a2d4b3
+The VAC is uncommitted on this revision.
 Installed and pinned runtime: 55fb324; consent holds while RIG-210 stays in Plan/.
 
 ## Progress
 
-- a12e663: the memory check reads the new sections, checks readiness when a card enters Plan/ and keeps the prior
-  sections in Archive/ (D245).
-- aba697e: edit-backlog, edit-plan and execute-plan-feature describe RIG-210 AC1 to AC5; D245 links them.
-- 5a6aa35: RIG-210's results/ records the AC6 blocker, the options and the retained branch.
-- This VAC: RIG-140 moves to Backlog/ unchanged, its results/ keep the AC2 blocker and the retained branch
-  feature/structure-reference-rank; no After line names it.
-- Not done: the AC6 translation, propose-pin, acceptance, the move to Archive/ and the merge.
+- a12e663 and aba697e deliver RIG-210 AC1 to AC5 and AC7; 5a6aa35 and 2429b18 record the AC6 blocker, the
+  deferral of RIG-140 to Backlog/ and the resume order.
+- The user approved option a) and asked to keep the three cards out of work, only in the new layout.
+- This VAC: the approved bounds; the second sentence above the sections of RIG-215 moves into its bounds.
+- Not done: propose-pin, the AC6 translation, acceptance, the move to Archive/ and the merge.
 
 ## Verification
 
-- The commit gate passed for 5a6aa35.
 - `just check --only memory` with the installed runtime on this VAC: PASS.
-- Under consent propose-pin requires a clean tree at HEAD and runs the branch gate of the installed runtime before it
-  installs and pins HEAD (Project/change_delivery/git/consent.rs).
 
 ## Blockers
 
-- AC6 contradicts AC1 and the first scenario of AC3: RIG-112, RIG-126 and RIG-215 have no bounds to carry into the
-  required Out of scope. The user asked to see option a), Out of scope texts for the three cards, drafted in chat.
+None.
 
 ## Next action
 
-Commit this VAC; after the user approves Out of scope texts, save them as bounds, pin, then translate the cards.
+Commit this VAC, run `just propose-pin HEAD` on the clean tree, then translate the Backlog cards, record acceptance,
+move RIG-210 to Archive/ and commit all of it with the pin.
