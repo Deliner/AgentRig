@@ -5,6 +5,7 @@
 // DECISION: D008
 // DECISION: D002
 mod briefing;
+mod card_text;
 mod cards;
 mod check_evidence;
 mod exceptions;
@@ -50,8 +51,8 @@ pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>
     let memory = context.path(&context.config.paths.memory)?;
     let mut sources = Sources::default();
     let committed = history::check(context, root, revision, &mut sources)?;
-    cards::check(context, &memory)?;
-    let applications = decisions(context, &memory, &committed, &mut sources)?;
+    cards::check(context, &memory, &committed.planned)?;
+    let applications = decisions(context, &memory, &committed.decisions, &mut sources)?;
     let files = structural_lint::maintained_files(&context.root, &globs(&[])?)?;
     references(context, &files, &mut sources, &applications)?;
     exceptions::check(context, &memory, &files)?;

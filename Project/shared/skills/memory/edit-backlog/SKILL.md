@@ -93,11 +93,27 @@ following sections.
 основании. Не выбирай внутреннее устройство за исполнителя и не превращай
 его работу в пользовательскую функцию.
 
-Дай название, передающее смысл изменения. В Context изложи запрос и его
-основание. В Proposal изложи основные пункты как прямые обязательства
-о доступном поведении, а общие границы и существенное неизвестное помести
-в конце. В Expected benefit назови ожидаемую пользу. Не выдавай анализ
+Дай название, передающее смысл изменения. В Goal изложи, что пользователь
+хочет получить и зачем. В Criteria запиши каждое обязательство о доступном
+поведении критерием: правило одной фразой и таблица его сценариев; то, что
+должно остаться прежним, тоже критерий. В Out of scope назови, чего карточка
+не делает. В Constraints запиши только способ, который пользователь задал
+явно: устройство кода карточка задаёт лишь там. Существенное неизвестное,
+нерешённые вопросы и недоделанные части помести в Open. Не выдавай анализ
 альтернатив и ход рассуждения.
+
+Пройди каждый критерий по списку типовых пробелов:
+- пустое, отсутствующее и повторное значение;
+- значение ровно на пределе и на единицу за ним;
+- отказ: что видит пользователь и что остаётся неизменным;
+- повтор действия и обрыв посередине;
+- что продукт уже делает на этом месте;
+- критерии карточек из After, на которые опирается эта.
+
+На другую карточку ссылайся её критерием (`KEY-N ACn`), а не кодом.
+В черновике в чате отмечай, где слова пользователя, а где твоё предложение;
+в сохранённой карточке этих отметок нет. Большую идею записывай несколькими
+карточками, связанными After; последняя несёт сквозные сценарии.
 
 Проверь, можно ли пройти необходимый цикл по описанным операциям:
 получить нужные сведения, выполнить изменения и требуемые переходы,
@@ -115,9 +131,19 @@ following sections.
 
 ## Save the same contract
 
-Keep Context, Proposal and Expected benefit in the shown card: request and basis;
-obligations, acceptance, boundaries and material unknowns; intended benefit.
-Preserve criterion IDs.
+Below its heading and an optional After line, the shown card has the sections
+Goal, Criteria and Out of scope, each present and not empty, then Constraints,
+Materials and Open when it needs them, in this order and no others. Each
+criterion is a heading `### ACn. Rule in one sentence` over a scenario table
+with the columns Given, When and Then, holding real values in product words,
+not code; no number repeats within the card. The tables may move to
+scenarios.md under `## ACn` headings while each rule stays in the card.
+Materials lists every file under assets/ as `- assets/NAME — requirement`
+(follow exactly) or `- assets/NAME — reference` (a guide). The card holds no
+history, result or course of work; a decision lives in the decision registry
+and the card names its number. Preserve criterion IDs. A Backlog card may stay
+unfinished, with Open or a criterion without a scenario; edit-plan describes
+when it may enter Plan.
 
 Read paths.memory and key in .agentrig/project.yaml. Save the card in Backlog/
 as KEY-N.md, or as the directory KEY-N/ holding KEY-N.md and only assets/,

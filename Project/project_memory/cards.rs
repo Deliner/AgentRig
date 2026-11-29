@@ -1,7 +1,9 @@
 // DECISION: D012
 // DECISION: D031
 // DECISION: D242
-use super::format::sections_of;
+// DECISION: D245
+use super::card_text::{self, Layout, SCENARIOS};
+use super::format::number;
 use crate::project_config::{Context, Key};
 use crate::shared::fs_with_context as fs;
 use crate::shared::vcs::Repository;
@@ -15,29 +17,35 @@ pub const CARD_DIRECTORIES: [&str; 3] = [BACKLOG, PLAN, ARCHIVE];
 pub const BACKLOG: &str = "Backlog";
 pub const PLAN: &str = "Plan";
 pub const ARCHIVE: &str = "Archive";
-pub const STORED_MATERIALS: [&str; 2] = ["assets", "results"];
-const SCENARIOS: &str = "scenarios.md";
-const SECTIONS: [&str; 3] = ["Context", "Proposal", "Expected benefit"];
+pub const STORED_MATERIALS: [&str; 2] = [ASSETS, "results"];
+const ASSETS: &str = "assets";
 const PREREQUISITES: &str = "After: ";
 const REGISTRIES: [&str; 4] = ["Plan.md", "Plan", "Backlog.md", "Backlog"];
 
+#[derive(Clone, Copy)]
+enum Shelf {
+    Backlog,
+    Plan,
+    Archive,
+}
 struct Card {
     entry: PathBuf,
     shown: PathBuf,
     directory: bool,
+    shelf: Shelf,
 }
 
-pub fn check(context: &Context, memory: &Path) -> Result<()> {
-    let entries = entries(memory)?;
-    let none = entries.is_empty();
-    if none {
-        return Ok(());
-    }
+pub fn check(context: &Context, memory: &Path, planned: &BTreeSet<String>) -> Result<()> {
     let key = &context.config.key;
-    let cards = numbered(&context.root, key, entries)?;
+    let planned: BTreeSet<u32> = planned
+        .iter()
+        .filter_map(|name| parse(key, name.trim_suffix(".md")))
+        .collect();
+    let cards = numbered(key, entries(context, memory)?)?;
     let mut order = BTreeMap::new();
     for (number, card) in &cards {
-        let after = card.prerequisites(key, *number)?;
+        let text = card.text(key, *number, &planned)?;
+        let after = card.prerequisites(key, &text)?;
         for prior in &after {
             ensure!(
                 cards.contains_key(prior),
@@ -77,8 +85,8 @@ pub fn planned_cards(context: &Context) -> Result<Vec<String>> {
     let memory = context.path(&context.config.paths.memory)?;
     let key = &context.config.key;
     let mut numbers = BTreeSet::new();
-    for entry in listed(&memory.join(PLAN))? {
-        numbers.insert(Card::at(&context.root, entry)?.number(key)?);
+    for card in shelved(context, &memory, Shelf::Plan)? {
+        numbers.insert(card.number(key)?);
     }
     Ok(numbers
         .iter()
@@ -94,19 +102,22 @@ fn carried(context: &Context, branch: &str) -> Option<String> {
         .map_or(numbered, |(digits, _)| digits);
     number(digits).map(|number| format!("{key}-{number}"))
 }
-fn entries(memory: &Path) -> Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    for directory in CARD_DIRECTORIES {
-        let archive = directory == ARCHIVE;
-        let registries: &[&str] = if archive { &REGISTRIES } else { &[] };
-        let listed = listed(&memory.join(directory))?;
-        let cards = listed
-            .into_iter()
-            .filter(|path| !registries.iter().any(|name| path.ends_with(name)));
-        found.extend(cards);
-    }
-    found.sort();
+fn entries(context: &Context, memory: &Path) -> Result<Vec<Card>> {
+    let mut found = shelved(context, memory, Shelf::Backlog)?;
+    found.extend(shelved(context, memory, Shelf::Plan)?);
+    found.extend(shelved(context, memory, Shelf::Archive)?);
+    found.sort_by(|card, other| card.entry.cmp(&other.entry));
     Ok(found)
+}
+fn shelved(context: &Context, memory: &Path, shelf: Shelf) -> Result<Vec<Card>> {
+    let registries = shelf.registries();
+    let listed = listed(&memory.join(shelf.directory()))?;
+    let cards = listed
+        .into_iter()
+        .filter(|path| !registries.iter().any(|name| path.ends_with(name)));
+    cards
+        .map(|entry| Card::at(&context.root, entry, shelf))
+        .collect()
 }
 fn listed(directory: &Path) -> Result<Vec<PathBuf>> {
     let Some(entries) = fs::present(fs::read_dir(directory))? else {
@@ -114,10 +125,9 @@ fn listed(directory: &Path) -> Result<Vec<PathBuf>> {
     };
     entries.map(|entry| Ok(entry?.path())).collect()
 }
-fn numbered(root: &Path, key: &Key, entries: Vec<PathBuf>) -> Result<BTreeMap<u32, Card>> {
+fn numbered(key: &Key, entries: Vec<Card>) -> Result<BTreeMap<u32, Card>> {
     let mut cards: BTreeMap<u32, Card> = BTreeMap::new();
-    for entry in entries {
-        let card = Card::at(root, entry)?;
+    for card in entries {
         let number = card.number(key)?;
         if let Some(prior) = cards.get(&number) {
             bail!(
@@ -130,14 +140,30 @@ fn numbered(root: &Path, key: &Key, entries: Vec<PathBuf>) -> Result<BTreeMap<u3
     }
     Ok(cards)
 }
+impl Shelf {
+    fn directory(self) -> &'static str {
+        match self {
+            Self::Backlog => BACKLOG,
+            Self::Plan => PLAN,
+            Self::Archive => ARCHIVE,
+        }
+    }
+    fn registries(self) -> &'static [&'static str] {
+        match self {
+            Self::Archive => &REGISTRIES,
+            Self::Backlog | Self::Plan => &[],
+        }
+    }
+}
 impl Card {
-    fn at(root: &Path, entry: PathBuf) -> Result<Self> {
+    fn at(root: &Path, entry: PathBuf, shelf: Shelf) -> Result<Self> {
         let shown = entry.trim_prefix(root).to_path_buf();
         let directory = fs::metadata(&entry)?.is_dir();
         Ok(Self {
             entry,
             shown,
             directory,
+            shelf,
         })
     }
     fn number(&self, key: &Key) -> Result<u32> {
@@ -159,8 +185,7 @@ impl Card {
             )
         })
     }
-    fn prerequisites(&self, key: &Key, number: u32) -> Result<BTreeSet<u32>> {
-        let text = self.text(key, number)?;
+    fn prerequisites(&self, key: &Key, text: &str) -> Result<BTreeSet<u32>> {
         let preamble = text.lines().take_while(|line| !line.starts_with("## "));
         let mut after = BTreeSet::new();
         for names in preamble.filter_map(|line| line.strip_prefix(PREREQUISITES)) {
@@ -174,16 +199,16 @@ impl Card {
         }
         Ok(after)
     }
-    fn text(&self, key: &Key, number: u32) -> Result<String> {
+    fn text(&self, key: &Key, number: u32, planned: &BTreeSet<u32>) -> Result<String> {
         let card = format!("{key}-{number}.md");
         let shown = self.shown.display();
-        let file = if self.directory {
+        let (path, file) = if self.directory {
             self.materials(&card)?;
-            self.entry.join(&card)
+            (self.entry.join(&card), self.shown.join(&card))
         } else {
-            self.entry.clone()
+            (self.entry.clone(), self.shown.clone())
         };
-        let Some(text) = fs::present(fs::read_to_string(&file))? else {
+        let Some(text) = fs::present(fs::read_to_string(&path))? else {
             bail!("{shown}: a card directory holds its card {card}");
         };
         let heading = format!("# {key}-{number} — ");
@@ -196,8 +221,41 @@ impl Card {
             titled,
             "{shown}: the first line of a card is \"{heading}\" followed by its title"
         );
-        sections_of(&text, &file, &SECTIONS)?;
+        self.laid_out(&text, &file, number, planned)?;
         Ok(text)
+    }
+    fn laid_out(
+        &self,
+        text: &str,
+        file: &Path,
+        number: u32,
+        planned: &BTreeSet<u32>,
+    ) -> Result<()> {
+        match self.shelf {
+            Shelf::Backlog => {
+                self.current(text, file)?;
+            }
+            Shelf::Plan => {
+                let layout = self.current(text, file)?;
+                let entering = !planned.contains(&number);
+                if entering {
+                    layout.ready(&self.moved()?, PLAN)?;
+                }
+            }
+            Shelf::Archive => {
+                let prior_sections = card_text::prior(text, file);
+                if prior_sections {
+                    return Ok(());
+                }
+                self.current(text, file)?;
+            }
+        }
+        Ok(())
+    }
+    fn current<'a>(&self, text: &'a str, file: &'a Path) -> Result<Layout<'a>> {
+        let layout = card_text::parse(text, file)?;
+        layout.names(&self.assets()?)?;
+        Ok(layout)
     }
     fn materials(&self, card: &str) -> Result<()> {
         for entry in fs::read_dir(&self.entry)? {
@@ -212,14 +270,46 @@ impl Card {
         }
         Ok(())
     }
+    fn assets(&self) -> Result<Vec<String>> {
+        let start = self.entry.join(ASSETS);
+        let mut pending = if self.directory {
+            vec![start]
+        } else {
+            Vec::new()
+        };
+        let mut found = Vec::new();
+        while let Some(directory) = pending.pop() {
+            let Some(entries) = fs::present(fs::read_dir(&directory))? else {
+                continue;
+            };
+            for entry in entries {
+                let entry = entry?;
+                let path = entry.path();
+                let nested = entry.file_type()?.is_dir();
+                if nested {
+                    pending.push(path);
+                } else {
+                    found.push(path.trim_prefix(&self.entry).display().to_string());
+                }
+            }
+        }
+        found.sort();
+        Ok(found)
+    }
+    fn moved(&self) -> Result<BTreeMap<u32, usize>> {
+        let scenarios = if self.directory {
+            fs::present(fs::read_to_string(self.entry.join(SCENARIOS)))?
+        } else {
+            None
+        };
+        Ok(scenarios
+            .as_deref()
+            .map(card_text::moved)
+            .unwrap_or_default())
+    }
 }
 fn parse(key: &Key, name: &str) -> Option<u32> {
     number(name.strip_prefix(&format!("{key}-"))?)
-}
-fn number(digits: &str) -> Option<u32> {
-    let number: u32 = digits.parse().ok()?;
-    let canonical = number.to_string() == digits;
-    canonical.then_some(number)
 }
 fn suggested(name: &str) -> String {
     let digits: String = name.chars().filter(char::is_ascii_digit).collect();

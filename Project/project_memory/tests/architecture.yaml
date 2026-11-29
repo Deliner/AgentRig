@@ -7,7 +7,7 @@ files:
   history.rs: Preserve committed decision history across revision and merge-parent checks
   validation.rs: Validate markers, references, layout, kept decision history and read-only resume
   plan.rs: Validate the order that After lines give cards and the numbers that tell cards apart
-  cards.rs: Validate card names, card directories, card text, the queue key and the registries kept from before cards
+  cards.rs: Validate card names, card directories, card sections, criteria, scenarios and materials, entry into Plan, the queue key, the prior sections in the archive and the registries kept from before cards
   state.rs: Validate required recovery sections and tolerate reconcilable recorded Git facts
   glossary.rs: Accept a headed glossary of distinct words and name the line of a malformed entry, a missing header or a repeated word
 directories: {}
