@@ -2,28 +2,26 @@
 
 ## Focus
 
-RIG-210 in Plan/: card sections and readiness before Plan/. VAC: after this change RIG-112, RIG-126 and RIG-215
-carry the bounds the user approved in chat, in the prior layout, so the AC6 translation moves them into Out of scope
-without new words; verify through `just check --only memory`.
+RIG-210, final VAC: pin runtime 5d735fd, translate the Backlog cards into the card sections (AC6), record the
+acceptance and move the card from Plan/ to Archive/.
 
 ## Workspace
 
 Branch: feature/RIG-210-card-sections
-Revision: 2429b18d876a85775ae0efda2270ca3bc1a2d4b3
-The VAC is uncommitted on this revision.
-Installed and pinned runtime: 55fb324; consent holds while RIG-210 stays in Plan/.
+Revision: 5d735fda3dfd1b904765ee661f396f9bc0801ef8
 
 ## Progress
 
-- a12e663 and aba697e deliver RIG-210 AC1 to AC5 and AC7; 5a6aa35 and 2429b18 record the AC6 blocker, the
-  deferral of RIG-140 to Backlog/ and the resume order.
-- The user approved option a) and asked to keep the three cards out of work, only in the new layout.
-- This VAC: the approved bounds; the second sentence above the sections of RIG-215 moves into its bounds.
-- Not done: propose-pin, the AC6 translation, acceptance, the move to Archive/ and the merge.
+- tooling/distribution/stable.txt names 5d735fda3dfd1b904765ee661f396f9bc0801ef8, written by `just propose-pin HEAD`
+  under the user's consent.
+- The twelve Backlog cards use Goal, Criteria, Out of scope and Open with unchanged words.
+- Ledger/Plan/RIG-210 moved unchanged to Ledger/Archive/RIG-210; results/acceptance.md marks AC1–AC7 met and
+  results/delivery.md records the delivery; the D245 card link points to Archive/.
 
 ## Verification
 
-- `just check --only memory` with the installed runtime on this VAC: PASS.
+- `just test project_memory::tests::cards`: 11 passed.
+- `just check --only memory` on runtime 5d735fd after the move and the D245 link: PASS [memory].
 
 ## Blockers
 
@@ -31,5 +29,4 @@ None.
 
 ## Next action
 
-Commit this VAC, run `just propose-pin HEAD` on the clean tree, then translate the Backlog cards, record acceptance,
-move RIG-210 to Archive/ and commit all of it with the pin.
+Commit this VAC, then run `just feature-merge` and retain the branch.
