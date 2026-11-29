@@ -3,7 +3,7 @@ use crate::project_config::{Context, FILE};
 use crate::shared::vcs::{Entry, Repository};
 use anyhow::{Context as _, Result, ensure};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::Path,
 };
 
@@ -32,6 +32,18 @@ impl<'a> Snapshot<'a> {
 
     pub(super) fn path(&self, name: &str) -> String {
         format!("{}/{name}", self.memory)
+    }
+
+    pub(super) fn names(&self, directory: &str) -> BTreeSet<String> {
+        let prefix = format!("{}/", self.path(directory));
+        let inside = self
+            .tree
+            .keys()
+            .filter_map(|path| path.strip_prefix(&prefix));
+        inside
+            .map(|path| path.split_once('/').map_or(path, |(name, _)| name))
+            .map(str::to_owned)
+            .collect()
     }
 
     pub(super) fn read_ahead(&mut self, paths: &[String]) -> Result<()> {

@@ -1,7 +1,11 @@
 // DECISION: D242
-use super::consumer::{accepts, card, consumer, edit, rejects};
-use crate::shared::testing::{invoke, write};
-use std::path::Path;
+// DECISION: D245
+use super::consumer::{accepts, append, card, committed, consumer, edit, rejects};
+use crate::shared::testing::{git, invoke, write};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 const CHECK: &[&str] = &["memory-check"];
 const MISPLACED: [(&[&str], &str); 4] = [
@@ -25,11 +29,64 @@ const MISPLACED: [(&[&str], &str); 4] = [
         "notes/Plan/RIG-207/notes.txt: a card directory holds only RIG-207.md, assets/, results/ and scenarios.md",
     ),
 ];
-const TEXT: [(&str, &str, &str); 4] = [
+const OUT_OF_SCOPE: &str = "## Out of scope\n\nSpeeding the checks up.\n";
+const TEXT: [(&str, &str, &str); 8] = [
     ("# RIG-1 —", "# RIG-2 —", "the first line of a card is"),
     (" Explain slow checks", "", "the first line of a card is"),
-    ("## Proposal", "## Unexpected", "sections must be"),
-    ("Show which check takes the time.", "", "empty section"),
+    (
+        OUT_OF_SCOPE,
+        "",
+        "notes/Backlog/RIG-1.md: a card needs the section Out of scope",
+    ),
+    (
+        "checks up.\n",
+        "checks up.\n\n## Result\n\nDone.\n",
+        "notes/Backlog/RIG-1.md: Result is no card section; a card has the sections Goal, Criteria, Out of scope, then Constraints, Materials, Open",
+    ),
+    (
+        "checks up.\n",
+        "checks up.\n\n## Goal\n\nAgain.\n",
+        "notes/Backlog/RIG-1.md: the section Goal comes twice or out of order",
+    ),
+    (
+        "Speeding the checks up.",
+        "",
+        "notes/Backlog/RIG-1.md: the section Out of scope is empty",
+    ),
+    (
+        "### AC1.",
+        "### AC2. Show the slowest check first\n\n### AC2.",
+        "notes/Backlog/RIG-1.md: AC2 heads two criteria",
+    ),
+    (
+        "### AC1.",
+        "### AC1",
+        "notes/Backlog/RIG-1.md: ### AC1 Show which check takes the time is no criterion",
+    ),
+];
+const AC1_ROW: &str = "| a slow check | the gate runs | its time is shown |\n";
+const AC2: &str =
+    "\n### AC2. Show the slowest check first\n\nThe gate orders the checks by time.\n";
+const AC2_ROWS: &str = "## AC2\n\n| Given | When | Then |\n| --- | --- | --- |\n| two checks | the gate runs | the slower one comes first |\n";
+const OPEN: &str = "\n## Open\n\nWhich checks count as slow?\n";
+const PRIOR: &str = "## Context\n\nA check appeared slow.\n\n## Proposal\n\nShow which check takes the time.\n\n## Expected benefit\n\nLocate avoidable delays.\n";
+const LAYOUTS: [(&str, &str, Option<&str>); 4] = [
+    ("notes/Archive/RIG-1.md", "", None),
+    (
+        "notes/Archive/RIG-1.md",
+        "\n## Result\n\nDone.\n",
+        Some("notes/Archive/RIG-1.md: Context is no card section"),
+    ),
+    (
+        "notes/Backlog/RIG-1.md",
+        "",
+        Some("notes/Backlog/RIG-1.md: Context is no card section"),
+    ),
+    (
+        "notes/Plan/RIG-1.md",
+        "",
+        Some("notes/Plan/RIG-1.md: Context is no card section"),
+    ),
 ];
 const REGISTRIES: [&str; 4] = [
     "notes/Archive/Plan.md",
@@ -49,16 +106,25 @@ fn place(root: &Path, paths: &[&str]) {
     }
 }
 
+fn untested_criterion(root: &Path, place: &str) -> PathBuf {
+    let path = card(root, place, "");
+    edit(&path, AC1_ROW, &format!("{AC1_ROW}{AC2}"));
+    path
+}
+
 #[test]
-fn initialized_memory_accepts_a_card() {
+fn initialized_memory_checks_its_cards() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let initialized = invoke(&root, &["init", "--key", "RIG", "--skills", "guides"]);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     assert!(root.join("guides/edit-backlog/SKILL.md").is_file());
     accepts(&root);
-    card(&root, "Ledger/Backlog/RIG-1.md", "");
+    let path = card(&root, "Ledger/Backlog/RIG-1.md", "");
     accepts(&root);
+    edit(&path, OUT_OF_SCOPE, "");
+    let refusal = "Ledger/Backlog/RIG-1.md: a card needs the section Out of scope";
+    rejects(&root, CHECK, refusal);
 }
 
 #[test]
@@ -73,7 +139,8 @@ fn misplaced_cards_are_refused_by_name() {
 #[test]
 fn a_card_directory_holds_its_card_and_materials() {
     let (_temp, root) = consumer();
-    card(&root, "notes/Plan/RIG-207/RIG-207.md", "");
+    let path = card(&root, "notes/Plan/RIG-207/RIG-207.md", "");
+    append(&path, "\n## Materials\n\n- assets/plot.svg — reference\n");
     for material in ["assets/plot.svg", "results/delivery.md", "scenarios.md"] {
         let path = format!("notes/Plan/RIG-207/{material}");
         write(&root, &path, "Material.\n");
@@ -88,6 +155,73 @@ fn card_text_is_checked() {
         let path = card(&root, "notes/Backlog/RIG-1.md", "");
         edit(&path, before, after);
         rejects(&root, CHECK, diagnostic);
+    }
+}
+
+#[test]
+fn each_asset_of_a_card_is_named_in_its_materials() {
+    let (_temp, root) = consumer();
+    let path = card(&root, "notes/Backlog/RIG-1/RIG-1.md", "");
+    write(&root, "notes/Backlog/RIG-1/assets/mockup.png", "Mockup.\n");
+    let refusal = "notes/Backlog/RIG-1/RIG-1.md: Materials names no assets/mockup.png; list it as - assets/mockup.png — requirement or - assets/mockup.png — reference";
+    rejects(&root, CHECK, refusal);
+    append(
+        &path,
+        "\n## Materials\n\n- assets/mockup.png — requirement\n",
+    );
+    accepts(&root);
+}
+
+#[test]
+fn a_card_with_open_questions_does_not_enter_the_plan() {
+    let (_temp, root) = consumer();
+    append(&card(&root, "notes/Plan/RIG-1.md", ""), OPEN);
+    let refusal = "notes/Plan/RIG-1.md: a card enters Plan/ only without the section Open";
+    rejects(&root, CHECK, refusal);
+}
+
+#[test]
+fn a_criterion_without_a_scenario_keeps_its_card_out_of_the_plan() {
+    let (_temp, root) = consumer();
+    untested_criterion(&root, "notes/Backlog/RIG-1.md");
+    accepts(&root);
+    untested_criterion(&root, "notes/Plan/RIG-2.md");
+    rejects(&root, CHECK, "notes/Plan/RIG-2.md: AC2 has no scenario");
+}
+
+#[test]
+fn the_scenarios_of_a_criterion_may_lie_in_its_scenarios_file() {
+    let (_temp, root) = consumer();
+    untested_criterion(&root, "notes/Plan/RIG-1/RIG-1.md");
+    write(&root, "notes/Plan/RIG-1/scenarios.md", AC2_ROWS);
+    accepts(&root);
+}
+
+#[test]
+fn readiness_is_checked_when_a_card_enters_the_plan() {
+    let (_temp, root) = committed();
+    let waiting = card(&root, "notes/Backlog/RIG-1.md", "");
+    let planned = card(&root, "notes/Plan/RIG-2.md", "");
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-qm", "cards"]);
+    append(&waiting, OPEN);
+    append(&planned, OPEN);
+    accepts(&root);
+    fs::rename(&waiting, root.join("notes/Plan/RIG-1.md")).unwrap();
+    let refusal = "notes/Plan/RIG-1.md: a card enters Plan/ only without the section Open";
+    rejects(&root, CHECK, refusal);
+}
+
+#[test]
+fn only_the_archive_keeps_cards_in_the_prior_sections() {
+    for (place, extra, diagnostic) in LAYOUTS {
+        let (_temp, root) = consumer();
+        let text = format!("# RIG-1 — Explain slow checks\n\n{PRIOR}{extra}");
+        write(&root, place, &text);
+        match diagnostic {
+            None => accepts(&root),
+            Some(diagnostic) => rejects(&root, CHECK, diagnostic),
+        }
     }
 }
 

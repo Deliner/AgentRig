@@ -1,22 +1,66 @@
 // DECISION: D020
 // DECISION: D215
 // DECISION: D236
-use super::{format, invariant_history, revision_memory::Snapshot, source::Sources};
+// DECISION: D245
+use super::{cards::PLAN, format, invariant_history, revision_memory::Snapshot, source::Sources};
 use crate::project_config::Context;
 use crate::shared::fs_with_context as fs;
+use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result, ensure};
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::Path,
+};
+
+#[derive(Default)]
+pub struct Committed {
+    pub decisions: HashSet<String>,
+    pub planned: BTreeSet<String>,
+}
+struct Revisions {
+    parents: Vec<String>,
+    fork: Option<String>,
+}
 
 pub fn check(
     context: &Context,
     root: &Path,
     candidate: Option<&str>,
     sources: &mut Sources,
-) -> Result<HashSet<String>> {
-    let Some(repository) = crate::shared::vcs::Repository::discover(root)? else {
-        return Ok(HashSet::new());
+) -> Result<Committed> {
+    let Some(repository) = Repository::discover(root)? else {
+        return Ok(Committed::default());
     };
-    let (mut revisions, tip) = match candidate {
+    let Revisions { parents, fork } = revisions(context, &repository, candidate)?;
+    let unlisted = fork.as_ref().filter(|fork| !parents.contains(fork));
+    let mut committed = Committed::default();
+    let mut at_fork = None;
+    for revision in parents.iter().chain(unlisted) {
+        let mut prior = Snapshot::load(context, &repository, revision)?;
+        committed
+            .decisions
+            .extend(check_revision(context, &mut prior)?);
+        let parent = parents.contains(revision);
+        if parent {
+            committed.planned.extend(prior.names(PLAN));
+        }
+        let forked = fork.as_ref().is_some_and(|fork| fork == revision);
+        if forked {
+            at_fork = Some(prior);
+        }
+    }
+    if let Some(prior) = at_fork {
+        invariant_history::check(context, prior, sources)?;
+    }
+    Ok(committed)
+}
+
+fn revisions(
+    context: &Context,
+    repository: &Repository<'_>,
+    candidate: Option<&str>,
+) -> Result<Revisions> {
+    let (parents, tip) = match candidate {
         Some(revision) => (repository.parents(revision)?, Some(revision.to_owned())),
         None => {
             let head = repository.head()?;
@@ -27,25 +71,7 @@ pub fn check(
         Some(tip) => repository.fork(&context.config.git, &tip)?,
         None => None,
     };
-    let unlisted = fork
-        .as_ref()
-        .filter(|fork| !revisions.contains(fork))
-        .cloned();
-    revisions.extend(unlisted);
-    let mut committed = HashSet::new();
-    let mut at_fork = None;
-    for revision in &revisions {
-        let mut prior = Snapshot::load(context, &repository, revision)?;
-        committed.extend(check_revision(context, &mut prior)?);
-        let forked = fork.as_ref().is_some_and(|fork| fork == revision);
-        if forked {
-            at_fork = Some(prior);
-        }
-    }
-    if let Some(prior) = at_fork {
-        invariant_history::check(context, prior, sources)?;
-    }
-    Ok(committed)
+    Ok(Revisions { parents, fork })
 }
 
 fn check_revision(context: &Context, prior: &mut Snapshot<'_>) -> Result<Vec<String>> {

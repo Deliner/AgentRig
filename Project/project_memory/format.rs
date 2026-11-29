@@ -221,6 +221,11 @@ pub fn sections_of(source: &str, path: &Path, required: &[&str]) -> Result<()> {
     );
     Ok(())
 }
+pub fn number(digits: &str) -> Option<u32> {
+    let number: u32 = digits.parse().ok()?;
+    let canonical = number.to_string() == digits;
+    canonical.then_some(number)
+}
 pub fn target(context: &Context, memory: &Path, value: &str) -> Result<PathBuf> {
     ensure!(
         !Path::new(value).is_absolute(),

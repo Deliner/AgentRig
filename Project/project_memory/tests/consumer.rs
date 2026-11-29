@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 const MEMORY_CHECK: &str = "- id: memory\n  kind: memory\n  skill: guides/repair/SKILL.md\n";
 const HEADINGS: [&str; 3] = ["Decision", "Reasons", "Alternatives"];
-const CARD: &str = "## Context\n\nA check appeared slow.\n\n## Proposal\n\nShow which check takes the time.\n\n## Expected benefit\n\nLocate avoidable delays.\n";
+const CARD: &str = "## Goal\n\nLocate avoidable delays.\n\n## Criteria\n\n### AC1. Show which check takes the time\n\n| Given | When | Then |\n| --- | --- | --- |\n| a slow check | the gate runs | its time is shown |\n\n## Out of scope\n\nSpeeding the checks up.\n";
 
 pub fn card(root: &Path, place: &str, preamble: &str) -> PathBuf {
     let path = root.join(place);

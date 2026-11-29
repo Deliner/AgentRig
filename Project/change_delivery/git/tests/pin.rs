@@ -7,7 +7,7 @@ use std::{
 };
 
 const PIN: &str = "stable.txt";
-const SECTIONS: &str = "## Context\n\nA runtime waits.\n\n## Proposal\n\nPin it.\n\n## Expected benefit\n\nThe rig runs it.\n";
+const SECTIONS: &str = "## Goal\n\nThe rig runs a waiting runtime.\n\n## Criteria\n\n### AC1. Pin the runtime\n\n| Given | When | Then |\n| --- | --- | --- |\n| a runtime waits | it is pinned | the rig runs it |\n\n## Out of scope\n\nBuilding the runtime.\n";
 const PROPOSED: &str = ".cache/runtime/proposal/stable.txt";
 const INSTALLED: &str = ".git/installed";
 const INSTALLER: &str = r#"setup:
