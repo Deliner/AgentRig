@@ -272,7 +272,10 @@ const THROUGH_ENTRY: [&[(&str, &str)]; 9] = [
     &[
         (COURSE, OPENED),
         TERRAIN,
-        (GAME, "pub fn spot() -> course::Point { course::Point }\n"),
+        (
+            GAME,
+            "pub fn spot() -> course::Point { course::Point::default() }\n",
+        ),
     ],
     &[
         (COURSE, OPENED),

@@ -2,32 +2,28 @@
 
 ## Focus
 
-RIG-222, VAC 1: a name another crate's root opens with `pub use` is charged to that root (entry), not to the file
-that defines it.
+RIG-222, final VAC: acceptance in results/, card moved to Archive, glossary entry 8 shortened as the user agreed,
+AC1 row 4 test case written as `course::Point::default()`.
 
 ## Workspace
 
 Branch: feature/RIG-222-crate-entry
-Revision: bdb1612
-Uncommitted and kept out of this VAC: Backlog drafts RIG-216..RIG-221 and Ledger/Glossary.md (awaits user
-agreement on shortening entry 8, which exceeds 120 characters).
+Revision: 4a4f8bc
+Uncommitted and kept out: Backlog drafts RIG-216..RIG-221.
 
 ## Progress
 
-- use_aliases.rs: Query asks as `Asker::File` or `Asker::OtherCrate`; `Rust::exported` resolves a path as another
-  crate does, so every `pub use` is a facade; a foreign name keeps resolving for validation.
-- analysis.rs `linked`: files come only from the first local crate; a foreign name opened there charges its root.
-- entry_bypass.rs: test of AC1-AC3 with findings and `lint-edges` targets; coupling.rs `edges` opened to siblings.
+- VAC 1 (`4a4f8bc`): cross-crate names opened by a crate root are charged to that root.
+- This VAC: archive with results/acceptance.md and results/delivery.md; Glossary.md with six agreed entries.
 
 ## Verification
 
-- `just test structural_lint::`: 361 passed (includes the crate-cycle row of crates.rs).
-- `just lint`: only glossary-width on Ledger/Glossary.md:8, outside this VAC.
+- `just test a_name_another_crate_root_opens`: passed after the row 4 change; `just run rustfmt`: clean.
 
 ## Blockers
 
-None for this VAC.
+None.
 
 ## Next action
 
-Commit VAC 1; agree the glossary wording; final VAC: glossary, results/ per AC, archive, propose-pin.
+Commit; `just propose-pin HEAD` (user `! just approve` if consent is absent); commit the pin; `just feature-merge`.
