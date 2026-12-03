@@ -1,7 +1,9 @@
 // DECISION: D228
 use super::measured::measured;
+use crate::structural_lint::tests::architecture::coupling::edges;
 use crate::structural_lint::tests::architecture::{Consumer, Language};
-use std::fs;
+use serde_json::Value;
+use std::{collections::BTreeSet, fs};
 
 const RULE: &str = "entry-bypass";
 
@@ -213,6 +215,115 @@ fn a_directory_without_an_entry_is_closed_to_every_outside_use() {
     let found = found(&measured(Language::Python, RULE, &files));
     let closed = "src/app/__init__.py:1 uses src/tools/helper.py inside src/tools, which has no entry mod.rs, lib.rs, main.rs or __init__.py";
     assert_eq!(found, [closed]);
+}
+
+const CRATES: &str = "rust_roots: [src/game/mod.rs, src/course/mod.rs, src/third/mod.rs]
+      rust_crates:
+        game: src/game/mod.rs
+        course: src/course/mod.rs
+        third: src/third/mod.rs";
+
+const THIRD: [(&str, &str); 2] = [
+    ("src/third/mod.rs", "mod inner;\npub use inner::Point;\n"),
+    ("src/third/inner.rs", "pub struct Point;\n"),
+];
+
+const TERRAIN: (&str, &str) = (
+    "src/course/terrain.rs",
+    "pub struct Point;\npub struct Ground;\n",
+);
+
+const OPENED: &str = "mod terrain;\npub use terrain::Point;\n";
+
+fn crates(files: &[(&str, &str)]) -> (Vec<String>, BTreeSet<String>) {
+    let files: Vec<_> = THIRD.iter().chain(files).copied().collect();
+    let consumer = measured(Language::Rust, RULE, &files);
+    consumer.configure("rust_roots: [src/lib.rs]", CRATES);
+    let graph: Value = serde_json::from_str(&edges(&consumer, &["src/game", "--json"])).unwrap();
+    let outgoing = graph["rules"][0]["outgoing"].as_object().unwrap();
+    let uses = outgoing.values().flat_map(|uses| uses.as_array().unwrap());
+    let targets = uses.map(|used| {
+        let (_, target) = used.as_str().unwrap().rsplit_once(" uses ").unwrap();
+        target.to_owned()
+    });
+    (found(&consumer), targets.collect())
+}
+
+fn only(file: &str) -> BTreeSet<String> {
+    BTreeSet::from([file.to_owned()])
+}
+
+const GAME: &str = "src/game/mod.rs";
+
+const COURSE: &str = "src/course/mod.rs";
+
+const THROUGH_ENTRY: [&[(&str, &str)]; 9] = [
+    &[(COURSE, OPENED), TERRAIN, (GAME, "use course::Point;\n")],
+    &[
+        (COURSE, "mod terrain;\npub use terrain::{Ground, Point};\n"),
+        TERRAIN,
+        (GAME, "use course::{Ground, Point};\n"),
+    ],
+    &[
+        (COURSE, "mod terrain;\npub use terrain::Point as Spot;\n"),
+        TERRAIN,
+        (GAME, "use course::Spot;\n"),
+    ],
+    &[
+        (COURSE, OPENED),
+        TERRAIN,
+        (GAME, "pub fn spot() -> course::Point { course::Point }\n"),
+    ],
+    &[
+        (COURSE, OPENED),
+        TERRAIN,
+        (
+            GAME,
+            "pub fn spot() -> ::course::Point { ::course::Point }\n",
+        ),
+    ],
+    &[
+        (COURSE, OPENED),
+        TERRAIN,
+        (
+            GAME,
+            "use course as c;\npub fn spot() -> c::Point { c::Point }\n",
+        ),
+    ],
+    &[
+        (COURSE, OPENED),
+        TERRAIN,
+        (GAME, "mod flight;\n"),
+        ("src/game/flight.rs", "use course::Point;\n"),
+    ],
+    &[
+        (COURSE, "pub use third::Point;\n"),
+        (GAME, "use course::Point;\n"),
+    ],
+    &[
+        (COURSE, OPENED),
+        (
+            "src/course/terrain/mod.rs",
+            "mod shape;\npub use shape::Point;\n",
+        ),
+        ("src/course/terrain/shape.rs", "pub struct Point;\n"),
+        (GAME, "use course::Point;\n"),
+    ],
+];
+
+#[test]
+fn a_name_another_crate_root_opens_is_used_through_that_entry() {
+    for files in THROUGH_ENTRY {
+        assert_eq!(crates(files), (Vec::new(), only(COURSE)), "{files:?}");
+    }
+    let bypass = [
+        (COURSE, "pub mod terrain;\n"),
+        TERRAIN,
+        (GAME, "use course::terrain::Point;\n"),
+    ];
+    let terrain = "src/course/terrain.rs";
+    let past_entry = past(&format!("{GAME}:1"), terrain, COURSE);
+    assert_eq!(crates(&bypass), (vec![past_entry], only(terrain)));
 }
 
 #[test]

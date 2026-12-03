@@ -74,7 +74,7 @@ fn located(consumer: &Consumer, separator: &str) -> Vec<(String, Option<usize>, 
         .collect()
 }
 
-fn edges(consumer: &Consumer, args: &[&str]) -> String {
+pub(super) fn edges(consumer: &Consumer, args: &[&str]) -> String {
     let command = [&["lint-edges", "--config", "lint.yaml"], args].concat();
     let result = invoke(&consumer.root, &command);
     assert_eq!(result.code, Some(0), "{}", result.output());

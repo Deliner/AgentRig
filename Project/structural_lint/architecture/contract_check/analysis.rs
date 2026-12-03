@@ -218,6 +218,7 @@ impl<'a> Resolvers<'a> {
             let Some(root) = self.crates.get(name) else {
                 break;
             };
+            let entering = visiting.is_empty();
             ensure!(
                 visiting.insert(reference.to_owned()),
                 "cyclic local Rust crate reference: {reference}"
@@ -233,14 +234,13 @@ impl<'a> Resolvers<'a> {
                 true => "crate".into(),
                 false => format!("crate::{suffix}"),
             };
-            let next = resolver.resolve(
-                root,
-                &Target::RustPath {
-                    path,
-                    scope: Vec::new(),
-                },
-            )?;
-            result.files.extend(next.files);
+            let next = resolver.exported(&path)?;
+            if entering {
+                let opened_elsewhere = next.external.is_some().then(|| root.clone());
+                result
+                    .files
+                    .extend(next.files.into_iter().chain(opened_elsewhere));
+            }
             result.external = next.external;
         }
         Ok(result)
