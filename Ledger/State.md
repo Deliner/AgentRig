@@ -2,23 +2,21 @@
 
 ## Focus
 
-RIG-222, final VAC: acceptance in results/, card moved to Archive, glossary entry 8 shortened as the user agreed,
-AC1 row 4 test case written as `course::Point::default()`.
+RIG-222, pin VAC: commit the runtime pin b854ffe that the user approved with `just approve`.
 
 ## Workspace
 
 Branch: feature/RIG-222-crate-entry
-Revision: 4a4f8bc
+Revision: b854ffe
 Uncommitted and kept out: Backlog drafts RIG-216..RIG-221.
 
 ## Progress
 
-- VAC 1 (`4a4f8bc`): cross-crate names opened by a crate root are charged to that root.
-- This VAC: archive with results/acceptance.md and results/delivery.md; Glossary.md with six agreed entries.
+- `4a4f8bc` fix, `b854ffe` acceptance and archive; `just approve` installed b854ffe and wrote stable.txt.
 
 ## Verification
 
-- `just test a_name_another_crate_root_opens`: passed after the row 4 change; `just run rustfmt`: clean.
+- Gate of `b854ffe` passed (569 tests, lint, memory, rustfmt).
 
 ## Blockers
 
@@ -26,4 +24,4 @@ None.
 
 ## Next action
 
-Commit; `just propose-pin HEAD` (user `! just approve` if consent is absent); commit the pin; `just feature-merge`.
+Commit tooling/distribution/stable.txt; run `just feature-merge`.
