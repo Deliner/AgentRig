@@ -1,6 +1,6 @@
 use super::module_tree::normalize;
 use super::resolver::Rust;
-use super::use_aliases::{Located, Query};
+use super::use_aliases::{Asker, Located, Query};
 use crate::structural_lint::architecture::extraction::RustMacro;
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
@@ -107,7 +107,7 @@ impl Rust<'_> {
             .get(scope)
             .context("Rust module scope is unresolved")?;
         let mut query = Query {
-            source: &module.file,
+            asker: Asker::File(&module.file),
             written: scope.to_vec(),
             visiting: BTreeSet::new(),
         };

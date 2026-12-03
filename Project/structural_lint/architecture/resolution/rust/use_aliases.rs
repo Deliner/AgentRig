@@ -10,20 +10,49 @@ pub(super) enum Located {
     External(String),
 }
 
+pub(super) enum Asker<'a> {
+    File(&'a Path),
+    OtherCrate,
+}
+
+impl Asker<'_> {
+    fn stops_at_item(&self, facade: &Path) -> bool {
+        match self {
+            Self::File(source) => *source != facade,
+            Self::OtherCrate => true,
+        }
+    }
+
+    fn stops_at_external(&self, facade: &Path) -> bool {
+        match self {
+            Self::File(source) => *source != facade,
+            Self::OtherCrate => false,
+        }
+    }
+}
+
 pub(super) struct Query<'a> {
-    pub(super) source: &'a Path,
+    pub(super) asker: Asker<'a>,
     pub(super) written: Vec<String>,
     pub(super) visiting: BTreeSet<Vec<String>>,
 }
 
 impl Rust<'_> {
+    pub fn exported(&self, path: &str) -> Result<Resolved> {
+        self.asked(path, &[], Asker::OtherCrate)
+    }
+
     pub(super) fn path_result(&self, path: &str, scope: &[String]) -> Result<Resolved> {
         let module = self
             .modules
             .get(scope)
             .context("Rust module scope is unresolved")?;
+        self.asked(path, scope, Asker::File(&module.file))
+    }
+
+    fn asked(&self, path: &str, scope: &[String], asker: Asker<'_>) -> Result<Resolved> {
         let mut query = Query {
-            source: &module.file,
+            asker,
             written: scope.to_vec(),
             visiting: BTreeSet::new(),
         };
@@ -201,7 +230,7 @@ impl Rust<'_> {
         match imported {
             Located::Module(module) => self.walk(module, suffix, query),
             Located::Item(module) => {
-                let through_facade = self.modules[owner].file != query.source;
+                let through_facade = query.asker.stops_at_item(&self.modules[owner].file);
                 let boundary = if through_facade {
                     owner.to_vec()
                 } else {
@@ -210,7 +239,7 @@ impl Rust<'_> {
                 Ok(Located::Item(boundary))
             }
             Located::External(path) => {
-                let through_facade = self.modules[owner].file != query.source;
+                let through_facade = query.asker.stops_at_external(&self.modules[owner].file);
                 if through_facade {
                     return Ok(Located::Item(owner.to_vec()));
                 }
