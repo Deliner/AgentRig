@@ -2,31 +2,28 @@
 
 ## Focus
 
-RIG-216 AC6 and the full-refresh stop text of AC8: a checkpoint passes only after a `Reassessed:` line of the agent.
+Maintenance on the user's word while RIG-216 waits for answers: remove the catalog command `codex`.
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: ef06f05c0c1946ead90be137b9d144b3a723a1bf
+Revision: 53977c27f1077f6b622f118c3c16c2e7e328af30
 
 ## Progress
 
-AC4 (without this repository's memory routes), AC5, AC8 (without the full-refresh stop) and AC9 are committed.
-This VAC implements AC6 and the full-refresh stop of AC8 in Project/agent_hooks and records D249. AC6 row 2 holds
-only on the retry after the one carrying the line in Claude Code, so it is not yet accepted.
+AC4 (without this repository's memory routes), AC5, AC6 (as D249, reading the conversation record), AC8 and AC9 are
+committed in 53977c2. This VAC deletes `codex` from .agentrig/commands.yaml; nothing else referred to it.
 
 ## Verification
 
-just test: 673 passed. just lint and rustfmt check passed. The Codex conversation record was not checked live.
+The commit gate of this VAC.
 
 ## Blockers
 
-AC3 waits for the user: under an outer macOS sandbox that denies writes, a child cannot apply another profile
-(`sandbox_apply: Operation not permitted`, exit 71), so wrapping `just test`, `just candidate` or Codex breaks their
-own sandboxes.
-AC6 row 2 waits for the user: Claude Code writes the message of a call to the transcript after the PreToolUse hook,
-so a line written together with the retry is seen only by the following retry.
+RIG-216 waits for the user: whether `just reassess` replaces the `Reassessed:` line in AC6, and whether commands that
+create sandboxes of their own (`test`, `candidate` here) run without the write denial of AC3, because a macOS sandbox
+that denies writes lets no child apply another profile (`sandbox_apply: Operation not permitted`, exit 71).
 
 ## Next action
 
-Ask the user about AC3 and AC6 row 2, then implement AC2 and AC7, and AC3 by the answer.
+Get both answers, change the card, then implement AC6, AC2, AC7 and AC3.
