@@ -2,6 +2,7 @@
 use super::{DECISION, committed, installed, read, start};
 use crate::shared::testing::{configure, edit_yaml, git, invoke};
 use serde_json::{Value, json};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::{fs, path::Path};
 
 const CATALOG: &str = ".agentrig/commands.yaml";
@@ -96,19 +97,29 @@ fn approve_applies_a_valid_proposal_and_restores_the_files_after_an_invalid_one(
     let (_temp, root) = installed();
     start(&root, "proposal");
     let original = read(&root, CATALOG);
+    let catalog = root.join(CATALOG);
+    let inode = || fs::metadata(&catalog).unwrap().ino();
+    let mode = || fs::metadata(&catalog).unwrap().permissions().mode();
+    let permissions = mode();
     let proposed = root.join(PROPOSAL).join(CATALOG);
     fs::create_dir_all(proposed.parent().unwrap()).unwrap();
     fs::write(&proposed, "read:\n  argv: []\n").unwrap();
+    let before = fs::File::open(&catalog).unwrap();
     let invalid = invoke(&root, &["approve"]);
     assert_ne!(invalid.code, Some(0), "{}", invalid.output());
     assert!(invalid.stderr.contains("restored"), "{}", invalid.stderr);
     assert_eq!(read(&root, CATALOG), original);
+    assert_ne!(inode(), before.metadata().unwrap().ino());
+    assert_eq!(mode(), permissions);
     assert!(proposed.exists());
     let extended = format!("{original}{ADDED}");
     fs::write(&proposed, &extended).unwrap();
+    let before = fs::File::open(&catalog).unwrap();
     let applied = invoke(&root, &["approve"]);
     assert_eq!(applied.code, Some(0), "{}", applied.output());
     assert_eq!(read(&root, CATALOG), extended);
+    assert_ne!(inode(), before.metadata().unwrap().ino());
+    assert_eq!(mode(), permissions);
     assert!(!root.join(PROPOSAL).exists());
     let accepted = committed(&root, "proposed");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());

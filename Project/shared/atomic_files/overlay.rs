@@ -1,4 +1,5 @@
-use crate::shared::fs_with_context::{self as fs, present};
+use super::replacement::replace_with_permissions;
+use crate::shared::fs_with_context::{self as fs, Permissions, present};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
@@ -9,7 +10,12 @@ pub struct Overlay<'a> {
 
 struct Original {
     path: PathBuf,
-    content: Option<Vec<u8>>,
+    saved: Option<Saved>,
+}
+
+struct Saved {
+    content: Vec<u8>,
+    permissions: Permissions,
 }
 
 pub struct Applied {
@@ -25,8 +31,14 @@ impl Overlay<'_> {
         };
         for relative in files(self.mirror)? {
             let path = self.root.join(&relative);
-            let content = present(fs::read(&path))?;
-            let original = Original { path, content };
+            let saved = match present(fs::read(&path))? {
+                Some(content) => Some(Saved {
+                    content,
+                    permissions: fs::metadata(&path)?.permissions(),
+                }),
+                None => None,
+            };
+            let original = Original { path, saved };
             let written = replace(&original, &self.mirror.join(&relative));
             applied.originals.push(original);
             if let Err(error) = written {
@@ -52,8 +64,10 @@ impl Overlay<'_> {
 impl Applied {
     pub fn restore(self) -> Result<()> {
         for original in self.originals {
-            match original.content {
-                Some(content) => fs::write(&original.path, content)?,
+            match original.saved {
+                Some(saved) => {
+                    replace_with_permissions(&original.path, &saved.content, saved.permissions)?;
+                }
                 None => {
                     present(fs::remove_file(&original.path))?;
                 }
@@ -77,12 +91,11 @@ fn replace(original: &Original, source: &Path) -> Result<()> {
         .parent()
         .ok_or_else(|| anyhow::anyhow!("overlay path has no parent"))?;
     fs::create_dir_all(parent)?;
-    fs::write(&original.path, fs::read(source)?)?;
-    let created = original.content.is_none();
-    if created {
-        fs::set_permissions(&original.path, fs::metadata(source)?.permissions())?;
-    }
-    Ok(())
+    let permissions = match &original.saved {
+        Some(saved) => saved.permissions.clone(),
+        None => fs::metadata(source)?.permissions(),
+    };
+    replace_with_permissions(&original.path, &fs::read(source)?, permissions)
 }
 
 fn files(mirror: &Path) -> Result<Vec<PathBuf>> {

@@ -1,5 +1,7 @@
 use super::{Overlay, digest, load_json, save_json};
 use std::fs;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::path::Path;
 
 #[test]
 fn fingerprints_are_lowercase_sha256_hex_of_the_content() {
@@ -63,6 +65,57 @@ fn an_overlay_restores_replaced_and_created_files_or_commits_by_removing_its_mir
         "created"
     );
     assert!(!mirror.exists());
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+fn inode(path: &Path) -> u64 {
+    fs::metadata(path).unwrap().ino()
+}
+
+fn written(path: &Path, content: &str, mode: u32) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[test]
+fn an_overlay_puts_every_file_as_a_new_file_with_kept_or_proposed_permissions() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, mirror) = (temp.path().join("root"), temp.path().join("mirror"));
+    let [tool, settings, added] = ["bin/tool", "settings.yaml", "new/run"];
+    written(&root.join(tool), "old tool", 0o755);
+    written(&root.join(settings), "old settings", 0o644);
+    written(&mirror.join(tool), "new tool", 0o600);
+    written(&mirror.join(settings), "new settings", 0o600);
+    written(&mirror.join(added), "created", 0o755);
+    let overlay = Overlay {
+        mirror: &mirror,
+        root: &root,
+    };
+    let kept = [(tool, 0o755), (settings, 0o644)];
+    let original = kept.map(|(path, _)| inode(&root.join(path)));
+    let applied = overlay.apply().unwrap();
+    let replaced = kept.map(|(path, _)| inode(&root.join(path)));
+    for ((path, permissions), (before, after)) in kept.iter().zip(original.iter().zip(&replaced)) {
+        assert_ne!(before, after, "{path}");
+        assert_eq!(mode(&root.join(path)), *permissions, "{path}");
+    }
+    assert_eq!(fs::read_to_string(root.join(tool)).unwrap(), "new tool");
+    assert_eq!(mode(&root.join(added)), 0o755);
+    applied.restore().unwrap();
+    for ((path, permissions), after) in kept.iter().zip(&replaced) {
+        assert_ne!(inode(&root.join(path)), *after, "{path}");
+        assert_eq!(mode(&root.join(path)), *permissions, "{path}");
+    }
+    assert_eq!(fs::read_to_string(root.join(tool)).unwrap(), "old tool");
+    assert_eq!(
+        fs::read_to_string(root.join(settings)).unwrap(),
+        "old settings"
+    );
+    assert!(!root.join(added).exists());
 }
 
 #[test]
