@@ -2,20 +2,19 @@
 
 ## Focus
 
-RIG-216, still in Backlog: apply the answers the user accepted for the blind reading.
-Implementation has not started; the card is not in Plan.
+RIG-216: the user moved the card to Plan and asked to execute it.
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: 73d5266ca6fe32025ae870a205e4bdea5344f662
-Cards RIG-217 to RIG-221, RIG-226 and RIG-227 stay untracked outside this VAC.
+Revision: 58c86e2ea3d0b52eea430923dd778f5dd95e84eb
+Cards RIG-217 to RIG-221, RIG-226 and RIG-227 stay untracked outside this task.
 
 ## Progress
 
-VAC: record in Ledger/Backlog/RIG-216.md both skills for a Decisions edit, the end of a reading mark, the launchers
-under write denial, declared writes by route kind, the refusal message, the Reassessed line and full refresh, and
-that protected files stay closed and messages add no new stops.
+VAC: add the three answers to the second blind reading (git under write denial, hint wording for checks and session
+start, own wording for protected files) and move the card to Plan. On the user's word no third reading is run.
+Product implementation has not started.
 
 ## Verification
 
@@ -23,8 +22,8 @@ The commit gate checks this VAC.
 
 ## Blockers
 
-Entry into Plan waits for a new blind reading of the changed text and the user's confirmation on it.
+None known.
 
 ## Next action
 
-Run the blind reading with a fresh subagent and show its whole answer to the user.
+Read the owners in Project (agent_hooks, command launchers, sandbox) and choose the first product VAC.
