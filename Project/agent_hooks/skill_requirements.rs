@@ -2,7 +2,7 @@
 use super::input::text;
 use super::responses::{Event, context, deny};
 use crate::project_config::{Context, RouteEvent};
-use crate::shared::diagnostics::skill_name;
+use crate::shared::diagnostics::{Force, SkillCall, explanation};
 use crate::shared::paths::{globs, literal};
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -134,40 +134,55 @@ pub struct Answer {
     pub found: Vec<Occurrence>,
     pub notes: Vec<String>,
 }
+struct Demanded<'a> {
+    calls: Vec<SkillCall>,
+    stopped: Vec<&'a str>,
+}
+fn demanded<'a>(configured: &Context, found: &'a mut [Occurrence]) -> Demanded<'a> {
+    let routes = &configured.config.hooks.routes;
+    found.sort_by(|left, right| (left.route, &left.reason).cmp(&(right.route, &right.reason)));
+    let found: &'a [Occurrence] = found;
+    let same_skill = |left: &Occurrence, right: &Occurrence| {
+        routes[left.route].skill == routes[right.route].skill
+    };
+    let mut calls = Vec::new();
+    let mut stopped = Vec::new();
+    for group in found.chunk_by(same_skill) {
+        // DECISION: D213
+        let required = group.iter().any(|item| routes[item.route].block);
+        let enforcement = if required {
+            stopped.extend(group.iter().map(|item| item.reason.as_str()));
+            Enforcement::Required
+        } else {
+            Enforcement::Guidance
+        };
+        calls.push(requirement(configured, group, enforcement));
+    }
+    stopped.sort_unstable();
+    stopped.dedup();
+    Demanded { calls, stopped }
+}
 impl Answer {
     pub fn output(mut self, configured: &Context, tool: &str) -> Option<Value> {
-        let routes = &configured.config.hooks.routes;
-        self.found
-            .sort_by(|left, right| (left.route, &left.reason).cmp(&(right.route, &right.reason)));
-        let mut blocking = self.discipline.is_some();
-        let mut lines: Vec<String> = self.discipline.into_iter().collect();
-        let same_skill = |left: &Occurrence, right: &Occurrence| {
-            routes[left.route].skill == routes[right.route].skill
+        let Demanded { calls, stopped } = demanded(configured, &mut self.found);
+        let routed = !stopped.is_empty();
+        let blocking = routed || self.discipline.is_some();
+        let force = if routed { Force::Stop } else { Force::Hint };
+        let explained = explained(&calls, force);
+        let verdict = match (blocking, explained.is_some()) {
+            (true, _) => Verdict::Stops,
+            (false, true) => Verdict::Suggests,
+            (false, false) => Verdict::Allows,
         };
-        for group in self.found.chunk_by(same_skill) {
-            // DECISION: D213
-            let required = group.iter().any(|item| routes[item.route].block);
-            blocking |= required;
-            let enforcement = if required {
-                Enforcement::Required
-            } else {
-                Enforcement::Guidance
-            };
-            lines.push(requirement(configured, group, enforcement));
-        }
-        lines.extend(self.notes);
-        let silent = lines.is_empty();
+        let status = verdict.status(tool, &stopped);
+        let mut parts: Vec<String> = self.discipline.into_iter().collect();
+        parts.extend(explained);
+        parts.extend(self.notes);
+        let silent = parts.is_empty();
         if silent {
             return None;
         }
-        let status = if blocking {
-            format!(
-                "AgentRig stopped this {tool} call before it ran. Apply the requirements below in order, then retry the same call; a required skill stops it until its `just skill` command has run in this context window."
-            )
-        } else {
-            format!("AgentRig allowed this {tool} call. Apply the guidance below to the change.")
-        };
-        let message = format!("{status}\n\n{}", lines.join("\n\n"));
+        let message = format!("{status}\n\n{body}", body = parts.join("\n\n"));
         Some(if blocking {
             deny(&message)
         } else {
@@ -189,12 +204,38 @@ impl Enforcement {
         }
     }
 }
-fn requirement(configured: &Context, group: &[Occurrence], enforcement: Enforcement) -> String {
+// DECISION: D248
+fn explained(calls: &[SkillCall], force: Force) -> Option<String> {
+    let then = match force {
+        Force::Stop => "work accordingly and retry the call",
+        Force::Hint | Force::Protected => "work accordingly",
+    };
+    let named = !calls.is_empty();
+    named.then(|| explanation(calls, force, then))
+}
+#[derive(Clone, Copy)]
+enum Verdict {
+    Stops,
+    Suggests,
+    Allows,
+}
+impl Verdict {
+    fn status(self, tool: &str, stopped: &[&str]) -> String {
+        let what = match stopped {
+            [] => ". Apply what follows, then retry the same call".to_owned(),
+            reasons => format!(": {}", reasons.join("; ")),
+        };
+        match self {
+            Self::Stops => format!("AgentRig stopped this {tool} call before it ran{what}."),
+            Self::Suggests => format!("AgentRig suggests a skill for this {tool} call."),
+            Self::Allows => format!("AgentRig allowed this {tool} call."),
+        }
+    }
+}
+fn requirement(configured: &Context, group: &[Occurrence], enforcement: Enforcement) -> SkillCall {
     let routes = &configured.config.hooks.routes;
     // DECISION: D188
-    let configured_skill = &routes[group[0].route].skill;
-    let skill = configured.caller.skill(configured_skill);
-    let name = skill_name(configured_skill);
+    let skill = configured.caller.skill(&routes[group[0].route].skill);
     let mut reasons: Vec<&str> = group.iter().map(|item| item.reason.as_str()).collect();
     reasons.dedup();
     let mut sources: Vec<String> = group
@@ -203,9 +244,10 @@ fn requirement(configured: &Context, group: &[Occurrence], enforcement: Enforcem
         .collect();
     sources.dedup();
     let kind = enforcement.label();
-    format!(
-        "- {kind}: run `just skill {name}` and apply {skill} for {reasons}. Source: {sources}.",
+    let note = format!(
+        "{kind} for {reasons}. Source: {sources}.\n  ",
         reasons = reasons.join("; "),
         sources = sources.join(", ")
-    )
+    );
+    SkillCall { path: skill, note }
 }

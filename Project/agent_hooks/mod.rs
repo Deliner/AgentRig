@@ -24,6 +24,7 @@ use self::tools::Tool;
 use crate::project_config::{Context, RouteEvent};
 use crate::shared::calling_agent::Agent;
 use crate::shared::console;
+use crate::shared::diagnostics::{Force, SkillCall, explanation, proposal};
 use crate::{change_delivery, project_memory};
 use anyhow::{Result, bail};
 pub use responses::deny;
@@ -106,7 +107,7 @@ fn lift_compaction(event: &Value, configured: &Context) -> Option<String> {
 }
 fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Option<Value>> {
     let memory = root.join(&configured.config.paths.memory);
-    let full = full_refresh(configured);
+    let full = introduced(configured);
     let briefing = project_memory::briefing(&memory);
     let mut message = format!(
         "{briefing}\n\nResume from {state} and {work}. Compare the recorded task, VAC, checks, blockers, and next action with current Git status, diff, and recent commits before acting. State may be stale after an interruption; current contracts and Git take precedence. Missing State is a recovery task, not evidence that previous work completed.\n\n{full}",
@@ -225,10 +226,10 @@ fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
     if allowed {
         return None;
     }
-    let skill = configured.protection_skill();
+    let files = touched.join(", ");
+    let proposed = proposal(&configured.protection_skill());
     Some(deny(&format!(
-        "AgentRig refused this call: it changes the protected enforcement files {}. Agents do not change them directly; read and apply {skill} to propose the change for the user's approval.",
-        touched.join(", ")
+        "AgentRig refused this call: it changes the protected enforcement files {files}. Agents do not change them directly.\n\n{proposed}"
     )))
 }
 fn shown(path: &Path) -> String {
@@ -344,6 +345,18 @@ fn state_failure(configured: &Context, error: &anyhow::Error) -> String {
             .join("reminders")
             .display()
     )
+}
+
+// DECISION: D248
+fn introduced(configured: &Context) -> String {
+    let discipline = configured.config.hooks.discipline_skill.as_ref();
+    discipline
+        .map(|skill| {
+            let calls = [SkillCall::of(&configured.caller.skill(skill))];
+            let why = explanation(&calls, Force::Hint, "apply it before any further reasoning");
+            format!("COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED\n\n{why}")
+        })
+        .unwrap_or_default()
 }
 
 fn full_refresh(context: &crate::project_config::Context) -> String {

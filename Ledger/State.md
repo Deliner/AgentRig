@@ -2,32 +2,34 @@
 
 ## Focus
 
-RIG-216 (Plan/RIG-216.md), mode master. VAC: `just skill NAME` prints a project skill and a blocking route lets a call
-through only after that reading (AC9, AC4 mechanism, AC5; D247, I012).
+RIG-216 (Ledger/Plan/RIG-216.md), mode master. This VAC delivers AC8: every demand to read a skill carries one
+explanation (D248).
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: dccfc1feafa932cde7c1efd9ebbd2392166669c8
-
-Untracked drafts Ledger/Backlog/RIG-217…221, RIG-226 and RIG-227 are not selected and stay unstaged.
+Revision: 1466579
+Untracked cards in Ledger/Backlog/ are not selected and stay unstaged.
 
 ## Progress
 
-Implemented: skills by name in shared/diagnostics, the `skill` command and recipe, readings recorded per session, agent
-and context window, blocking routes held until the reading, route skills validated as readable by name.
+Done before this VAC: `just skill` and the blocking route lifted only by that reading (AC4 without this repository's
+memory routes, AC5, AC9; D247).
+This VAC: Project/shared/diagnostics/skill_demand.rs owns the explanation; hook, commit guard, configuration error,
+lint and failure guidance and session start use it; `just skill` runs under an invalid configuration. The full-refresh
+stop text keeps its old form until the VAC of AC6.
 
 ## Verification
 
-`just test agent_hooks project_config project_setup cli_dispatch shared project_memory`: 220 passed, before only
-decision marker comments and prose changed. `just lint` and `just candidate memory-check` pass on the final content.
+On this content: `just test` 669 passed, `just lint` clean, `just candidate memory-check --root .` clean apart from
+three marker inspection warnings. The commit gate has not run yet.
 
 ## Blockers
 
-None. Hooks run the pinned runtime, so the new behaviour acts here only after `just propose-pin HEAD`.
+None.
 
 ## Next action
 
-Commit this VAC. Then AC8 messages; AC2, AC3 and AC7 (`writes`, sandbox deny, missing paths, no opaque skill list);
-AC6 `Reassessed:` line. At the end: results in the card, pin, blocking memory routes in `.agentrig/hooks.yaml` as a
-proposal for `! just approve`, archive, `just feature-merge`.
+Commit this VAC. Then AC2, AC3 and AC7 (`writes` in commands.yaml, hook naming, sandbox deny of skilled paths, no
+six-skill list), then AC6 with the full-refresh text of AC8, completion with `just propose-pin HEAD`, and a proposal
+making this repository's memory routes blocking.

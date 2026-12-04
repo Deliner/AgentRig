@@ -135,7 +135,14 @@ fn findings_with_one_cause_share_their_action_and_keep_each_location() {
     let shared = "2 locations: one cause, listed below";
     let single = "1 location: one cause, listed below";
     assert_eq!(causes, [shared, single], "{warned}");
-    let locations: Vec<_> = groups.iter().map(|lines| &lines[1..]).collect();
+    // DECISION: D248
+    for demanded in ["\nWhy: ", "Do: run `just skill refactor-large-file`"] {
+        assert_eq!(warned.matches(demanded).count(), 1, "{demanded}: {warned}");
+    }
+    let locations: Vec<_> = groups
+        .iter()
+        .map(|lines| lines[1..].split(|line| line.is_empty()).next().unwrap())
+        .collect();
     let a = "  src/a.rs: nonblank-lines measures 8, exceeds 7";
     let t = "  src/t.rs: nonblank-lines measures 9, exceeds 7";
     let special = "  src/special.rs: nonblank-lines measures 11, exceeds 10";

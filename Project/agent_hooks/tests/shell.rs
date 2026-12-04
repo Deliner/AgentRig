@@ -212,6 +212,10 @@ fn background_jobs_get_the_checks_of_the_command_they_start() {
     assert_eq!(reason(&started), reason(&wrapper));
     let removal = json!({"command": "just job-start write -- rm Ledger/Plan/001.md"});
     let routed = hook(&root, "Bash", removal).to_string();
-    let named = "edit-plan/SKILL.md for shell write of Ledger/Plan/001.md.";
-    assert!(routed.contains(named), "{routed}");
+    for named in [
+        "Skill edit-plan: ",
+        "for shell write of Ledger/Plan/001.md.",
+    ] {
+        assert!(routed.contains(named), "{routed}");
+    }
 }

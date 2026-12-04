@@ -3,7 +3,7 @@ use crate::change_delivery;
 use crate::command_runner;
 use crate::project_config::Context;
 use crate::project_setup;
-use crate::shared::diagnostics::named_skill;
+use crate::shared::diagnostics::{named_skill, proposal};
 use crate::shared::paths::{literal, resolve};
 use crate::shared::shared_options::forwarded;
 use anyhow::{Result, bail, ensure};
@@ -186,13 +186,14 @@ fn read_skill(context: &Context, command: &str, args: &[String]) -> Result<Optio
     named_skill(&context.path(&context.config.paths.skills)?, name)
 }
 // DECISION: D218
+// DECISION: D248
 fn installing(context: &Context, name: &str, args: &[String]) -> Result<()> {
     let installer = context.config.git.install.as_deref() == Some(name);
     let revision = installer && !args.is_empty();
     if revision {
-        let skill = context.protection_skill();
+        let proposed = proposal(&context.protection_skill());
         bail!(
-            "AgentRig refused this call: only the user's approval installs a runtime revision other than the pinned one, so an agent never runs `{name}` with arguments. ACTION: Apply {skill}: prepare the pin with the propose-pin command and ask the user to type `! just approve`."
+            "AgentRig refused this call: only the user's approval installs a runtime revision other than the pinned one, so an agent never runs `{name}` with arguments. Prepare the pin with the propose-pin command and ask the user to type `! just approve`.\n\n{proposed}"
         );
     }
     Ok(())

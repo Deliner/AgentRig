@@ -2,6 +2,7 @@
 mod actionable_findings;
 mod guidance;
 mod rerun_command;
+mod skill_demand;
 mod skill_refs;
 
 use crate::shared::calling_agent::Agent;
@@ -10,8 +11,9 @@ use rerun_command::{Invocation, executable, invocation};
 
 pub(crate) use actionable_findings::print_diagnostics;
 pub use actionable_findings::{Diagnostic, Level};
-pub use guidance::{Guidance, UNNAMED_SKILL, caller, config_skill};
+pub use guidance::{Guidance, UNNAMED_SKILL, caller, config_skill, skills_directory};
 pub use rerun_command::rerun;
+pub use skill_demand::{Force, SkillCall, explanation, proposal};
 pub use skill_refs::{
     ProjectSkills, named_skill, skill_name, skill_text, validate_named_skill, validate_skill,
 };

@@ -19,12 +19,25 @@ pub fn run(root: &Path, command: Command, args: &[String]) -> Result<i32> {
         Command::Check => {
             change_delivery::check_selected(root, change_delivery::check_arguments(args)?)
         }
+        Command::Skill => print_skill(root, args),
         Command::Runner(runner) => run_runner(&Context::load(root)?, runner, args),
         Command::Configured(configured) => {
             validate_arguments(configured, args)?;
             configured_command(&Context::load(root)?, configured, args)
         }
     }
+}
+// DECISION: D247
+// DECISION: D248
+fn print_skill(root: &Path, args: &[String]) -> Result<i32> {
+    let [name] = args else {
+        bail!("usage: skill NAME");
+    };
+    console::stdout(diagnostics::skill_text(
+        &diagnostics::skills_directory(root),
+        name,
+    )?);
+    Ok(0)
 }
 fn run_runner(context: &Context, command: Runner, args: &[String]) -> Result<i32> {
     match command {
@@ -60,11 +73,6 @@ fn configured_command(context: &Context, command: Configured, args: &[String]) -
         Configured::MemoryCheck => project_memory::check(context),
         Configured::Resume => {
             project_memory::resume(context)?;
-            Ok(0)
-        }
-        Configured::Skill => {
-            let skills = context.path(&context.config.paths.skills)?;
-            console::stdout(diagnostics::skill_text(&skills, &args[0])?);
             Ok(0)
         }
         Configured::Commands => {

@@ -216,9 +216,9 @@ fn hooks(root: &Path) {
     assert!(shell("echo bypass").contains("deny"));
     assert!(!shell("just run test").contains("deny"));
     let entry = shell("just check --only lint");
-    let reminded =
-        entry.contains("deny") && entry.contains("edit-state/SKILL.md for VAC check entry");
-    assert!(reminded, "{entry}");
+    for expected in ["deny", "VAC check entry", "Do: run `just skill edit-state`"] {
+        assert!(entry.contains(expected), "{expected}: {entry}");
+    }
     assert!(!shell("just skill edit-state").contains("deny"));
     assert!(!shell("just check --only lint").contains("deny"));
     let skill = root.join(".agents/skills/refactor-large-directory/SKILL.md");
@@ -238,6 +238,23 @@ fn hooks(root: &Path) {
     assert_ne!(unknown.code, Some(0), "{}", unknown.output());
     let listed = unknown.output().contains("refactor-large-directory, ");
     assert!(listed, "{}", unknown.output());
+}
+
+// DECISION: D248
+fn repair_skill_prints_under_a_broken_configuration(root: &Path) {
+    let config = root.join(".agentrig/oracles.yaml");
+    let valid = fs::read_to_string(&config).unwrap();
+    fs::write(&config, "I001:\n  surprise: 1\n").unwrap();
+    let broken = agentrig(root, &["config-check"], "");
+    assert_ne!(broken.code, Some(0), "{}", broken.output());
+    let printed = agentrig(root, &["skill", "repair"], "");
+    assert_eq!(printed.code, Some(0), "{}", printed.output());
+    assert!(
+        printed.stdout.contains("name: repair"),
+        "{}",
+        printed.output()
+    );
+    fs::write(&config, valid).unwrap();
 }
 
 // DECISION: D233
@@ -345,6 +362,7 @@ fn deliver(layout: &Layout) {
     structure_is_scored(&root, layout);
     unsupported_extension_is_rejected(&root, layout);
     hooks(&root);
+    repair_skill_prints_under_a_broken_configuration(&root);
     integrate(&root, layout);
     test_words_only_name_tests(&root, layout);
     differing_rules_are_refused(&root, layout);

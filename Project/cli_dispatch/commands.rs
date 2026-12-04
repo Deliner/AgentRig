@@ -7,6 +7,7 @@ pub enum Command {
     GuardCommit,
     GuardReference,
     Check,
+    Skill,
     Runner(Runner),
     Configured(Configured),
 }
@@ -26,7 +27,6 @@ pub enum Configured {
     Report,
     MemoryCheck,
     Resume,
-    Skill,
     FeatureStart,
     FeatureMerge,
     FeaturePush,
@@ -49,7 +49,8 @@ const NAMES: &[(&str, Command)] = &[
     ("report", Command::Configured(Configured::Report)),
     ("memory-check", Command::Configured(Configured::MemoryCheck)),
     ("resume", Command::Configured(Configured::Resume)),
-    ("skill", Command::Configured(Configured::Skill)),
+    // DECISION: D247
+    ("skill", Command::Skill),
     (
         "feature-start",
         Command::Configured(Configured::FeatureStart),
@@ -116,8 +117,6 @@ pub(super) fn validate_arguments(command: Configured, args: &[String]) -> Result
                 name = Command::Configured(command).name()
             )
         }),
-        // DECISION: D247
-        Configured::Skill => (args.len() != 1).then(|| "skill NAME".to_owned()),
         Configured::FeatureStart => (args.len() != 1).then(|| "feature-start NAME".to_owned()),
         Configured::ProposePin => (args.len() != 1).then(|| "propose-pin REVISION".to_owned()),
         Configured::Run => None,

@@ -3,6 +3,7 @@ use super::exceptions::{self, Added, Contents, Key};
 use crate::project_config::{Context, Mode, Protection};
 use crate::shared::atomic_files::{Overlay, load_json, save_json};
 use crate::shared::console;
+use crate::shared::diagnostics::proposal;
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
 use crate::structural_lint;
 use anyhow::Result;
@@ -225,8 +226,9 @@ impl Review<'_, '_> {
     }
 }
 
+// DECISION: D248
 fn refuse(context: &Context, refused: &[&str], exceptions: &[String]) {
-    let skill = context.protection_skill();
+    let proposed = proposal(&context.protection_skill());
     let mut reasons = Vec::new();
     let files = !refused.is_empty();
     if files {
@@ -244,7 +246,7 @@ fn refuse(context: &Context, refused: &[&str], exceptions: &[String]) {
         ));
     }
     console::stderr(format!(
-        "AgentRig refused this commit: {}. ACTION: Apply {skill}.",
+        "AgentRig refused this commit: {}.\n\n{proposed}",
         reasons.join("; ")
     ));
 }

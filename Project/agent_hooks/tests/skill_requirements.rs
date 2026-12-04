@@ -1,6 +1,6 @@
 // DECISION: D047
 // DECISION: D247
-use super::{hook, pre_tool, project, read_skill, respond};
+use super::{hook, pre_tool, project, read_skill, respond, skill_block};
 use crate::agent_hooks::dispatch;
 use crate::shared::calling_agent::Agent;
 use crate::shared::testing::configure;
@@ -42,9 +42,9 @@ fn a_blocking_route_stops_until_its_skill_is_read_in_this_context() {
     assert_eq!(decision, "deny");
     for expected in [
         "stopped this Edit call before it ran",
-        "- Required: run `just skill refactor-large-directory` and apply",
-        "refactor-large-directory/SKILL.md for edit of Project/unit/main.py.",
-        "Source: hooks.routes[0].",
+        "Required for edit of Project/unit/main.py. Source: hooks.routes[0].",
+        "refactor-large-directory/SKILL.md.",
+        "Do: run `just skill refactor-large-directory`",
     ] {
         assert!(message.contains(expected), "{expected}: {message}");
     }
@@ -89,6 +89,85 @@ fn a_reading_counts_only_for_the_session_and_agent_that_ran_it() {
     passes(event("Edit", source, "first", Some("helper")));
 }
 
+const WHY: &str = "Why: you work under the rules of the rig.";
+
+fn described(root: &Path, skill: &str) -> String {
+    let file = root.join(format!(".agentrig/skills/{skill}/SKILL.md"));
+    let source = fs::read_to_string(file).unwrap();
+    let line = source
+        .lines()
+        .find_map(|line| line.strip_prefix("description: "))
+        .unwrap();
+    format!("Skill {skill}: {line}")
+}
+
+fn in_order(message: &str, parts: &[&str]) {
+    let positions: Vec<_> = parts.iter().map(|part| message.find(part)).collect();
+    assert!(
+        positions.iter().all(Option::is_some),
+        "{parts:?}: {message}"
+    );
+    assert!(positions.is_sorted(), "{parts:?}: {message}");
+}
+
+// DECISION: D248
+#[test]
+fn a_stop_says_what_it_stopped_why_which_skills_and_what_to_do() {
+    let (_temp, root) = project();
+    let output = edit(&root, "Ledger/Decisions/001.md");
+    let message = answer(&output).1;
+    let decisions = described(&root, "edit-decisions");
+    let choice = described(&root, "norm-or-choice");
+    in_order(
+        message,
+        &[
+            "stopped this Edit call before it ran: edit of Ledger/Decisions/001.md.",
+            WHY,
+            &decisions,
+            &choice,
+            "This is absolute: the call does not run until you have read each required skill",
+            "Do: run `just skill edit-decisions` and `just skill norm-or-choice`",
+        ],
+    );
+    assert_eq!(message.matches(WHY).count(), 1, "{message}");
+    assert_eq!(message.matches("This is absolute").count(), 1, "{message}");
+}
+
+#[test]
+fn a_hint_a_protected_refusal_and_the_session_start_explain_themselves() {
+    let (_temp, root) = project();
+    let hint = edit(&root, "Ledger/Plan/RIG-7.md");
+    let plan = described(&root, "edit-plan");
+    let ahead = "The action goes ahead, but the rig requires doing this work by the skill";
+    let hinted = [
+        "AgentRig suggests a skill for this Edit call.",
+        WHY,
+        &plan,
+        ahead,
+        "Do: run `just skill edit-plan`",
+    ];
+    in_order(answer(&hint).1, &hinted);
+    let protected = edit(&root, ".agentrig/hooks.yaml");
+    let proposal = described(&root, "propose-protected-change");
+    let refused = [
+        "protected enforcement files .agentrig/hooks.yaml",
+        WHY,
+        &proposal,
+        "the change does not run even after the reading",
+        "Do: run `just skill propose-protected-change`",
+    ];
+    in_order(answer(&protected).1, &refused);
+    let start = json!({"hook_event_name": "SessionStart", "source": "startup"});
+    let started = respond(&root, &start);
+    let introduced = [
+        WHY,
+        "Skill complexity-discipline: Use when designing or modifying non-trivial code",
+        ahead,
+        "Do: run `just skill complexity-discipline`",
+    ];
+    in_order(answer(&started).1, &introduced);
+}
+
 #[test]
 fn a_route_without_block_hints_until_its_skill_is_read() {
     let (_temp, root) = project();
@@ -116,7 +195,7 @@ fn each_agent_is_sent_to_the_skill_through_its_own_directory() {
         let skill = root.join(agent.skills()).join("norm-or-choice/SKILL.md");
         assert!(skill.is_file(), "{}", skill.display());
         let required = format!(
-            "- Required: run `just skill norm-or-choice` and apply {} for edit of Ledger/Decisions/001.md. Source: hooks.routes[8].",
+            "Required for edit of Ledger/Decisions/001.md. Source: hooks.routes[8].\n  File: {}.",
             skill.display()
         );
         assert!(message.contains(&required), "{agent:?}: {message}");
@@ -175,8 +254,8 @@ fn one_response_keeps_every_requirement_in_configured_order() {
     let mut reversed = files;
     reversed.reverse();
     assert_eq!(patched(&reversed), message);
-    let architecture = "- Required: run `just skill refactor-large-directory` and apply ROOT/.agents/skills/refactor-large-directory/SKILL.md for edit of Project/a/y.rs; edit of Project/a/z.rs; edit of Project/b/x.rs. Source: hooks.routes[0].";
-    let plan = "- Guidance: run `just skill edit-plan` and apply ROOT/.agents/skills/edit-plan/SKILL.md for edit of Ledger/Plan/RIG-7.md; edit of Ledger/Archive/RIG-6.md. Source: hooks.routes[1], hooks.routes[2].";
+    let architecture = "Required for edit of Project/a/y.rs; edit of Project/a/z.rs; edit of Project/b/x.rs. Source: hooks.routes[0].\n  File: ROOT/.agents/skills/refactor-large-directory/SKILL.md.";
+    let plan = "Guidance for edit of Ledger/Plan/RIG-7.md; edit of Ledger/Archive/RIG-6.md. Source: hooks.routes[1], hooks.routes[2].\n  File: ROOT/.agents/skills/edit-plan/SKILL.md.";
     let refresh = message.find("COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED");
     let positions = [refresh, message.find(architecture), message.find(plan)];
     assert!(positions.iter().all(Option::is_some), "{message}");
@@ -227,8 +306,8 @@ fn path_program_writes_name_only_the_routes_their_paths_reach() {
     };
     assert_eq!(write("just write -- mkdir -p Project/data"), "");
     let plan = write("just write -- rm Ledger/Plan/001.md");
-    let named = "edit-plan/SKILL.md for shell write of Ledger/Plan/001.md.";
-    assert!(plan.contains(named), "{plan}");
+    let named = "for shell write of Ledger/Plan/001.md.";
+    assert!(skill_block(&plan, "edit-plan").contains(named), "{plan}");
     assert!(!plan.contains("edit-backlog"), "{plan}");
     let trees = [
         ("edit-plan", "Ledger/Plan"),
@@ -240,8 +319,8 @@ fn path_program_writes_name_only_the_routes_their_paths_reach() {
     let removed = trees.map(|(_, tree)| tree).join(" ");
     let tree = write(&format!("just run write -- rm -r {removed}"));
     for (skill, path) in trees {
-        let named = format!("{skill}/SKILL.md for shell write of {path}.");
-        assert!(tree.contains(&named), "{tree}");
+        let named = format!("for shell write of {path}.");
+        assert!(skill_block(&tree, skill).contains(&named), "{tree}");
     }
     let attached = write("just write -- cp --target-directory=docs x");
     assert!(attached.contains("for opaque shell write"), "{attached}");
@@ -254,10 +333,10 @@ fn vac_check_entry_stops_until_state_is_read() {
     let first = hook(&root, "exec_command", json!({"cmd": commit}));
     let (decision, message) = answer(&first);
     assert_eq!(decision, "deny");
-    let state = "- Required: run `just skill edit-state` and apply {root}/.agents/skills/edit-state/SKILL.md for opaque shell write; VAC check entry. Source: hooks.routes[6], hooks.routes[7].";
-    let state = state.replace("{root}", &root.display().to_string());
-    assert!(message.contains(&state), "{message}");
-    assert!(message.contains("- Guidance: run `just skill"), "{message}");
+    let state = "Required for opaque shell write; VAC check entry. Source: hooks.routes[6], hooks.routes[7].";
+    let stated = skill_block(message, "edit-state");
+    assert!(stated.contains(state), "{message}");
+    assert!(message.contains("Guidance for "), "{message}");
     read_skill(&root, "edit-state");
     assert_eq!(hook(&root, "Bash", json!({"command": commit})), Value::Null);
     assert_eq!(

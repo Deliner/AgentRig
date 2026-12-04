@@ -58,9 +58,31 @@ fn shell(root: &Path, command: &str) -> String {
     reason(&hook(root, "Bash", json!({"command": command}))).to_owned()
 }
 
+fn skill_block<'a>(message: &'a str, skill: &str) -> &'a str {
+    let title = format!("Skill {skill}: ");
+    let mut blocks = message.split("\n\n");
+    blocks
+        .find(|block| block.starts_with(&title))
+        .unwrap_or_default()
+}
+
 fn read_skill(root: &Path, name: &str) {
     let command = json!({"command": format!("just skill {name}")});
     assert_eq!(hook(root, "Bash", command), Value::Null, "{name}");
+}
+
+// DECISION: D248
+fn explains_repair(root: &Path, denied: &str) {
+    for expected in [
+        "Why: you work under the rules of the rig.",
+        "Skill repair: Repair reported configuration or verification failures.",
+        "Do: run `just skill repair`",
+    ] {
+        assert!(denied.contains(expected), "{expected}: {denied}");
+    }
+    assert_eq!(shell(root, "just skill repair"), "");
+    let session = respond(root, &json!({"hook_event_name": "SessionStart"}));
+    assert_eq!(session["hookSpecificOutput"]["additionalContext"], denied);
 }
 
 #[test]
@@ -87,6 +109,7 @@ fn invalid_configuration_leaves_only_its_repair_and_check_available() {
     ] {
         assert!(denied.contains(expected), "{expected}: {denied}");
     }
+    explains_repair(&root, &denied);
     assert_eq!(edit(&root, ".agentrig/checks.yaml"), denied);
     for command in ["just run test", "just config-check; touch x", "just list"] {
         assert_eq!(shell(&root, command), denied, "{command}");
@@ -98,8 +121,6 @@ fn invalid_configuration_leaves_only_its_repair_and_check_available() {
         reason(&hook(&root, "apply_patch", json!({"command": codex}))),
         ""
     );
-    let session = respond(&root, &json!({"hook_event_name": "SessionStart"}));
-    assert_eq!(session["hookSpecificOutput"]["additionalContext"], denied);
     fs::write(&oracles, valid).unwrap();
     assert_eq!(edit(&root, "README.md"), "");
     assert_eq!(shell(&root, "just run test"), "");
