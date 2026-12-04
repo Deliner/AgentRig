@@ -2,24 +2,24 @@
 
 ## Focus
 
-RIG-225: pin the runtime that carries the mode-behavior skills.
+Not recorded.
 
 ## Workspace
 
-Branch: feature/RIG-225-mode-behavior. Revision: 8dbfe39 plus the pin.
+Not recorded.
 
 ## Progress
 
-Feature commit 8dbfe39 holds the docs, skills and archived card; the user approved and installed 8dbfe39 as the pin.
+Not recorded.
 
 ## Verification
 
-Gate of 8dbfe39 passed (155 selected tests); approve installed 8dbfe39.
+Not recorded.
 
 ## Blockers
 
-None.
+Not recorded.
 
 ## Next action
 
-Commit the pin, then `just feature-merge`.
+Not recorded.
