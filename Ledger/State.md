@@ -8,16 +8,16 @@ RIG-223, RIG-224, RIG-225 по порядку номеров.
 ## Workspace
 
 Branch: feature/RIG-223-atomic-approve
-Revision: 9e211a7
+Revision: 3c58fed4f9e5fde097d8c68a468e855ef24d78fd
 
 ## Progress
 
-VAC 1 закоммичен (`9e211a7`). Этот VAC записывает приёмку в `Ledger/Archive/RIG-223/results/acceptance.md` и
-переносит карточку в Archive.
+RIG-223 принята и в Archive (`3c58fed`). Пользователь одобрил закрепление; этот VAC коммитит
+`tooling/distribution/stable.txt` с ревизией 3c58fed.
 
 ## Verification
 
-Гейт коммита `9e211a7`: 288 тестов затронутых групп, lint, rustfmt, memory прошли.
+Гейт коммитов `9e211a7` и `3c58fed` прошёл. `just approve` пользователя установил 3c58fed и закрепил её.
 
 ## Blockers
 
@@ -25,4 +25,4 @@ None.
 
 ## Next action
 
-`just propose-pin HEAD`, затем пользователь вводит `! just approve`; закоммитить закрепление и `just feature-merge`.
+`just feature-merge`, затем RIG-224.
