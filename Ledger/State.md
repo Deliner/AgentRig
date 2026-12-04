@@ -2,20 +2,19 @@
 
 ## Focus
 
-RIG-225: agent behavior in modes master and slave, recorded in CLAUDE.md, AGENTS.md and skills.
+RIG-225: pin the runtime that carries the mode-behavior skills.
 
 ## Workspace
 
-Branch: feature/RIG-225-mode-behavior. Revision: ec08224 plus this VAC.
+Branch: feature/RIG-225-mode-behavior. Revision: 8dbfe39 plus the pin.
 
 ## Progress
 
-CLAUDE.md and AGENTS.md gained the modes paragraph (user-approved); edit-backlog, edit-glossary,
-propose-protected-change and repair limit asking to slave. Card archived with results/acceptance.md.
+Feature commit 8dbfe39 holds the docs, skills and archived card; the user approved and installed 8dbfe39 as the pin.
 
 ## Verification
 
-Commit gate of this VAC.
+Gate of 8dbfe39 passed (155 selected tests); approve installed 8dbfe39.
 
 ## Blockers
 
@@ -23,5 +22,4 @@ None.
 
 ## Next action
 
-Run `just propose-pin HEAD` (skills live in Project), ask the user for `! just approve`, commit the pin, then
-`just feature-merge`.
+Commit the pin, then `just feature-merge`.
