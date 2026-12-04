@@ -3,7 +3,6 @@ use super::exceptions::{self, Added, Contents, Key};
 use crate::project_config::{Context, Mode, Protection};
 use crate::shared::atomic_files::{Overlay, load_json, save_json};
 use crate::shared::console;
-use crate::shared::diagnostics::proposal;
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
 use crate::structural_lint;
 use anyhow::Result;
@@ -19,6 +18,11 @@ const RECORD: &str = "approved";
 struct Record {
     files: BTreeMap<String, Content>,
     exceptions: Vec<Key>,
+}
+// DECISION: D250
+pub enum Guarded {
+    Exited(i32),
+    Unapproved(String),
 }
 pub struct Approved {
     files: Vec<String>,
@@ -148,7 +152,7 @@ fn awaited_exceptions(
     }
 }
 
-pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<i32> {
+pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<Option<String>> {
     let staged = repository.staged_changes()?;
     let index = repository.index()?;
     let committed = committed(repository)?;
@@ -164,7 +168,7 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<i3
         .collect();
     let unchanged = protected.is_empty() && added.is_empty();
     if unchanged {
-        return Ok(0);
+        return Ok(None);
     }
     let record: Record = load_json(&record_path(context)?)?.unwrap_or_default();
     let review = Review {
@@ -180,10 +184,9 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<i3
         .collect();
     let accepted = refused.is_empty() && exceptions.is_empty();
     if accepted {
-        return Ok(0);
+        return Ok(None);
     }
-    refuse(context, &refused, &exceptions);
-    Ok(1)
+    Ok(Some(unapproved(&refused, &exceptions)))
 }
 
 struct Review<'a, 'r> {
@@ -226,9 +229,8 @@ impl Review<'_, '_> {
     }
 }
 
-// DECISION: D248
-fn refuse(context: &Context, refused: &[&str], exceptions: &[String]) {
-    let proposed = proposal(&context.protection_skill());
+// DECISION: D250
+fn unapproved(refused: &[&str], exceptions: &[String]) -> String {
     let mut reasons = Vec::new();
     let files = !refused.is_empty();
     if files {
@@ -245,10 +247,7 @@ fn refuse(context: &Context, refused: &[&str], exceptions: &[String]) {
             exceptions.join("\n")
         ));
     }
-    console::stderr(format!(
-        "AgentRig refused this commit: {}.\n\n{proposed}",
-        reasons.join("; ")
-    ));
+    reasons.join("; ")
 }
 
 fn forward(

@@ -54,7 +54,18 @@ fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
     if unexpected {
         bail!("guard-commit takes no arguments");
     }
-    change_delivery::guard_commit(&Context::load(root)?)
+    let context = Context::load(root)?;
+    // DECISION: D250
+    match change_delivery::guard_commit(&context)? {
+        change_delivery::Guarded::Exited(code) => Ok(code),
+        change_delivery::Guarded::Unapproved(reasons) => {
+            let proposed = diagnostics::proposal(&context.protection_skill());
+            console::stderr(format!(
+                "AgentRig refused this commit: {reasons}.\n\n{proposed}"
+            ));
+            Ok(1)
+        }
+    }
 }
 
 fn configured_command(context: &Context, command: Configured, args: &[String]) -> Result<i32> {

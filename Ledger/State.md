@@ -2,29 +2,30 @@
 
 ## Focus
 
-Save the user's answers on the unselected card RIG-228: limit of 16 project commands, RIG-217 folded in, no command
-list in AGENTS.md or CLAUDE.md, order after RIG-216. RIG-216 stays the selected card.
+RIG-216, on the user's word: bring the dependents budget of shared/diagnostics back to 12 instead of D248's 13.
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: ee1b49dd43f7509d8cc4e418502673552b112bba
+Revision: 2ff5d0985cab61b58892e0dabd0176707c65ecf8
 
 ## Progress
 
-RIG-216: AC4 (without this repository's memory routes), AC5, AC8, AC9 committed; AC6 code follows the earlier
-criterion (D249) and is to be replaced by `just reassess`. The user has not yet confirmed the wording of the AC3 rows
-about commands marked as creating sandboxes of their own, saved in e5503ec.
+The commit guard returns the reasons of an unapproved commit, the command dispatch prints the refusal (D250), and the
+budget is 12 again. RIG-216: AC4 (without this repository's memory routes), AC5, AC8, AC9 committed; AC6 code follows
+the earlier criterion (D249) and is to be replaced. The user accepted the AC3 rows about commands that sandbox
+themselves.
 
 ## Verification
 
-The commit gate of this VAC.
+`just lint` passed, `just test approval` passed with 10 tests; the commit gate of this VAC.
 
 ## Blockers
 
-RIG-228 waits for the user on its Open section. Nothing blocks RIG-216.
+None for RIG-216. RIG-228 waits for the user: whether `just read` and `just write` run any program, and whether
+`just sync` also rebuilds the agent hook registrations and skill links.
 
 ## Next action
 
-RIG-216 AC6 by `just reassess` with D250 superseding D249 (read edit-decisions and norm-or-choice first), then AC2
-with AC7, AC3, blocking memory routes of this repository (`! just approve`), propose-pin, feature-merge.
+AC6 by `just reassess` with D251 superseding D249, then AC2 with AC7, AC3, blocking memory routes of this repository
+(`! just approve`), propose-pin, feature-merge.
