@@ -183,6 +183,25 @@ fn init_names_lint_errors_in_existing_files_without_a_way_to_accept_them() {
     assert_eq!(invoke(&root, &["lint"]).code, Some(1));
 }
 
+// DECISION: D246
+#[test]
+fn init_offers_the_mode_recipes_and_no_consent() {
+    let (_temp, root) = consumer();
+    let result = invoke(&root, &["init", "--key", "RIG"]);
+    assert_eq!(result.code, Some(0), "{}", result.output());
+    let modes = fs::read_to_string(root.join(".agentrig/just/mode.just")).unwrap();
+    for recipe in ["master:", "slave:"] {
+        assert!(modes.contains(recipe), "{modes}");
+    }
+    let delivery = fs::read_to_string(root.join(".agentrig/just/delivery.just")).unwrap();
+    assert!(!delivery.contains("consent"), "{delivery}");
+    for removed in ["consent", "revoke-consent", "consented-pins"] {
+        let refused = invoke(&root, &[removed]);
+        let unknown = format!("unknown command \"{removed}\"");
+        assert!(refused.stderr.contains(&unknown), "{}", refused.output());
+    }
+}
+
 #[test]
 fn init_rejects_invalid_layout_before_writing() {
     for (existing, args) in INVALID_LAYOUTS {

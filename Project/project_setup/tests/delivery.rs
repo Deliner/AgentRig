@@ -317,6 +317,9 @@ fn test_words_only_name_tests(root: &Path, layout: &Layout) {
 fn differing_rules_are_refused(root: &Path, layout: &Layout) {
     let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
     fs::write(root.join("CLAUDE.md"), agents + "Only for Claude Code.\n").unwrap();
+    // DECISION: D246
+    let approved = consumer("just", root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
     describe_state(root, "Give Claude Code its own rule.");
     git(root, &["add", "."]);
     let refused = consumer("git", root, &["commit", "-qm", "diverge the rules"]);

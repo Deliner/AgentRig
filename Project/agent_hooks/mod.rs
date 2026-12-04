@@ -116,10 +116,21 @@ fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Opt
     if let Some(failure) = lift_compaction(event, configured) {
         message.push_str(&format!("\n\n{failure}"));
     }
+    // DECISION: D246
+    let mode = match configured.mode() {
+        Ok(mode) => {
+            message.push_str(&format!("\n\nAgentRig is in {}.", mode.described()));
+            Some(mode)
+        }
+        Err(error) => {
+            message.push_str(&format!("\n\n{}", mode_failure(&error)));
+            None
+        }
+    };
     let hooks = &configured.config.hooks;
     let stateful = hooks.reminder.is_some() || !hooks.routes.is_empty();
     let started = stateful
-        .then(|| reminder::start_at(event, &state_directory(configured)?))
+        .then(|| reminder::start_at(event, &state_directory(configured)?, mode))
         .transpose();
     if let Err(error) = started {
         console::stderr(format!("session reminder state: {error}"));
@@ -186,9 +197,18 @@ fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option
 }
 // DECISION: D213
 fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
+    let unnamed = paths.is_empty();
+    if unnamed {
+        return None;
+    }
+    // DECISION: D246
+    let mode = match configured.mode() {
+        Ok(mode) => mode,
+        Err(error) => return Some(deny(&mode_failure(&error))),
+    };
     let mut touched: Vec<String> = paths
         .iter()
-        .filter(|path| configured.protection.closed_to_agents(path))
+        .filter(|path| configured.protection.closed_to_agents(path, mode))
         .map(|path| shown(path))
         .collect();
     touched.dedup();
@@ -220,6 +240,9 @@ fn respond(
     let answer = match reminder::open(event, &state_directory(configured)?) {
         Ok(mut session) => {
             let mut answer = remind(event, configured, session.state_mut(), reminding);
+            answer
+                .notes
+                .extend(switched(configured, session.state_mut()));
             answer.found = skill_requirements::pending(session.state_mut(), configured, found);
             if let Err(error) = session.save() {
                 console::stderr(format!("complexity reminder: {error}"));
@@ -266,6 +289,26 @@ fn remind(event: &Value, configured: &Context, state: &mut Value, reminding: Rem
         }
     }
     answer
+}
+// DECISION: D246
+fn switched(configured: &Context, state: &mut Value) -> Option<String> {
+    let mode = match configured.mode() {
+        Ok(mode) => mode,
+        Err(error) => return Some(mode_failure(&error)),
+    };
+    let current = serde_json::json!(mode);
+    let reported = state["mode"].clone();
+    state["mode"] = current.clone();
+    let unchanged = reported.is_null() || reported == current;
+    if unchanged {
+        return None;
+    }
+    Some(format!("AgentRig is now in {}.", mode.described()))
+}
+fn mode_failure(error: &anyhow::Error) -> String {
+    format!(
+        "AgentRig could not read the mode the user switched: {error:#}. It refuses calls that change protected files; ask the user to switch the mode again with `just master` or `just slave`."
+    )
 }
 fn state_directory(configured: &Context) -> Result<PathBuf> {
     Ok(configured

@@ -1,6 +1,7 @@
 // DECISION: D006
 use super::input::{object, text};
 use super::transcript;
+use crate::project_config::Mode;
 use crate::shared::atomic_files::digest;
 use crate::shared::fs_with_context::{self as fs, File, OpenOptions};
 use anyhow::{Context, Result};
@@ -40,7 +41,8 @@ fn save(path: &Path, state: &Value) -> Result<()> {
     temporary.persist(path)?;
     Ok(())
 }
-pub fn start_at(event: &Value, directory: &Path) -> Result<()> {
+// DECISION: D246
+pub fn start_at(event: &Value, directory: &Path, mode: Option<Mode>) -> Result<()> {
     let transcript = text(event, "transcript_path");
     let (tokens, offset) = transcript::tokens(Path::new(transcript), 0).unwrap_or_default();
     let baseline = tokens.last().copied().unwrap_or(0);
@@ -48,7 +50,8 @@ pub fn start_at(event: &Value, directory: &Path) -> Result<()> {
     save(
         &path,
         &json!({"transcript_path": transcript, "scan_offset": offset,
-        "baseline_tokens": baseline, "latest_tokens": baseline, "allow_next_edit": false}),
+        "baseline_tokens": baseline, "latest_tokens": baseline, "allow_next_edit": false,
+        "mode": mode}),
     )
 }
 pub struct Session {

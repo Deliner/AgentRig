@@ -3,6 +3,7 @@ mod cleanup;
 mod compaction;
 mod guards;
 mod integration;
+mod modes;
 mod pin;
 mod push;
 mod start;

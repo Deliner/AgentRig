@@ -2,7 +2,8 @@ purpose: Define, load and validate the project configuration that workflow featu
 dependents: 13
 files:
   mod.rs: Canonical project root, validated configuration loading and configuration exports
-  protection.rs: Enforcement files that commit only with the user's approval and those of them agents never write
+  mode.rs: The master or slave mode that the user switches, kept in the runtime state
+  protection.rs: Enforcement files that commit only with the user's approval in each mode and those of them agents never write
 directories:
   tests: Verify invalid runtime and execution settings are rejected before project operations
   settings_schema: Decode and validate the project configuration schema

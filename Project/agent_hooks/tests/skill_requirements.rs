@@ -183,17 +183,17 @@ fn path_program_writes_name_only_the_routes_their_paths_reach() {
     let named = "edit-plan/SKILL.md for shell write of Ledger/Plan/001.md.";
     assert!(plan.contains(named), "{plan}");
     assert!(!plan.contains("edit-backlog"), "{plan}");
-    configure(&root, "hooks", "protected: []\n");
-    let tree = write("just run write -- rm -r Ledger");
-    let skills = [
-        "edit-plan",
-        "edit-backlog",
-        "edit-decisions",
-        "edit-invariants",
-        "edit-state",
+    let trees = [
+        ("edit-plan", "Ledger/Plan"),
+        ("edit-backlog", "Ledger/Backlog"),
+        ("edit-decisions", "Ledger/Decisions"),
+        ("edit-invariants", "Ledger/Invariants"),
+        ("edit-state", "Ledger/State.md"),
     ];
-    for skill in skills {
-        let named = format!("{skill}/SKILL.md for shell write of Ledger.");
+    let removed = trees.map(|(_, tree)| tree).join(" ");
+    let tree = write(&format!("just run write -- rm -r {removed}"));
+    for (skill, path) in trees {
+        let named = format!("{skill}/SKILL.md for shell write of {path}.");
         assert!(tree.contains(&named), "{tree}");
     }
     let attached = write("just write -- cp --target-directory=docs x");

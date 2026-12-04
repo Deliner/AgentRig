@@ -1,9 +1,11 @@
+mod mode;
 mod protection;
 mod settings_schema;
 #[cfg(test)]
 mod tests;
 use crate::shared::calling_agent::{Agent, Caller};
 use anyhow::Result;
+pub use mode::Mode;
 pub use protection::{Protection, configuration as protected_configuration};
 pub use settings_schema::{
     Access, AffectedTests, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE, Flag,
@@ -52,5 +54,15 @@ impl Context {
         let skills = &self.config.paths.skills;
         self.caller
             .skill(&format!("{skills}/propose-protected-change/SKILL.md"))
+    }
+    // DECISION: D246
+    pub fn mode_record(&self) -> Result<PathBuf> {
+        Ok(self.path(&self.config.paths.runtime)?.join(mode::RECORD))
+    }
+    pub fn mode(&self) -> Result<Mode> {
+        mode::read(&self.mode_record()?)
+    }
+    pub fn switch_mode(&self, mode: Mode) -> Result<()> {
+        mode::write(&self.mode_record()?, mode)
     }
 }
