@@ -2,17 +2,19 @@
 
 ## Focus
 
-Maintenance on the user's word while RIG-216 waits for answers: remove the catalog command `codex`.
+RIG-216: record in the card the two decisions of the user: `just reassess` lifts a complexity checkpoint (AC6), and
+commands marked as creating sandboxes of their own run without the write denial (AC3).
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: 53977c27f1077f6b622f118c3c16c2e7e328af30
+Revision: 99178a9c2c15650ff42b3c7feac5f823db58249f
 
 ## Progress
 
-AC4 (without this repository's memory routes), AC5, AC6 (as D249, reading the conversation record), AC8 and AC9 are
-committed in 53977c2. This VAC deletes `codex` from .agentrig/commands.yaml; nothing else referred to it.
+AC4 (without this repository's memory routes), AC5, AC8 and AC9 are committed. AC6 is implemented in 53977c2 by the
+earlier criterion, a `Reassessed:` line read from the conversation record (D249); the card now asks for `just reassess`,
+so that code is to be replaced and D249 superseded. The card change is this VAC.
 
 ## Verification
 
@@ -20,10 +22,10 @@ The commit gate of this VAC.
 
 ## Blockers
 
-RIG-216 waits for the user: whether `just reassess` replaces the `Reassessed:` line in AC6, and whether commands that
-create sandboxes of their own (`test`, `candidate` here) run without the write denial of AC3, because a macOS sandbox
-that denies writes lets no child apply another profile (`sandbox_apply: Operation not permitted`, exit 71).
+None for RIG-216. The user asked for a further mechanism that separates commands the rig ships from a project's own and
+generates the just files from that configuration; its card is being drafted in chat and is not saved.
 
 ## Next action
 
-Get both answers, change the card, then implement AC6, AC2, AC7 and AC3.
+Implement AC6 by `just reassess` (successor of D249), then AC2 with AC7, then AC3, then this repository's blocking
+memory routes, which wait for `! just approve`.
