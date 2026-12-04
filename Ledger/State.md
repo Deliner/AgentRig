@@ -2,31 +2,31 @@
 
 ## Focus
 
-On the user's word RIG-228 is delivered before RIG-216. This VAC records that order, saves the rows the user accepted
-into RIG-228 and saves RIG-229 on project hooks.
+On the user's word RIG-216 is delivered first again, then RIG-228. This VAC moves into RIG-216 as AC10 that
+`just read` and `just write` run any program, and saves the confirmed rows of RIG-228, without Open and not selected.
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: b6a655a (Print the commit refusal from the command dispatch and keep the diagnostics budget at twelve)
+Revision: 1f39afc (Run RIG-228 before RIG-216, save its accepted rows and add Backlog card RIG-229 on project hooks)
 
 ## Progress
 
-RIG-216 waits on RIG-228: AC4 (without this repository's memory routes), AC5, AC8, AC9 committed on this branch and
-not merged; AC6 code follows the earlier criterion (D249). RIG-228 stays in Backlog with Open items. Not saved, asked
-of the user: a card forbidding any weakening of the lint standard in either mode, with the per-directory dependents
-numbers (16 directories override the default of 6); until then no lint setting, exception or budget is weakened
-without the user's approval.
+RIG-216: AC4 (without this repository's memory routes), AC5, AC8, AC9 committed; AC6 code follows the earlier
+criterion (D249); AC10 is new. Not saved, asked of the user: a card on architecture.yaml holding only purpose, files
+and directories, one dependents limit without overrides and no lint weakening in either mode without approval; until
+it is delivered no lint setting, exception or budget is weakened without the user's approval, and a dependents finding
+is repaired by restructuring.
 
 ## Verification
 
-Gate passed for b6a655a with 656 affected tests; this VAC changes cards only.
+This VAC changes cards only; `just check --only memory` and the commit gate.
 
 ## Blockers
 
-RIG-228 cannot enter Plan until the user closes its Open items, reads the retelling and confirms the entry.
+None for RIG-216. The architecture.yaml card waits for the user's answers.
 
 ## Next action
 
-Close RIG-228 Open items with the user. When it enters Plan: record the pause in RIG-216 results/, then start the
-RIG-228 branch from master, carrying only the card changes made on this branch (execute-plan-feature, Pause).
+AC6 by `just reassess` with D251 superseding D249, then AC10 with AC3 and AC2 with AC7, blocking memory routes of this
+repository (`! just approve`), propose-pin, feature-merge.
