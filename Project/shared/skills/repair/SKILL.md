@@ -39,7 +39,7 @@ report invalid configuration, only edits of the listed configuration files,
 reported file directly and rerun `just config-check`; normal work resumes once
 it passes. The protected `.agentrig/project.yaml`, `git.yaml`, `commands.yaml`
 and `hooks.yaml` are readable but not editable: when the error lies in one of
-them, ask the user to correct it. Apply the named skill, then rerun through Just: a RERUN line names
+them, ask the user to correct it in mode slave, and in mode master correct it yourself. Apply the named skill, then rerun through Just: a RERUN line names
 the runtime binary, which the shell guard does not run. Rerun the recipe that
 failed, and a gate check as `just check` with the arguments that follow
 `--root ROOT`, such as `just check --only CHECK_ID --staged`. `just report`
