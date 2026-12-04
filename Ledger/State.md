@@ -2,18 +2,20 @@
 
 ## Focus
 
-RIG-216, still in Backlog: save the agreed message text and close the last Open item. The user asked to save the card
-and implement it; entry into Plan follows the blind reading.
+RIG-216, still in Backlog: apply the answers the user accepted for the blind reading.
+Implementation has not started; the card is not in Plan.
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: 4f2bb2a40b9e73b70ace01a82e727890d6afbee2
+Revision: 73d5266ca6fe32025ae870a205e4bdea5344f662
 Cards RIG-217 to RIG-221, RIG-226 and RIG-227 stay untracked outside this VAC.
 
 ## Progress
 
-VAC: put the agreed skill message into AC8 and Constraints of Ledger/Backlog/RIG-216.md and drop its Open section.
+VAC: record in Ledger/Backlog/RIG-216.md both skills for a Decisions edit, the end of a reading mark, the launchers
+under write denial, declared writes by route kind, the refusal message, the Reassessed line and full refresh, and
+that protected files stay closed and messages add no new stops.
 
 ## Verification
 
@@ -21,7 +23,7 @@ The commit gate checks this VAC.
 
 ## Blockers
 
-Entry into Plan waits for the blind reading and the user's confirmation on that text.
+Entry into Plan waits for a new blind reading of the changed text and the user's confirmation on it.
 
 ## Next action
 
