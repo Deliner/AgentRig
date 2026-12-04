@@ -1,6 +1,6 @@
 ---
 name: edit-glossary
-description: Add, change or remove a project word in the glossary only after the user explicitly agrees to it in chat in mode slave, in the entry form and within the limits the rig checks.
+description: Add, change or remove a project word in the glossary only after the user explicitly agrees to it in chat, in the entry form and within the limits the rig checks.
 ---
 
 # Keep each project word in the meaning the user gives it
@@ -12,9 +12,7 @@ at its start.
 Add, change or remove a word only after the user explicitly agrees to that entry
 in chat. Show the entry first; a word you noticed, a meaning that seems likelier
 or the repair of a refused commit remains a proposal until the user agrees. The
-rig does not check the agreement. This agreement belongs to mode slave: in mode
-master ask nothing, settle the entry by the repository standards and show it in
-the report.
+rig does not check the agreement. Both modes need it.
 
 Give each word one entry that states its meaning in this project, not its history
 or examples. When the meaning changes, replace the entry instead of adding one.

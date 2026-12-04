@@ -32,8 +32,9 @@ directory, with this task, kept verbatim:
 
 > Перескажи своими словами, что изменится в продукте после этой карточки и чего она не делает. Затем перечисли каждое место, где тебе пришлось догадываться: слово без толкования, поведение, которое карточка не называет, сценарий с двумя прочтениями, противоречие между частями. Для каждого места приведи цитату и оба прочтения. Ничего не исправляй и не предлагай. Отвечай на языке карточки.
 
-Show the user its answer in full. The card enters Plan after the user confirms
-the entry on that text; if the card's text changes after the reading, repeat
+Show the user its answer in full and wait. In both modes the card enters Plan
+only after the user confirms the entry on that text, and the user decides what
+the answer changes in it; if the card's text changes after the reading, repeat
 the reading. The rig does not check that the reading took place.
 
 An After line must justify execution order, not introduce unrelated outcomes.

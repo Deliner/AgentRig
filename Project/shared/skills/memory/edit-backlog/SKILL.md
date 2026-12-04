@@ -23,9 +23,9 @@ Show the complete current card in the user's language. After revision, explain
 the substantive difference in behavior and consequence. Keep drafts in chat
 until the user explicitly approves saving the shown version. Praise, discussion,
 silence and elapsed time are not approval; a save instruction for the shown
-version is sufficient without a special phrase or second confirmation. This
-agreement belongs to mode slave: in mode master ask nothing, save the version
-you settled by the repository standards and show it in the report.
+version is sufficient without a special phrase or second confirmation. Both
+modes need this agreement, as do a change of a saved card, the closing of its
+open question and its move to Plan.
 
 Do not save an unapproved draft in State or another file. Do not reinterpret an
 approved contract during saving or reopen unchanged agreement for authorized
