@@ -2,24 +2,26 @@
 
 ## Focus
 
-Not recorded.
+RIG-225: agent behavior in modes master and slave, recorded in CLAUDE.md, AGENTS.md and skills.
 
 ## Workspace
 
-Not recorded.
+Branch: feature/RIG-225-mode-behavior. Revision: ec08224 plus this VAC.
 
 ## Progress
 
-Not recorded.
+CLAUDE.md and AGENTS.md gained the modes paragraph (user-approved); edit-backlog, edit-glossary,
+propose-protected-change and repair limit asking to slave. Card archived with results/acceptance.md.
 
 ## Verification
 
-Not recorded.
+Commit gate of this VAC.
 
 ## Blockers
 
-Not recorded.
+None.
 
 ## Next action
 
-Not recorded.
+Run `just propose-pin HEAD` (skills live in Project), ask the user for `! just approve`, commit the pin, then
+`just feature-merge`.

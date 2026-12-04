@@ -33,7 +33,8 @@ and the pin without approval, except the mode and standards files:
 `NorthStar.md`, `CLAUDE.md`, `AGENTS.md`, the Git hooks, `.agentrig/hooks.yaml`,
 the agent hook registrations and `.agentrig/just/mode.just`. Those, `.git` and
 the runtime records stay closed as in slave, which the rest of this skill
-describes.
+describes. In mode master do not propose a change of them and do not ask the
+user about it: leave it undone and name it in the report.
 
 ## Propose
 
@@ -63,7 +64,8 @@ branch gate, installs the revision and writes the pin; commit it with State.
 Never run the installer with a revision: the hook refuses it, and without one
 it installs the pinned revision. A later change that needs an earlier one in
 the installed runtime waits for the user's approval of a pin mid-branch. When
-the configuration is invalid in a protected file, ask the user to correct it.
+the configuration is invalid in a protected file, ask the user to correct it in
+mode slave, and in mode master correct it yourself.
 
 Edit the lint configuration itself to add a rule: the gate accepts it without
 approval while every committed rule stays unchanged and in order and the other
