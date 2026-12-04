@@ -17,3 +17,7 @@ write *args:
 # What: invoke test; Why: use the configured native runtime.
 test *args:
     @.agentrig/bin/agentrig run test --root . "$@"
+
+# What: invoke skill; Why: use the configured native runtime.
+skill *args:
+    @.agentrig/bin/agentrig skill --root . "$@"

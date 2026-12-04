@@ -1,5 +1,6 @@
 // DECISION: D047
-use super::{hook, pre_tool, project};
+// DECISION: D247
+use super::{hook, pre_tool, project, read_skill, respond};
 use crate::agent_hooks::dispatch;
 use crate::shared::calling_agent::Agent;
 use crate::shared::testing::configure;
@@ -33,31 +34,69 @@ fn edit(root: &Path, path: &str) -> Value {
 }
 
 #[test]
-fn first_edit_in_an_area_stops_until_its_requirement_is_delivered() {
+fn a_blocking_route_stops_until_its_skill_is_read_in_this_context() {
     let (_temp, root) = project();
-    let first = edit(&root, "Project/agent_hooks/mod.rs");
+    let source = "Project/unit/main.py";
+    let first = edit(&root, source);
     let (decision, message) = answer(&first);
     assert_eq!(decision, "deny");
     for expected in [
         "stopped this Edit call before it ran",
-        "- Required: read and apply",
-        "refactor-large-directory/SKILL.md for edit of Project/agent_hooks/mod.rs.",
+        "- Required: run `just skill refactor-large-directory` and apply",
+        "refactor-large-directory/SKILL.md for edit of Project/unit/main.py.",
         "Source: hooks.routes[0].",
     ] {
         assert!(message.contains(expected), "{expected}: {message}");
     }
-    assert_eq!(edit(&root, "Project/agent_hooks/mod.rs"), Value::Null);
-    assert_eq!(
-        edit(&root, "Project/agent_hooks/shell_guard.rs"),
-        Value::Null
+    let file = ".agentrig/skills/refactor-large-directory/SKILL.md";
+    hook(&root, "Read", json!({"file_path": file}));
+    hook(
+        &root,
+        "Bash",
+        json!({"command": format!("just read -- cat {file}")}),
     );
-    assert_eq!(
-        answer(&edit(&root, "Project/agent_hooks/tests/mod.rs")).0,
-        "deny"
-    );
+    read_skill(&root, "refactor-large-director");
+    assert_eq!(answer(&edit(&root, source)).0, "deny");
+    read_skill(&root, "refactor-large-directory");
+    assert_eq!(answer(&edit(&root, source)).0, "allow");
+    assert_eq!(answer(&edit(&root, "Project/other/module.py")).0, "allow");
     let compact = json!({"hook_event_name": "SessionStart", "source": "compact"});
     dispatch(&root, &compact, Agent::Codex).unwrap();
-    assert_eq!(answer(&edit(&root, "Project/agent_hooks/mod.rs")).0, "deny");
+    assert_eq!(answer(&edit(&root, source)).0, "deny");
+}
+
+#[test]
+fn a_reading_counts_only_for_the_session_and_agent_that_ran_it() {
+    let (_temp, root) = project();
+    let event = |tool: &str, input: Value, session: &str, agent: Option<&str>| {
+        let mut event = pre_tool(&root, tool, input);
+        event["session_id"] = json!(session);
+        if let Some(agent) = agent {
+            event["agent_id"] = json!(agent);
+        }
+        respond(&root, &event)
+    };
+    let reading = json!({"command": "just skill refactor-large-directory"});
+    let source = json!({"file_path": "Project/unit/main.py"});
+    assert_eq!(event("Bash", reading.clone(), "first", None), Value::Null);
+    let other = event("Edit", source.clone(), "second", None);
+    assert_eq!(answer(&other).0, "deny");
+    let subagent = event("Edit", source.clone(), "first", Some("helper"));
+    assert_eq!(answer(&subagent).0, "deny");
+    let passes = |output: Value| assert_eq!(answer(&output).0, "allow", "{output}");
+    passes(event("Edit", source.clone(), "first", None));
+    assert_eq!(event("Bash", reading, "first", Some("helper")), Value::Null);
+    passes(event("Edit", source, "first", Some("helper")));
+}
+
+#[test]
+fn a_route_without_block_hints_until_its_skill_is_read() {
+    let (_temp, root) = project();
+    read_skill(&root, "edit-plan");
+    assert_eq!(edit(&root, "Ledger/Plan/RIG-7.md"), Value::Null);
+    let hinted = edit(&root, "Ledger/Backlog/RIG-8.md");
+    assert_eq!(answer(&hinted).0, "allow");
+    assert_eq!(edit(&root, "Ledger/Backlog/RIG-9.md"), Value::Null);
 }
 
 // DECISION: D186
@@ -77,10 +116,18 @@ fn each_agent_is_sent_to_the_skill_through_its_own_directory() {
         let skill = root.join(agent.skills()).join("norm-or-choice/SKILL.md");
         assert!(skill.is_file(), "{}", skill.display());
         let required = format!(
-            "- Required: read and apply {} for edit of Ledger/Decisions/001.md. Source: hooks.routes[8].",
+            "- Required: run `just skill norm-or-choice` and apply {} for edit of Ledger/Decisions/001.md. Source: hooks.routes[8].",
             skill.display()
         );
         assert!(message.contains(&required), "{agent:?}: {message}");
+        let again = dispatch(&root, &event, agent).unwrap().unwrap();
+        assert_eq!(answer(&again).0, "deny", "{agent:?}");
+        let reading = pre_tool(
+            &root,
+            "Bash",
+            json!({"command": "just skill norm-or-choice"}),
+        );
+        assert_eq!(dispatch(&root, &reading, agent).unwrap(), None, "{agent:?}");
         assert_eq!(dispatch(&root, &event, agent).unwrap(), None, "{agent:?}");
     }
 }
@@ -128,8 +175,8 @@ fn one_response_keeps_every_requirement_in_configured_order() {
     let mut reversed = files;
     reversed.reverse();
     assert_eq!(patched(&reversed), message);
-    let architecture = "- Required: read and apply ROOT/.agents/skills/refactor-large-directory/SKILL.md for edit of Project/a/y.rs; edit of Project/a/z.rs; edit of Project/b/x.rs. Source: hooks.routes[0].";
-    let plan = "- Guidance: read and apply ROOT/.agents/skills/edit-plan/SKILL.md for edit of Ledger/Plan/RIG-7.md; edit of Ledger/Archive/RIG-6.md. Source: hooks.routes[1], hooks.routes[2].";
+    let architecture = "- Required: run `just skill refactor-large-directory` and apply ROOT/.agents/skills/refactor-large-directory/SKILL.md for edit of Project/a/y.rs; edit of Project/a/z.rs; edit of Project/b/x.rs. Source: hooks.routes[0].";
+    let plan = "- Guidance: run `just skill edit-plan` and apply ROOT/.agents/skills/edit-plan/SKILL.md for edit of Ledger/Plan/RIG-7.md; edit of Ledger/Archive/RIG-6.md. Source: hooks.routes[1], hooks.routes[2].";
     let refresh = message.find("COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED");
     let positions = [refresh, message.find(architecture), message.find(plan)];
     assert!(positions.iter().all(Option::is_some), "{message}");
@@ -201,16 +248,17 @@ fn path_program_writes_name_only_the_routes_their_paths_reach() {
 }
 
 #[test]
-fn vac_check_entry_reminds_state_once_per_context() {
+fn vac_check_entry_stops_until_state_is_read() {
     let (_temp, root) = project();
     let commit = "just run write -- git commit -q -m done";
     let first = hook(&root, "exec_command", json!({"cmd": commit}));
     let (decision, message) = answer(&first);
     assert_eq!(decision, "deny");
-    let state = "- Required: read and apply {root}/.agents/skills/edit-state/SKILL.md for opaque shell write; VAC check entry. Source: hooks.routes[6], hooks.routes[7].";
+    let state = "- Required: run `just skill edit-state` and apply {root}/.agents/skills/edit-state/SKILL.md for opaque shell write; VAC check entry. Source: hooks.routes[6], hooks.routes[7].";
     let state = state.replace("{root}", &root.display().to_string());
     assert!(message.contains(&state), "{message}");
-    assert!(message.contains("- Guidance: read and apply"), "{message}");
+    assert!(message.contains("- Guidance: run `just skill"), "{message}");
+    read_skill(&root, "edit-state");
     assert_eq!(hook(&root, "Bash", json!({"command": commit})), Value::Null);
     assert_eq!(
         hook(&root, "Bash", json!({"command": "just check"})),
@@ -231,6 +279,7 @@ fn corrupt_or_unavailable_route_state_stops_like_an_unapplied_requirement() {
     let source = "Project/agent_hooks/mod.rs";
     let decision = |path: &str| answer(&edit(&root, path)).0.to_owned();
     assert_eq!(decision(source), "deny");
+    read_skill(&root, "refactor-large-directory");
     assert_eq!(edit(&root, source), Value::Null);
     let reminders = root.join(".cache/runtime/reminders");
     for entry in fs::read_dir(&reminders).unwrap() {

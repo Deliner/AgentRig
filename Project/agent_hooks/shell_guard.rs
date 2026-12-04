@@ -3,6 +3,7 @@ use crate::change_delivery;
 use crate::command_runner;
 use crate::project_config::Context;
 use crate::project_setup;
+use crate::shared::diagnostics::named_skill;
 use crate::shared::paths::{literal, resolve};
 use crate::shared::shared_options::forwarded;
 use anyhow::{Result, bail, ensure};
@@ -126,6 +127,7 @@ pub struct Inspection {
     pub check: bool,
     pub written: Option<Vec<PathBuf>>,
     pub named: Vec<PathBuf>,
+    pub reads: Option<PathBuf>,
 }
 enum Call<'a> {
     Catalog {
@@ -140,6 +142,7 @@ enum Call<'a> {
 
 // DECISION: D201
 pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
+    let mut reads = None;
     let catalog = match call(argv)? {
         Call::Catalog { name, args } => {
             installing(context, name, args)?;
@@ -147,6 +150,7 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         }
         Call::Runtime { command, args } => {
             runtime_arguments(command, args)?;
+            reads = read_skill(context, command, args)?;
             None
         }
     };
@@ -167,7 +171,19 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         check: enters_check(argv)?,
         written,
         named,
+        reads,
     })
+}
+// DECISION: D247
+fn read_skill(context: &Context, command: &str, args: &[String]) -> Result<Option<PathBuf>> {
+    let other = command != "skill";
+    let [name] = args else {
+        return Ok(None);
+    };
+    if other {
+        return Ok(None);
+    }
+    named_skill(&context.path(&context.config.paths.skills)?, name)
 }
 // DECISION: D218
 fn installing(context: &Context, name: &str, args: &[String]) -> Result<()> {

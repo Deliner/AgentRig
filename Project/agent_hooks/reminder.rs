@@ -1,5 +1,6 @@
 // DECISION: D006
 use super::input::{object, text};
+use super::skill_requirements::WINDOW;
 use super::transcript;
 use crate::project_config::Mode;
 use crate::shared::atomic_files::digest;
@@ -107,8 +108,15 @@ impl Schedule {
         }
         let changed_transcript = text(state, "transcript_path") != transcript;
         if changed_transcript {
-            *state = json!({"transcript_path": transcript, "scan_offset": 0,
-                "baseline_tokens": 0, "allow_next_edit": false, "next_attention_tokens": self.attention});
+            let replaced = !text(state, "transcript_path").is_empty();
+            if replaced {
+                *state = json!({});
+            }
+            state["transcript_path"] = json!(transcript);
+            state["scan_offset"] = json!(0);
+            state["baseline_tokens"] = json!(0);
+            state["allow_next_edit"] = json!(false);
+            state["next_attention_tokens"] = json!(self.attention);
         }
         let mut progress = Progress::load(state, self);
         let (tokens, offset) = transcript::tokens(
@@ -119,17 +127,20 @@ impl Schedule {
         let reminder = progress.reminder(self);
         progress.store(state);
         if context_reset {
-            forget_delivered(state);
+            forget_window(state);
         }
         state["scan_offset"] = json!(offset);
         Ok(reminder)
     }
 }
-fn forget_delivered(state: &mut Value) {
+// DECISION: D247
+fn forget_window(state: &mut Value) {
     let Some(object) = state.as_object_mut() else {
         return;
     };
-    object.remove("delivered");
+    for record in WINDOW {
+        object.remove(record);
+    }
 }
 struct Progress {
     baseline: u64,

@@ -3,6 +3,7 @@ use crate::project_config::Config;
 type Entry = (&'static str, &'static str, bool);
 // DECISION: D039
 // DECISION: D189
+// DECISION: D247
 const RECIPES: [(&str, &[Entry]); 6] = [
     (
         "commands",
@@ -12,6 +13,7 @@ const RECIPES: [(&str, &[Entry]); 6] = [
             ("read", "run read", true),
             ("write", "run write", true),
             ("test", "run test", true),
+            ("skill", "skill", true),
         ],
     ),
     (

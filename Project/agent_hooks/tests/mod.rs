@@ -58,6 +58,11 @@ fn shell(root: &Path, command: &str) -> String {
     reason(&hook(root, "Bash", json!({"command": command}))).to_owned()
 }
 
+fn read_skill(root: &Path, name: &str) {
+    let command = json!({"command": format!("just skill {name}")});
+    assert_eq!(hook(root, "Bash", command), Value::Null, "{name}");
+}
+
 #[test]
 fn invalid_configuration_leaves_only_its_repair_and_check_available() {
     let (_temp, root) = project();

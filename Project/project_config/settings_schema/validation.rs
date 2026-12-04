@@ -1,7 +1,11 @@
 use super::checks::{Check, CheckKind};
 use super::config::{Command, Config, Hooks, VERSION};
 use super::config_files::{FILE, module, relative};
-use crate::shared::{diagnostics::validate_skill, fs_with_context as fs, paths::globs};
+use crate::shared::{
+    diagnostics::{ProjectSkills, validate_named_skill, validate_skill},
+    fs_with_context as fs,
+    paths::globs,
+};
 use anyhow::{Context, Result, ensure};
 use std::collections::HashSet;
 use std::{collections::BTreeMap, path::Path};
@@ -39,7 +43,9 @@ impl Config {
             .with_context(|| format!("{}: git.keep", module("git")))?;
         self.validate_checks(root)
             .with_context(|| module("checks"))?;
-        self.hooks.validate(root).with_context(|| module("hooks"))?;
+        self.hooks
+            .validate(root, &self.paths.skills)
+            .with_context(|| module("hooks"))?;
         self.validate_oracles().with_context(|| module("oracles"))?;
         if let Some(manifest) = &self.rust.manifest {
             relative(root, manifest).with_context(|| format!("{}: manifest", module("rust")))?;
@@ -190,16 +196,18 @@ impl Check {
     }
 }
 impl Hooks {
-    fn validate(&self, root: &Path) -> Result<()> {
+    // DECISION: D247
+    fn validate(&self, root: &Path, directory: &str) -> Result<()> {
+        let skills = ProjectSkills { root, directory };
         for route in &self.routes {
             ensure!(!route.include.is_empty(), "hooks.routes: include required");
             ensure!(!route.events.is_empty(), "hooks.routes: events required");
             globs(&route.include).context("hooks.routes.include")?;
-            validate_skill(root, &route.skill).context("hooks.routes.skill")?;
+            validate_named_skill(skills, &route.skill).context("hooks.routes.skill")?;
         }
         self.validate_order()?;
         if let Some(path) = &self.discipline_skill {
-            validate_skill(root, path).context("hooks.discipline_skill")?;
+            validate_named_skill(skills, path).context("hooks.discipline_skill")?;
         }
         if let Some(path) = &self.reminder {
             ensure!(

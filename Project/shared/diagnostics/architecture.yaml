@@ -6,5 +6,5 @@ files:
   actionable_findings.rs: Serializable lint findings and their text rendering grouped by shared cause
   guidance.rs: Shared guidance formatting and the repair skill a failure names
   rerun_command.rs: Reproducible rerun commands from the invocation and the running executable
-  skill_refs.rs: Validation that configured guidance references a repository SKILL.md
+  skill_refs.rs: Project skills by name, their text and validation that configured guidance references a SKILL.md
 directories: {}

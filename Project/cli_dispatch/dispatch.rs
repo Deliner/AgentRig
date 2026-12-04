@@ -62,6 +62,11 @@ fn configured_command(context: &Context, command: Configured, args: &[String]) -
             project_memory::resume(context)?;
             Ok(0)
         }
+        Configured::Skill => {
+            let skills = context.path(&context.config.paths.skills)?;
+            console::stdout(diagnostics::skill_text(&skills, &args[0])?);
+            Ok(0)
+        }
         Configured::Commands => {
             command_runner::list_tools(context)?;
             Ok(0)

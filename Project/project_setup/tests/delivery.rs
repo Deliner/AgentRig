@@ -202,6 +202,7 @@ fn hook(root: &Path, tool: &str, input: Value) -> String {
     result.stdout
 }
 
+// DECISION: D247
 fn hooks(root: &Path) {
     let state = format!("{MEMORY}/State.md");
     let guidance = hook(root, "Write", json!({"file_path": state}));
@@ -218,6 +219,7 @@ fn hooks(root: &Path) {
     let reminded =
         entry.contains("deny") && entry.contains("edit-state/SKILL.md for VAC check entry");
     assert!(reminded, "{entry}");
+    assert!(!shell("just skill edit-state").contains("deny"));
     assert!(!shell("just check --only lint").contains("deny"));
     let skill = root.join(".agents/skills/refactor-large-directory/SKILL.md");
     let skill = skill.to_str().unwrap();
@@ -227,7 +229,15 @@ fn hooks(root: &Path) {
     };
     let first = edit("first");
     assert!(first.contains("deny") && first.contains(skill), "{first}");
+    assert!(!shell("just skill refactor-large-directory").contains("deny"));
     assert!(!edit("second").contains("deny"));
+    let printed = consumer("just", root, &["skill", "refactor-large-directory"]);
+    let skill = fs::read_to_string(skill).unwrap();
+    assert!(printed.stdout.contains(&skill), "{}", printed.output());
+    let unknown = consumer("just", root, &["skill", "refactor-large-director"]);
+    assert_ne!(unknown.code, Some(0), "{}", unknown.output());
+    let listed = unknown.output().contains("refactor-large-directory, ");
+    assert!(listed, "{}", unknown.output());
 }
 
 // DECISION: D233

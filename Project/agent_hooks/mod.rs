@@ -182,7 +182,12 @@ fn shell_event(event: &Value, configured: &Context) -> Result<Option<Value>> {
             "VAC check entry",
         ));
     }
-    respond(event, configured, found, Reminding::Suppressed)
+    let demand = Demand {
+        found,
+        reads: shell.reads,
+        reminding: Reminding::Suppressed,
+    };
+    respond(event, configured, demand)
 }
 fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option<Value>> {
     let paths: Vec<_> = paths(event)
@@ -192,8 +197,12 @@ fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option
     if let Some(refusal) = protected(configured, &paths) {
         return Ok(Some(refusal));
     }
-    let found = skill_requirements::edits(configured, &paths)?;
-    respond(event, configured, found, Reminding::Active)
+    let demand = Demand {
+        found: skill_requirements::edits(configured, &paths)?,
+        reads: None,
+        reminding: Reminding::Active,
+    };
+    respond(event, configured, demand)
 }
 // DECISION: D213
 fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
@@ -230,20 +239,31 @@ fn shown(path: &Path) -> String {
         path.display().to_string()
     }
 }
-// DECISION: D047
-fn respond(
-    event: &Value,
-    configured: &Context,
+struct Demand {
     found: Vec<skill_requirements::Occurrence>,
+    reads: Option<PathBuf>,
     reminding: Reminding,
-) -> Result<Option<Value>> {
+}
+// DECISION: D047
+// DECISION: D247
+fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option<Value>> {
+    let Demand {
+        found,
+        reads,
+        reminding,
+    } = demand;
+    let reader = skill_requirements::Reader::of(event);
     let answer = match reminder::open(event, &state_directory(configured)?) {
         Ok(mut session) => {
             let mut answer = remind(event, configured, session.state_mut(), reminding);
             answer
                 .notes
                 .extend(switched(configured, session.state_mut()));
-            answer.found = skill_requirements::pending(session.state_mut(), configured, found);
+            if let Some(skill) = reads {
+                skill_requirements::record(session.state_mut(), reader, &skill);
+            }
+            answer.found =
+                skill_requirements::pending(session.state_mut(), reader, configured, found)?;
             if let Err(error) = session.save() {
                 console::stderr(format!("complexity reminder: {error}"));
                 answer.discipline = None;
@@ -317,7 +337,7 @@ fn state_directory(configured: &Context) -> Result<PathBuf> {
 }
 fn state_failure(configured: &Context, error: &anyhow::Error) -> String {
     format!(
-        "Hook session state unavailable: {error}. Ask the user to repair the state storage at {} or the hook transcript_path. Until then a call that needs a required skill stops every time, because its delivery cannot be recorded; calls without one proceed.",
+        "Hook session state unavailable: {error}. Ask the user to repair the state storage at {} or the hook transcript_path. Until then a call that needs a required skill stops every time, because no skill reading can be recorded; calls without one proceed.",
         configured
             .root
             .join(&configured.config.paths.runtime)
