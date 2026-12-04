@@ -2,25 +2,24 @@
 
 ## Focus
 
-RIG-224: pin the runtime f7fdf69 that carries modes master and slave (D246).
+Not recorded.
 
 ## Workspace
 
-Branch: feature/RIG-224-modes
-Revision: f7fdf69
+Not recorded.
 
 ## Progress
 
-The user approved the pin; `just approve` installed f7fdf69 and wrote stable.txt.
+Not recorded.
 
 ## Verification
 
-The commit gate accepted f7fdf69 with 665 tests, lint, memory and rustfmt.
+Not recorded.
 
 ## Blockers
 
-None.
+Not recorded.
 
 ## Next action
 
-Commit the pin, run `just feature-merge`, compact, then start RIG-225.
+Not recorded.
