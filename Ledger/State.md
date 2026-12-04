@@ -2,30 +2,29 @@
 
 ## Focus
 
-RIG-216: record in the card the two decisions of the user: `just reassess` lifts a complexity checkpoint (AC6), and
-commands marked as creating sandboxes of their own run without the write denial (AC3).
+On the user's word, save the discussion of commands as the unready Backlog card RIG-228 so that compaction loses
+nothing. RIG-216 stays the selected card.
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: 99178a9c2c15650ff42b3c7feac5f823db58249f
+Revision: e5503ec8d07c50472df337d769658c66804d7fd3
 
 ## Progress
 
-AC4 (without this repository's memory routes), AC5, AC8 and AC9 are committed. AC6 is implemented in 53977c2 by the
-earlier criterion, a `Reassessed:` line read from the conversation record (D249); the card now asks for `just reassess`,
-so that code is to be replaced and D249 superseded. The card change is this VAC.
+RIG-216 is saved with the user's two decisions in e5503ec: AC6 asks for `just reassess`, and AC3 exempts commands
+marked as creating sandboxes of their own. RIG-228 now holds the separation of rig and project commands, per-command
+write directories and commands in the agent context at every window start.
 
 ## Verification
 
-The commit gate of this VAC.
+The commit gate of this VAC. RIG-216 AC6 code still follows the earlier criterion (D249).
 
 ## Blockers
 
-None for RIG-216. The user asked for a further mechanism that separates commands the rig ships from a project's own and
-generates the just files from that configuration; its card is being drafted in chat and is not saved.
+RIG-228 is not selected: its Open section waits for the user. Nothing blocks RIG-216.
 
 ## Next action
 
-Implement AC6 by `just reassess` (successor of D249), then AC2 with AC7, then AC3, then this repository's blocking
-memory routes, which wait for `! just approve`.
+Implement RIG-216 AC6 by `just reassess` with a successor of D249, then AC2 with AC7, AC3, and this repository's
+blocking memory routes, which wait for `! just approve`.
