@@ -18,10 +18,22 @@ staged change of them that the user has not approved. They are:
   `commands.yaml`, `checks.yaml`, `hooks.yaml`, `tools.yaml` and `rust.yaml`,
   the lint configuration `paths.lint`, so a new catalog
   command, `just write` program or check setting is a proposal too;
+- `CLAUDE.md`, `AGENTS.md` and `NorthStar.md` in the memory directory;
 - `.git`, the route state `reminders/`, the approval record `approved`, the
-  consent record `consent` and the compaction requirement `compaction` in the
-  runtime directory;
+  mode `mode` and the compaction requirement `compaction` in the runtime
+  directory;
 - every path listed in `hooks.protected` and the pin named by `git.pin`.
+
+## Modes
+
+Only the user switches the mode, typing `! just master` or `! just slave`; the
+hook refuses both to an agent, and slave holds until the user first chooses. In
+mode master an agent changes and commits protected files, new lint exceptions
+and the pin without approval, except the mode and standards files:
+`NorthStar.md`, `CLAUDE.md`, `AGENTS.md`, the Git hooks, `.agentrig/hooks.yaml`,
+the agent hook registrations and `.agentrig/just/mode.just`. Those, `.git` and
+the runtime records stay closed as in slave, which the rest of this skill
+describes.
 
 ## Propose
 
@@ -46,10 +58,8 @@ changed since the pinned revision; show that list when you ask for approval.
 The approve command first runs the installer named by `git.install` with the
 revision and writes the pin only when the install succeeds; the gate accepts a
 changed pin only with approved content that descends from the committed one.
-While the user's consent holds, which only the user gives by typing
-`! just consent`, the `propose-pin` command takes only a clean `HEAD`, runs the
-branch gate, installs the revision and writes the pin as approved content;
-commit it with State, and the `consented-pins` command lists those pins.
+In mode master the `propose-pin` command takes only a clean `HEAD`, runs the
+branch gate, installs the revision and writes the pin; commit it with State.
 Never run the installer with a revision: the hook refuses it, and without one
 it installs the pinned revision. A later change that needs an earlier one in
 the installed runtime waits for the user's approval of a pin mid-branch. When

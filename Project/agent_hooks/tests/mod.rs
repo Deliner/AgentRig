@@ -1,5 +1,6 @@
 mod input;
 mod memory;
+mod modes;
 mod named_commands;
 mod protected;
 mod reminders;

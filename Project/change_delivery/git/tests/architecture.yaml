@@ -3,7 +3,8 @@ files:
   mod.rs: Install a project on its base branch and start, merge and read its features
   guards.rs: Commit and reference transaction guard verdicts
   approval.rs: The user's approval of enforcement files and its proposal at the commit guard
-  pin.rs: A pin proposal with its changed sources, its install at the user's approval and the approved forward pin at the commit guard
+  modes.rs: Protected changes and new lint exceptions at the commit guard in mode master and slave
+  pin.rs: A pin proposal with its changed sources, its install at the user's approval, the approved forward pin at the commit guard and the pin set in mode master
   integration.rs: Feature integration, rebase, conflicts and refusals that preserve branches
   cleanup.rs: Post-merge cleanup of owned runs
   compaction.rs: The compaction a merge requires, the agent hook refusals until a renewed context and an unreadable requirement

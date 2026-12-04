@@ -81,18 +81,6 @@ pub fn card_of(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
     }
     Ok(None)
 }
-pub fn planned_cards(context: &Context) -> Result<Vec<String>> {
-    let memory = context.path(&context.config.paths.memory)?;
-    let key = &context.config.key;
-    let mut numbers = BTreeSet::new();
-    for card in shelved(context, &memory, Shelf::Plan)? {
-        numbers.insert(card.number(key)?);
-    }
-    Ok(numbers
-        .iter()
-        .map(|number| format!("{key}-{number}"))
-        .collect())
-}
 fn carried(context: &Context, branch: &str) -> Option<String> {
     let key = &context.config.key;
     let name = branch.strip_prefix(context.config.git.prefix.as_str())?;

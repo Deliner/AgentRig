@@ -1,6 +1,6 @@
 // DECISION: D213
 use super::exceptions::{self, Added, Contents, Key};
-use crate::project_config::{Context, Protection};
+use crate::project_config::{Context, Mode, Protection};
 use crate::shared::atomic_files::{Overlay, load_json, save_json};
 use crate::shared::console;
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
@@ -127,21 +127,23 @@ pub fn record(context: &Context, repository: &Repository<'_>) -> Result<Approved
     })
 }
 
-// DECISION: D226
-pub(super) fn admit(context: &Context, repository: &Repository<'_>, path: &Path) -> Result<()> {
-    let name = path.to_string_lossy().into_owned();
-    let stageable = exceptions::stageable(repository, std::slice::from_ref(&name))?;
-    let location = record_path(context)?;
-    let mut record: Record = load_json(&location)?.unwrap_or_default();
-    let content = Content::of(&stageable, &name);
-    record.files.insert(name, content);
-    save_json(&location, &record)
-}
-
 fn committed(repository: &Repository<'_>) -> Result<BTreeMap<String, Entry>> {
     match repository.head()? {
         Some(head) => repository.tree(&head),
         None => Ok(BTreeMap::new()),
+    }
+}
+
+// DECISION: D246
+fn awaited_exceptions(
+    mode: Mode,
+    repository: &Repository<'_>,
+    staged: &[String],
+    contents: Contents<'_>,
+) -> Result<Vec<Added>> {
+    match mode {
+        Mode::Master => Ok(Vec::new()),
+        Mode::Slave => exceptions::added(repository, staged, contents),
     }
 }
 
@@ -153,10 +155,11 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<i3
         current: &index,
         committed: &committed,
     };
-    let added = exceptions::added(repository, &staged, contents)?;
+    let mode = context.mode()?;
+    let added = awaited_exceptions(mode, repository, &staged, contents)?;
     let protected: Vec<&String> = staged
         .iter()
-        .filter(|path| context.protection.touched(Path::new(path)))
+        .filter(|path| context.protection.awaits_approval(Path::new(path), mode))
         .collect();
     let unchanged = protected.is_empty() && added.is_empty();
     if unchanged {

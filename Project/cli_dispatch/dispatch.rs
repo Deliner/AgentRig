@@ -1,7 +1,7 @@
 use super::commands::{Command, Configured, Runner, validate_arguments};
 use crate::{
     change_delivery, command_runner,
-    project_config::Context,
+    project_config::{Context, Mode},
     project_memory, project_setup,
     shared::{console, diagnostics, shared_options::forwarded},
 };
@@ -55,9 +55,8 @@ fn configured_command(context: &Context, command: Configured, args: &[String]) -
         Configured::StateReset => change_delivery::reset_state(context),
         Configured::Approve => change_delivery::approve(context),
         Configured::ProposePin => change_delivery::propose_pin(context, &args[0]),
-        Configured::Consent => change_delivery::give_consent(context),
-        Configured::RevokeConsent => change_delivery::revoke_consent(context),
-        Configured::ConsentedPins => change_delivery::consented_pins(context),
+        Configured::Master => change_delivery::switch_mode(context, Mode::Master),
+        Configured::Slave => change_delivery::switch_mode(context, Mode::Slave),
         Configured::MemoryCheck => project_memory::check(context),
         Configured::Resume => {
             project_memory::resume(context)?;

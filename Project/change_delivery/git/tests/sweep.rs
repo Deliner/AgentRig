@@ -18,7 +18,7 @@ const WAIT: &str = r#"wait:
 const OWNER: &str = "other-owner";
 const STATE: [&str; 4] = [
     ".cache/runtime/approved",
-    ".cache/runtime/consent",
+    ".cache/runtime/mode",
     ".cache/runtime/proposal/stable.txt",
     ".cache/runtime/compaction",
 ];
@@ -88,7 +88,7 @@ fn built(root: &Path, outside: &Path) {
 }
 
 fn pending(root: &Path) {
-    fs::write(root.join(".cache/runtime/consent"), "{}").unwrap();
+    fs::write(root.join(".cache/runtime/mode"), "\"slave\"").unwrap();
     fs::create_dir_all(root.join(".cache/runtime/proposal")).unwrap();
     fs::write(root.join(".cache/runtime/proposal/stable.txt"), "proposed").unwrap();
 }

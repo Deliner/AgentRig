@@ -1,13 +1,12 @@
 // DECISION: D218
 use super::{PROBE_CHECK, commit, committed, installed, read, start};
-use crate::shared::testing::{configure, git, invoke, run, runtime, write};
+use crate::shared::testing::{configure, git, invoke, run, runtime};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
 const PIN: &str = "stable.txt";
-const SECTIONS: &str = "## Goal\n\nThe rig runs a waiting runtime.\n\n## Criteria\n\n### AC1. Pin the runtime\n\n| Given | When | Then |\n| --- | --- | --- |\n| a runtime waits | it is pinned | the rig runs it |\n\n## Out of scope\n\nBuilding the runtime.\n";
 const PROPOSED: &str = ".cache/runtime/proposal/stable.txt";
 const INSTALLED: &str = ".git/installed";
 const INSTALLER: &str = r#"setup:
@@ -96,70 +95,57 @@ fn approve_installs_a_proposed_pin_before_writing_it() {
     );
 }
 
-fn planned(root: &Path, card: &str) {
-    let text = format!("# {card} — Pin the runtime\n\n{SECTIONS}");
-    write(root, &format!("Ledger/Plan/{card}.md"), &text);
-    unhooked(root, card);
-}
-
-fn archived(root: &Path, card: &str) {
-    let archive = root.join("Ledger/Archive");
-    fs::create_dir_all(&archive).unwrap();
-    let file = format!("{card}.md");
-    fs::rename(root.join("Ledger/Plan").join(&file), archive.join(&file)).unwrap();
-    unhooked(root, card);
-}
-
-struct Consented {
+struct Mastered {
     _temp: tempfile::TempDir,
     root: PathBuf,
     first: String,
 }
 
-fn consented_product(settings: &str) -> Consented {
+fn mastered_product(settings: &str) -> Mastered {
     let (temp, root) = installed();
     fs::write(root.join(".agentrig/checks.yaml"), PROBE_CHECK).unwrap();
     configure(&root, "commands", INSTALLER);
     let first = pinned(&root, settings);
-    planned(&root, "RIG-1");
-    start(&root, "consent");
+    start(&root, "master");
     fs::create_dir_all(root.join("Project")).unwrap();
     fs::write(root.join("Project/product.txt"), "product").unwrap();
     unhooked(&root, "product");
-    let given = invoke(&root, &["consent"]);
-    assert_eq!(given.code, Some(0), "{}", given.output());
-    assert!(given.stdout.contains("RIG-1"), "{}", given.stdout);
-    Consented {
+    let switched = invoke(&root, &["master"]);
+    assert_eq!(switched.code, Some(0), "{}", switched.output());
+    assert!(
+        switched.stdout.contains("mode master"),
+        "{}",
+        switched.stdout
+    );
+    Mastered {
         _temp: temp,
         root,
         first,
     }
 }
 
-// DECISION: D226
+// DECISION: D246
 #[test]
-fn under_consent_propose_pin_installs_and_pins_a_gated_head_and_lists_it() {
-    let Consented { _temp, root, .. } = consented_product("pin: stable.txt\ninstall: setup\n");
+fn in_master_propose_pin_installs_and_pins_a_gated_head_that_commits_without_approval() {
+    let Mastered { _temp, root, .. } = mastered_product("pin: stable.txt\ninstall: setup\n");
     let product = head(&root);
     fs::write(root.join(".git/allow"), "").unwrap();
     let pinned = invoke(&root, &["propose-pin", "HEAD"]);
     assert_eq!(pinned.code, Some(0), "{}", pinned.output());
+    for named in [product.as_str(), "Project/product.txt"] {
+        assert!(pinned.stdout.contains(named), "{}", pinned.stdout);
+    }
     assert_eq!(read(&root, INSTALLED).trim(), product);
     assert_eq!(read(&root, PIN).trim(), product);
     assert!(!root.join(PROPOSED).exists());
     let accepted = committed(&root, "pinned");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
-    let listed = invoke(&root, &["consented-pins"]);
-    assert_eq!(listed.code, Some(0), "{}", listed.output());
-    for named in [product.as_str(), "Project/product.txt"] {
-        assert!(listed.stdout.contains(named), "{}", listed.stdout);
-    }
 }
 
-// DECISION: D226
+// DECISION: D246
 #[test]
-fn under_consent_propose_pin_refuses_another_revision_a_dirty_tree_and_a_failed_gate() {
-    let Consented { _temp, root, first } = consented_product("pin: stable.txt\n");
+fn in_master_propose_pin_refuses_another_revision_a_dirty_tree_and_a_failed_gate() {
+    let Mastered { _temp, root, first } = mastered_product("pin: stable.txt\n");
     let earlier = invoke(&root, &["propose-pin", &first]);
     assert_ne!(earlier.code, Some(0), "{}", earlier.output());
     assert!(earlier.stderr.contains("only HEAD"), "{}", earlier.stderr);
@@ -185,33 +171,20 @@ fn under_consent_propose_pin_refuses_another_revision_a_dirty_tree_and_a_failed_
     assert_eq!(read(&root, PIN).trim(), first);
 }
 
-// DECISION: D226
-// DECISION: D242
+// DECISION: D246
 #[test]
-fn without_consent_after_its_cards_leave_the_plan_or_once_revoked_propose_pin_prepares_a_proposal()
-{
-    let Consented { _temp, root, first } = consented_product("pin: stable.txt\n");
-    let proposes = |root: &Path| {
-        let proposed = invoke(root, &["propose-pin", "HEAD"]);
-        assert_eq!(proposed.code, Some(0), "{}", proposed.output());
-        assert!(
-            proposed.stdout.contains("! just approve"),
-            "{}",
-            proposed.stdout
-        );
-        assert_eq!(read(root, PIN).trim(), first);
-    };
-    let revoked = invoke(&root, &["revoke-consent"]);
-    assert_eq!(revoked.code, Some(0), "{}", revoked.output());
-    proposes(&root);
-    let given = invoke(&root, &["consent"]);
-    assert_eq!(given.code, Some(0), "{}", given.output());
-    planned(&root, "RIG-2");
-    archived(&root, "RIG-1");
-    proposes(&root);
-    archived(&root, "RIG-2");
-    let refused = invoke(&root, &["consent"]);
-    assert_ne!(refused.code, Some(0), "{}", refused.output());
-    let empty = refused.stderr.contains("Plan/ holds none");
-    assert!(empty, "{}", refused.stderr);
+fn in_slave_propose_pin_prepares_a_proposal_for_the_users_approval() {
+    let Mastered { _temp, root, first } = mastered_product("pin: stable.txt\n");
+    let switched = invoke(&root, &["slave"]);
+    assert_eq!(switched.code, Some(0), "{}", switched.output());
+    assert!(
+        switched.stdout.contains("mode slave"),
+        "{}",
+        switched.stdout
+    );
+    let proposed = invoke(&root, &["propose-pin", "HEAD"]);
+    assert_eq!(proposed.code, Some(0), "{}", proposed.output());
+    let asked = proposed.stdout.contains("! just approve");
+    assert!(asked, "{}", proposed.stdout);
+    assert_eq!(read(&root, PIN).trim(), first);
 }

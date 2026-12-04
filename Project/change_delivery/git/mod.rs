@@ -3,9 +3,9 @@
 // DECISION: D035
 mod approval;
 mod compaction;
-mod consent;
 mod exceptions;
 mod integration;
+mod mode;
 mod pin;
 mod proposal;
 mod push;
@@ -15,13 +15,13 @@ mod sweep;
 mod tests;
 use super::gate;
 use crate::command_runner::{self, CATALOG_ROOT, catalog_run};
-use crate::project_config::Context;
+use crate::project_config::{Context, Mode};
 use crate::shared::console;
 use crate::shared::vcs::{Revisions, git_context as git};
 use anyhow::{Result, ensure};
 pub use approval::{approve, record as record_approval};
 pub use compaction::{due as compaction_due, lift as lift_compaction};
-pub use consent::{give as give_consent, list as consented_pins, revoke as revoke_consent};
+pub use mode::switch as switch_mode;
 use std::{
     io::{self, Read},
     path::Path,
@@ -74,13 +74,12 @@ pub fn push(context: &Context) -> Result<i32> {
     push::committed(&repository, &context.config.git)
 }
 
-// DECISION: D226
+// DECISION: D246
 pub fn propose_pin(context: &Context, reference: &str) -> Result<i32> {
-    let consented = consent::holds(context)?;
-    if consented {
-        return consent::pin(context, reference, || checked(context));
+    match context.mode()? {
+        Mode::Master => mode::pin(context, reference, || checked(context)),
+        Mode::Slave => pin::propose(context, reference),
     }
-    pin::propose(context, reference)
 }
 
 fn checked(context: &Context) -> Result<i32> {

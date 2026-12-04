@@ -3,7 +3,7 @@ use crate::project_config::Config;
 type Entry = (&'static str, &'static str, bool);
 // DECISION: D039
 // DECISION: D189
-const RECIPES: [(&str, &[Entry]); 5] = [
+const RECIPES: [(&str, &[Entry]); 6] = [
     (
         "commands",
         &[
@@ -30,11 +30,12 @@ const RECIPES: [(&str, &[Entry]); 5] = [
             ("feature-merge", "feature-merge", false),
             // DECISION: D213
             ("approve", "approve", false),
-            // DECISION: D226
-            ("consent", "consent", false),
-            ("revoke-consent", "revoke-consent", false),
-            ("consented-pins", "consented-pins", false),
         ],
+    ),
+    // DECISION: D246
+    (
+        "mode",
+        &[("master", "master", false), ("slave", "slave", false)],
     ),
     (
         "lint",

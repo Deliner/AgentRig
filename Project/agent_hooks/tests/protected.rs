@@ -23,7 +23,7 @@ const ENFORCEMENT: [&str; 15] = [
     ".codex/config.toml",
     ".cache/runtime/reminders/x",
     ".cache/runtime/approved",
-    ".cache/runtime/consent",
+    ".cache/runtime/mode",
 ];
 
 fn delivered(root: &Path, tool: &str, input: Value) -> String {
@@ -78,14 +78,16 @@ fn git_stages_enforcement_but_neither_restores_nor_removes_it() {
     }
 }
 
-// DECISION: D226
+// DECISION: D246
 #[test]
-fn only_the_user_approves_or_consents() {
+fn only_the_user_approves_or_switches_the_mode() {
     let (_temp, root) = project();
-    for command in ["approve", "consent"] {
+    let refused = shell(&root, "just approve");
+    assert!(refused.contains("`! just approve`"), "{refused}");
+    for command in ["master", "slave"] {
         let refused = shell(&root, &format!("just {command}"));
-        let asked = format!("`! just {command}`");
-        assert!(refused.contains(&asked), "{refused}");
+        let named = format!("only the user switches the mode with `just {command}`");
+        assert!(refused.contains(&named), "{refused}");
     }
 }
 

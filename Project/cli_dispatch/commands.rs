@@ -32,9 +32,8 @@ pub enum Configured {
     StateReset,
     Approve,
     ProposePin,
-    Consent,
-    RevokeConsent,
-    ConsentedPins,
+    Master,
+    Slave,
 }
 const NAMES: &[(&str, Command)] = &[
     ("init", Command::Init),
@@ -63,16 +62,9 @@ const NAMES: &[(&str, Command)] = &[
     ("approve", Command::Configured(Configured::Approve)),
     // DECISION: D218
     ("propose-pin", Command::Configured(Configured::ProposePin)),
-    // DECISION: D226
-    ("consent", Command::Configured(Configured::Consent)),
-    (
-        "revoke-consent",
-        Command::Configured(Configured::RevokeConsent),
-    ),
-    (
-        "consented-pins",
-        Command::Configured(Configured::ConsentedPins),
-    ),
+    // DECISION: D246
+    ("master", Command::Configured(Configured::Master)),
+    ("slave", Command::Configured(Configured::Slave)),
     ("job-start", Command::Runner(Runner::JobStart)),
     ("_job-run", Command::Runner(Runner::JobRun)),
     ("jobs", Command::Runner(Runner::Jobs(JobCommand::List))),
@@ -115,9 +107,8 @@ pub(super) fn validate_arguments(command: Configured, args: &[String]) -> Result
         | Configured::FeaturePush
         | Configured::StateReset
         | Configured::Approve
-        | Configured::Consent
-        | Configured::RevokeConsent
-        | Configured::ConsentedPins => (!args.is_empty()).then(|| {
+        | Configured::Master
+        | Configured::Slave => (!args.is_empty()).then(|| {
             format!(
                 "{name} takes no arguments",
                 name = Command::Configured(command).name()

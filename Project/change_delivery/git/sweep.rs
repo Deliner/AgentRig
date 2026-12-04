@@ -1,5 +1,5 @@
 // DECISION: D233
-use super::{approval, compaction, consent, proposal};
+use super::{approval, compaction, proposal};
 use crate::command_runner::{finished_runs, jobs_directory};
 use crate::project_config::Context;
 use crate::shared::console;
@@ -56,7 +56,7 @@ impl Plan {
         let jobs = jobs_directory(&runtime);
         let paths = vec![
             approval::record_path(context)?,
-            consent::location(context)?,
+            context.mode_record()?,
             proposal::mirror(context)?,
             compaction::location(context)?,
             jobs.clone(),
