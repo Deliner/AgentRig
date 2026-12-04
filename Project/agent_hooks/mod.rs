@@ -7,6 +7,7 @@
 // DECISION: D019
 // DECISION: D047
 pub mod input;
+mod reassessment;
 mod recovery;
 mod reminder;
 mod responses;
@@ -261,7 +262,8 @@ fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option
                 .notes
                 .extend(switched(configured, session.state_mut()));
             if let Some(skill) = reads {
-                skill_requirements::record(session.state_mut(), reader, &skill);
+                let unmoved = read(event, configured, session.state_mut(), &skill);
+                answer.notes.extend(unmoved);
             }
             answer.found =
                 skill_requirements::pending(session.state_mut(), reader, configured, found)?;
@@ -283,27 +285,27 @@ fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option
     };
     Ok(answer.output(configured, text(event, "tool_name")))
 }
+// DECISION: D249
+fn read(event: &Value, configured: &Context, state: &mut Value, skill: &Path) -> Option<String> {
+    let reader = skill_requirements::Reader::of(event);
+    skill_requirements::record(state, reader, skill);
+    let moved = reassessment::refreshed(event, configured, state, skill);
+    moved.err().map(|error| state_failure(configured, &error))
+}
 fn remind(event: &Value, configured: &Context, state: &mut Value, reminding: Reminding) -> Answer {
-    let schedule = configured
-        .config
-        .hooks
-        .reminder
-        .as_ref()
-        .filter(|_| reminding.active());
-    let due = schedule.map_or(Ok(None), |path| {
-        let config = input::object(&configured.path(path)?);
-        reminder::Schedule::read(&config)?.due(event, state)
-    });
+    let active = reminding.active();
+    let due = if active {
+        reassessment::checkpoint(event, configured, state)
+    } else {
+        Ok(None)
+    };
     let mut answer = Answer {
         discipline: None,
         found: Vec::new(),
         notes: Vec::new(),
     };
     match due {
-        Ok(due) => {
-            answer.discipline =
-                due.map(|text| text.replace(reminder::FULL, &full_refresh(configured)));
-        }
+        Ok(due) => answer.discipline = due,
         Err(error) => {
             console::stderr(format!("complexity reminder: {error}"));
             answer.notes.push(state_failure(configured, &error));
@@ -354,17 +356,7 @@ fn introduced(configured: &Context) -> String {
         .map(|skill| {
             let calls = [SkillCall::of(&configured.caller.skill(skill))];
             let why = explanation(&calls, Force::Hint, "apply it before any further reasoning");
-            format!("COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED\n\n{why}")
+            format!("{marker}\n\n{why}", marker = reminder::FULL)
         })
-        .unwrap_or_default()
-}
-
-fn full_refresh(context: &crate::project_config::Context) -> String {
-    context
-        .config
-        .hooks
-        .discipline_skill
-        .as_ref()
-        .map(|skill| reminder::FULL.replace("{discipline_skill}", &context.caller.skill(skill)))
         .unwrap_or_default()
 }

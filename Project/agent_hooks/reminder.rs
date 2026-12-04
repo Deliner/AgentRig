@@ -7,6 +7,7 @@ use crate::shared::atomic_files::digest;
 use crate::shared::fs_with_context::{self as fs, File, OpenOptions};
 use anyhow::{Context, Result};
 use fs2::FileExt;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     io::Write,
@@ -14,8 +15,15 @@ use std::{
 };
 
 // DECISION: D015
-pub const FULL: &str = include_str!("full-refresh.txt");
+// DECISION: D249
+pub const FULL: &str = "COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED";
+pub const OWED: &str = "reassessment";
 const ATTENTION: &str = include_str!("attention.txt");
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Refresh {
+    Attention,
+    Full,
+}
 fn state_path(event: &Value, directory: &Path) -> Result<(File, PathBuf)> {
     let root = directory;
     fs::create_dir_all(root)?;
@@ -51,8 +59,7 @@ pub fn start_at(event: &Value, directory: &Path, mode: Option<Mode>) -> Result<(
     save(
         &path,
         &json!({"transcript_path": transcript, "scan_offset": offset,
-        "baseline_tokens": baseline, "latest_tokens": baseline, "allow_next_edit": false,
-        "mode": mode}),
+        "baseline_tokens": baseline, "latest_tokens": baseline, "mode": mode}),
     )
 }
 pub struct Session {
@@ -100,11 +107,11 @@ impl Schedule {
                 .to_owned(),
         })
     }
-    pub fn due(&self, event: &Value, state: &mut Value) -> Result<Option<String>> {
+    pub fn observe(&self, event: &Value, state: &mut Value) -> Result<()> {
         let transcript = text(event, "transcript_path");
         let missing_transcript = transcript.is_empty();
         if missing_transcript {
-            return Ok(None);
+            return Ok(());
         }
         let changed_transcript = text(state, "transcript_path") != transcript;
         if changed_transcript {
@@ -115,7 +122,6 @@ impl Schedule {
             state["transcript_path"] = json!(transcript);
             state["scan_offset"] = json!(0);
             state["baseline_tokens"] = json!(0);
-            state["allow_next_edit"] = json!(false);
             state["next_attention_tokens"] = json!(self.attention);
         }
         let mut progress = Progress::load(state, self);
@@ -124,13 +130,25 @@ impl Schedule {
             state["scan_offset"].as_u64().unwrap_or(0),
         )?;
         let context_reset = progress.advance(tokens, self);
-        let reminder = progress.reminder(self);
         progress.store(state);
         if context_reset {
             forget_window(state);
         }
         state["scan_offset"] = json!(offset);
-        Ok(reminder)
+        Ok(())
+    }
+    pub fn due(&self, event: &Value, state: &mut Value) -> Option<Refresh> {
+        let missing_transcript = text(event, "transcript_path").is_empty();
+        if missing_transcript {
+            return None;
+        }
+        let mut progress = Progress::load(state, self);
+        let refresh = progress.reminder(self);
+        progress.store(state);
+        refresh
+    }
+    pub fn attention_message(&self) -> &str {
+        &self.message
     }
 }
 // DECISION: D247
@@ -138,14 +156,13 @@ fn forget_window(state: &mut Value) {
     let Some(object) = state.as_object_mut() else {
         return;
     };
-    for record in WINDOW {
+    for record in WINDOW.into_iter().chain([OWED]) {
         object.remove(record);
     }
 }
 struct Progress {
     baseline: u64,
     next: u64,
-    allow: bool,
     latest: Option<u64>,
 }
 impl Progress {
@@ -161,7 +178,6 @@ impl Progress {
         Self {
             baseline: state["baseline_tokens"].as_u64().unwrap_or(0),
             next,
-            allow: state["allow_next_edit"].as_bool().unwrap_or(false),
             latest: state["latest_tokens"].as_u64(),
         }
     }
@@ -194,26 +210,19 @@ impl Progress {
     fn reset(&mut self, current: u64, schedule: &Schedule) {
         self.baseline = current;
         self.next = schedule.attention;
-        self.allow = false;
     }
-    fn reminder(&mut self, schedule: &Schedule) -> Option<String> {
+    fn reminder(&mut self, schedule: &Schedule) -> Option<Refresh> {
         let current = self.latest?;
-        if self.allow {
-            self.allow = false;
-            return None;
-        }
         let delta = current - self.baseline;
         let refresh_due = delta >= schedule.full;
         if refresh_due {
             self.reset(current, schedule);
-            self.allow = true;
-            return Some(FULL.to_owned());
+            return Some(Refresh::Full);
         }
         let attention_due = delta >= self.next;
         if attention_due {
             self.next = (delta / schedule.attention + 1).saturating_mul(schedule.attention);
-            self.allow = true;
-            return Some(schedule.message.clone());
+            return Some(Refresh::Attention);
         }
         None
     }
@@ -228,6 +237,5 @@ impl Progress {
         }
         object.insert("baseline_tokens".into(), json!(self.baseline));
         object.insert("next_attention_tokens".into(), json!(self.next));
-        object.insert("allow_next_edit".into(), json!(self.allow));
     }
 }

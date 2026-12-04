@@ -84,6 +84,9 @@ impl<'a> Reader<'a> {
             agent: text(event, "agent_id"),
         }
     }
+    pub fn agent(self) -> &'a str {
+        self.agent
+    }
 }
 pub fn record(state: &mut Value, reader: Reader<'_>, skill: &Path) {
     let mut read = entries(state, READ, reader);
