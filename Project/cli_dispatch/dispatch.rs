@@ -1,6 +1,6 @@
 use super::commands::{Command, Configured, Runner, validate_arguments};
 use crate::{
-    change_delivery, command_runner,
+    agent_hooks, change_delivery, command_runner,
     project_config::{Context, Mode},
     project_memory, project_setup,
     shared::{console, diagnostics, shared_options::forwarded},
@@ -19,12 +19,30 @@ pub fn run(root: &Path, command: Command, args: &[String]) -> Result<i32> {
         Command::Check => {
             change_delivery::check_selected(root, change_delivery::check_arguments(args)?)
         }
+        Command::Skill => print_skill(root, args),
+        // DECISION: D251
+        Command::Reassess => {
+            agent_hooks::stated_reassessment(forwarded(args))?;
+            Ok(0)
+        }
         Command::Runner(runner) => run_runner(&Context::load(root)?, runner, args),
         Command::Configured(configured) => {
             validate_arguments(configured, args)?;
             configured_command(&Context::load(root)?, configured, args)
         }
     }
+}
+// DECISION: D247
+// DECISION: D248
+fn print_skill(root: &Path, args: &[String]) -> Result<i32> {
+    let [name] = args else {
+        bail!("usage: skill NAME");
+    };
+    console::stdout(diagnostics::skill_text(
+        &diagnostics::skills_directory(root),
+        name,
+    )?);
+    Ok(0)
 }
 fn run_runner(context: &Context, command: Runner, args: &[String]) -> Result<i32> {
     match command {
@@ -41,7 +59,18 @@ fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
     if unexpected {
         bail!("guard-commit takes no arguments");
     }
-    change_delivery::guard_commit(&Context::load(root)?)
+    let context = Context::load(root)?;
+    // DECISION: D250
+    match change_delivery::guard_commit(&context)? {
+        change_delivery::Guarded::Exited(code) => Ok(code),
+        change_delivery::Guarded::Unapproved(reasons) => {
+            let proposed = diagnostics::proposal(&context.protection_skill());
+            console::stderr(format!(
+                "AgentRig refused this commit: {reasons}.\n\n{proposed}"
+            ));
+            Ok(1)
+        }
+    }
 }
 
 fn configured_command(context: &Context, command: Configured, args: &[String]) -> Result<i32> {
@@ -80,7 +109,8 @@ fn run_command(context: &Context, args: &[String]) -> Result<i32> {
         .split_first()
         .ok_or_else(|| anyhow::anyhow!("run COMMAND [-- ARGS]"))?;
     let extra = forwarded(extra);
-    let code = command_runner::run(context, name, extra)?;
+    // DECISION: D254
+    let code = command_runner::requested(context, name, extra)?;
     let failed = code != 0;
     let check = context
         .config

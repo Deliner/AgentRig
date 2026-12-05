@@ -202,6 +202,7 @@ fn hook(root: &Path, tool: &str, input: Value) -> String {
     result.stdout
 }
 
+// DECISION: D247
 fn hooks(root: &Path) {
     let state = format!("{MEMORY}/State.md");
     let guidance = hook(root, "Write", json!({"file_path": state}));
@@ -215,9 +216,10 @@ fn hooks(root: &Path) {
     assert!(shell("echo bypass").contains("deny"));
     assert!(!shell("just run test").contains("deny"));
     let entry = shell("just check --only lint");
-    let reminded =
-        entry.contains("deny") && entry.contains("edit-state/SKILL.md for VAC check entry");
-    assert!(reminded, "{entry}");
+    for expected in ["deny", "VAC check entry", "Do: run `just skill edit-state`"] {
+        assert!(entry.contains(expected), "{expected}: {entry}");
+    }
+    assert!(!shell("just skill edit-state").contains("deny"));
     assert!(!shell("just check --only lint").contains("deny"));
     let skill = root.join(".agents/skills/refactor-large-directory/SKILL.md");
     let skill = skill.to_str().unwrap();
@@ -227,7 +229,45 @@ fn hooks(root: &Path) {
     };
     let first = edit("first");
     assert!(first.contains("deny") && first.contains(skill), "{first}");
+    assert!(!shell("just skill refactor-large-directory").contains("deny"));
     assert!(!edit("second").contains("deny"));
+    let printed = consumer("just", root, &["skill", "refactor-large-directory"]);
+    let skill = fs::read_to_string(skill).unwrap();
+    assert!(printed.stdout.contains(&skill), "{}", printed.output());
+    let unknown = consumer("just", root, &["skill", "refactor-large-director"]);
+    assert_ne!(unknown.code, Some(0), "{}", unknown.output());
+    let listed = unknown.output().contains("refactor-large-directory, ");
+    assert!(listed, "{}", unknown.output());
+    reassessments(root);
+}
+
+// DECISION: D251
+fn reassessments(root: &Path) {
+    let stated = consumer("just", root, &["reassess", "the current approach"]);
+    assert_eq!(stated.code, Some(0), "{}", stated.output());
+    let blank = consumer("just", root, &["reassess", " "]);
+    assert_ne!(blank.code, Some(0), "{}", blank.output());
+    let refused = blank
+        .output()
+        .contains("a blank reassessment lifts no stop");
+    assert!(refused, "{}", blank.output());
+}
+
+// DECISION: D248
+fn repair_skill_prints_under_a_broken_configuration(root: &Path) {
+    let config = root.join(".agentrig/oracles.yaml");
+    let valid = fs::read_to_string(&config).unwrap();
+    fs::write(&config, "I001:\n  surprise: 1\n").unwrap();
+    let broken = agentrig(root, &["config-check"], "");
+    assert_ne!(broken.code, Some(0), "{}", broken.output());
+    let printed = agentrig(root, &["skill", "repair"], "");
+    assert_eq!(printed.code, Some(0), "{}", printed.output());
+    assert!(
+        printed.stdout.contains("name: repair"),
+        "{}",
+        printed.output()
+    );
+    fs::write(&config, valid).unwrap();
 }
 
 // DECISION: D233
@@ -335,6 +375,7 @@ fn deliver(layout: &Layout) {
     structure_is_scored(&root, layout);
     unsupported_extension_is_rejected(&root, layout);
     hooks(&root);
+    repair_skill_prints_under_a_broken_configuration(&root);
     integrate(&root, layout);
     test_words_only_name_tests(&root, layout);
     differing_rules_are_refused(&root, layout);

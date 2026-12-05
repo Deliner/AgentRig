@@ -7,6 +7,7 @@
 // DECISION: D019
 // DECISION: D047
 pub mod input;
+mod reassessment;
 mod recovery;
 mod reminder;
 mod responses;
@@ -19,13 +20,16 @@ mod transcript;
 
 use self::input::{paths, target, text};
 use self::responses::{Event, context};
+use self::shell_guard::Report;
 use self::skill_requirements::Answer;
 use self::tools::Tool;
 use crate::project_config::{Context, RouteEvent};
 use crate::shared::calling_agent::Agent;
 use crate::shared::console;
+use crate::shared::diagnostics::{Force, SkillCall, explanation, proposal};
 use crate::{change_delivery, project_memory};
 use anyhow::{Result, bail};
+pub use reassessment::stated_reassessment;
 pub use responses::deny;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -106,7 +110,7 @@ fn lift_compaction(event: &Value, configured: &Context) -> Option<String> {
 }
 fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Option<Value>> {
     let memory = root.join(&configured.config.paths.memory);
-    let full = full_refresh(configured);
+    let full = introduced(configured);
     let briefing = project_memory::briefing(&memory);
     let mut message = format!(
         "{briefing}\n\nResume from {state} and {work}. Compare the recorded task, VAC, checks, blockers, and next action with current Git status, diff, and recent commits before acting. State may be stale after an interruption; current contracts and Git take precedence. Missing State is a recovery task, not evidence that previous work completed.\n\n{full}",
@@ -160,21 +164,9 @@ fn shell_event(event: &Value, configured: &Context) -> Result<Option<Value>> {
     if let Some(refusal) = protected(configured, &shell.named) {
         return Ok(Some(refusal));
     }
-    let opaque = shell.catalog.as_deref().is_some_and(|name| {
-        configured
-            .config
-            .commands
-            .get(name)
-            .is_some_and(|command| !command.access.read_only())
-    });
-    let mut found = Vec::new();
-    if opaque {
-        // DECISION: D196
-        found.extend(match shell.written {
-            Some(paths) => skill_requirements::writes(configured, &paths),
-            None => skill_requirements::events(configured, RouteEvent::Shell, "opaque shell write"),
-        });
-    }
+    // DECISION: D196
+    // DECISION: D254
+    let mut found = skill_requirements::writes(configured, &shell.written);
     if shell.check {
         found.extend(skill_requirements::events(
             configured,
@@ -182,7 +174,12 @@ fn shell_event(event: &Value, configured: &Context) -> Result<Option<Value>> {
             "VAC check entry",
         ));
     }
-    respond(event, configured, found, Reminding::Suppressed)
+    let demand = Demand {
+        found,
+        report: shell.report,
+        reminding: Reminding::Suppressed,
+    };
+    respond(event, configured, demand)
 }
 fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option<Value>> {
     let paths: Vec<_> = paths(event)
@@ -192,8 +189,12 @@ fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option
     if let Some(refusal) = protected(configured, &paths) {
         return Ok(Some(refusal));
     }
-    let found = skill_requirements::edits(configured, &paths)?;
-    respond(event, configured, found, Reminding::Active)
+    let demand = Demand {
+        found: skill_requirements::edits(configured, &paths)?,
+        report: None,
+        reminding: Reminding::Active,
+    };
+    respond(event, configured, demand)
 }
 // DECISION: D213
 fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
@@ -216,10 +217,10 @@ fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
     if allowed {
         return None;
     }
-    let skill = configured.protection_skill();
+    let files = touched.join(", ");
+    let proposed = proposal(&configured.protection_skill());
     Some(deny(&format!(
-        "AgentRig refused this call: it changes the protected enforcement files {}. Agents do not change them directly; read and apply {skill} to propose the change for the user's approval.",
-        touched.join(", ")
+        "AgentRig refused this call: it changes the protected enforcement files {files}. Agents do not change them directly.\n\n{proposed}"
     )))
 }
 fn shown(path: &Path) -> String {
@@ -230,20 +231,32 @@ fn shown(path: &Path) -> String {
         path.display().to_string()
     }
 }
-// DECISION: D047
-fn respond(
-    event: &Value,
-    configured: &Context,
+struct Demand {
     found: Vec<skill_requirements::Occurrence>,
+    report: Option<Report>,
     reminding: Reminding,
-) -> Result<Option<Value>> {
+}
+// DECISION: D047
+// DECISION: D247
+fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option<Value>> {
+    let Demand {
+        found,
+        report,
+        reminding,
+    } = demand;
+    let reader = skill_requirements::Reader::of(event);
     let answer = match reminder::open(event, &state_directory(configured)?) {
         Ok(mut session) => {
             let mut answer = remind(event, configured, session.state_mut(), reminding);
             answer
                 .notes
                 .extend(switched(configured, session.state_mut()));
-            answer.found = skill_requirements::pending(session.state_mut(), configured, found);
+            if let Some(report) = report {
+                let unmoved = reported(event, configured, session.state_mut(), &report);
+                answer.notes.extend(unmoved);
+            }
+            answer.found =
+                skill_requirements::pending(session.state_mut(), reader, configured, found)?;
             if let Err(error) = session.save() {
                 console::stderr(format!("complexity reminder: {error}"));
                 answer.discipline = None;
@@ -262,27 +275,38 @@ fn respond(
     };
     Ok(answer.output(configured, text(event, "tool_name")))
 }
+// DECISION: D249
+// DECISION: D251
+fn reported(
+    event: &Value,
+    configured: &Context,
+    state: &mut Value,
+    report: &Report,
+) -> Option<String> {
+    let moved = match report {
+        Report::Reading(skill) => {
+            let reader = skill_requirements::Reader::of(event);
+            skill_requirements::record(state, reader, skill);
+            reassessment::refreshed(event, configured, state, skill)
+        }
+        Report::Reassessment => reassessment::reassessed(event, state),
+    };
+    moved.err().map(|error| state_failure(configured, &error))
+}
 fn remind(event: &Value, configured: &Context, state: &mut Value, reminding: Reminding) -> Answer {
-    let schedule = configured
-        .config
-        .hooks
-        .reminder
-        .as_ref()
-        .filter(|_| reminding.active());
-    let due = schedule.map_or(Ok(None), |path| {
-        let config = input::object(&configured.path(path)?);
-        reminder::Schedule::read(&config)?.due(event, state)
-    });
+    let active = reminding.active();
+    let due = if active {
+        reassessment::checkpoint(event, configured, state)
+    } else {
+        Ok(None)
+    };
     let mut answer = Answer {
         discipline: None,
         found: Vec::new(),
         notes: Vec::new(),
     };
     match due {
-        Ok(due) => {
-            answer.discipline =
-                due.map(|text| text.replace(reminder::FULL, &full_refresh(configured)));
-        }
+        Ok(due) => answer.discipline = due,
         Err(error) => {
             console::stderr(format!("complexity reminder: {error}"));
             answer.notes.push(state_failure(configured, &error));
@@ -310,28 +334,28 @@ fn mode_failure(error: &anyhow::Error) -> String {
         "AgentRig could not read the mode the user switched: {error:#}. It refuses calls that change protected files; ask the user to switch the mode again with `just master` or `just slave`."
     )
 }
+// DECISION: D253
 fn state_directory(configured: &Context) -> Result<PathBuf> {
-    Ok(configured
-        .path(&configured.config.paths.runtime)?
-        .join("reminders"))
+    Ok(configured.records()?.join("reminders"))
 }
 fn state_failure(configured: &Context, error: &anyhow::Error) -> String {
     format!(
-        "Hook session state unavailable: {error}. Ask the user to repair the state storage at {} or the hook transcript_path. Until then a call that needs a required skill stops every time, because its delivery cannot be recorded; calls without one proceed.",
+        "Hook session state unavailable: {error}. Ask the user to repair the state storage under {} or the hook transcript_path. Until then a call that needs a required skill stops every time, because no skill reading can be recorded; calls without one proceed.",
         configured
             .root
             .join(&configured.config.paths.runtime)
-            .join("reminders")
             .display()
     )
 }
 
-fn full_refresh(context: &crate::project_config::Context) -> String {
-    context
-        .config
-        .hooks
-        .discipline_skill
-        .as_ref()
-        .map(|skill| reminder::FULL.replace("{discipline_skill}", &context.caller.skill(skill)))
+// DECISION: D248
+fn introduced(configured: &Context) -> String {
+    let discipline = configured.config.hooks.discipline_skill.as_ref();
+    discipline
+        .map(|skill| {
+            let calls = [SkillCall::of(&configured.caller.skill(skill))];
+            let why = explanation(&calls, Force::Hint, "apply it before any further reasoning");
+            format!("{marker}\n\n{why}", marker = reminder::FULL)
+        })
         .unwrap_or_default()
 }

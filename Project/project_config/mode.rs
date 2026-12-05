@@ -1,5 +1,5 @@
 // DECISION: D246
-use crate::shared::atomic_files::{load_json, save_json};
+use crate::shared::atomic_files::{load_json, save_json_creating_parent};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -30,5 +30,5 @@ pub(super) fn read(record: &Path) -> Result<Mode> {
     Ok(load_json(record)?.unwrap_or(Mode::Slave))
 }
 pub(super) fn write(record: &Path, mode: Mode) -> Result<()> {
-    save_json(record, &mode)
+    save_json_creating_parent(record, &mode)
 }

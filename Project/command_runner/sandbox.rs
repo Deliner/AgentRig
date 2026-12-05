@@ -4,8 +4,9 @@ use crate::project_config::Access;
 use crate::shared::fs_with_context::canonicalize as canonical;
 use anyhow::{Context, Result, ensure};
 use std::{
+    collections::BTreeSet,
     io::ErrorKind,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
 use tempfile::TempDir;
@@ -16,6 +17,10 @@ pub struct Sandboxing<'a> {
     pub capture: Capture,
     pub cargo_target: Option<&'a Path>,
     pub rustflags: &'a [String],
+    // DECISION: D252
+    pub denied: &'a [PathBuf],
+    // DECISION: D254
+    pub project: &'a Path,
 }
 // DECISION: D204
 pub const CATALOG_ROOT: &str = "WORKER_CATALOG_ROOT";
@@ -27,9 +32,32 @@ pub fn catalog_run(root: &Path) -> Result<bool> {
     Ok(Path::new(&marked) == canonical(root)?)
 }
 // DECISION: D203
-enum Confinement {
+// DECISION: D252
+// DECISION: D254
+enum Confinement<'a> {
     Reading,
-    Writing,
+    Writing {
+        denied: &'a [PathBuf],
+    },
+    Barring {
+        project: &'a Path,
+        denied: &'a [PathBuf],
+    },
+}
+// DECISION: D252
+fn ancestors<'a>(root: &Path, denied: &'a [PathBuf]) -> BTreeSet<&'a Path> {
+    denied
+        .iter()
+        .flat_map(|path| path.ancestors().skip(1))
+        .filter(|ancestor| *ancestor != root && ancestor.starts_with(root))
+        .collect()
+}
+// DECISION: D254
+fn standing(project: &Path) -> Vec<&Path> {
+    let below_the_system_root = project.ancestors().filter(|path| path.parent().is_some());
+    let mut standing: Vec<&Path> = below_the_system_root.collect();
+    standing.reverse();
+    standing
 }
 // DECISION: D182
 pub fn compile_with(command: &mut Command, rustflags: &[String]) {
@@ -45,10 +73,34 @@ pub fn tracked(
     let scratch = tempfile::tempdir()?;
     let command = match options.access {
         Access::ReadOnly => sandbox(root, argv, &scratch, &Confinement::Reading)?,
-        Access::Project => sandbox(root, argv, &scratch, &Confinement::Writing)?,
-        Access::Unconfined => direct(argv)?,
+        Access::Project => {
+            let denied = options.denied;
+            sandbox(root, argv, &scratch, &Confinement::Writing { denied })?
+        }
+        Access::Unconfined => unconfined(root, argv, &scratch, options)?,
     };
     launch(command, root, options, job)
+}
+// DECISION: D254
+fn unconfined(
+    root: &Path,
+    argv: &[String],
+    scratch: &TempDir,
+    options: Sandboxing<'_>,
+) -> Result<Command> {
+    let Sandboxing {
+        project, denied, ..
+    } = options;
+    let open = denied.is_empty();
+    if open {
+        return direct(argv);
+    }
+    sandbox(
+        root,
+        argv,
+        scratch,
+        &Confinement::Barring { project, denied },
+    )
 }
 // DECISION: D193
 pub fn confined(root: &Path, argv: &[String], options: Sandboxing<'_>) -> Result<Option<Output>> {
@@ -112,6 +164,31 @@ fn sandbox(
     confinement: &Confinement,
 ) -> Result<Command> {
     let mut command = Command::new("bwrap");
+    match confinement {
+        Confinement::Reading => isolate(&mut command, root),
+        Confinement::Writing { denied } => {
+            isolate(&mut command, root);
+            command.arg("--bind").arg(root).arg(root);
+            // DECISION: D252
+            refuse(&mut command, &canonical(root)?, denied);
+        }
+        // DECISION: D254
+        Confinement::Barring { project, denied } => {
+            command.args(["--bind", "/", "/", "--dev-bind", "/dev", "/dev"]);
+            command.arg("--die-with-parent");
+            let project = canonical(project)?;
+            for path in standing(&project) {
+                command.arg("--bind").arg(path).arg(path);
+            }
+            refuse(&mut command, &project, denied);
+        }
+    }
+    command.arg("--chdir").arg(root).arg("--").args(argv);
+    Ok(command)
+}
+
+#[cfg(target_os = "linux")]
+fn isolate(command: &mut Command, root: &Path) {
     command.args([
         "--ro-bind",
         "/",
@@ -127,14 +204,17 @@ fn sandbox(
     if outside_tmp {
         command.args(["--tmpfs", "/tmp"]);
     }
-    match confinement {
-        Confinement::Reading => {}
-        Confinement::Writing => {
-            command.arg("--bind").arg(root).arg(root);
-        }
+}
+
+// DECISION: D252
+#[cfg(target_os = "linux")]
+fn refuse(command: &mut Command, root: &Path, denied: &[PathBuf]) {
+    for ancestor in ancestors(root, denied) {
+        command.arg("--bind").arg(ancestor).arg(ancestor);
     }
-    command.arg("--chdir").arg(root).arg("--").args(argv);
-    Ok(command)
+    for path in denied {
+        command.arg("--ro-bind").arg(path).arg(path);
+    }
 }
 
 // DECISION: D203
@@ -147,15 +227,20 @@ fn sandbox(
 ) -> Result<Command> {
     let scratch = canonical(scratch.path())?;
     let subpath = |path: &Path| format!(" (subpath {})", quoted(&path.to_string_lossy()));
-    let writable = match confinement {
-        Confinement::Reading => subpath(&scratch),
-        Confinement::Writing => subpath(&scratch) + &subpath(&canonical(root)?),
+    let profile = match confinement {
+        Confinement::Reading => isolating(&subpath(&scratch)),
+        Confinement::Writing { denied } => {
+            let root = canonical(root)?;
+            let writable = subpath(&scratch) + &subpath(&root);
+            isolating(&writable) + &refusal(&root, denied)
+        }
+        // DECISION: D254
+        Confinement::Barring { project, denied } => {
+            let project = canonical(project)?;
+            let refused = refusal(&project, denied) + &immovable(&project);
+            format!("(version 1)(allow default)(deny appleevent-send)(deny lsopen){refused}")
+        }
     };
-    let profile = format!(
-        "(version 1)(allow default)(deny network*)(deny file-write*)(deny appleevent-send)(deny lsopen)\
-         (allow file-write* (literal \"/dev/null\") (literal \"/dev/zero\") \
-         (literal \"/dev/dtracehelper\") (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\"){writable})"
-    );
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command
         .arg("-p")
@@ -164,6 +249,41 @@ fn sandbox(
         .args(argv)
         .env("TMPDIR", &scratch);
     Ok(command)
+}
+
+#[cfg(target_os = "macos")]
+fn isolating(writable: &str) -> String {
+    format!(
+        "(version 1)(allow default)(deny network*)(deny file-write*)(deny appleevent-send)(deny lsopen)\
+         (allow file-write* (literal \"/dev/null\") (literal \"/dev/zero\") \
+         (literal \"/dev/dtracehelper\") (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\"){writable})"
+    )
+}
+
+// DECISION: D252
+#[cfg(target_os = "macos")]
+fn refusal(root: &Path, denied: &[PathBuf]) -> String {
+    let nothing = denied.is_empty();
+    if nothing {
+        return String::new();
+    }
+    let named =
+        |filter: &str, path: &Path| format!(" ({filter} {})", quoted(&path.to_string_lossy()));
+    let paths = denied.iter().map(|path| named("subpath", path));
+    let moved = ancestors(root, denied);
+    let moved = moved.iter().map(|path| named("literal", path));
+    let filters: String = paths.chain(moved).collect();
+    format!("(deny file-write*{filters})")
+}
+
+// DECISION: D254
+#[cfg(target_os = "macos")]
+fn immovable(project: &Path) -> String {
+    let filters: String = standing(project)
+        .into_iter()
+        .map(|path| format!(" (literal {})", quoted(&path.to_string_lossy())))
+        .collect();
+    format!("(deny file-write*{filters})")
 }
 
 #[cfg(target_os = "macos")]

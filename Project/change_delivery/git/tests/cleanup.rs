@@ -111,7 +111,7 @@ fn merge_inside_a_run_lists_only_other_live_runs() {
     let (_temp, root) = installed();
     start(&root, "inside");
     let merge = format!(
-        "{BACKGROUND}merge:\n  purpose: Merge inside a run\n  argv: ['{}', feature-merge, --root, '{}']\n",
+        "{BACKGROUND}merge:\n  purpose: Merge inside a run\n  argv: ['{}', feature-merge, --root, '{}']\n  own_sandboxes: true\n",
         worker().display(),
         root.display()
     );

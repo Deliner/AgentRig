@@ -1,4 +1,4 @@
-use super::{hook, project, reason};
+use super::{hook, project, read_skill, reason};
 use crate::shared::testing::repository;
 use serde_json::{Value, json};
 use std::{
@@ -82,12 +82,11 @@ fn example(command: &str) -> String {
 }
 
 fn verdict(root: &Path, command: &str) -> Value {
-    let input = json!({"command": command});
-    let _delivered_route_stops = hook(root, "Bash", input.clone());
-    hook(root, "Bash", input)
+    hook(root, "Bash", json!({"command": command}))
 }
 
 fn refused(root: &Path, paths: &[PathBuf]) -> Vec<String> {
+    read_skill(root, "edit-state");
     let mut refused = Vec::new();
     for path in paths {
         let text = fs::read_to_string(path).unwrap();

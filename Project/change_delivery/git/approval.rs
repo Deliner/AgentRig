@@ -1,7 +1,7 @@
 // DECISION: D213
 use super::exceptions::{self, Added, Contents, Key};
 use crate::project_config::{Context, Mode, Protection};
-use crate::shared::atomic_files::{Overlay, load_json, save_json};
+use crate::shared::atomic_files::{Overlay, load_json, save_json_creating_parent};
 use crate::shared::console;
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
 use crate::structural_lint;
@@ -18,6 +18,11 @@ const RECORD: &str = "approved";
 struct Record {
     files: BTreeMap<String, Content>,
     exceptions: Vec<Key>,
+}
+// DECISION: D250
+pub enum Guarded {
+    Exited(i32),
+    Unapproved(String),
 }
 pub struct Approved {
     files: Vec<String>,
@@ -40,7 +45,7 @@ impl Content {
 }
 
 pub(super) fn record_path(context: &Context) -> Result<PathBuf> {
-    Ok(context.path(&context.config.paths.runtime)?.join(RECORD))
+    Ok(context.records()?.join(RECORD))
 }
 
 pub fn approve(context: &Context) -> Result<i32> {
@@ -120,7 +125,7 @@ pub fn record(context: &Context, repository: &Repository<'_>) -> Result<Approved
             .collect(),
         exceptions: added.iter().map(|found| found.key.clone()).collect(),
     };
-    save_json(&record_path(context)?, &record)?;
+    save_json_creating_parent(&record_path(context)?, &record)?;
     Ok(Approved {
         files,
         exceptions: added.iter().map(Added::describe).collect(),
@@ -147,7 +152,7 @@ fn awaited_exceptions(
     }
 }
 
-pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<i32> {
+pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<Option<String>> {
     let staged = repository.staged_changes()?;
     let index = repository.index()?;
     let committed = committed(repository)?;
@@ -163,7 +168,7 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<i3
         .collect();
     let unchanged = protected.is_empty() && added.is_empty();
     if unchanged {
-        return Ok(0);
+        return Ok(None);
     }
     let record: Record = load_json(&record_path(context)?)?.unwrap_or_default();
     let review = Review {
@@ -179,10 +184,9 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<i3
         .collect();
     let accepted = refused.is_empty() && exceptions.is_empty();
     if accepted {
-        return Ok(0);
+        return Ok(None);
     }
-    refuse(context, &refused, &exceptions);
-    Ok(1)
+    Ok(Some(unapproved(&refused, &exceptions)))
 }
 
 struct Review<'a, 'r> {
@@ -225,8 +229,8 @@ impl Review<'_, '_> {
     }
 }
 
-fn refuse(context: &Context, refused: &[&str], exceptions: &[String]) {
-    let skill = context.protection_skill();
+// DECISION: D250
+fn unapproved(refused: &[&str], exceptions: &[String]) -> String {
     let mut reasons = Vec::new();
     let files = !refused.is_empty();
     if files {
@@ -243,10 +247,7 @@ fn refuse(context: &Context, refused: &[&str], exceptions: &[String]) {
             exceptions.join("\n")
         ));
     }
-    console::stderr(format!(
-        "AgentRig refused this commit: {}. ACTION: Apply {skill}.",
-        reasons.join("; ")
-    ));
+    reasons.join("; ")
 }
 
 fn forward(

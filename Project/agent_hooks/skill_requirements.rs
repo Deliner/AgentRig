@@ -1,7 +1,9 @@
 // DECISION: D047
+use super::input::text;
 use super::responses::{Event, context, deny};
 use crate::project_config::{Context, RouteEvent};
-use crate::shared::paths::{globs, literal};
+use crate::shared::diagnostics::{Force, SkillCall, explanation};
+use crate::shared::paths::globs;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -29,21 +31,12 @@ pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>>
 pub fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     let mut found = Vec::new();
     for (route, settings) in configured.config.hooks.routes.iter().enumerate() {
-        let listens = settings.events.contains(&RouteEvent::Shell);
-        for path in paths
-            .iter()
-            .filter(|path| listens && overlaps(&settings.include, path))
-        {
+        let covered = |path: &&PathBuf| settings.shell_areas().any(|area| area.overlaps(path));
+        for path in paths.iter().filter(covered) {
             found.push(occurrence(route, path, "shell write"));
         }
     }
     found
-}
-fn overlaps(include: &[String], path: &Path) -> bool {
-    include.iter().any(|pattern| {
-        let literal = literal(pattern);
-        path.starts_with(&literal) || literal.starts_with(path)
-    })
 }
 fn occurrence(route: usize, path: &Path, action: &str) -> Occurrence {
     let area = path
@@ -67,24 +60,67 @@ pub fn events(configured: &Context, event: RouteEvent, reason: &str) -> Vec<Occu
         })
         .collect()
 }
-pub fn pending(state: &mut Value, configured: &Context, found: Vec<Occurrence>) -> Vec<Occurrence> {
-    let delivered = state["delivered"].as_array().cloned().unwrap_or_default();
-    let mut keys = delivered.clone();
-    let mut fresh = Vec::new();
-    for occurrence in found {
-        let skill = &configured.config.hooks.routes[occurrence.route].skill;
-        let key = json!([skill, occurrence.area]);
-        let undelivered = !delivered.contains(&key);
-        if undelivered {
-            let unrecorded = !keys.contains(&key);
-            if unrecorded {
-                keys.push(key);
-            }
-            fresh.push(occurrence);
+// DECISION: D247
+const READ: &str = "read";
+const HINTED: &str = "delivered";
+pub const WINDOW: [&str; 2] = [READ, HINTED];
+
+#[derive(Clone, Copy)]
+pub struct Reader<'a> {
+    agent: &'a str,
+}
+impl<'a> Reader<'a> {
+    pub fn of(event: &'a Value) -> Self {
+        Self {
+            agent: text(event, "agent_id"),
         }
     }
-    state["delivered"] = Value::Array(keys);
-    fresh
+    pub fn agent(self) -> &'a str {
+        self.agent
+    }
+}
+pub fn record(state: &mut Value, reader: Reader<'_>, skill: &Path) {
+    let mut read = entries(state, READ, reader);
+    let skill = json!(skill);
+    let unrecorded = !read.contains(&skill);
+    if unrecorded {
+        read.push(skill);
+    }
+    state[READ][reader.agent] = Value::Array(read);
+}
+fn entries(state: &Value, record: &str, reader: Reader<'_>) -> Vec<Value> {
+    let entries = state[record][reader.agent].as_array();
+    entries.cloned().unwrap_or_default()
+}
+pub fn pending(
+    state: &mut Value,
+    reader: Reader<'_>,
+    configured: &Context,
+    found: Vec<Occurrence>,
+) -> Result<Vec<Occurrence>> {
+    let read = entries(state, READ, reader);
+    let hinted = entries(state, HINTED, reader);
+    let mut keys = hinted.clone();
+    let mut fresh = Vec::new();
+    for occurrence in found {
+        let route = &configured.config.hooks.routes[occurrence.route];
+        let known = read.contains(&json!(configured.path(&route.skill)?));
+        if known {
+            continue;
+        }
+        let key = json!([route.skill, occurrence.area]);
+        let repeated = !route.block && hinted.contains(&key);
+        if repeated {
+            continue;
+        }
+        let unrecorded = !keys.contains(&key);
+        if unrecorded {
+            keys.push(key);
+        }
+        fresh.push(occurrence);
+    }
+    state[HINTED][reader.agent] = Value::Array(keys);
+    Ok(fresh)
 }
 
 pub struct Answer {
@@ -92,40 +128,55 @@ pub struct Answer {
     pub found: Vec<Occurrence>,
     pub notes: Vec<String>,
 }
+struct Demanded<'a> {
+    calls: Vec<SkillCall>,
+    stopped: Vec<&'a str>,
+}
+fn demanded<'a>(configured: &Context, found: &'a mut [Occurrence]) -> Demanded<'a> {
+    let routes = &configured.config.hooks.routes;
+    found.sort_by(|left, right| (left.route, &left.reason).cmp(&(right.route, &right.reason)));
+    let found: &'a [Occurrence] = found;
+    let same_skill = |left: &Occurrence, right: &Occurrence| {
+        routes[left.route].skill == routes[right.route].skill
+    };
+    let mut calls = Vec::new();
+    let mut stopped = Vec::new();
+    for group in found.chunk_by(same_skill) {
+        // DECISION: D213
+        let required = group.iter().any(|item| routes[item.route].block);
+        let enforcement = if required {
+            stopped.extend(group.iter().map(|item| item.reason.as_str()));
+            Enforcement::Required
+        } else {
+            Enforcement::Guidance
+        };
+        calls.push(requirement(configured, group, enforcement));
+    }
+    stopped.sort_unstable();
+    stopped.dedup();
+    Demanded { calls, stopped }
+}
 impl Answer {
     pub fn output(mut self, configured: &Context, tool: &str) -> Option<Value> {
-        let routes = &configured.config.hooks.routes;
-        self.found
-            .sort_by(|left, right| (left.route, &left.reason).cmp(&(right.route, &right.reason)));
-        let mut blocking = self.discipline.is_some();
-        let mut lines: Vec<String> = self.discipline.into_iter().collect();
-        let same_skill = |left: &Occurrence, right: &Occurrence| {
-            routes[left.route].skill == routes[right.route].skill
+        let Demanded { calls, stopped } = demanded(configured, &mut self.found);
+        let routed = !stopped.is_empty();
+        let blocking = routed || self.discipline.is_some();
+        let force = if routed { Force::Stop } else { Force::Hint };
+        let explained = explained(&calls, force);
+        let verdict = match (blocking, explained.is_some()) {
+            (true, _) => Verdict::Stops,
+            (false, true) => Verdict::Suggests,
+            (false, false) => Verdict::Allows,
         };
-        for group in self.found.chunk_by(same_skill) {
-            // DECISION: D213
-            let required = group.iter().any(|item| routes[item.route].block);
-            blocking |= required;
-            let enforcement = if required {
-                Enforcement::Required
-            } else {
-                Enforcement::Guidance
-            };
-            lines.push(requirement(configured, group, enforcement));
-        }
-        lines.extend(self.notes);
-        let silent = lines.is_empty();
+        let status = verdict.status(tool, &stopped);
+        let mut parts: Vec<String> = self.discipline.into_iter().collect();
+        parts.extend(explained);
+        parts.extend(self.notes);
+        let silent = parts.is_empty();
         if silent {
             return None;
         }
-        let status = if blocking {
-            format!(
-                "AgentRig stopped this {tool} call before it ran. Apply the requirements below in order, then retry the same call; delivered requirements do not stop it again."
-            )
-        } else {
-            format!("AgentRig allowed this {tool} call. Apply the guidance below to the change.")
-        };
-        let message = format!("{status}\n\n{}", lines.join("\n\n"));
+        let message = format!("{status}\n\n{body}", body = parts.join("\n\n"));
         Some(if blocking {
             deny(&message)
         } else {
@@ -147,7 +198,35 @@ impl Enforcement {
         }
     }
 }
-fn requirement(configured: &Context, group: &[Occurrence], enforcement: Enforcement) -> String {
+// DECISION: D248
+fn explained(calls: &[SkillCall], force: Force) -> Option<String> {
+    let then = match force {
+        Force::Stop => "work accordingly and retry the call",
+        Force::Hint | Force::Protected => "work accordingly",
+    };
+    let named = !calls.is_empty();
+    named.then(|| explanation(calls, force, then))
+}
+#[derive(Clone, Copy)]
+enum Verdict {
+    Stops,
+    Suggests,
+    Allows,
+}
+impl Verdict {
+    fn status(self, tool: &str, stopped: &[&str]) -> String {
+        let what = match stopped {
+            [] => ". Apply what follows, then retry the same call".to_owned(),
+            reasons => format!(": {}", reasons.join("; ")),
+        };
+        match self {
+            Self::Stops => format!("AgentRig stopped this {tool} call before it ran{what}."),
+            Self::Suggests => format!("AgentRig suggests a skill for this {tool} call."),
+            Self::Allows => format!("AgentRig allowed this {tool} call."),
+        }
+    }
+}
+fn requirement(configured: &Context, group: &[Occurrence], enforcement: Enforcement) -> SkillCall {
     let routes = &configured.config.hooks.routes;
     // DECISION: D188
     let skill = configured.caller.skill(&routes[group[0].route].skill);
@@ -159,9 +238,10 @@ fn requirement(configured: &Context, group: &[Occurrence], enforcement: Enforcem
         .collect();
     sources.dedup();
     let kind = enforcement.label();
-    format!(
-        "- {kind}: read and apply {skill} for {reasons}. Source: {sources}.",
+    let note = format!(
+        "{kind} for {reasons}. Source: {sources}.\n  ",
         reasons = reasons.join("; "),
         sources = sources.join(", ")
-    )
+    );
+    SkillCall { path: skill, note }
 }

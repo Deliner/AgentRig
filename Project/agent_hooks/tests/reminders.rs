@@ -1,3 +1,5 @@
+// DECISION: D249
+// DECISION: D251
 // DECISION: D019
 // DECISION: D006
 use super::{initialized, respond};
@@ -116,9 +118,40 @@ fn reminded(output: &Value, expected: Option<&str>) {
     }
 }
 
+fn invocation(common: &Value, command: &str) -> Value {
+    let fields = json!({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+        "tool_input": {"command": command}});
+    merged(common, fields)
+}
+
+fn ran(root: &Path, agent: Agent, command: &str) {
+    let output = answer(root, &invocation(&common(root), command), agent);
+    assert_eq!(output, Value::Null, "{command}");
+}
+
+fn read_discipline(root: &Path, agent: Agent) {
+    ran(root, agent, "just skill complexity-discipline");
+}
+
+fn state_reassessment(root: &Path, agent: Agent) {
+    ran(root, agent, "just reassess \"the current approach\"");
+}
+
+fn reassess(root: &Path, expected: &str, agent: Agent) {
+    let full = expected == FULL_REFRESH;
+    if full {
+        read_discipline(root, agent);
+    }
+    state_reassessment(root, agent);
+}
+
 fn follow_schedule(root: &Path, edit: &Value, agent: Agent) {
     let transcript = root.join(".scratch/transcript.jsonl");
+    let mut owed = None;
     for (index, (count, expected)) in SCHEDULE.into_iter().enumerate() {
+        if let Some(stop) = std::mem::replace(&mut owed, expected) {
+            reassess(root, stop, agent);
+        }
         append(&transcript, &format!("{}\n", usage(count, agent)));
         let output = answer(root, edit, agent);
         reminded(&output, expected);
@@ -128,12 +161,13 @@ fn follow_schedule(root: &Path, edit: &Value, agent: Agent) {
     }
     let size = fs::metadata(&transcript).unwrap().len();
     assert_eq!(
-        saved(&root.join(".scratch/state/reminders"))["scan_offset"],
+        saved(&root.join(".scratch/state/records/reminders"))["scan_offset"],
         size
     );
 }
 
 // DECISION: D243
+// DECISION: D253
 // INVARIANT: I007
 #[test]
 fn portable_reminder_schedule_retry_and_compaction() {
@@ -151,7 +185,7 @@ fn portable_reminder_schedule_retry_and_compaction() {
         let compact = merged(&start, json!({"source": "compact"}));
         let refreshed = answer(&root, &compact, agent).to_string();
         assert!(refreshed.contains(FULL_REFRESH), "{refreshed}");
-        let state = saved(&root.join(".scratch/state/reminders"));
+        let state = saved(&root.join(".scratch/state/records/reminders"));
         assert_eq!(state["baseline_tokens"], 150);
         let output = answer(&root, &edit, agent);
         let decided = output["hookSpecificOutput"].get("permissionDecision");
@@ -170,6 +204,90 @@ fn portable_reminder_schedule_retry_and_compaction() {
             assert!(output.contains(&guidance), "{guidance}: {output}");
         }
     }
+}
+
+fn stopped(root: &Path, agent: Agent, tokens: u64) -> Value {
+    let transcript = root.join(".scratch/transcript.jsonl");
+    append(&transcript, &format!("{}\n", usage(tokens, agent)));
+    let fields = json!({"tool_use_id": "stopped"});
+    let edit = merged(&writing(&common(root), "src/example.rs"), fields);
+    reminded(&answer(root, &edit, agent), Some(""));
+    edit
+}
+
+fn held(root: &Path, edit: &Value, agent: Agent) {
+    let output = answer(root, edit, agent);
+    reminded(&output, Some("just reassess \"<what you reassessed>\""));
+}
+
+fn passes(root: &Path, edit: &Value, agent: Agent) {
+    reminded(&answer(root, edit, agent), None);
+}
+
+// DECISION: D251
+#[test]
+fn a_checkpoint_waits_for_a_reassessment_run_after_it() {
+    for agent in Agent::ALL {
+        let (_temp, root) = session();
+        state_reassessment(&root, agent);
+        let edit = stopped(&root, agent, 100);
+        held(&root, &edit, agent);
+        for blank in [
+            "just reassess",
+            "just reassess \"\"",
+            "just reassess \"  \"",
+        ] {
+            let refused = answer(&root, &invocation(&common(&root), blank), agent);
+            reminded(&refused, Some("a blank reassessment lifts no stop"));
+            held(&root, &edit, agent);
+        }
+        state_reassessment(&root, agent);
+        passes(&root, &edit, agent);
+        let next = stopped(&root, agent, 200);
+        held(&root, &next, agent);
+        state_reassessment(&root, agent);
+        passes(&root, &next, agent);
+    }
+}
+
+#[test]
+fn a_full_refresh_needs_the_skill_read_before_the_reassessment() {
+    for agent in Agent::ALL {
+        let (_temp, root) = session();
+        read_discipline(&root, agent);
+        let edit = stopped(&root, agent, 300);
+        state_reassessment(&root, agent);
+        let denied = answer(&root, &edit, agent);
+        for expected in [
+            FULL_REFRESH,
+            "run `just skill complexity-discipline`",
+            "This is absolute",
+        ] {
+            reminded(&denied, Some(expected));
+        }
+        read_discipline(&root, agent);
+        held(&root, &edit, agent);
+        state_reassessment(&root, agent);
+        passes(&root, &edit, agent);
+    }
+}
+
+#[test]
+fn a_subagent_stop_is_lifted_only_by_the_subagent() {
+    let agent = Agent::ClaudeCode;
+    let (_temp, root) = session();
+    append(
+        &root.join(".scratch/transcript.jsonl"),
+        &format!("{}\n", usage(100, agent)),
+    );
+    let subagent = merged(&common(&root), json!({"agent_id": "helper"}));
+    let edit = writing(&subagent, "src/example.rs");
+    reminded(&answer(&root, &edit, agent), Some(""));
+    state_reassessment(&root, agent);
+    held(&root, &edit, agent);
+    let own = invocation(&subagent, "just reassess \"the subagent edit\"");
+    assert_eq!(answer(&root, &own, agent), Value::Null);
+    passes(&root, &edit, agent);
 }
 
 #[test]
@@ -200,7 +318,7 @@ fn reminder_storage_failure_is_visible_and_recovers() {
         let specific = &output["hookSpecificOutput"];
         assert!(specific.get("permissionDecision").is_none(), "{output}");
         let context = specific["additionalContext"].as_str().unwrap();
-        let reminders = runtime.join("reminders");
+        let reminders = runtime.join("records/reminders");
         for expected in [UNAVAILABLE, reminders.to_str().unwrap()] {
             assert!(context.contains(expected), "{expected}: {context}");
         }
@@ -213,6 +331,13 @@ fn reminder_storage_failure_is_visible_and_recovers() {
         assert!(recovered.contains(FULL_REFRESH), "{recovered}");
         assert!(!recovered.contains(UNAVAILABLE), "{recovered}");
     }
+}
+
+fn held_until_reassessed(root: &Path, common: &Value, denied: &dyn Fn() -> bool) {
+    assert!(denied());
+    assert!(denied());
+    respond(root, &invocation(common, "just reassess \"the edit\""));
+    assert!(!denied());
 }
 
 #[test]
@@ -235,14 +360,13 @@ fn partial_and_truncated_transcripts_recover() {
         "tool_input": {"path": "Ledger/State.md"}});
     let event = merged(&common, fields);
     let denied = || respond(&root, &event).to_string().contains("deny");
-    let reminders = root.join(".cache/runtime/reminders");
+    let reminders = root.join(".cache/runtime/records/reminders");
     let record = usage(100, Agent::Codex).to_string();
     fs::write(&transcript, record.strip_suffix("}}").unwrap()).unwrap();
     assert!(!denied());
     assert_eq!(saved(&reminders)["scan_offset"], 0);
     fs::write(&transcript, format!("{record}\n")).unwrap();
-    assert!(denied());
-    assert!(!denied());
+    held_until_reassessed(&root, &common, &denied);
     fs::write(&transcript, format!("{}\n", record.replace("100", "0"))).unwrap();
     assert!(!denied());
     let state = saved(&reminders);

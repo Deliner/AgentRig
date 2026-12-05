@@ -20,16 +20,18 @@ pub(super) fn respond(
     let sources = project_config::sources(root);
     let editable = editable(&sources);
     let skill = diagnostics::config_skill(root, Some(agent));
-    let shown = skill
-        .clone()
-        .unwrap_or_else(|| diagnostics::UNNAMED_SKILL.to_owned());
-    let message = message(error, &editable, &shown);
+    let message = message(error, &editable, skill.as_deref());
     match (text(event, "hook_event_name"), tools::classify(event)) {
         ("SessionStart", _) => Some(context(Event::SessionStart, &message)),
         ("PreToolUse", Tool::Shell) => {
             let command = shell_guard::command(event);
             let argv = shell_guard::arguments(command).unwrap_or_default();
-            let check = matches!(argv.as_slice(), [_, recipe] if recipe == "config-check");
+            // DECISION: D248
+            let repairing = match argv.as_slice() {
+                [_, recipe] => recipe == "config-check",
+                [_, recipe, _] => recipe == "skill",
+                _ => false,
+            };
             let words = command.and_then(|command| shell_guard::words(command).ok());
             let named = skill.and_then(|skill| target(root, event, &skill));
             let readable = [sources, named.into_iter().collect()].concat();
@@ -37,7 +39,7 @@ pub(super) fn respond(
                 Some([cat, files @ ..]) => cat == "cat" && within(root, event, files, &readable),
                 _ => false,
             };
-            (!check && !read).then(|| deny(&message))
+            (!repairing && !read).then(|| deny(&message))
         }
         ("PreToolUse", Tool::Edit) => {
             let configuration = within(root, event, &paths(event), &editable);
@@ -65,14 +67,22 @@ fn editable(sources: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
-fn message(error: &anyhow::Error, editable: &[PathBuf], skill: &str) -> String {
+fn message(error: &anyhow::Error, editable: &[PathBuf], named: Option<&str>) -> String {
     let editable: Vec<_> = editable
         .iter()
         .map(|path| path.display().to_string())
         .collect();
     let protected = project_config::protected_configuration().join(", ");
-    format!(
-        "AgentRig configuration error: {error:#}. Until `just config-check` passes, only edits of {editable}, `cat` of these files, {protected} and {skill}, and `just config-check` are available. ACTION: Apply {skill}: correct the reported file directly, then run `just config-check`. Agents do not change the protected {protected}; when the error lies there, ask the user to correct it.",
+    let skill = named.unwrap_or(diagnostics::UNNAMED_SKILL);
+    let mut message = format!(
+        "AgentRig configuration error: {error:#}. Until `just config-check` passes, only edits of {editable}, `cat` of these files, {protected} and {skill}, `just skill` and `just config-check` are available. ACTION: Apply {skill}: correct the reported file directly, then run `just config-check`. Agents do not change the protected {protected}; when the error lies there, ask the user to correct it.",
         editable = editable.join(", ")
-    )
+    );
+    // DECISION: D248
+    if let Some(skill) = named {
+        let calls = [diagnostics::SkillCall::of(skill)];
+        let why = diagnostics::explanation(&calls, diagnostics::Force::Hint, "work accordingly");
+        message.push_str(&format!("\n\n{why}"));
+    }
+    message
 }

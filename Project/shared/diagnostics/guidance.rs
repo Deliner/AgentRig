@@ -1,6 +1,12 @@
+use super::skill_demand::{Force, SkillCall, explanation};
 use crate::shared::calling_agent::{Agent, Caller};
 use serde_json::Value;
-use std::{fmt, path::Path};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+};
+
+const DEFAULT_SKILLS: &str = ".agentrig/skills";
 
 pub struct Guidance<'a> {
     pub level: &'a str,
@@ -11,11 +17,23 @@ pub struct Guidance<'a> {
     pub rerun: &'a str,
 }
 impl fmt::Display for Guidance<'_> {
+    // DECISION: D248
     fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        output.write_str(&self.line())?;
+        let unnamed = self.skill == UNNAMED_SKILL;
+        if unnamed {
+            return Ok(());
+        }
+        let calls = [SkillCall::of(self.skill)];
+        let why = explanation(&calls, Force::Hint, "work accordingly");
+        write!(output, "\n\n{why}")
+    }
+}
+impl Guidance<'_> {
+    pub(super) fn line(&self) -> String {
         let advisory = self.level.eq_ignore_ascii_case("warning");
         let action = if advisory { "Consider" } else { "Apply" };
-        write!(
-            output,
+        format!(
             "{level} [{id}] {location}: {message}. ACTION: {action} {skill}. RERUN: {rerun}",
             level = self.level.to_uppercase(),
             id = self.id,
@@ -61,6 +79,16 @@ fn through(root: &Path, config: Option<&Value>, agent: Option<Agent>) -> Caller 
 // DECISION: D188
 pub fn caller(root: &Path, agent: Option<Agent>) -> Caller {
     through(root, configured(root).as_ref(), agent)
+}
+// DECISION: D248
+pub fn skills_directory(root: &Path) -> PathBuf {
+    let configured = caller(root, None).skills;
+    let unconfigured = configured.as_os_str().is_empty();
+    root.join(if unconfigured {
+        Path::new(DEFAULT_SKILLS)
+    } else {
+        &configured
+    })
 }
 pub(super) fn repair(
     root: &Path,

@@ -7,7 +7,13 @@ use std::{
 };
 
 // DECISION: D015
-pub fn tokens(path: &Path, mut offset: u64) -> Result<(Vec<u64>, u64)> {
+pub fn tokens(path: &Path, offset: u64) -> Result<(Vec<u64>, u64)> {
+    let mut tokens = Vec::new();
+    let offset = records(path, offset, |record| tokens.extend(observation(&record)))?;
+    Ok((tokens, offset))
+}
+
+fn records(path: &Path, mut offset: u64, mut visit: impl FnMut(Value)) -> Result<u64> {
     let file = fs::open(path)?;
     let truncated = offset > fs::file_metadata(&file, path)?.len();
     if truncated {
@@ -15,7 +21,6 @@ pub fn tokens(path: &Path, mut offset: u64) -> Result<(Vec<u64>, u64)> {
     }
     let mut reader = BufReader::new(file);
     reader.seek(SeekFrom::Start(offset))?;
-    let mut tokens = Vec::new();
     loop {
         let mut line = Vec::new();
         let count = reader.read_until(b'\n', &mut line)?;
@@ -33,9 +38,9 @@ pub fn tokens(path: &Path, mut offset: u64) -> Result<(Vec<u64>, u64)> {
             }
         };
         offset += consumed;
-        tokens.extend(observation(&record));
+        visit(record);
     }
-    Ok((tokens, offset))
+    Ok(offset)
 }
 
 fn observation(record: &Value) -> Option<u64> {

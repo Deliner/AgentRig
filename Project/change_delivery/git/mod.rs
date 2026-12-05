@@ -19,7 +19,7 @@ use crate::project_config::{Context, Mode};
 use crate::shared::console;
 use crate::shared::vcs::{Revisions, git_context as git};
 use anyhow::{Result, ensure};
-pub use approval::{approve, record as record_approval};
+pub use approval::{Guarded, approve, record as record_approval};
 pub use compaction::{due as compaction_due, lift as lift_compaction};
 pub use mode::switch as switch_mode;
 use std::{
@@ -133,7 +133,7 @@ fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {
 
 // DECISION: D015
 // DECISION: D191
-pub fn guard_commit(context: &Context) -> Result<i32> {
+pub fn guard_commit(context: &Context) -> Result<Guarded> {
     let settings = &context.config.git;
     let repository = crate::shared::vcs::Repository::require(&context.root, "commit guard")?;
     let (branch, merge) = repository.commit_context()?;
@@ -142,21 +142,20 @@ pub fn guard_commit(context: &Context) -> Result<i32> {
     let feature = branch.starts_with(prefix);
     if feature {
         // DECISION: D213
-        let approved = approval::guard(context, &repository)?;
-        let refused = approved != 0;
-        if refused {
-            return Ok(approved);
+        if let Some(reasons) = approval::guard(context, &repository)? {
+            return Ok(Guarded::Unapproved(reasons));
         }
-        return state::State::of(context)?.guard(&repository);
+        let checked = state::State::of(context)?.guard(&repository);
+        return checked.map(Guarded::Exited);
     }
     let base_merge = branch == base && merge;
     if base_merge {
-        return Ok(0);
+        return Ok(Guarded::Exited(0));
     }
     console::stderr(format!(
         "direct commits on {base} are prohibited; create a {prefix} branch"
     ));
-    Ok(1)
+    Ok(Guarded::Exited(1))
 }
 pub fn guard_reference(root: &Path, phase: &str) -> Result<i32> {
     let no_validation_needed = phase != "prepared";

@@ -3,7 +3,7 @@ dependents: 13
 files:
   mod.rs: Canonical project root, validated configuration loading and configuration exports
   mode.rs: The master or slave mode that the user switches, kept in the runtime state
-  protection.rs: Enforcement files that commit only with the user's approval in each mode and those of them agents never write
+  protection.rs: Enforcement files that commit only with the user's approval in each mode, those of them agents never write and the directory of runtime records among these
 directories:
   tests: Verify invalid runtime and execution settings are rejected before project operations
   settings_schema: Decode and validate the project configuration schema

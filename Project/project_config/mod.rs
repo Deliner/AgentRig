@@ -8,9 +8,9 @@ use anyhow::Result;
 pub use mode::Mode;
 pub use protection::{Protection, configuration as protected_configuration};
 pub use settings_schema::{
-    Access, AffectedTests, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE, Flag,
-    Git, Hooks, Key, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent, Runner, Rust,
-    Tools, VERSION, View, Views, files, module, read, relative, sources,
+    Access, AffectedTests, Area, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE,
+    Flag, Git, Hooks, Key, Kind, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent,
+    Runner, Rust, Tools, VERSION, View, Views, files, module, read, relative, sources,
 };
 use std::path::{Path, PathBuf};
 
@@ -46,6 +46,10 @@ impl Context {
     pub fn path(&self, value: &str) -> Result<PathBuf> {
         relative(&self.root, value)
     }
+    // DECISION: D254
+    pub fn rooted(&self, value: &str) -> Option<PathBuf> {
+        settings_schema::rooted(&self.root, value)
+    }
     pub fn manifest(&self) -> Result<Option<PathBuf>> {
         let manifest = self.config.rust.manifest.as_deref();
         manifest.map(|path| self.path(path)).transpose()
@@ -55,9 +59,15 @@ impl Context {
         self.caller
             .skill(&format!("{skills}/propose-protected-change/SKILL.md"))
     }
+    // DECISION: D253
+    pub fn records(&self) -> Result<PathBuf> {
+        Ok(self
+            .path(&self.config.paths.runtime)?
+            .join(protection::RECORDS))
+    }
     // DECISION: D246
     pub fn mode_record(&self) -> Result<PathBuf> {
-        Ok(self.path(&self.config.paths.runtime)?.join(mode::RECORD))
+        Ok(self.records()?.join(mode::RECORD))
     }
     pub fn mode(&self) -> Result<Mode> {
         mode::read(&self.mode_record()?)

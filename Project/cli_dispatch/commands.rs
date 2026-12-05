@@ -7,6 +7,8 @@ pub enum Command {
     GuardCommit,
     GuardReference,
     Check,
+    Skill,
+    Reassess,
     Runner(Runner),
     Configured(Configured),
 }
@@ -48,6 +50,10 @@ const NAMES: &[(&str, Command)] = &[
     ("report", Command::Configured(Configured::Report)),
     ("memory-check", Command::Configured(Configured::MemoryCheck)),
     ("resume", Command::Configured(Configured::Resume)),
+    // DECISION: D247
+    ("skill", Command::Skill),
+    // DECISION: D251
+    ("reassess", Command::Reassess),
     (
         "feature-start",
         Command::Configured(Configured::FeatureStart),

@@ -184,67 +184,26 @@ type Programs = &'static [(
     &'static [&'static str],
     &'static [&'static str],
 )];
-const READ: Programs = &[
-    (
-        "git",
-        &[
-            "status",
-            "diff",
-            "log",
-            "show",
-            "rev-parse",
-            "branch",
-            "ls-files",
-            "grep",
-            "blame",
-            "merge-base",
-            "describe",
-            "cat-file",
-            "ls-tree",
-        ],
-        &["-O", "--open-files-in-pager"],
-    ),
-    ("ls", &[], &[]),
-    ("cat", &[], &[]),
-    ("head", &[], &[]),
-    ("tail", &[], &[]),
-    ("wc", &[], &[]),
-    ("grep", &[], &[]),
-    // DECISION: D202
-    ("rg", &[], &["--pre", "--hostname-bin"]),
-    ("sed", &[], &[]),
-    ("diff", &[], &[]),
-    ("stat", &[], &[]),
-    ("find", &[], &["-exec", "-ok"]),
-];
-const WRITE: Programs = &[
-    (
-        "git",
-        &[
-            "add",
-            "commit",
-            "rm",
-            "mv",
-            "restore",
-            "switch",
-            "checkout",
-            "stash",
-            "cherry-pick",
-            "rebase",
-            "branch",
-        ],
-        // DECISION: D204
-        &["--exec", "-x", "--no-verify", "-n"],
-    ),
-    ("mkdir", &[], &[]),
-    ("cp", &[], &[]),
-    ("mv", &[], &[]),
-    ("rm", &[], &[]),
-    ("touch", &[], &[]),
-    ("chmod", &[], &[]),
-    // DECISION: D198
-    ("ln", &[], &[]),
-];
+// DECISION: D252
+const READ: Programs = &[];
+const WRITE: Programs = &[(
+    "git",
+    &[
+        "add",
+        "commit",
+        "rm",
+        "mv",
+        "restore",
+        "switch",
+        "checkout",
+        "stash",
+        "cherry-pick",
+        "rebase",
+        "branch",
+    ],
+    // DECISION: D204
+    &["--exec", "-x", "--no-verify", "-n"],
+)];
 fn programs(table: Programs) -> Result<BTreeMap<String, Program>> {
     let strings = |items: &[&str]| items.iter().map(|item| (*item).into()).collect();
     table
@@ -271,12 +230,12 @@ fn commands(options: &Options<'_>, rust: &CargoLayout) -> Result<BTreeMap<String
         })
     };
     let read = base(
-        "Inspect files and Git history with configured programs",
+        "Run any program to inspect files and Git history; it writes nothing",
         Access::ReadOnly,
         READ,
     )?;
     let mut write = base(
-        "Change files and Git state with configured programs",
+        "Run any program to change project files, and git to change Git state",
         Access::Project,
         WRITE,
     )?;
@@ -329,6 +288,8 @@ fn command(purpose: &str, argv: Vec<String>, access: Access) -> Command {
         access,
         programs: BTreeMap::new(),
         output: None,
+        writes: Vec::new(),
+        own_sandboxes: false,
     }
 }
 fn test_views(options: &Options<'_>) -> Views {

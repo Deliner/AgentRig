@@ -1,4 +1,5 @@
 use super::guidance::Guidance;
+use super::skill_demand::{Force, SkillCall, explanation};
 use crate::shared::console;
 use serde::{Deserialize, Serialize};
 
@@ -53,7 +54,18 @@ fn grouped(items: &[Diagnostic]) -> Vec<String> {
             None => groups.push(vec![item]),
         }
     }
-    groups.iter().map(|group| render(group)).collect()
+    let mut texts: Vec<String> = groups.iter().map(|group| render(group)).collect();
+    // DECISION: D248
+    let mut skills: Vec<&str> = items.iter().map(|item| item.skill.as_str()).collect();
+    skills.sort_unstable();
+    skills.dedup();
+    let named = !skills.is_empty();
+    if named {
+        let calls: Vec<SkillCall> = skills.into_iter().map(SkillCall::of).collect();
+        let why = explanation(&calls, Force::Hint, "work accordingly");
+        texts.push(format!("\n{why}"));
+    }
+    texts
 }
 
 impl Diagnostic {
@@ -85,7 +97,7 @@ fn render(group: &[&Diagnostic]) -> String {
         skill: &first.skill,
         rerun: &first.rerun,
     }
-    .to_string();
+    .line();
     for item in group {
         text.push_str(&format!(
             "\n  {location}: {message}",

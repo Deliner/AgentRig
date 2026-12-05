@@ -37,12 +37,12 @@ pub fn list(context: &Context) -> Result<()> {
     removed(context);
     Ok(())
 }
-fn parameters(command: &Command) -> String {
-    let programs: Vec<_> = command.programs.keys().cloned().collect();
-    match (programs.is_empty(), command.accepts_args.accepted()) {
-        (false, _) => format!(" -- PROGRAM ARGS; programs: {}", programs.join(", ")),
-        (true, true) => " -- ARGS".into(),
-        (true, false) => String::new(),
+// DECISION: D252
+fn parameters(command: &Command) -> &'static str {
+    match (command.argv.is_empty(), command.accepts_args.accepted()) {
+        (true, _) => " -- PROGRAM ARGS",
+        (false, true) => " -- ARGS",
+        (false, false) => "",
     }
 }
 fn role(context: &Context, path: &str) -> String {

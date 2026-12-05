@@ -39,11 +39,6 @@
   - [.agentrig, just, lint.just, '@.agentrig/bin/agentrig lint --root . "$@"']
   - [justfile, "import '.agentrig/just/development.just'"]
   - [.agentrig, just, development.just]
-- reason: >-
-    The rig checks live how the agents it supports work under it, so its agent can run a Codex agent on a task in a
-    test project; init cannot assume Codex is installed.
-  at:
-  - [.agentrig, commands.yaml, codex]
 - reason: The rig checks its Python test fixtures and the spelling of the whole repository with tools pinned in tooling.
   at:
   - [.agentrig, commands.yaml, ruff-format]
@@ -64,6 +59,20 @@
   - [.agentrig, commands.yaml, test, argv, --locked]
   - [.agentrig, commands.yaml, test, argv, --lib]
   - [.agentrig, commands.yaml, test, argv, '--']
+- reason: >-
+    The rig's tests start sandboxes of their own, which cannot start inside the sandbox of a run; the tests of a new
+    project start none.
+  at:
+  - [.agentrig, commands.yaml, test, own_sandboxes]
+- reason: The rig requires each skill of its memory to be read before the memory changes; init only suggests it.
+  at:
+  - [.agentrig, hooks.yaml, routes, '1', block]
+  - [.agentrig, hooks.yaml, routes, '2', block]
+  - [.agentrig, hooks.yaml, routes, '3', block]
+  - [.agentrig, hooks.yaml, routes, '4', block]
+  - [.agentrig, hooks.yaml, routes, '5', block]
+  - [.agentrig, hooks.yaml, routes, '6', block]
+  - [.agentrig, hooks.yaml, routes, '10', block]
 - reason: >-
     Init runs language checks only for Project changes so a project without sources yet can commit; the rig always has
     its crate and its tests also read the setup itself.

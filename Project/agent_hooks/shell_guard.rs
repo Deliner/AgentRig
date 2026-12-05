@@ -1,16 +1,16 @@
 // DECISION: D005
+use super::reassessment::stated_reassessment;
 use crate::change_delivery;
 use crate::command_runner;
 use crate::project_config::Context;
 use crate::project_setup;
+use crate::shared::diagnostics::{named_skill, proposal};
 use crate::shared::paths::{literal, resolve};
 use crate::shared::shared_options::forwarded;
 use anyhow::{Result, bail, ensure};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-// DECISION: D196
-const PATH_PROGRAMS: [&str; 6] = ["mkdir", "cp", "mv", "rm", "touch", "chmod"];
 // DECISION: D213
 const GIT_TREE: [&str; 4] = ["rm", "mv", "restore", "checkout"];
 // DECISION: D201
@@ -122,10 +122,16 @@ fn enters_check(argv: &[String]) -> Result<bool> {
 }
 
 pub struct Inspection {
-    pub catalog: Option<String>,
     pub check: bool,
-    pub written: Option<Vec<PathBuf>>,
+    pub written: Vec<PathBuf>,
     pub named: Vec<PathBuf>,
+    pub report: Option<Report>,
+}
+// DECISION: D247
+// DECISION: D251
+pub enum Report {
+    Reading(PathBuf),
+    Reassessment,
 }
 enum Call<'a> {
     Catalog {
@@ -140,6 +146,7 @@ enum Call<'a> {
 
 // DECISION: D201
 pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
+    let mut reported = None;
     let catalog = match call(argv)? {
         Call::Catalog { name, args } => {
             installing(context, name, args)?;
@@ -147,12 +154,14 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         }
         Call::Runtime { command, args } => {
             runtime_arguments(command, args)?;
+            reported = report(context, command, args)?;
             None
         }
     };
     let written = catalog
         .as_ref()
-        .and_then(|(_, command)| written(&context.root, command));
+        .map(|(name, argv)| written(context, name, argv))
+        .unwrap_or_default();
     let named = catalog
         .as_ref()
         .filter(|(name, _)| {
@@ -163,20 +172,37 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         .transpose()?
         .unwrap_or_default();
     Ok(Inspection {
-        catalog: catalog.map(|(name, _)| name.to_owned()),
         check: enters_check(argv)?,
         written,
         named,
+        report: reported,
     })
 }
+// DECISION: D247
+// DECISION: D251
+fn report(context: &Context, command: &str, args: &[String]) -> Result<Option<Report>> {
+    match command {
+        "skill" => Ok(read_skill(context, args)?.map(Report::Reading)),
+        "reassess" => Ok(Some(Report::Reassessment)),
+        _ => Ok(None),
+    }
+}
+// DECISION: D247
+fn read_skill(context: &Context, args: &[String]) -> Result<Option<PathBuf>> {
+    let [name] = args else {
+        return Ok(None);
+    };
+    named_skill(&context.path(&context.config.paths.skills)?, name)
+}
 // DECISION: D218
+// DECISION: D248
 fn installing(context: &Context, name: &str, args: &[String]) -> Result<()> {
     let installer = context.config.git.install.as_deref() == Some(name);
     let revision = installer && !args.is_empty();
     if revision {
-        let skill = context.protection_skill();
+        let proposed = proposal(&context.protection_skill());
         bail!(
-            "AgentRig refused this call: only the user's approval installs a runtime revision other than the pinned one, so an agent never runs `{name}` with arguments. ACTION: Apply {skill}: prepare the pin with the propose-pin command and ask the user to type `! just approve`."
+            "AgentRig refused this call: only the user's approval installs a runtime revision other than the pinned one, so an agent never runs `{name}` with arguments. Prepare the pin with the propose-pin command and ask the user to type `! just approve`.\n\n{proposed}"
         );
     }
     Ok(())
@@ -265,6 +291,8 @@ fn runtime_arguments(command: &str, args: &[String]) -> Result<()> {
         "feature-start" => {
             ensure!(forwarded(args).len() == 1, "feature-start NAME");
         }
+        // DECISION: D251
+        "reassess" => stated_reassessment(forwarded(args))?,
         // DECISION: D213
         "approve" => bail!(
             "AgentRig refused this call: `just approve` is the user's confirmation of a proposed change of enforcement files, so an agent never runs it; ask the user to type `! just approve` in Claude Code or to run it in a terminal."
@@ -278,42 +306,10 @@ fn runtime_arguments(command: &str, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-// DECISION: D196
-fn written(root: &Path, command: &[String]) -> Option<Vec<PathBuf>> {
-    let (program, words) = command.split_first()?;
-    let path_program = PATH_PROGRAMS.contains(&program.as_str());
-    if path_program {
-        operands(words).and_then(|operands| rooted(root, &operands))
-    } else {
-        None
-    }
-}
-fn operands(words: &[String]) -> Option<Vec<String>> {
-    let mut operands = Vec::new();
-    let mut options = true;
-    for word in words {
-        let separator = options && word == "--";
-        let option = options && word.starts_with('-');
-        if separator {
-            options = false;
-        } else if option {
-            let carries_value = word.contains(['=', '/']);
-            if carries_value {
-                return None;
-            }
-        } else {
-            operands.push(word.clone());
-        }
-    }
-    Some(operands)
-}
-fn rooted(root: &Path, operands: &[String]) -> Option<Vec<PathBuf>> {
-    let resolved: Option<Vec<PathBuf>> = operands
-        .iter()
-        .map(|operand| resolve(&root.join(operand)).ok())
-        .collect();
-    let inside = resolved?
-        .into_iter()
-        .filter_map(|path| path.strip_prefix(root).ok().map(Path::to_owned));
-    Some(inside.collect())
+// DECISION: D254
+fn written(context: &Context, name: &str, argv: &[String]) -> Vec<PathBuf> {
+    let command = context.config.commands.get(name);
+    command
+        .map(|command| command_runner::declared_writes(context, command, argv))
+        .unwrap_or_default()
 }

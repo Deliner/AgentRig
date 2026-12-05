@@ -3,7 +3,7 @@ type: flat
 files:
   mod.rs: Declarations of the fingerprint, atomic replacement, atomic JSON and overlay parts
   replacement.rs: Atomic replacement of a file's content after file synchronization
-  atomic_json.rs: JSON serialization through atomic replacement, and loading of a JSON file that may be absent
+  atomic_json.rs: JSON serialization through atomic replacement, optionally creating the directory, and loading of a JSON file that may be absent
   fingerprint.rs: SHA-256 content fingerprints
   overlay.rs: Copy a mirror directory's files over a root, then remove the mirror or restore every replaced file
 directories:

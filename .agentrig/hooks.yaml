@@ -8,21 +8,27 @@ routes:
 - include: ['Ledger/Plan/**']
   skill: .agentrig/skills/edit-plan/SKILL.md
   events: [edit, shell]
+  block: true
 - include: ['Ledger/Archive/**']
   skill: .agentrig/skills/edit-plan/SKILL.md
   events: [edit, shell]
+  block: true
 - include: ['Ledger/Backlog/**']
   skill: .agentrig/skills/edit-backlog/SKILL.md
   events: [edit, shell]
+  block: true
 - include: [Ledger/Decisions.md, 'Ledger/Decisions/**/*.md']
   skill: .agentrig/skills/edit-decisions/SKILL.md
   events: [edit, shell]
+  block: true
 - include: [Ledger/Invariants.md, 'Ledger/Invariants/**/*.md']
   skill: .agentrig/skills/edit-invariants/SKILL.md
   events: [edit, shell]
+  block: true
 - include: [Ledger/State.md, 'Ledger/State/**/*.md']
   skill: .agentrig/skills/edit-state/SKILL.md
   events: [edit, shell]
+  block: true
 - include: [Ledger/State.md, 'Ledger/State/**/*.md']
   skill: .agentrig/skills/edit-state/SKILL.md
   events: [check]
@@ -38,6 +44,7 @@ routes:
 - include: [Ledger/Glossary.md]
   skill: .agentrig/skills/edit-glossary/SKILL.md
   events: [edit, shell]
+  block: true
 protected:
 - tooling/worker
 - tooling/distribution/bootstrap.sh

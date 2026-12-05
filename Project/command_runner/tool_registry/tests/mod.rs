@@ -142,10 +142,10 @@ fn capabilities(lines: &[&str]) {
         report
     );
     let read = [
-        "  just run read -- PROGRAM ARGS; programs: cat, diff, find, git, grep, head, ls, rg, sed, stat, tail, wc",
+        "  just run read -- PROGRAM ARGS",
         "report: Summarize the project state",
     ];
-    let heading = "read: Inspect files and Git history with configured programs";
+    let heading = "read: Run any program to inspect files and Git history; it writes nothing";
     assert_eq!(following(lines, heading, 2), read);
     let tests = "test: Run the project tests, optionally filtered by test path";
     let test = following(lines, tests, 2);

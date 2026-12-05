@@ -58,6 +58,8 @@ fn installed_binary(context: &Context) -> bool {
             capture: command_runner::Capture::Collect,
             cargo_target: None,
             rustflags: &context.config.rust.rustflags,
+            denied: &[],
+            project: &context.root,
         },
         None,
     );

@@ -142,13 +142,26 @@ fn ledger_edit_guidance() {
     for (index, (tool, payload, expected)) in LEDGER_EDITS.into_iter().enumerate() {
         let payload = payload.replace("{root}", root.to_str().unwrap());
         let payload = serde_json::from_str(&payload.replace("{outside}", outside)).unwrap();
-        let output = in_session(
-            &root,
-            pre_tool(&root, tool, payload),
-            &format!("edit-{index}"),
-        );
+        let session = format!("edit-{index}");
+        let event = pre_tool(&root, tool, payload);
+        let output = in_session(&root, event.clone(), &session);
         guidance(&root, &output, expected);
+        // DECISION: D247
+        let recorded = expected.contains(&"norm-or-choice");
+        if recorded {
+            lifted_by_reading(&root, &event, &session);
+        }
     }
+}
+
+fn lifted_by_reading(root: &Path, event: &Value, session: &str) {
+    let retried = || in_session(root, event.clone(), session);
+    let decision = |output: Value| output["hookSpecificOutput"]["permissionDecision"].clone();
+    assert_eq!(decision(retried()), "deny", "{session}");
+    let command = json!({"command": "just skill norm-or-choice"});
+    let reading = in_session(root, pre_tool(root, "Bash", command), session);
+    assert!(reading.is_null(), "{reading}");
+    assert_ne!(decision(retried()), "deny", "{session}");
 }
 
 #[test]
@@ -208,7 +221,7 @@ fn storage_failure_keeps_recovery_context() {
     fs::write(&storage, "occupied").unwrap();
     let session = r#"{"hook_event_name": "SessionStart"}"#;
     let result = run(&mut runtime(&root, &["hook", "--agent", "codex"]), session);
-    let reminders = storage.join("reminders");
+    let reminders = storage.join("records/reminders");
     let recovery = [
         "Ledger/State.md",
         "FULL_REFRESH_REQUIRED",
