@@ -1,10 +1,11 @@
 // DECISION: D047
 use super::input::text;
 use super::responses::{Event, context, deny};
-use crate::project_config::{Context, RouteEvent};
+use crate::project_config::Context;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
+use crate::shared::project_model::RouteEvent;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};

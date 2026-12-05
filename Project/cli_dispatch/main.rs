@@ -1,10 +1,10 @@
 // DECISION: D020
 
 use agentrig::cli_dispatch::{commands::Command, dispatch};
-use agentrig::shared::calling_agent::{Agent, Caller};
 use agentrig::shared::console;
 use agentrig::shared::diagnostics;
 use agentrig::shared::fs_with_context as fs;
+use agentrig::shared::project_model::{Agent, Caller};
 use agentrig::shared::shared_options::take_option;
 use agentrig::structural_lint::Location;
 use agentrig::{agent_hooks, command_runner, project_config, structural_lint};
@@ -46,7 +46,10 @@ fn run() -> Result<i32> {
 fn immediate(command: &str) -> Option<Result<i32>> {
     Some(match command {
         "--version" => {
-            console::stdout(format!("agentrig {}", project_config::VERSION));
+            console::stdout(format!(
+                "agentrig {}",
+                agentrig::shared::project_model::VERSION
+            ));
             Ok(0)
         }
         "--help" => {

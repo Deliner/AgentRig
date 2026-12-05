@@ -1,7 +1,7 @@
 // DECISION: D010
 use super::state::State;
 use crate::project_config::Context as ProjectContext;
-use crate::project_config::Git;
+use crate::shared::project_model::Git;
 use crate::shared::vcs::{Repository, Revisions};
 use anyhow::{Context, Result, ensure};
 

@@ -1,11 +1,11 @@
-use crate::project_config::{
-    self, Access, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Key, Paths,
-    Program, Route, RouteEvent, Rust, Tools, View, Views,
-};
 use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN};
 use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, clippy_settings};
-use crate::shared::calling_agent::Agent;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Agent;
+use crate::shared::project_model::{
+    Access, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Key, Paths, Program,
+    Route, RouteEvent, Rust, Tools, View, Views,
+};
 use crate::structural_lint::{CargoLayout, cargo_layout};
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{collections::BTreeMap, path::Path};
@@ -133,8 +133,8 @@ fn config(options: &Options<'_>, rust: &CargoLayout, settings: Rust) -> Result<C
         .and_then(Key::try_from)?;
     Ok(Config {
         version: 1,
-        capabilities: project_config::Capabilities::default(),
-        runtime: project_config::VERSION.into(),
+        capabilities: crate::shared::project_model::Capabilities::default(),
+        runtime: crate::shared::project_model::VERSION.into(),
         key,
         config_skill: repair.clone(),
         paths: Paths {
@@ -282,7 +282,7 @@ fn command(purpose: &str, argv: Vec<String>, access: Access) -> Command {
     Command {
         purpose: purpose.into(),
         doc: None,
-        lifetime: project_config::Lifetime::Task,
+        lifetime: crate::shared::project_model::Lifetime::Task,
         argv,
         cwd: ".".into(),
         accepts_args: Arguments::Any,

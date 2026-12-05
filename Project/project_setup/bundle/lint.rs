@@ -1,8 +1,8 @@
 // DECISION: D021
 // DECISION: D036
 use super::template::{CACHE, SOURCE};
-use crate::project_config::{Config, Paths};
 use crate::project_memory::{CARD_DIRECTORIES, GLOSSARY, NORTH_STAR, STORED_MATERIALS};
+use crate::shared::project_model::{Config, Paths};
 use crate::structural_lint::{CargoLayout, Kind, RULE_KINDS, RUST_SEED, Structure, example_rule};
 use anyhow::Result;
 use serde_json::{Value, json};

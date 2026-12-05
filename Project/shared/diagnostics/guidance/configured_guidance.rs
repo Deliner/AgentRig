@@ -1,5 +1,5 @@
-use crate::shared::calling_agent::{Agent, Caller};
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
+use crate::shared::project_model::{Agent, Caller};
 use serde_json::Value;
 use std::{
     fmt,

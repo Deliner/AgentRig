@@ -1,11 +1,9 @@
-use super::checks::{Check, CheckKind};
-use super::config::{Command, Config, Hooks, VERSION};
 use super::config_files::{FILE, module};
-use super::git_settings::Git;
 use crate::shared::{
     diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
     paths::globs,
+    project_model::{Check, CheckKind, Command, Config, Git, Hooks, VERSION},
     vcs::branch_name,
 };
 use anyhow::{Context, Result, ensure};

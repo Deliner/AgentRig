@@ -4,8 +4,9 @@ use super::{
     revision_memory::Snapshot,
     source::{self, Sources},
 };
-use crate::project_config::{Context, Oracle, module};
+use crate::project_config::{Context, module};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Oracle;
 use anyhow::{Result, ensure};
 use format::{Catalog, Row};
 use std::{

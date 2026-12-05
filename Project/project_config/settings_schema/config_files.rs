@@ -1,4 +1,4 @@
-use super::config::Config;
+use crate::shared::project_model::Config;
 use anyhow::{Result, ensure};
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};

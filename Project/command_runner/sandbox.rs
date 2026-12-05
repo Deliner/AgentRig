@@ -1,7 +1,7 @@
 // DECISION: D034
 use super::jobs::{Capture, Job};
-use crate::project_config::Access;
 use crate::shared::fs_with_context::canonicalize as canonical;
+use crate::shared::project_model::Access;
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::BTreeSet,

@@ -1,5 +1,5 @@
 use crate::command_runner::{Capture, Sandboxing, tracked};
-use crate::project_config::Access;
+use crate::shared::project_model::Access;
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::{fmt, path::Path};

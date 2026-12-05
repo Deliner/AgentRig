@@ -5,7 +5,7 @@ use super::responses::{Event, context, deny};
 use super::shell_guard;
 use super::tools::{self, Tool};
 use crate::project_config;
-use crate::shared::{calling_agent::Agent, diagnostics};
+use crate::shared::{diagnostics, project_model::Agent};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 

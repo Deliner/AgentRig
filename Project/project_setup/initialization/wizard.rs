@@ -1,7 +1,8 @@
-use crate::project_config::{self, Config};
+use crate::project_config;
 use crate::project_setup::bundle::{self, Files, Scaffold};
 use crate::project_setup::inspection;
 use crate::shared::console;
+use crate::shared::project_model::Config;
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeSet,

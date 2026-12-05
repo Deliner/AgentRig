@@ -6,4 +6,4 @@ files:
   protection.rs: Enforcement files that commit only with the user's approval in each mode, those of them agents never write and the directory of runtime records among these
 directories:
   tests: Verify invalid runtime and execution settings are rejected before project operations
-  settings_schema: Define and validate project settings independently of loading recovery state or executing workflows
+  settings_schema: Read, write and validate the project settings files independently of loading recovery state or executing workflows

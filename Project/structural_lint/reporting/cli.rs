@@ -1,6 +1,6 @@
 use super::findings::{Format, Output, configuration_error, run_output};
-use crate::shared::calling_agent::{Agent, Caller};
 use crate::shared::console;
+use crate::shared::project_model::{Agent, Caller};
 use crate::shared::shared_options::take_option;
 use crate::structural_lint::rule_evaluation::{Location, Mode};
 use crate::structural_lint::rule_identities::{self, Structure};

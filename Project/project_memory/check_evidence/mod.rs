@@ -4,9 +4,10 @@ mod input_fingerprint;
 mod tests;
 pub use input_fingerprint::native_index;
 
-use crate::project_config::{Check, Context};
+use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Check;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

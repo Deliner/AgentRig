@@ -1,6 +1,7 @@
-use crate::project_config::{Check, CheckKind, Context};
+use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::{Check, CheckKind};
 use crate::structural_lint::Location;
 use crate::{command_runner, structural_lint};
 use anyhow::Result;

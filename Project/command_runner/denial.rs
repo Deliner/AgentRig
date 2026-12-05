@@ -1,8 +1,9 @@
 // DECISION: D252
 // DECISION: D254
 use super::writes::declared_writes;
-use crate::project_config::{Access, Area, Command, Context, Kind, Route};
+use crate::project_config::{Area, Context, Kind};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::{Access, Command, Route};
 use anyhow::{Context as _, Result, bail};
 use std::path::{Path, PathBuf};
 

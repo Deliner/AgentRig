@@ -2,7 +2,7 @@
 // DECISION: D247
 use super::{hook, pre_tool, project, read_skill, respond, skill_block};
 use crate::agent_hooks::dispatch;
-use crate::shared::calling_agent::Agent;
+use crate::shared::project_model::Agent;
 use crate::shared::testing::tests::configure;
 use serde_json::{Value, json};
 use std::{fs, path::Path};

@@ -3,16 +3,12 @@ mod protection;
 mod settings_schema;
 #[cfg(test)]
 mod tests;
-use crate::shared::calling_agent::{Agent, Caller};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::{Agent, Caller, Config};
 use anyhow::Result;
 pub use mode::Mode;
 pub use protection::{Protection, configuration as protected_configuration};
-pub use settings_schema::{
-    Access, AffectedTests, Area, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE,
-    Flag, Git, Hooks, Key, Kind, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent,
-    Runner, Rust, Tools, VERSION, View, Views, files, module, read, sources,
-};
+pub use settings_schema::{Area, FILE, Kind, files, module, read, sources};
 use std::path::{Path, PathBuf};
 
 pub struct Context {

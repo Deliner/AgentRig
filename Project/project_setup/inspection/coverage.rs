@@ -1,8 +1,9 @@
 // DECISION: D124
 // DECISION: D138
 use crate::change_delivery::{AffectedMap, checked_files, included};
-use crate::project_config::{Check, Context};
+use crate::project_config::Context;
 use crate::shared::diagnostics::{guidance::Guidance, rerun_command::rerun};
+use crate::shared::project_model::Check;
 use crate::shared::{console, fs_with_context as fs};
 use crate::structural_lint::{self, Format, Location, Mode};
 use anyhow::Result;
@@ -76,7 +77,7 @@ pub fn config_check(context: &Context) -> Result<i32> {
     if valid {
         console::stdout(format!(
             "Scaffold configuration is valid (runtime {})",
-            crate::project_config::VERSION
+            crate::shared::project_model::VERSION
         ));
     }
     Ok(code)

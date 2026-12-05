@@ -1,6 +1,6 @@
 // DECISION: D179
-use crate::project_config::Git;
 use crate::shared::console;
+use crate::shared::project_model::Git;
 use crate::shared::vcs::Repository;
 use anyhow::Result;
 

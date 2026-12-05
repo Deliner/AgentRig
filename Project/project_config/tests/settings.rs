@@ -1,4 +1,5 @@
-use crate::project_config::{Context, VERSION};
+use crate::project_config::Context;
+use crate::shared::project_model::VERSION;
 use crate::shared::testing::tests::{FAIL, GATE, REPAIR, Run, invoke, project};
 use std::{
     fs,

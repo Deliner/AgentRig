@@ -17,7 +17,7 @@ impl Default for Capabilities {
     }
 }
 impl Capabilities {
-    pub(super) fn validate(&self, checks: &[Check]) -> Result<()> {
+    pub fn validate(&self, checks: &[Check]) -> Result<()> {
         ensure!(
             self.lint || !checks.iter().any(|check| check.kind == CheckKind::Lint),
             "capabilities.lint is false but a lint check is configured"

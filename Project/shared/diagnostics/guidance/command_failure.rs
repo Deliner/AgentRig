@@ -1,6 +1,6 @@
 use super::configured_guidance::{Guidance, UNNAMED_SKILL, configured, repair};
-use crate::shared::calling_agent::Agent;
 use crate::shared::diagnostics::rerun_command::{Invocation, invocation};
+use crate::shared::project_model::Agent;
 
 // DECISION: D188
 pub fn failure(error: &anyhow::Error) -> String {

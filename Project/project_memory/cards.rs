@@ -4,8 +4,9 @@
 // DECISION: D245
 use super::card_text::{self, Layout, SCENARIOS};
 use super::format::number;
-use crate::project_config::{Context, Key};
+use crate::project_config::Context;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Key;
 use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{

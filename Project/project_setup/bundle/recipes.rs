@@ -1,4 +1,4 @@
-use crate::project_config::Config;
+use crate::shared::project_model::Config;
 
 type Entry = (&'static str, &'static str, bool);
 // DECISION: D039

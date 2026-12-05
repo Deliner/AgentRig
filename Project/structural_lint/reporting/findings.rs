@@ -1,6 +1,6 @@
-use crate::shared::calling_agent::Caller;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Caller;
 use crate::structural_lint::actionable_findings::{Diagnostic, print_diagnostics};
 use crate::structural_lint::clippy::Clippy;
 use crate::structural_lint::rule_evaluation::{Location, Mode, analyze};

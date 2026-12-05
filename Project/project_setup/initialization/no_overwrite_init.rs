@@ -1,7 +1,8 @@
-use crate::project_config::{self, Config};
+use crate::project_config;
 use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, OpenOptions, Permissions, PermissionsExt};
+use crate::shared::project_model::Config;
 use crate::structural_lint::Location;
 use anyhow::{Result, ensure};
 use std::{io::Write, path::Path};
@@ -15,7 +16,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<i32> {
     console::stdout(format!(
         "Initialized {language} scaffold with runtime {version}. Run config-check and doctor; source files remain yours to create.",
         language = options["language"],
-        version = project_config::VERSION
+        version = crate::shared::project_model::VERSION
     ));
     report_lint_errors(root, &scaffold.config)?;
     Ok(0)

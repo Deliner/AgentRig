@@ -1,6 +1,6 @@
 // DECISION: D254
-use super::config::{Route, RouteEvent};
 use crate::shared::paths::literal;
+use crate::shared::project_model::{Route, RouteEvent};
 use std::path::{Path, PathBuf};
 
 // DECISION: D252

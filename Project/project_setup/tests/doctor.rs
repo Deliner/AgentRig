@@ -1,4 +1,4 @@
-use crate::project_config::VERSION;
+use crate::shared::project_model::VERSION;
 use crate::shared::{
     fs_with_context::{Permissions, PermissionsExt},
     testing::tests::{git, invoke, rerun},

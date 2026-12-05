@@ -1,5 +1,5 @@
 use super::pid_reuse_guard::Identity;
-use crate::project_config::{Access, Lifetime};
+use crate::shared::project_model::{Access, Lifetime};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::path::PathBuf;
 

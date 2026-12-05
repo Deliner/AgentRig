@@ -14,8 +14,9 @@ use revision_export::export_revision;
 // DECISION: D015
 // DECISION: D005
 // DECISION: D004
-use crate::project_config::{self, Check, CheckKind, Context};
+use crate::project_config::{self, Context};
 use crate::shared::paths::globs;
+use crate::shared::project_model::{Check, CheckKind};
 use crate::structural_lint;
 use anyhow::{Result, ensure};
 use check::{CheckRun, Outcome};

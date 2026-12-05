@@ -1,10 +1,11 @@
 use crate::command_runner;
-use crate::project_config::{Access, Context};
+use crate::project_config::Context;
 use crate::project_setup::bundle;
 use crate::project_setup::rust::Requirement;
-use crate::shared::calling_agent::Agent;
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, PermissionsExt};
+use crate::shared::project_model::Access;
+use crate::shared::project_model::Agent;
 use anyhow::Result;
 use std::{env, path::Path};
 
@@ -23,7 +24,7 @@ fn available(program: &str, cwd: &Path) -> bool {
 pub fn run(context: &Context) -> Result<i32> {
     console::stdout(format!(
         "runtime {version}: compatible; platform {platform}",
-        version = crate::project_config::VERSION,
+        version = crate::shared::project_model::VERSION,
         platform = env::consts::OS
     ));
     let mut failed = !installed_binary(context);
@@ -67,7 +68,7 @@ fn installed_binary(context: &Context) -> bool {
     let matches = installed.is_ok_and(|output| {
         output.status.success()
             && String::from_utf8_lossy(&output.stdout).trim()
-                == format!("agentrig {}", crate::project_config::VERSION)
+                == format!("agentrig {}", crate::shared::project_model::VERSION)
     });
     console::stdout(format!(
         "installed binary: {}",
