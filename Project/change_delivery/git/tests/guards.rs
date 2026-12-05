@@ -3,7 +3,9 @@
 // DECISION: D014
 use super::{DECISION, STATE, commit, committed, installed, read, start};
 use crate::project_memory::state_template;
-use crate::shared::testing::tests::{describe_state, git, git_run, hermetic, invoke, run, runtime};
+use crate::shared::testing::tests::{
+    Run, describe_state, git, git_run, hermetic, invoke, run, runtime,
+};
 use std::{fs, path::Path};
 
 const PRIOR_DECISION: &str = "# D001\n\n## Context\n\nText.\n\n## Chosen\n\nText.\n\n## Rejected\n\nText.\n\n## Rationale\n\nText.\n\n## Consequences\n\nText.\n";
@@ -150,6 +152,72 @@ fn refused(root: &Path, words: &str, base: &str) {
     let named = attempt.stderr.contains("trunk changes only through");
     assert!(named, "{words}: {}", attempt.output());
     assert_eq!(git(root, &["rev-parse", "trunk"]), base, "{words}");
+}
+
+const UNLISTED: [&str; 14] = [
+    "push --force",
+    "push --delete origin task/gone",
+    "push -f",
+    "push -fu origin task/git",
+    "push --force-with-lease",
+    "push --force-if-includes",
+    "push origin +trunk",
+    "push origin :task/gone",
+    "reset --hard",
+    "filter-branch",
+    "update-ref -d refs/heads/trunk",
+    "config --get user.name",
+    "-C . reset --hard",
+    "-c core.hooksPath=/dev/null commit -qm x",
+];
+const DENIED: [&str; 4] = [
+    "commit --no-verify -qm x",
+    "commit -n -qm x",
+    "commit --no-verif -qm x",
+    "rebase --exec=true trunk",
+];
+
+fn written(root: &Path, words: &str) -> Run {
+    let args: Vec<_> = ["run", "write", "--"]
+        .into_iter()
+        .chain(words.split(' '))
+        .collect();
+    invoke(root, &args)
+}
+
+// DECISION: D204
+#[test]
+fn write_commands_refuse_the_git_operations_that_break_the_rig() {
+    let (_temp, root) = installed();
+    start(&root, "git");
+    commit(&root, "feature.txt", "feature");
+    let tip = git(&root, &["rev-parse", "HEAD"]);
+    let refusals = [
+        (&UNLISTED[..], "runs git only with"),
+        (&DENIED[..], "does not run git with"),
+    ];
+    for (operations, refusal) in refusals {
+        for words in operations {
+            let attempt = written(&root, &format!("git {words}"));
+            assert_ne!(attempt.code, Some(0), "{words}: {}", attempt.output());
+            assert!(
+                attempt.stderr.contains(refusal),
+                "{words}: {}",
+                attempt.output()
+            );
+        }
+    }
+    fs::write(root.join("feature.txt"), "kept").unwrap();
+    let indirect = written(&root, "env git reset --hard HEAD~1");
+    assert_ne!(indirect.code, Some(0), "{}", indirect.output());
+    assert_eq!(read(&root, "feature.txt"), "kept");
+    assert_eq!(git(&root, &["rev-parse", "HEAD"]), tip);
+    describe_state(&root, "A test VAC.");
+    for words in ["git add feature.txt Ledger/State.md", "git commit -qm kept"] {
+        let accepted = written(&root, words);
+        assert_eq!(accepted.code, Some(0), "{words}: {}", accepted.output());
+    }
+    assert_eq!(git(&root, &["show", "HEAD:feature.txt"]), "kept");
 }
 
 // DECISION: D204
