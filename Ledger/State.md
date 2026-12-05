@@ -2,21 +2,22 @@
 
 ## Focus
 
-RIG-228: record the acceptance and archive the card.
+RIG-228: state the evidence of the fresh-clone row in the acceptance.
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: 8c54097b4b9c3bf8662bbb3bb4b92d4ef6c00882
+- Revision: c42756863b811af3ba7383cc74ecf28d5853dfa9
 
 ## Progress
 
-The card lies in `Ledger/Archive/RIG-228/` with its acceptance in `results/acceptance.md`; the decision rows link it
-there. The untracked Backlog drafts are stashed as `rig228-drafts` and are unrelated work.
+The card is archived with its acceptance. The untracked Backlog drafts are stashed as `rig228-drafts` and are unrelated
+work.
 
 ## Verification
 
-Recorded in the acceptance: the propose-pin gate on 1fd33ba and the commit gate on 8c54097, 711 Rust tests each.
+`just read -- git ls-files` lists `justfile` and the seven files of `.agentrig/just`; the diff of
+`tooling/distribution` against master holds only `stable.txt`.
 
 ## Blockers
 

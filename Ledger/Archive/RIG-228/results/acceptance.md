@@ -18,11 +18,12 @@
 - **AC6 — выполнен.** Там же: настроенные `just build` и `just test` запускают своё, ненастроенные отказывают с
   объяснением. Группа рига видна в `tool_registry/tests/mod.rs` и в `just list`.
 - **AC7 — выполнен на macOS.** `command_runner/tests/listed.rs`.
-- **AC8 — выполнен.** `agent_hooks/tests/announced_commands.rs`. Начало сессии этого репозитория для Codex занимает
-  около 6000 символов.
+- **AC8 — выполнен.** `agent_hooks/tests/announced_commands.rs`.
 - **AC9 — выполнен.** Команды объявлены в `.agentrig/commands.yaml`, `development.just` нет, `just sync` прошёл на
-  репозитории. Запуск `just bootstrap` без рантайма проверен тестом на установленном `init` проекте; на настоящем
-  свежем клоне этого репозитория он не запускался.
+  репозитории и не изменил ни одного just-файла. Свежий клон: `justfile` и все семь `.agentrig/just/*.just` в Git;
+  рецепт `bootstrap` запускает `tooling/distribution/bootstrap.sh` без рантайма (тест D263 в
+  `synchronization/tests/mod.rs` выполняет такой рецепт после удаления `.agentrig/bin`); сам скрипт ветка не меняет.
+  Живой `just bootstrap` на настоящем клоне — шаг пользователя: агент эту команду не запускает.
 - **AC11 — выполнен.** `change_delivery/git/tests/guards.rs` и `agent_hooks/tests/shell.rs`.
 - **AC12 — выполнен.** `change_delivery/git/tests/guards.rs` и `approval.rs`.
 - **AC13 — выполнен.** `synchronization/tests/registrations.rs` и `rig_files.rs`. На репозитории регистрации агентов
