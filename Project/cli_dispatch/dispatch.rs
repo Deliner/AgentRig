@@ -1,6 +1,6 @@
 use super::commands::{Command, validate_arguments};
 use super::loaded_commands::{configured_command, run_runner};
-use crate::project_config::settings_load::load;
+use crate::project_config::settings_load::{load, load_adopting};
 use crate::{
     agent_hooks, change_delivery, project_setup,
     shared::{
@@ -29,6 +29,11 @@ pub fn run(root: &Path, command: Command, args: &[String]) -> Result<i32> {
             agent_hooks::stated_reassessment(forwarded(args))?;
             Ok(0)
         }
+        // DECISION: D273
+        Command::Sync => {
+            refuse_arguments("sync", args)?;
+            project_setup::sync(&load_adopting(root)?)
+        }
         Command::Runner(runner) => run_runner(&load(root)?, runner, args),
         Command::Configured(configured) => {
             validate_arguments(configured, args)?;
@@ -45,11 +50,15 @@ fn print_skill(root: &Path, args: &[String]) -> Result<i32> {
     console::stdout(named_skills::skill_text(&skills_directory(root), name)?);
     Ok(0)
 }
-fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
+fn refuse_arguments(command: &str, args: &[String]) -> Result<()> {
     let unexpected = !args.is_empty();
     if unexpected {
-        bail!("guard-commit takes no arguments");
+        bail!("{command} takes no arguments");
     }
+    Ok(())
+}
+fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
+    refuse_arguments("guard-commit", args)?;
     let context = load(root)?;
     // DECISION: D250
     match change_delivery::guard_commit(&context)? {

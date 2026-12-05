@@ -1,6 +1,7 @@
 // DECISION: D262
 mod registrations;
 mod rig_files;
+mod settings;
 
 use crate::shared::testing::tests::{
     Run, configure, describe_state, edit_yaml, git, hermetic, initialized, invoke, run, synchronize,

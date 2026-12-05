@@ -6,6 +6,7 @@ mod lint;
 mod recipes;
 mod registrations;
 mod runtime;
+mod settings;
 mod skills;
 mod template;
 use crate::project_setup::rust::Version;
@@ -17,6 +18,7 @@ pub use contents::{Files, Links, skill_links};
 pub use recipes::justfiles;
 pub use registrations::outdated_registrations;
 pub use runtime::add as runtime_add;
+pub use settings::outdated_settings;
 pub use template::{Scaffold, options, scaffold};
 
 pub fn files(scaffold: &Scaffold) -> Result<Files> {

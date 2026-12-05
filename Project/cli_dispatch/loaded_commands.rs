@@ -21,7 +21,6 @@ pub(super) fn configured_command(
     match command {
         Configured::Doctor => project_setup::doctor(context),
         Configured::RuntimeAdd => project_setup::runtime_add(context),
-        Configured::Sync => project_setup::sync(context),
         Configured::ConfigCheck => project_setup::config_check(context),
         Configured::FeatureStart => change_delivery::feature_start(context, &args[0]),
         Configured::FeatureMerge => change_delivery::feature_merge(context),

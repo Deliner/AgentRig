@@ -10,11 +10,13 @@ use std::path::Path;
 
 // DECISION: D270
 // DECISION: D271
+// DECISION: D272
 pub fn sync(context: &Context) -> Result<i32> {
     let mut generated = justfiles(context)?;
     generated.extend(installed_files::supplied(context)?);
     let mut stale = stale(context, generated)?;
     stale.extend(bundle::outdated_registrations(context)?);
+    stale.extend(bundle::outdated_settings(context)?);
     let links = installed_files::missing_links(context)?;
     let current = stale.is_empty() && links.is_empty();
     if current {
