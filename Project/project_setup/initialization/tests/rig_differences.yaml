@@ -15,6 +15,12 @@
   - [.agentrig, hooks.yaml, protected]
   - [.agentrig, git.yaml, pin]
   - [.agentrig, git.yaml, install]
+- reason: >-
+    The rig runs its own project commands through hand-written development recipes; it has not yet declared them for
+    sync.
+  at:
+  - [.agentrig, just, project.just]
+  - [justfile, "import '.agentrig/just/project.just'"]
 - reason: The rig keeps its skill sources in Project/shared/skills and links .agentrig/skills to them; init copies them.
   at:
   - [.agentrig, skills]

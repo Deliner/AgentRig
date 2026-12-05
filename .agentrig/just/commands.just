@@ -14,6 +14,10 @@ read *args:
 write *args:
     @.agentrig/bin/agentrig run write --root . "$@"
 
+# What: invoke run build; Why: use the configured native runtime.
+build *args:
+    @.agentrig/bin/agentrig run build --root . "$@"
+
 # What: invoke test; Why: use the configured native runtime.
 test *args:
     @.agentrig/bin/agentrig run test --root . "$@"
@@ -25,3 +29,7 @@ skill *args:
 # What: invoke reassess; Why: use the configured native runtime.
 reassess *args:
     @.agentrig/bin/agentrig reassess --root . "$@"
+
+# What: invoke sync; Why: use the configured native runtime.
+sync:
+    @.agentrig/bin/agentrig sync --root .

@@ -2,8 +2,10 @@ mod bundle;
 mod initialization;
 mod inspection;
 mod rust;
+mod synchronization;
 #[cfg(test)]
 mod tests;
-pub use bundle::{Recipe, recipe, runtime_add};
+pub use bundle::runtime_add;
 pub use initialization::init;
 pub use inspection::{config_check, doctor};
+pub use synchronization::sync;

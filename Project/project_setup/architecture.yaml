@@ -8,3 +8,4 @@ directories:
   initialization: Initialize configured agent environments, keeping existing consumer file contents
   inspection: Inspect an installed environment's readiness, configuration validity and test coverage
   rust: Support Rust projects in environment setup from their Clippy configuration, build flags and Rust version
+  synchronization: Bring the files of an installed environment up to its configuration and the rig's version

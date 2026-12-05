@@ -1,81 +1,9 @@
+mod command_listing;
 mod finding;
 mod placement_check;
 mod removal_records;
 #[cfg(test)]
 mod tests;
 mod tool_files;
+pub use command_listing::list;
 pub use placement_check::{PlacementSource, run as check_placement};
-
-use crate::shared::console;
-use crate::shared::paths::globs;
-use crate::shared::project_model::Command;
-use crate::shared::project_model::Context;
-use crate::structural_lint::architecture::Rooted;
-use anyhow::Result;
-use std::path::Path;
-use tool_files::{location, tools};
-
-pub fn list(context: &Context) -> Result<()> {
-    let files = crate::shared::vcs::Repository::new(&context.root).working_files()?;
-    let tools = tools(context, &files)?;
-    for (name, command) in &context.config.commands {
-        console::stdout(format!("{name}: {}", command.purpose));
-        console::stdout(format!("  just run {name}{}", parameters(command)));
-        let fixed = !command.argv.is_empty();
-        match (location(command, &tools), fixed) {
-            (Some(path), _) => console::stdout(format!("  {}", role(context, path))),
-            (None, true) => console::stdout(format!("  runs {}", command.argv.join(" "))),
-            (None, false) => {}
-        }
-        if let Some(doc) = &command.doc {
-            console::stdout(format!("  doc: {doc}"));
-        }
-    }
-    let entries = globs(&context.config.tools.entries)?;
-    for path in tools.iter().filter(|path| entries.is_match(path)) {
-        console::stdout(role(context, path));
-    }
-    removed(context);
-    Ok(())
-}
-// DECISION: D252
-fn parameters(command: &Command) -> &'static str {
-    match (command.argv.is_empty(), command.accepts_args.accepted()) {
-        (true, _) => " -- PROGRAM ARGS",
-        (false, true) => " -- ARGS",
-        (false, false) => "",
-    }
-}
-fn role(context: &Context, path: &str) -> String {
-    let root = &context.root;
-    let file = Path::new(path);
-    let owner = file.parent().map(Path::display);
-    let rooted = Rooted { root, path: file };
-    match (rooted.describe(), owner) {
-        (Some(description), Some(owner)) => format!(
-            "{path}: {role}; owner {owner}: {purpose}",
-            role = description.role,
-            purpose = description.purpose
-        ),
-        _ => format!("{path}: not described by its architecture.yaml"),
-    }
-}
-fn removed(context: &Context) {
-    let removed = &context.config.tools.removed;
-    let listed = !removed.is_empty();
-    if listed {
-        console::stdout("Removed:");
-    }
-    for (name, item) in removed {
-        let restore = item.revision.as_ref().map_or_else(
-            || "never committed; not recoverable".to_owned(),
-            |revision| format!("restore: git show {revision}:{}", item.path),
-        );
-        console::stdout(format!("{name}: {}", item.purpose));
-        console::stdout(format!(
-            "  {path}: {reason}; {restore}",
-            path = item.path,
-            reason = item.reason
-        ));
-    }
-}

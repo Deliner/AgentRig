@@ -14,7 +14,7 @@ pub use adapters::{hooks_registered, vcs_hooks};
 use anyhow::{Result, ensure};
 pub use claude::registration as claude_registration;
 pub use contents::{Files, skill_links};
-pub use recipes::{Recipe, recipe};
+pub use recipes::{Justfile, justfiles};
 pub use runtime::add as runtime_add;
 pub use template::{Scaffold, options, scaffold};
 
@@ -88,7 +88,7 @@ fn add_runtime(files: &mut Files, config: &Config) -> Result<()> {
     // DECISION: D189
     files.insert(format!("{}/.gitignore", template::CACHE), b"*\n".to_vec());
     files.extend(runtime::files(config)?);
-    for justfile in recipes::justfiles(config) {
+    for justfile in recipes::justfiles(config)? {
         files.insert(justfile.path, justfile.source.into_bytes());
     }
     client_files(files, config)?;

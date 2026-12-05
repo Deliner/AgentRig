@@ -9,7 +9,7 @@ use crate::command_runner::sandbox::{self, Sandboxing, tracked};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
-use crate::shared::project_model::{Access, Arguments, Command, Program};
+use crate::shared::project_model::{Access, Arguments, Command, Program, rig_command};
 use anyhow::{Context as _, Result, bail, ensure};
 use denial::{Denial, Requester};
 use std::{collections::BTreeMap, path::PathBuf, process::Output};
@@ -19,12 +19,22 @@ pub fn argv(context: &Context, name: &str, extra: &[String]) -> Result<Vec<Strin
         .config
         .commands
         .get(name)
-        .with_context(|| format!("unknown command {name}"))?;
+        .with_context(|| unconfigured(name))?;
     accepted(name, command.accepts_args, extra)?;
     let argv: Vec<_> = command.argv.iter().chain(extra).cloned().collect();
     ensure!(!argv.is_empty(), "command {name} needs argv");
     permitted(name, &command.programs, &argv)?;
     Ok(argv)
+}
+// DECISION: D262
+fn unconfigured(name: &str) -> String {
+    match rig_command(name) {
+        Some(rig) => format!(
+            "this project configures no `{name}` command; declare under `{name}` in .agentrig/commands.yaml what it runs: {}",
+            rig.purpose
+        ),
+        None => format!("unknown command {name}"),
+    }
 }
 // DECISION: D202
 fn accepted(name: &str, arguments: Arguments, extra: &[String]) -> Result<()> {

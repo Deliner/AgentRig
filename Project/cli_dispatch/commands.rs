@@ -21,6 +21,7 @@ pub enum Runner {
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum Configured {
     RuntimeAdd,
+    Sync,
     Doctor,
     ConfigCheck,
     Commands,
@@ -40,6 +41,8 @@ pub enum Configured {
 const NAMES: &[(&str, Command)] = &[
     ("init", Command::Init),
     ("runtime-add", Command::Configured(Configured::RuntimeAdd)),
+    // DECISION: D262
+    ("sync", Command::Configured(Configured::Sync)),
     ("guard-commit", Command::GuardCommit),
     ("guard-reference", Command::GuardReference),
     ("check", Command::Check),
@@ -104,6 +107,7 @@ pub(super) fn validate_arguments(command: Configured, args: &[String]) -> Result
     let usage = match command {
         Configured::Doctor
         | Configured::RuntimeAdd
+        | Configured::Sync
         | Configured::MemoryCheck
         | Configured::Resume
         | Configured::Report

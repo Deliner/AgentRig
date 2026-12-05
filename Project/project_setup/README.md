@@ -17,10 +17,10 @@ Rust projects need a `rustc` of at least the rig's Rust, else init refuses befor
 AgentRig thresholds to the file Clippy reads, the first `.clippy.toml` or `clippy.toml` upward from the manifest
 directory, or a new root `clippy.toml`; a different value there is a collision.
 
-`paths.service` (default `.agentrig`) holds the runtimes, Git hooks, skills and lint settings; the configuration
-modules and the recipes in `just/` always stay in `.agentrig`, and runtime data goes to `.cache/runtime`, which Git
-ignores. The root `justfile` imports these recipes, which forward to the launcher. Init registers Codex in `.codex/` and
-Claude Code in `.claude/`, each running `hook --agent NAME` to name skills through its directory.
+`paths.service` (default `.agentrig`) holds the runtimes, Git hooks, skills and lint settings; configuration modules
+and `just/` always stay in `.agentrig`, runtime data in the ignored `.cache/runtime`. The root `justfile` imports the
+generated recipes, the rig's by group and other `commands.yaml` names in `just/project.just`; `just sync` renews them.
+Init registers Codex in `.codex/` and Claude Code in `.claude/`, each running `hook --agent NAME`.
 
 `bin/agentrig` runs the committed runtime `bin/PLATFORM/agentrig` for `uname -sm`, such as `macos-arm64` or
 `linux-x86_64`. Without one, hooks and recipes name the platform and `agentrig runtime-add`, to run in the project root
@@ -38,16 +38,14 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 | `init --key KEY` | Create configuration, memory, skills, runtime and adapters, keeping existing file contents. |
 | `runtime-add` | Install the launcher and this executable as this platform's runtime; converts a single binary. |
 | `config-check` / `doctor` | Check configuration and affected maps; diagnose runtime, tools, rustc, sandbox, hooks. |
-| `commands` / `run NAME -- ARGS` | List the tool registry or execute a command; arguments stay argv elements. |
+| `commands` / `run NAME -- ARGS` | List rig and project commands and tools, or execute one; arguments stay argv. |
 | `report` | Summarize command timing, latest check evidence and repeated failures. |
-| `lint` / `lint-config-check` / `lint-rules` | Analyze sources, validate lint settings, list rules. |
+| `lint` / `lint-config-check` / `lint-rules` | Lint (`--warnings`; exit 1 findings, 2 settings), check, list rules. |
 | `check [--staged \| --revision REV] [--only ID]` | Run the [gate](../change_delivery/gate/README.md). |
 | `memory-check` / `resume` | Check memory and its links; return State, Plan, Git and check freshness as JSON. |
 | `feature-start NAME` / `feature-merge` | Create or integrate a feature branch; merge keeps the branch. |
 | `jobs`, `job-start`, `job-status`, `job-logs`, `job-stop`, `job-cleanup` | Manage owned background runs. |
 | `hook --agent NAME` | Read an agent event as JSON on stdin and emit guidance or denial. |
-
-Lint shows warnings only with `--warnings` and they never fail it; findings exit 1, configuration failures exit 2.
 
 ## Configuration
 
@@ -63,6 +61,7 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
   its `subcommands`, `deny` flags and own `access`; with `project` it cannot write `.git` or agent-closed files. Nor can
   an agent's run write a `shell` route's paths unless in `writes` or named by `mkdir`, `cp`, `mv`, `rm`, `touch` or
   `chmod`; Git that the caller names as the program, or `own_sandboxes` on a command that makes sandboxes, lifts that.
+  Rig `read`, `write`, `build` and `test` run these entries; other names are the project's, not a rig command's.
 - `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `memory`, `tools`), command, `include`, `skill`, `warning`
   and [`affected`](../change_delivery/gate/README.md).
 - `tools.yaml`: `recognize` globs besides shebang or executable files, `locations`, `entries` outside the catalog and
