@@ -238,6 +238,19 @@ fn hooks(root: &Path) {
     assert_ne!(unknown.code, Some(0), "{}", unknown.output());
     let listed = unknown.output().contains("refactor-large-directory, ");
     assert!(listed, "{}", unknown.output());
+    reassessments(root);
+}
+
+// DECISION: D251
+fn reassessments(root: &Path) {
+    let stated = consumer("just", root, &["reassess", "the current approach"]);
+    assert_eq!(stated.code, Some(0), "{}", stated.output());
+    let blank = consumer("just", root, &["reassess", " "]);
+    assert_ne!(blank.code, Some(0), "{}", blank.output());
+    let refused = blank
+        .output()
+        .contains("a blank reassessment lifts no stop");
+    assert!(refused, "{}", blank.output());
 }
 
 // DECISION: D248

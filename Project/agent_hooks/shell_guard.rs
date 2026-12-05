@@ -1,4 +1,5 @@
 // DECISION: D005
+use super::reassessment::stated_reassessment;
 use crate::change_delivery;
 use crate::command_runner;
 use crate::project_config::Context;
@@ -127,7 +128,13 @@ pub struct Inspection {
     pub check: bool,
     pub written: Option<Vec<PathBuf>>,
     pub named: Vec<PathBuf>,
-    pub reads: Option<PathBuf>,
+    pub report: Option<Report>,
+}
+// DECISION: D247
+// DECISION: D251
+pub enum Report {
+    Reading(PathBuf),
+    Reassessment,
 }
 enum Call<'a> {
     Catalog {
@@ -142,7 +149,7 @@ enum Call<'a> {
 
 // DECISION: D201
 pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
-    let mut reads = None;
+    let mut reported = None;
     let catalog = match call(argv)? {
         Call::Catalog { name, args } => {
             installing(context, name, args)?;
@@ -150,7 +157,7 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         }
         Call::Runtime { command, args } => {
             runtime_arguments(command, args)?;
-            reads = read_skill(context, command, args)?;
+            reported = report(context, command, args)?;
             None
         }
     };
@@ -171,18 +178,23 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         check: enters_check(argv)?,
         written,
         named,
-        reads,
+        report: reported,
     })
 }
 // DECISION: D247
-fn read_skill(context: &Context, command: &str, args: &[String]) -> Result<Option<PathBuf>> {
-    let other = command != "skill";
+// DECISION: D251
+fn report(context: &Context, command: &str, args: &[String]) -> Result<Option<Report>> {
+    match command {
+        "skill" => Ok(read_skill(context, args)?.map(Report::Reading)),
+        "reassess" => Ok(Some(Report::Reassessment)),
+        _ => Ok(None),
+    }
+}
+// DECISION: D247
+fn read_skill(context: &Context, args: &[String]) -> Result<Option<PathBuf>> {
     let [name] = args else {
         return Ok(None);
     };
-    if other {
-        return Ok(None);
-    }
     named_skill(&context.path(&context.config.paths.skills)?, name)
 }
 // DECISION: D218
@@ -282,6 +294,8 @@ fn runtime_arguments(command: &str, args: &[String]) -> Result<()> {
         "feature-start" => {
             ensure!(forwarded(args).len() == 1, "feature-start NAME");
         }
+        // DECISION: D251
+        "reassess" => stated_reassessment(forwarded(args))?,
         // DECISION: D213
         "approve" => bail!(
             "AgentRig refused this call: `just approve` is the user's confirmation of a proposed change of enforcement files, so an agent never runs it; ask the user to type `! just approve` in Claude Code or to run it in a terminal."

@@ -1,72 +1,65 @@
 // DECISION: D249
-use super::input::{self, text};
+// DECISION: D251
+use super::input;
 use super::reminder::{self, OWED, Refresh, Schedule};
 use super::skill_requirements::Reader;
-use super::transcript;
 use crate::project_config::Context;
 use crate::shared::diagnostics::{Force, SkillCall, explanation};
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::Path;
 
-const PREFIX: &str = "Reassessed:";
-const THEN: &str = "write in your reply a line `Reassessed: <what you reassessed>` and retry the call; where the conversation record lags behind the call, the next retry passes";
+const THEN: &str = "run `just reassess \"<what you reassessed>\"` and retry the call";
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-enum Reading {
-    Awaited,
-    Settled,
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum Owed {
+    Attention,
+    Unread,
+    Read,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Obligation {
-    refresh: Refresh,
-    reading: Reading,
-    offset: u64,
-    call: String,
-}
-
-impl Obligation {
-    fn opened(event: &Value, refresh: Refresh) -> Result<Self> {
-        let reading = match refresh {
-            Refresh::Attention => Reading::Settled,
-            Refresh::Full => Reading::Awaited,
-        };
-        Ok(Self {
-            refresh,
-            reading,
-            offset: end(event)?,
-            call: text(event, "tool_use_id").to_owned(),
-        })
+impl Owed {
+    fn opened(refresh: Refresh) -> Self {
+        match refresh {
+            Refresh::Attention => Self::Attention,
+            Refresh::Full => Self::Unread,
+        }
     }
 
-    fn met(&self, event: &Value) -> Result<bool> {
-        match self.reading {
-            Reading::Awaited => Ok(false),
-            Reading::Settled => {
-                let path = recording(event)?;
-                let said = transcript::last_said(&path, self.offset, &self.call)?;
-                Ok(said.is_some_and(|said| said.lines().any(reassesses)))
-            }
+    fn refresh(self) -> Refresh {
+        match self {
+            Self::Attention => Refresh::Attention,
+            Self::Unread | Self::Read => Refresh::Full,
+        }
+    }
+
+    fn after_reading(self) -> Self {
+        match self {
+            Self::Attention => Self::Attention,
+            Self::Unread | Self::Read => Self::Read,
+        }
+    }
+
+    fn after_reassessment(self) -> Option<Self> {
+        match self {
+            Self::Attention | Self::Read => None,
+            Self::Unread => Some(Self::Unread),
         }
     }
 }
 
-fn reassesses(line: &str) -> bool {
-    line.strip_prefix(PREFIX)
-        .is_some_and(|what| !what.trim().is_empty())
+// DECISION: D251
+pub fn stated_reassessment(args: &[String]) -> Result<()> {
+    let blank = args.iter().all(|word| word.trim().is_empty());
+    ensure!(
+        !blank,
+        "usage: reassess \"<what you reassessed>\"; a blank reassessment lifts no stop"
+    );
+    Ok(())
 }
 
-fn recording(event: &Value) -> Result<std::path::PathBuf> {
-    transcript::recording(event).context("the hook event names no transcript_path")
-}
-
-fn end(event: &Value) -> Result<u64> {
-    transcript::length(&recording(event)?)
-}
-
-fn owed(state: &Value, reader: Reader<'_>) -> Result<Option<Obligation>> {
+fn owed(state: &Value, reader: Reader<'_>) -> Result<Option<Owed>> {
     let stored = &state[OWED][reader.agent()];
     let absent = stored.is_null();
     if absent {
@@ -77,7 +70,7 @@ fn owed(state: &Value, reader: Reader<'_>) -> Result<Option<Obligation>> {
         .context("read the owed reassessment")
 }
 
-fn keep(state: &mut Value, reader: Reader<'_>, owed: Option<&Obligation>) {
+fn keep(state: &mut Value, reader: Reader<'_>, owed: Option<Owed>) {
     state[OWED][reader.agent()] = json!(owed);
 }
 
@@ -93,24 +86,27 @@ pub fn checkpoint(
     let observed = schedule.observe(event, state);
     let reader = Reader::of(event);
     if let Some(pending) = owed(state, reader)? {
-        let message = demand(configured, &schedule, pending.refresh);
-        return Ok(match observed.and_then(|()| pending.met(event)) {
-            Ok(true) => {
-                keep(state, reader, None);
-                None
-            }
-            Ok(false) => Some(message),
-            Err(error) => Some(format!(
-                "{message}\n\nThe line cannot be checked: {error:#}."
-            )),
-        });
+        let message = demand(configured, &schedule, pending.refresh());
+        return Ok(Some(match observed {
+            Ok(()) => message,
+            Err(error) => format!("{message}\n\nThe context size cannot be read: {error:#}."),
+        }));
     }
     observed?;
     let Some(refresh) = schedule.due(event, state) else {
         return Ok(None);
     };
-    keep(state, reader, Some(&Obligation::opened(event, refresh)?));
+    keep(state, reader, Some(Owed::opened(refresh)));
     Ok(Some(demand(configured, &schedule, refresh)))
+}
+
+// DECISION: D251
+pub fn reassessed(event: &Value, state: &mut Value) -> Result<()> {
+    let reader = Reader::of(event);
+    if let Some(pending) = owed(state, reader)? {
+        keep(state, reader, pending.after_reassessment());
+    }
+    Ok(())
 }
 
 // DECISION: D249
@@ -128,17 +124,8 @@ pub fn refreshed(
         return Ok(());
     }
     let reader = Reader::of(event);
-    let Some(mut pending) = owed(state, reader)? else {
-        return Ok(());
-    };
-    match pending.refresh {
-        Refresh::Attention => {}
-        Refresh::Full => {
-            pending.reading = Reading::Settled;
-            pending.offset = end(event)?;
-            pending.call = text(event, "tool_use_id").to_owned();
-            keep(state, reader, Some(&pending));
-        }
+    if let Some(pending) = owed(state, reader)? {
+        keep(state, reader, Some(pending.after_reading()));
     }
     Ok(())
 }

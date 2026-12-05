@@ -20,6 +20,7 @@ mod transcript;
 
 use self::input::{paths, target, text};
 use self::responses::{Event, context};
+use self::shell_guard::Report;
 use self::skill_requirements::Answer;
 use self::tools::Tool;
 use crate::project_config::{Context, RouteEvent};
@@ -28,6 +29,7 @@ use crate::shared::console;
 use crate::shared::diagnostics::{Force, SkillCall, explanation, proposal};
 use crate::{change_delivery, project_memory};
 use anyhow::{Result, bail};
+pub use reassessment::stated_reassessment;
 pub use responses::deny;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -186,7 +188,7 @@ fn shell_event(event: &Value, configured: &Context) -> Result<Option<Value>> {
     }
     let demand = Demand {
         found,
-        reads: shell.reads,
+        report: shell.report,
         reminding: Reminding::Suppressed,
     };
     respond(event, configured, demand)
@@ -201,7 +203,7 @@ fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option
     }
     let demand = Demand {
         found: skill_requirements::edits(configured, &paths)?,
-        reads: None,
+        report: None,
         reminding: Reminding::Active,
     };
     respond(event, configured, demand)
@@ -243,7 +245,7 @@ fn shown(path: &Path) -> String {
 }
 struct Demand {
     found: Vec<skill_requirements::Occurrence>,
-    reads: Option<PathBuf>,
+    report: Option<Report>,
     reminding: Reminding,
 }
 // DECISION: D047
@@ -251,7 +253,7 @@ struct Demand {
 fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option<Value>> {
     let Demand {
         found,
-        reads,
+        report,
         reminding,
     } = demand;
     let reader = skill_requirements::Reader::of(event);
@@ -261,8 +263,8 @@ fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option
             answer
                 .notes
                 .extend(switched(configured, session.state_mut()));
-            if let Some(skill) = reads {
-                let unmoved = read(event, configured, session.state_mut(), &skill);
+            if let Some(report) = report {
+                let unmoved = reported(event, configured, session.state_mut(), &report);
                 answer.notes.extend(unmoved);
             }
             answer.found =
@@ -286,10 +288,21 @@ fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option
     Ok(answer.output(configured, text(event, "tool_name")))
 }
 // DECISION: D249
-fn read(event: &Value, configured: &Context, state: &mut Value, skill: &Path) -> Option<String> {
-    let reader = skill_requirements::Reader::of(event);
-    skill_requirements::record(state, reader, skill);
-    let moved = reassessment::refreshed(event, configured, state, skill);
+// DECISION: D251
+fn reported(
+    event: &Value,
+    configured: &Context,
+    state: &mut Value,
+    report: &Report,
+) -> Option<String> {
+    let moved = match report {
+        Report::Reading(skill) => {
+            let reader = skill_requirements::Reader::of(event);
+            skill_requirements::record(state, reader, skill);
+            reassessment::refreshed(event, configured, state, skill)
+        }
+        Report::Reassessment => reassessment::reassessed(event, state),
+    };
     moved.err().map(|error| state_failure(configured, &error))
 }
 fn remind(event: &Value, configured: &Context, state: &mut Value, reminding: Reminding) -> Answer {

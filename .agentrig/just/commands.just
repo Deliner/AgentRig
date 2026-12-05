@@ -21,3 +21,7 @@ test *args:
 # What: invoke skill; Why: use the configured native runtime.
 skill *args:
     @.agentrig/bin/agentrig skill --root . "$@"
+
+# What: invoke reassess; Why: use the configured native runtime.
+reassess *args:
+    @.agentrig/bin/agentrig reassess --root . "$@"

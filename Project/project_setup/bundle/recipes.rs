@@ -14,6 +14,8 @@ const RECIPES: [(&str, &[Entry]); 6] = [
             ("write", "run write", true),
             ("test", "run test", true),
             ("skill", "skill", true),
+            // DECISION: D251
+            ("reassess", "reassess", true),
         ],
     ),
     (

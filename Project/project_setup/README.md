@@ -67,7 +67,7 @@ holds one section as its whole content; an absent module is an empty section, an
   started outside the catalog, and `removed` tools with `purpose`, `reason`, `path` and the `revision` holding them. The
   `tools` check reports misplaced, unregistered or undescribed tools and stale references before merge, not on commits.
 - `hooks.yaml`: ordered skill routes with paths, events (`edit`, `shell`, `check`) and optional `block`, the
-  reminder schedule and discipline skill. A block stops matching events until `just skill` reads the route's skill.
+  reminder schedule and discipline skill. A block waits for `just skill`, a checkpoint for `just reassess TEXT`.
 - `oracles.yaml`: per invariant, check, runner (`pytest` or `cargo`) and target, for cargo the test's module path.
 - `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs; init copies `build.rustflags` there. An
   optional `manifest` names the `Cargo.toml` that lint checks with [Clippy](../README.md#lint).

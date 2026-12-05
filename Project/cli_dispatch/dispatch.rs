@@ -1,6 +1,6 @@
 use super::commands::{Command, Configured, Runner, validate_arguments};
 use crate::{
-    change_delivery, command_runner,
+    agent_hooks, change_delivery, command_runner,
     project_config::{Context, Mode},
     project_memory, project_setup,
     shared::{console, diagnostics, shared_options::forwarded},
@@ -20,6 +20,11 @@ pub fn run(root: &Path, command: Command, args: &[String]) -> Result<i32> {
             change_delivery::check_selected(root, change_delivery::check_arguments(args)?)
         }
         Command::Skill => print_skill(root, args),
+        // DECISION: D251
+        Command::Reassess => {
+            agent_hooks::stated_reassessment(forwarded(args))?;
+            Ok(0)
+        }
         Command::Runner(runner) => run_runner(&Context::load(root)?, runner, args),
         Command::Configured(configured) => {
             validate_arguments(configured, args)?;

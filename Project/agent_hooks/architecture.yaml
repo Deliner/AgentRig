@@ -8,9 +8,9 @@ files:
   recovery.rs: Keep configuration repair and its check available while the configuration is invalid
   tools.rs: Classify each agent tool as a shell command, a file edit, passive or refused and word the refusal
   reminder.rs: Own per-session hook state, track transcript progress and schedule configured context reminders
-  reassessment.rs: Hold the reassessment a checkpoint owes until the agent writes its line, and word that demand
+  reassessment.rs: Hold the reassessment a checkpoint owes until the agent states it, and word that demand
   skill_requirements.rs: Match configured routes, keep undelivered skill requirements and render one ordered response
-  transcript.rs: Read Codex and Claude conversation records for input tokens and the agent's own messages
+  transcript.rs: Read Codex and Claude conversation records for input tokens
   attention.txt: Guidance emitted at an attention interval
 directories:
   tests: Hook dispatch, edit guidance and reminder scheduling behavior scenarios

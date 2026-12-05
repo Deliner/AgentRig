@@ -1,4 +1,5 @@
 // DECISION: D249
+// DECISION: D251
 // DECISION: D019
 // DECISION: D006
 use super::{initialized, respond};
@@ -117,29 +118,23 @@ fn reminded(output: &Value, expected: Option<&str>) {
     }
 }
 
-fn said(agent: Agent, message: &str, text: &str, call: &str) -> Value {
-    match agent {
-        Agent::ClaudeCode => json!({"type": "assistant", "message": {"id": message, "content": [
-            {"type": "text", "text": text}, {"type": "tool_use", "id": call}]}}),
-        Agent::Codex => json!({"type": "response_item", "payload": {"type": "message",
-            "role": "assistant", "id": message,
-            "content": [{"type": "output_text", "text": text}]}}),
-    }
+fn invocation(common: &Value, command: &str) -> Value {
+    let fields = json!({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+        "tool_input": {"command": command}});
+    merged(common, fields)
 }
 
-fn say(root: &Path, agent: Agent, message: &str, text: &str) {
-    let transcript = root.join(".scratch/transcript.jsonl");
-    append(
-        &transcript,
-        &format!("{}\n", said(agent, message, text, message)),
-    );
+fn ran(root: &Path, agent: Agent, command: &str) {
+    let output = answer(root, &invocation(&common(root), command), agent);
+    assert_eq!(output, Value::Null, "{command}");
 }
 
 fn read_discipline(root: &Path, agent: Agent) {
-    let fields = json!({"hook_event_name": "PreToolUse", "tool_name": "Bash",
-        "tool_use_id": "reading", "tool_input": {"command": "just skill complexity-discipline"}});
-    let output = answer(root, &merged(&common(root), fields), agent);
-    assert_eq!(output, Value::Null);
+    ran(root, agent, "just skill complexity-discipline");
+}
+
+fn state_reassessment(root: &Path, agent: Agent) {
+    ran(root, agent, "just reassess \"the current approach\"");
 }
 
 fn reassess(root: &Path, expected: &str, agent: Agent) {
@@ -147,7 +142,7 @@ fn reassess(root: &Path, expected: &str, agent: Agent) {
     if full {
         read_discipline(root, agent);
     }
-    say(root, agent, expected, "Reassessed: the current approach");
+    state_reassessment(root, agent);
 }
 
 fn follow_schedule(root: &Path, edit: &Value, agent: Agent) {
@@ -221,62 +216,46 @@ fn stopped(root: &Path, agent: Agent, tokens: u64) -> Value {
 
 fn held(root: &Path, edit: &Value, agent: Agent) {
     let output = answer(root, edit, agent);
-    reminded(&output, Some("`Reassessed: <what you reassessed>`"));
+    reminded(&output, Some("just reassess \"<what you reassessed>\""));
 }
 
 fn passes(root: &Path, edit: &Value, agent: Agent) {
     reminded(&answer(root, edit, agent), None);
 }
 
-// DECISION: D249
+// DECISION: D251
 #[test]
-fn a_checkpoint_waits_for_a_reassessment_line_written_after_it() {
+fn a_checkpoint_waits_for_a_reassessment_run_after_it() {
     for agent in Agent::ALL {
         let (_temp, root) = session();
-        say(&root, agent, "early", "Reassessed: written before the stop");
+        state_reassessment(&root, agent);
         let edit = stopped(&root, agent, 100);
         held(&root, &edit, agent);
-        say(&root, agent, "empty", "Reassessed:  ");
-        held(&root, &edit, agent);
-        say(&root, agent, "inside", "I wrote Reassessed: inside a line");
-        held(&root, &edit, agent);
-        say(&root, agent, "line", "Checked.\nReassessed: the scope");
-        say(&root, agent, "later", "Retrying.");
-        held(&root, &edit, agent);
-        say(&root, agent, "again", "Checked.\nReassessed: the scope");
+        for blank in [
+            "just reassess",
+            "just reassess \"\"",
+            "just reassess \"  \"",
+        ] {
+            let refused = answer(&root, &invocation(&common(&root), blank), agent);
+            reminded(&refused, Some("a blank reassessment lifts no stop"));
+            held(&root, &edit, agent);
+        }
+        state_reassessment(&root, agent);
         passes(&root, &edit, agent);
         let next = stopped(&root, agent, 200);
         held(&root, &next, agent);
-        say(&root, agent, "second", "Reassessed: the checks");
+        state_reassessment(&root, agent);
         passes(&root, &next, agent);
     }
 }
 
 #[test]
-fn the_message_of_the_stopped_call_does_not_reassess() {
-    let agent = Agent::ClaudeCode;
-    let (_temp, root) = session();
-    let edit = stopped(&root, agent, 100);
-    let late = said(
-        agent,
-        "own",
-        "Reassessed: written before the stop",
-        "stopped",
-    );
-    append(
-        &root.join(".scratch/transcript.jsonl"),
-        &format!("{late}\n"),
-    );
-    held(&root, &edit, agent);
-}
-
-#[test]
-fn a_full_refresh_needs_the_skill_read_before_the_line() {
+fn a_full_refresh_needs_the_skill_read_before_the_reassessment() {
     for agent in Agent::ALL {
         let (_temp, root) = session();
         read_discipline(&root, agent);
         let edit = stopped(&root, agent, 300);
-        say(&root, agent, "only", "Reassessed: without the skill");
+        state_reassessment(&root, agent);
         let denied = answer(&root, &edit, agent);
         for expected in [
             FULL_REFRESH,
@@ -287,30 +266,26 @@ fn a_full_refresh_needs_the_skill_read_before_the_line() {
         }
         read_discipline(&root, agent);
         held(&root, &edit, agent);
-        say(&root, agent, "after", "Reassessed: by the whole skill");
+        state_reassessment(&root, agent);
         passes(&root, &edit, agent);
     }
 }
 
 #[test]
-fn a_subagent_reassesses_in_its_own_record() {
+fn a_subagent_stop_is_lifted_only_by_the_subagent() {
     let agent = Agent::ClaudeCode;
     let (_temp, root) = session();
-    let records = root.join(".scratch/transcript/subagents");
-    fs::create_dir_all(&records).unwrap();
-    let record = records.join("agent-helper.jsonl");
-    fs::write(&record, "").unwrap();
     append(
         &root.join(".scratch/transcript.jsonl"),
         &format!("{}\n", usage(100, agent)),
     );
-    let fields = json!({"agent_id": "helper", "tool_use_id": "stopped"});
-    let edit = merged(&writing(&common(&root), "src/example.rs"), fields);
+    let subagent = merged(&common(&root), json!({"agent_id": "helper"}));
+    let edit = writing(&subagent, "src/example.rs");
     reminded(&answer(&root, &edit, agent), Some(""));
-    say(&root, agent, "main", "Reassessed: by the main agent");
+    state_reassessment(&root, agent);
     held(&root, &edit, agent);
-    let line = said(agent, "own", "Reassessed: by the subagent", "other");
-    append(&record, &format!("{line}\n"));
+    let own = invocation(&subagent, "just reassess \"the subagent edit\"");
+    assert_eq!(answer(&root, &own, agent), Value::Null);
     passes(&root, &edit, agent);
 }
 
@@ -357,11 +332,10 @@ fn reminder_storage_failure_is_visible_and_recovers() {
     }
 }
 
-fn held_until_reassessed(transcript: &Path, denied: &dyn Fn() -> bool) {
+fn held_until_reassessed(root: &Path, common: &Value, denied: &dyn Fn() -> bool) {
     assert!(denied());
     assert!(denied());
-    let line = said(Agent::Codex, "line", "Reassessed: the edit", "line");
-    append(transcript, &format!("{line}\n"));
+    respond(root, &invocation(common, "just reassess \"the edit\""));
     assert!(!denied());
 }
 
@@ -391,7 +365,7 @@ fn partial_and_truncated_transcripts_recover() {
     assert!(!denied());
     assert_eq!(saved(&reminders)["scan_offset"], 0);
     fs::write(&transcript, format!("{record}\n")).unwrap();
-    held_until_reassessed(&transcript, &denied);
+    held_until_reassessed(&root, &common, &denied);
     fs::write(&transcript, format!("{}\n", record.replace("100", "0"))).unwrap();
     assert!(!denied());
     let state = saved(&reminders);
