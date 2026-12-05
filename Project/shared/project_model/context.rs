@@ -17,4 +17,8 @@ impl Context {
         self.caller
             .skill(&format!("{skills}/propose-protected-change/SKILL.md"))
     }
+    // DECISION: D266
+    pub fn git_operation(&self) -> String {
+        format!("{}/git-operation.json", self.config.paths.runtime)
+    }
 }

@@ -79,6 +79,17 @@ moves `paths.lint` or turns `capabilities.lint` off, waits for the user's
 approval: in slave as a proposal, in mode master as the edited file, which you
 show the user before asking for `! just approve`.
 
+## A git operation the rig refuses
+
+When the work needs a git operation that `just write` refuses, such as a reset
+or a forced push, write git's arguments, without `git`, as a JSON list to
+`<paths.runtime>/git-operation.json`, for example
+`["push", "--force-with-lease", "origin", "feature/x"]`. Tell the user the exact
+command and why, and ask them to type `! just approve`; mode master needs it
+too. The approve command prints the command, removes the file and runs it once,
+so running it again needs a new approval. It runs nothing when the file is not
+such a list or proposed files wait beside it. Remove a file the user declined.
+
 ## Lint exceptions
 
 An exception `DECISION: DNNN RULE` above a line lifts a lint rule, so the gate

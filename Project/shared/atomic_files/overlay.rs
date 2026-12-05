@@ -59,6 +59,10 @@ impl Overlay<'_> {
     pub fn proposed(&self, relative: &Path) -> Result<Option<Vec<u8>>> {
         Ok(present(fs::read(self.mirror.join(relative)))?)
     }
+    // DECISION: D266
+    pub fn pending(&self) -> Result<bool> {
+        Ok(!files(self.mirror)?.is_empty())
+    }
 }
 
 impl Applied {

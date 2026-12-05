@@ -10,7 +10,7 @@ use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::{Access, Arguments, Command, Program, rig_command};
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Error, Result, bail, ensure};
 use denial::{Denial, Requester};
 use std::{collections::BTreeMap, path::PathBuf, process::Output};
 
@@ -23,8 +23,20 @@ pub fn argv(context: &Context, name: &str, extra: &[String]) -> Result<Vec<Strin
     accepted(name, command.accepts_args, extra)?;
     let argv: Vec<_> = command.argv.iter().chain(extra).cloned().collect();
     ensure!(!argv.is_empty(), "command {name} needs argv");
-    permitted(name, &command.programs, &argv)?;
+    permitted(name, &command.programs, &argv)
+        .map_err(|refusal| offered(context, &argv, refusal))?;
     Ok(argv)
+}
+// DECISION: D266
+fn offered(context: &Context, argv: &[String], refusal: Error) -> Error {
+    let other = argv[0] != "git";
+    if other {
+        return refusal;
+    }
+    let proposal = context.git_operation();
+    anyhow::anyhow!(
+        "{refusal}. The user may allow this operation once: write git's arguments as a JSON list to {proposal} and ask the user to type `! just approve`"
+    )
 }
 // DECISION: D262
 fn unconfigured(name: &str) -> String {

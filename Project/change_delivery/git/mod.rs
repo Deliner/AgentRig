@@ -16,7 +16,7 @@ mod sweep;
 mod tests;
 use super::gate;
 use crate::command_runner::jobs;
-use crate::command_runner::sandbox::{CATALOG_ROOT, catalog_run};
+use crate::command_runner::sandbox::catalog_run;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{Context, Mode};
@@ -46,7 +46,7 @@ pub fn merge(context: &Context) -> Result<i32> {
         &repository,
         context,
         || checked(context),
-        |args| execute_vcs(&repository, args),
+        |args| integration::execute_vcs(&repository, args),
     )?;
     let passed = code == 0;
     if passed {
@@ -95,13 +95,6 @@ fn checked(context: &Context) -> Result<i32> {
         );
     }
     Ok(code)
-}
-
-fn execute_vcs(repository: &crate::shared::vcs::Repository<'_>, args: &[&str]) -> Result<i32> {
-    let mut command = repository.command(args);
-    // DECISION: D204
-    command.env_remove(CATALOG_ROOT);
-    jobs::streamed(&mut command)
 }
 
 fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {

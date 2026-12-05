@@ -56,6 +56,10 @@ pub fn approve(context: &Context, renew: fn(&Context) -> Result<()>) -> Result<i
         mirror: &mirror,
         root: &context.root,
     };
+    // DECISION: D266
+    if let Some(code) = super::proposal::run_operation(context, &repository, &overlay)? {
+        return Ok(code);
+    }
     // DECISION: D218
     super::pin::install(context, &repository, &overlay)?;
     let applied = overlay.apply()?;

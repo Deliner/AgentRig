@@ -220,6 +220,72 @@ fn write_commands_refuse_the_git_operations_that_break_the_rig() {
     assert_eq!(git(&root, &["show", "HEAD:feature.txt"]), "kept");
 }
 
+const OPERATION: &str = ".cache/runtime/git-operation.json";
+const RESET: &str = r#"["reset", "--hard", "HEAD~1"]"#;
+
+fn two_commits(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let (temp, root) = installed();
+    start(&root, name);
+    commit(&root, "first.txt", "first");
+    commit(&root, "second.txt", "second");
+    (temp, root)
+}
+
+fn proposed(root: &Path, content: &str) {
+    fs::create_dir_all(root.join(OPERATION).parent().unwrap()).unwrap();
+    fs::write(root.join(OPERATION), content).unwrap();
+}
+
+// DECISION: D266
+#[test]
+fn a_refused_git_operation_runs_once_when_the_user_approves_it_in_either_mode() {
+    let (_temp, root) = two_commits("operation");
+    for mode in ["slave", "master"] {
+        assert_eq!(invoke(&root, &[mode]).code, Some(0));
+        let tip = git(&root, &["rev-parse", "HEAD"]);
+        let parent = git(&root, &["rev-parse", "HEAD~1"]);
+        let refused = written(&root, "git reset --hard HEAD~1");
+        for named in [OPERATION, "`! just approve`"] {
+            assert!(refused.stderr.contains(named), "{}", refused.output());
+        }
+        assert_eq!(git(&root, &["rev-parse", "HEAD"]), tip);
+        proposed(&root, RESET);
+        let approved = invoke(&root, &["approve"]);
+        assert_eq!(approved.code, Some(0), "{}", approved.output());
+        let shown = r#"git ["reset","--hard","HEAD~1"]"#;
+        assert!(approved.stdout.contains(shown), "{}", approved.stdout);
+        assert_eq!(git(&root, &["rev-parse", "HEAD"]), parent);
+        let again = invoke(&root, &["approve"]);
+        assert_eq!(again.code, Some(0), "{}", again.output());
+        assert_eq!(git(&root, &["rev-parse", "HEAD"]), parent);
+        git(&root, &["reset", "-q", "--hard", &tip]);
+    }
+}
+
+// DECISION: D266
+#[test]
+fn an_unreadable_git_operation_or_one_beside_proposed_files_runs_nothing() {
+    let (_temp, root) = two_commits("refusal");
+    let tip = git(&root, &["rev-parse", "HEAD"]);
+    for content in ["", "[]", "reset --hard HEAD~1", r#"{"args": ["reset"]}"#] {
+        proposed(&root, content);
+        let refused = invoke(&root, &["approve"]);
+        assert_ne!(refused.code, Some(0), "{content}: {}", refused.output());
+        let explained = refused.stderr.contains("nothing ran");
+        assert!(explained, "{content}: {}", refused.stderr);
+    }
+    proposed(&root, RESET);
+    let file = root.join(".cache/runtime/proposal/note.txt");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "note").unwrap();
+    let both = invoke(&root, &["approve"]);
+    assert_ne!(both.code, Some(0), "{}", both.output());
+    assert!(both.stderr.contains("nothing ran"), "{}", both.stderr);
+    assert!(!root.join("note.txt").exists());
+    assert!(root.join(OPERATION).exists());
+    assert_eq!(git(&root, &["rev-parse", "HEAD"]), tip);
+}
+
 // DECISION: D204
 #[test]
 fn write_commands_cannot_change_the_base() {

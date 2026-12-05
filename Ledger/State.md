@@ -2,23 +2,26 @@
 
 ## Focus
 
-RIG-228: rig and project commands. VAC 5: one `just approve` of a command change also renews its recipe (AC2).
+RIG-228: rig and project commands. VAC 6: the user allows a refused git operation once with `just approve` (AC12).
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: e8409d075163e0c17442a9a53ee6073f12705e8f
+- Revision: f4533a8f1866db139e4cc825f246347251a69802
 
 ## Progress
 
-- VAC 1-4 committed: rig command table and `just sync` (D262), this repository's own recipes (D263), commit
-  refusal of drifted just files (D264), tests of refused git operations (AC11).
-- VAC 5: `approve` renews just files that matched the previous configuration (D265); the proposal skill says so.
+- VAC 1-5 committed: rig command table and `just sync` (D262), this repository's own recipes (D263), commit
+  refusal of drifted just files (D264), tests of refused git operations (AC11), recipe renewal on approval (D265).
+- VAC 6: git's arguments in `.cache/runtime/git-operation.json` run once on `approve` (D266); the refusal and the
+  proposal skill name it. AC12 row 4 is covered by the existing hook test that refuses `just approve` to an agent.
+- A forgotten operation file still runs at the next approval without proposed files, such as of a lint exception.
 - Untracked Backlog drafts RIG-218-221, 226 and 227 are the user's unrelated work; never staged.
 
 ## Verification
 
-- Tests of change_delivery, project_setup::synchronization and cli_dispatch passed (73); `just candidate-lint` passed.
+- Tests of change_delivery, command_runner and agent_hooks::tests::shell passed (115); `just candidate-lint` passed
+  after a later import spelling change in catalog_commands.
 
 ## Blockers
 
@@ -26,4 +29,4 @@ None.
 
 ## Next action
 
-Commit VAC 5; then AC12, the one-time approval of a forbidden git operation.
+Commit VAC 6; then AC7 `writes` allow-list in the sandbox, AC8 session command list, AC13-AC14 in `sync`.

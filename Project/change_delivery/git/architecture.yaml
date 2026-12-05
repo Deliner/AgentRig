@@ -1,12 +1,12 @@
 purpose: Coordinate VCS feature branches, checked integration and commit guards
 files:
   mod.rs: Coordinate feature starts, checked branch integration and native transaction guards and offer the approval and mode functions
-  integration.rs: Start feature branches and rebase and merge them onto the base after checks
+  integration.rs: Start feature branches, rebase and merge them onto the base after checks and run git on the rig's own authority
   push.rs: Push the merged base and feature or a committed feature branch to the configured remote
   state.rs: Reject a feature commit with the empty State template, reset State after commits and commit it before merge
   approval.rs: Apply a proposal of protected enforcement files at the user's approval, record the approved content and new lint exceptions, and refuse a feature commit of content that its mode leaves unapproved, of lint settings weakened without approval, of an unapproved new exception or of a backward pin
   exceptions.rs: Find the lint exceptions a content adds over the committed one, keyed by file, decision, rule and the line beneath
-  proposal.rs: Locate the directory where proposed protected files wait for the user's approval
+  proposal.rs: Locate the proposed protected files that wait for the user's approval and run a proposed git operation once
   pin.rs: Prepare a forward pin as a proposal with the source files it changes, and install a proposed pin before the user's approval writes it
   mode.rs: Switch the mode at the user's command and in mode master pin a gated HEAD without approval
   compaction.rs: Record after a merge that the agent must compact its conversation, report whether that is due and lift it
