@@ -3,6 +3,7 @@ runtime: 0.3.0
 key: RIG
 config_skill: .agentrig/skills/repair/SKILL.md
 paths:
+  service: .agentrig
   sources:
   - tooling/**
   - Project/**
@@ -10,3 +11,5 @@ paths:
   skills: .agentrig/skills
   lint: .agentrig/lint.yaml
   runtime: .cache/runtime
+capabilities:
+  lint: true

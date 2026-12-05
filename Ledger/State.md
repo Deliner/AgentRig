@@ -2,21 +2,22 @@
 
 ## Focus
 
-RIG-228: pin the runtime built from the branch head.
+RIG-228: let `just sync` of the pinned runtime add the missing settings to this repository.
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: 1fd33bac35be7dd62aca2c2feb20eaedfbdacf1c
+- Revision: 0ec3ec9f1eda2f9148e66ef2a707b39846572048
 
 ## Progress
 
-`just propose-pin HEAD` installed 1fd33ba and wrote it to `tooling/distribution/stable.txt` in mode master. The
-untracked Backlog drafts are stashed as `rig228-drafts` and are unrelated work.
+`just sync` with the pinned 1fd33ba added `paths.service` and `capabilities.lint` to `.agentrig/project.yaml` and
+nothing else. The untracked Backlog drafts are stashed as `rig228-drafts` and are unrelated work.
 
 ## Verification
 
-The propose-pin gate passed on 1fd33ba with 711 tests.
+`just config-check` passed on the synced configuration. `just list` shows the rig and project groups, `.agentrig/just`
+holds no `development.just`, and the agent registrations stayed unchanged.
 
 ## Blockers
 
@@ -24,5 +25,4 @@ None.
 
 ## Next action
 
-Commit the pin, run `just sync` and `just list` on this repository, write acceptance records, feature-merge, restore the
-stash.
+Commit, write acceptance records, archive the card, feature-merge, restore the stash.
