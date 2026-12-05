@@ -1,4 +1,4 @@
-use crate::shared::project_model::{Config, FILE, module};
+use crate::shared::project_model::{Config, FILE, Paths, module};
 use anyhow::{Result, ensure};
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
@@ -33,6 +33,11 @@ pub fn read(root: &Path) -> Result<Config> {
         let file = if owned { module(section) } else { FILE.into() };
         anyhow::anyhow!("{file}: {error}")
     })
+}
+// DECISION: D276
+pub fn path_settings(root: &Path) -> Result<Paths> {
+    let mut document: serde_json::Value = yaml(&root.join(FILE))?;
+    Ok(serde_json::from_value(document["paths"].take())?)
 }
 // DECISION: D045
 pub fn sources(root: &Path) -> Vec<PathBuf> {

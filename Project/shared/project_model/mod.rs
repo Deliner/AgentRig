@@ -28,5 +28,7 @@ pub use flag::Flag;
 pub use git_settings::Git;
 pub use key::Key;
 pub use mode::Mode;
-pub use protection::{Kind, Protection, RECORDS, configuration as protected_configuration};
+pub use protection::{
+    Kind, Protection, RECORDS, configuration as protected_configuration, kept_values,
+};
 pub use rig_commands::{RIG_GROUPS, RigCommand, RigGroup, Target, rig_command};
