@@ -4,13 +4,14 @@ mod settings_schema;
 #[cfg(test)]
 mod tests;
 use crate::shared::calling_agent::{Agent, Caller};
+use crate::shared::fs_with_context as fs;
 use anyhow::Result;
 pub use mode::Mode;
 pub use protection::{Protection, configuration as protected_configuration};
 pub use settings_schema::{
     Access, AffectedTests, Area, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE,
     Flag, Git, Hooks, Key, Kind, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent,
-    Runner, Rust, Tools, VERSION, View, Views, files, module, read, relative, sources,
+    Runner, Rust, Tools, VERSION, View, Views, files, module, read, sources,
 };
 use std::path::{Path, PathBuf};
 
@@ -27,7 +28,7 @@ impl Context {
         let root = settings_schema::project_root(root)?;
         let config = read(&root)?;
         config.validate(&root)?;
-        let runtime = relative(&root, &config.paths.runtime)?;
+        let runtime = fs::relative(&root, &config.paths.runtime)?;
         let protection = Protection::of(&root, &config)?;
         let caller = Caller {
             root: root.clone(),
@@ -43,17 +44,6 @@ impl Context {
             protection,
         })
     }
-    pub fn path(&self, value: &str) -> Result<PathBuf> {
-        relative(&self.root, value)
-    }
-    // DECISION: D254
-    pub fn rooted(&self, value: &str) -> Option<PathBuf> {
-        settings_schema::rooted(&self.root, value)
-    }
-    pub fn manifest(&self) -> Result<Option<PathBuf>> {
-        let manifest = self.config.rust.manifest.as_deref();
-        manifest.map(|path| self.path(path)).transpose()
-    }
     pub fn protection_skill(&self) -> String {
         let skills = &self.config.paths.skills;
         self.caller
@@ -61,9 +51,7 @@ impl Context {
     }
     // DECISION: D253
     pub fn records(&self) -> Result<PathBuf> {
-        Ok(self
-            .path(&self.config.paths.runtime)?
-            .join(protection::RECORDS))
+        Ok(fs::relative(&self.root, &self.config.paths.runtime)?.join(protection::RECORDS))
     }
     // DECISION: D246
     pub fn mode_record(&self) -> Result<PathBuf> {

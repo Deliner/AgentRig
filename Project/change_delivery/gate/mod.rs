@@ -1,5 +1,6 @@
 use crate::project_memory::{Attempt, Input, native_index};
 use crate::shared::console;
+use crate::shared::fs_with_context as fs;
 mod affected_checks;
 mod check;
 mod revision_export;
@@ -73,7 +74,7 @@ pub fn selected(root: &Path, options: Options<'_>) -> Result<i32> {
     let only = options.only;
     let tree = snapshot.as_ref().map(|dir| dir.path()).unwrap_or(root);
     let mut context = Context::load(tree)?;
-    context.runtime = project_config::relative(root, &context.config.paths.runtime)?;
+    context.runtime = fs::relative(root, &context.config.paths.runtime)?;
     context.caller.root = root.to_owned();
     let export = snapshot.take_if(|_| options.staged);
     let _staged = export

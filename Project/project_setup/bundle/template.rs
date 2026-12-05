@@ -5,6 +5,7 @@ use crate::project_config::{
 use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN};
 use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, clippy_settings};
 use crate::shared::calling_agent::Agent;
+use crate::shared::fs_with_context as fs;
 use crate::structural_lint::{CargoLayout, cargo_layout};
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{collections::BTreeMap, path::Path};
@@ -57,7 +58,7 @@ fn validate_options(root: &Path, options: &Options<'_>) -> Result<()> {
         "init supports python or rust"
     );
     for key in ["skills", "service"] {
-        project_config::relative(root, &options[key])?;
+        fs::relative(root, &options[key])?;
     }
     // DECISION: D188
     let skills = Path::new(&options["skills"]);

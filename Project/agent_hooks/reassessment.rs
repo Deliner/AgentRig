@@ -5,6 +5,7 @@ use super::reminder::{self, OWED, Refresh, Schedule};
 use super::skill_requirements::Reader;
 use crate::project_config::Context;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
+use crate::shared::fs_with_context as fs;
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -82,7 +83,7 @@ pub fn checkpoint(
     let Some(path) = &configured.config.hooks.reminder else {
         return Ok(None);
     };
-    let schedule = Schedule::read(&input::object(&configured.path(path)?))?;
+    let schedule = Schedule::read(&input::object(&fs::relative(&configured.root, path)?))?;
     let observed = schedule.observe(event, state);
     let reader = Reader::of(event);
     if let Some(pending) = owed(state, reader)? {
@@ -119,7 +120,7 @@ pub fn refreshed(
     let Some(discipline) = &configured.config.hooks.discipline_skill else {
         return Ok(());
     };
-    let other = configured.path(discipline)? != skill;
+    let other = fs::relative(&configured.root, discipline)? != skill;
     if other {
         return Ok(());
     }

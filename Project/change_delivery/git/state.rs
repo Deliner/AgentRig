@@ -2,6 +2,7 @@
 use crate::project_config::Context;
 use crate::project_memory::{reset_state, state_holds_notes, state_template};
 use crate::shared::console;
+use crate::shared::fs_with_context as fs;
 use crate::shared::vcs::Repository;
 use anyhow::{Result, ensure};
 use std::path::PathBuf;
@@ -18,10 +19,9 @@ impl State {
         let memory = &context.config.paths.memory;
         Ok(Self {
             path: format!("{memory}/State.md"),
-            file: context.path(memory)?.join("State.md"),
+            file: fs::relative(&context.root, memory)?.join("State.md"),
             template: state_template(),
-            skill: context
-                .path(&context.config.paths.skills)?
+            skill: fs::relative(&context.root, &context.config.paths.skills)?
                 .join("edit-state/SKILL.md"),
         })
     }

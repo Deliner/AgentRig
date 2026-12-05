@@ -1,6 +1,6 @@
 use super::checks::{Check, CheckKind};
 use super::config::{Command, Config, Hooks, VERSION};
-use super::config_files::{FILE, module, relative};
+use super::config_files::{FILE, module};
 use crate::shared::{
     diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
@@ -15,7 +15,7 @@ impl Config {
         self.validate_structure(root)?;
         self.capabilities.validate(&self.checks).context(FILE)?;
         if self.capabilities.lint {
-            let config = relative(root, &self.paths.lint)?;
+            let config = fs::relative(root, &self.paths.lint)?;
             let location = crate::structural_lint::Location {
                 root,
                 config: &config,
@@ -48,7 +48,8 @@ impl Config {
             .with_context(|| module("hooks"))?;
         self.validate_oracles().with_context(|| module("oracles"))?;
         if let Some(manifest) = &self.rust.manifest {
-            relative(root, manifest).with_context(|| format!("{}: manifest", module("rust")))?;
+            fs::relative(root, manifest)
+                .with_context(|| format!("{}: manifest", module("rust")))?;
         }
         Ok(())
     }
@@ -70,7 +71,7 @@ impl Config {
             ("lint", &self.paths.lint),
             ("runtime", &self.paths.runtime),
         ] {
-            relative(root, value).with_context(|| format!("paths.{label}"))?;
+            fs::relative(root, value).with_context(|| format!("paths.{label}"))?;
         }
         ensure!(
             !self.paths.service.contains(['\n', '\r']) && !self.paths.service.contains("{{"),
@@ -94,10 +95,10 @@ impl Config {
                 command.argv.first().is_none_or(|s| !s.is_empty()),
                 "commands.{id}: empty executable"
             );
-            relative(root, &command.cwd).with_context(|| format!("commands.{id}.cwd"))?;
+            fs::relative(root, &command.cwd).with_context(|| format!("commands.{id}.cwd"))?;
             // DECISION: D254
             for path in &command.writes {
-                relative(root, path).with_context(|| format!("commands.{id}.writes"))?;
+                fs::relative(root, path).with_context(|| format!("commands.{id}.writes"))?;
             }
         }
         Ok(())
@@ -240,7 +241,7 @@ impl Hooks {
     }
 }
 fn validate_reminder(root: &Path, path: &str) -> Result<()> {
-    let source = fs::read_to_string(relative(root, path)?).context("hooks.reminder")?;
+    let source = fs::read_to_string(fs::relative(root, path)?).context("hooks.reminder")?;
     let value: serde_json::Value = serde_json::from_str(&source).context("hooks.reminder JSON")?;
     let fields = value
         .as_object()

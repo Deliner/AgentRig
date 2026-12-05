@@ -3,6 +3,7 @@ use super::input::text;
 use super::responses::{Event, context, deny};
 use crate::project_config::{Context, RouteEvent};
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
+use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -104,7 +105,7 @@ pub fn pending(
     let mut fresh = Vec::new();
     for occurrence in found {
         let route = &configured.config.hooks.routes[occurrence.route];
-        let known = read.contains(&json!(configured.path(&route.skill)?));
+        let known = read.contains(&json!(fs::relative(&configured.root, &route.skill)?));
         if known {
             continue;
         }

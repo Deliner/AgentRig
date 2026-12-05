@@ -1,4 +1,5 @@
 use super::source::{Invariant, Source};
+use crate::shared::fs_with_context as fs;
 use crate::{
     command_runner,
     project_config::{Context, Oracle, Runner},
@@ -73,7 +74,7 @@ pub fn validate<'a>(
     match oracle.runner {
         Runner::Pytest => {
             let file = oracle.target.split("::").next().unwrap_or("");
-            let cwd = context.path(&context.config.commands[command].cwd)?;
+            let cwd = fs::relative(&context.root, &context.config.commands[command].cwd)?;
             ensure!(
                 crate::shared::fs_with_context::resolve(&cwd.join(file))? == source,
                 "{id}: oracle target does not match linked source"

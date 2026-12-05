@@ -2,25 +2,26 @@
 
 ## Focus
 
-RIG-230, VAC приведения репозитория к лимиту 6: разобранный исходник и классификации Rust — лист
-`structural_lint/source_reading`.
+RIG-230, приведение к лимиту 6: первый VAC разбора `project_config` — разрешение путей проекта принадлежит
+`shared/fs_with_context`.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: 7d5dc113ad37d2c91408a62234fee7584532a76d
+Revision: 8f0e89acca1f5b0c11e0abd6f166ad449f0a5bfa
 Черновики Ledger/Backlog/RIG-218..227 не относятся к карточке и не индексируются.
 
 ## Progress
 
-`languages/rust/exemptions` переехал в `source_reading` вместе с `Code`, `text`, обходом узлов и `Project`;
-`Measurement` принадлежит `rule_identities`; ссылки решений перенесены, среди них исключение D127, переехавшее
-вместе с `text`. Выполнено 8 из 11 папок, замыслы остальных — в results/dependents-triage.md.
+`relative` и `rooted` переехали в `fs_with_context/contained.rs`; у `Context` нет `path`, `rooted`, `manifest`.
+Замысел `project_config`: плоский лист `shared/project_model` (схема настроек, настройки git, `Context`,
+`Protection`, `Mode`, вызывающий агент вместо `shared/calling_agent`); загрузчик остаётся в `project_config`
+с пользователями agent_hooks, cli_dispatch, gate, git, initialization, bundle; записи режима — отдельная папка.
 
 ## Verification
 
-`just candidate lint --root .` без находок; `just run test -- structural_lint::` 358 passed;
-`just check --only memory` PASS.
+`just candidate lint --root .` без находок; `just run test` по project_config, command_runner, change_delivery,
+project_memory, project_setup, agent_hooks, cli_dispatch, fs_with_context: 297 passed.
 
 ## Blockers
 
@@ -28,4 +29,4 @@ Revision: 7d5dc113ad37d2c91408a62234fee7584532a76d
 
 ## Next action
 
-`project_config`, затем `command_runner` и фасад `structural_lint`.
+Перенести матчеры шаблонов к потребителям и отвязать `vcs` от `Settings`, затем собрать `shared/project_model`.

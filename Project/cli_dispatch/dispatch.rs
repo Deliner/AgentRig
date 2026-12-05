@@ -50,10 +50,7 @@ fn run_runner(context: &Context, command: Runner, args: &[String]) -> Result<i32
     match command {
         Runner::JobStart => command_runner::background(context, args),
         Runner::JobRun => command_runner::background_run(context, args),
-        Runner::Jobs(job) => {
-            let runtime = context.path(&context.config.paths.runtime)?;
-            command_runner::run_job_command(&runtime, job, args)
-        }
+        Runner::Jobs(job) => command_runner::run_job_command(&context.runtime, job, args),
     }
 }
 fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {

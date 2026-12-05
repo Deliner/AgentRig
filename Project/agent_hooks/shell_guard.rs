@@ -5,6 +5,7 @@ use crate::command_runner;
 use crate::project_config::Context;
 use crate::project_setup;
 use crate::shared::diagnostics::named_skills::{named_skill, proposal};
+use crate::shared::fs_with_context as fs;
 use crate::shared::shared_options::forwarded;
 use crate::shared::{fs_with_context::resolve, paths::literal};
 use anyhow::{Result, bail, ensure};
@@ -192,7 +193,10 @@ fn read_skill(context: &Context, args: &[String]) -> Result<Option<PathBuf>> {
     let [name] = args else {
         return Ok(None);
     };
-    named_skill(&context.path(&context.config.paths.skills)?, name)
+    named_skill(
+        &fs::relative(&context.root, &context.config.paths.skills)?,
+        name,
+    )
 }
 // DECISION: D218
 // DECISION: D248

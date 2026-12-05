@@ -1,4 +1,5 @@
 // DECISION: D106
+mod contained;
 mod path_errors;
 mod symlinks;
 #[cfg(test)]
@@ -13,6 +14,7 @@ use std::{
     time::SystemTime,
 };
 
+pub use contained::{relative, rooted};
 pub use path_errors::{Error, Result, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;

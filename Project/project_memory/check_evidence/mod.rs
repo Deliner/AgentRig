@@ -4,7 +4,7 @@ mod input_fingerprint;
 mod tests;
 pub use input_fingerprint::native_index;
 
-use crate::project_config::{self, Check, Context};
+use crate::project_config::{Check, Context};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use anyhow::Result;
@@ -96,7 +96,7 @@ impl Attempt {
             Input::Index(index) => (Source::Index(index), None),
             Input::Revision(revision) => (Source::Revision, Some(revision)),
         };
-        let directory = project_config::relative(origin, &context.config.paths.runtime)?;
+        let directory = fs::relative(origin, &context.config.paths.runtime)?;
         let path = directory.join("checks.json");
         let mut record = Record {
             timestamp: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
@@ -206,9 +206,7 @@ pub fn resume(context: &Context) -> Value {
     }
 }
 fn observed(context: &Context) -> Result<Value> {
-    let path = context
-        .path(&context.config.paths.runtime)?
-        .join("checks.json");
+    let path = fs::relative(&context.root, &context.config.paths.runtime)?.join("checks.json");
     let Some(record) = read(&path)? else {
         return Ok(json!({"status": "absent"}));
     };

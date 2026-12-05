@@ -1,6 +1,7 @@
 // DECISION: D213
 use super::mode::Mode;
-use super::settings_schema::{Config, FILE, Kind, module, relative};
+use super::settings_schema::{Config, FILE, Kind, module};
+use crate::shared::fs_with_context::relative;
 use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
 

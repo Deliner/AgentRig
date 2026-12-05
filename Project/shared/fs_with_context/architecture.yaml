@@ -1,6 +1,7 @@
 purpose: Own filesystem access for the product with errors naming the action and the path
 files:
   mod.rs: Path-carrying wrappers over std::fs and re-exported handle and permission types
+  contained.rs: Paths named relative to a project root, resolved and refused when they leave it
   path_errors.rs: Errors naming the action and the path, and absence of their target
   symlinks.rs: Symbolic-link inspection and component resolution with bounded traversal, normalizing a not-yet-created tail
 directories:

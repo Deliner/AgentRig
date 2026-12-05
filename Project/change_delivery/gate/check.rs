@@ -1,5 +1,6 @@
 use crate::project_config::{Check, CheckKind, Context};
 use crate::shared::console;
+use crate::shared::fs_with_context as fs;
 use crate::structural_lint::Location;
 use crate::{command_runner, structural_lint};
 use anyhow::Result;
@@ -25,13 +26,15 @@ fn run_check(context: &Context, source: CheckRun<'_>, check: &Check, rerun: &str
             command_runner::run(context, command, source.targets)
         }
         CheckKind::Lint => {
-            let config = context.path(&context.config.paths.lint)?;
+            let config = fs::relative(&context.root, &context.config.paths.lint)?;
             let location = Location {
                 root: &context.root,
                 config: &config,
             };
             // DECISION: D239
-            let manifest = context.manifest()?;
+            let configured = context.config.rust.manifest.as_deref();
+            let resolve = |path| fs::relative(&context.root, path);
+            let manifest = configured.map(resolve).transpose()?;
             let launch = |argv: &[String]| command_runner::output(context, argv);
             let clippy = manifest.as_deref().map(|manifest| structural_lint::Clippy {
                 manifest,

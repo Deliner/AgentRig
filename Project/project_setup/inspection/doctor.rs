@@ -83,7 +83,7 @@ fn command_availability(context: &Context) -> Result<bool> {
     let mut failed = false;
     for (name, command) in &context.config.commands {
         if let Some(program) = command.argv.first() {
-            let found = available(program, &context.path(&command.cwd)?);
+            let found = available(program, &fs::relative(&context.root, &command.cwd)?);
             console::stdout(format!(
                 "command {name}: {} ({program})",
                 if found { "available" } else { "MISSING" }

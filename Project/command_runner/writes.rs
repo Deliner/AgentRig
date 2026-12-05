@@ -1,5 +1,6 @@
 // DECISION: D254
 use crate::project_config::{Command, Context};
+use crate::shared::fs_with_context::rooted;
 use std::path::PathBuf;
 
 // DECISION: D196
@@ -12,7 +13,9 @@ pub fn declared_writes(context: &Context, command: &Command, argv: &[String]) ->
     }
     let listed = command.writes.iter().cloned();
     let named = listed.chain(operand_paths(argv));
-    named.filter_map(|path| context.rooted(&path)).collect()
+    named
+        .filter_map(|path| rooted(&context.root, &path))
+        .collect()
 }
 // DECISION: D196
 fn operand_paths(argv: &[String]) -> Vec<String> {

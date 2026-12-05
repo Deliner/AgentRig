@@ -10,7 +10,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 pub fn run(context: &Context) -> Result<()> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let state = fs::read_to_string(memory.join("State.md"))?;
     let repository = crate::shared::vcs::Repository::discover(&context.root)?;
     let observed = repository.as_ref().map(Repository::observe).transpose()?;
@@ -24,7 +24,7 @@ pub fn run(context: &Context) -> Result<()> {
     let snapshot = claims.snapshot(branch, &recorded);
     let report = json!({"state": state, "card": card, "vcs": observed,
         "snapshot": snapshot, "state_revision": recorded, "checks": check_evidence::resume(context),
-        "jobs": crate::command_runner::list_jobs(&context.path(&context.config.paths.runtime)?)?});
+        "jobs": crate::command_runner::list_jobs(&fs::relative(&context.root, &context.config.paths.runtime)?)?});
     console::stdout(report);
     Ok(())
 }

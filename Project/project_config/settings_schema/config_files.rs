@@ -1,7 +1,7 @@
 use super::config::Config;
 use anyhow::{Result, ensure};
 use serde::de::DeserializeOwned;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 // DECISION: D038
 pub const FILE: &str = ".agentrig/project.yaml";
@@ -53,7 +53,7 @@ pub fn sources(root: &Path) -> Vec<PathBuf> {
             .as_ref()
             .and_then(|document| document.pointer(pointer))
             .and_then(serde_json::Value::as_str)
-            .and_then(|path| relative(root, path).ok())
+            .and_then(|path| crate::shared::fs_with_context::relative(root, path).ok())
             .and_then(|path| path.strip_prefix(root).ok().map(Path::to_owned));
         sources.extend(referenced);
     }
@@ -85,21 +85,4 @@ pub fn files(config: &Config) -> Result<Vec<ModuleFile>> {
 }
 pub fn project_root(path: &Path) -> Result<PathBuf> {
     Ok(crate::shared::fs_with_context::canonicalize(path)?)
-}
-// DECISION: D254
-pub fn rooted(root: &Path, value: &str) -> Option<PathBuf> {
-    let resolved = crate::shared::fs_with_context::resolve(&root.join(value)).ok()?;
-    resolved.strip_prefix(root).ok().map(Path::to_owned)
-}
-pub fn relative(root: &Path, value: &str) -> Result<PathBuf> {
-    let path = Path::new(value);
-    ensure!(
-        !value.is_empty()
-            && !path.is_absolute()
-            && !path.components().any(|c| matches!(c, Component::ParentDir)),
-        "path must stay relative to project: {value}"
-    );
-    let resolved = crate::shared::fs_with_context::resolve(&root.join(path))?;
-    ensure!(resolved.starts_with(root), "path escapes project: {value}");
-    Ok(resolved)
 }

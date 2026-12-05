@@ -20,6 +20,7 @@ pub use writes::declared_writes;
 
 use crate::project_config::{Access, Arguments, Command, Context, Program};
 use crate::shared::console;
+use crate::shared::fs_with_context as fs;
 use anyhow::{Context as _, Result, bail, ensure};
 use denial::{Denial, Requester};
 use std::{collections::BTreeMap, path::PathBuf, process::Output};
@@ -169,7 +170,7 @@ fn logged(context: &Context, order: Order<'_>) -> Result<Logged> {
         requester,
     } = order;
     let spec = &context.config.commands[name];
-    let cwd = context.path(&spec.cwd)?;
+    let cwd = fs::relative(&context.root, &spec.cwd)?;
     let access = access(spec, &argv);
     let run = denial::Run {
         name,
@@ -243,7 +244,7 @@ pub fn background(context: &Context, args: &[String]) -> Result<i32> {
     let extra = extra.trim_prefix(&["--".into()]);
     let argv = argv(context, name, extra)?;
     let spec = &context.config.commands[name];
-    let cwd = context.path(&spec.cwd)?;
+    let cwd = fs::relative(&context.root, &spec.cwd)?;
     let job = jobs::Job::create(
         context,
         &jobs::Launch {

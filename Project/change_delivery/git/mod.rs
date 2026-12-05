@@ -18,6 +18,7 @@ use super::gate;
 use crate::command_runner::{self, CATALOG_ROOT, catalog_run};
 use crate::project_config::{Context, Mode};
 use crate::shared::console;
+use crate::shared::fs_with_context as fs;
 use crate::shared::vcs::{Revisions, git_context as git};
 use anyhow::{Result, ensure};
 pub use approval::{Guarded, approve, record as record_approval};
@@ -108,8 +109,10 @@ fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {
     if anonymous {
         return Ok(0);
     }
-    let result =
-        command_runner::clean_jobs(&context.path(&context.config.paths.runtime)?, Some(feature));
+    let result = command_runner::clean_jobs(
+        &fs::relative(&context.root, &context.config.paths.runtime)?,
+        Some(feature),
+    );
     match result {
         Ok(report) => {
             let failed = report["errors"]

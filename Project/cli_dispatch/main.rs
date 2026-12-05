@@ -4,6 +4,7 @@ use agentrig::cli_dispatch::{commands::Command, dispatch};
 use agentrig::shared::calling_agent::{Agent, Caller};
 use agentrig::shared::console;
 use agentrig::shared::diagnostics;
+use agentrig::shared::fs_with_context as fs;
 use agentrig::shared::shared_options::take_option;
 use agentrig::structural_lint::Location;
 use agentrig::{agent_hooks, command_runner, project_config, structural_lint};
@@ -104,7 +105,9 @@ struct RustProject {
 }
 impl RustProject {
     fn of(context: project_config::Context) -> Result<Option<Self>> {
-        let manifest = context.manifest()?;
+        let configured = context.config.rust.manifest.as_deref();
+        let resolve = |path| fs::relative(&context.root, path);
+        let manifest = configured.map(resolve).transpose()?;
         Ok(manifest.map(|manifest| Self { context, manifest }))
     }
 }
@@ -180,7 +183,7 @@ fn project_lint(context: &project_config::Context) -> Result<PathBuf> {
         context.config.capabilities.lint,
         "capabilities.lint is disabled"
     );
-    context.path(&context.config.paths.lint)
+    fs::relative(&context.root, &context.config.paths.lint)
 }
 fn main() {
     let code = match run() {

@@ -16,7 +16,7 @@ pub use config::{
     Command, Config, Hooks, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent, Runner,
     Rust, Tools, VERSION, View, Views,
 };
-pub use config_files::{FILE, files, module, project_root, read, relative, rooted, sources};
+pub use config_files::{FILE, files, module, project_root, read, sources};
 pub use flag::Flag;
 pub use key::Key;
 pub use shell_areas::{Area, Kind};

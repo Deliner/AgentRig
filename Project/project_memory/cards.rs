@@ -65,7 +65,7 @@ pub fn active_card(context: &Context) -> Result<Option<PathBuf>> {
     card_of(context, &repository.observe()?.branch)
 }
 pub fn card_of(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let Some(card) = carried(context, branch) else {
         return Ok(None);
     };

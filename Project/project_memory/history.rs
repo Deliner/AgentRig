@@ -85,7 +85,7 @@ fn check_revision(context: &Context, prior: &mut Snapshot<'_>) -> Result<Vec<Str
         let detail = prior.text(path)?;
         details.push(detail.with_context(|| format!("cannot read committed memory {path}"))?);
     }
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let current = format::table(&memory.join("Decisions.md"), format::Catalog::Decisions)?;
     let mut kept = Vec::new();
     for (old, detail) in rows.into_iter().zip(details) {

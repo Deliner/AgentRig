@@ -46,7 +46,7 @@ pub fn check(context: &Context) -> Result<i32> {
     check_with_history(context, &context.root, None)
 }
 pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>) -> Result<i32> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let mut sources = Sources::default();
     let committed = history::check(context, root, revision, &mut sources)?;
     cards::check(context, &memory, &committed.planned)?;
@@ -67,7 +67,7 @@ fn references(
     sources: &mut Sources,
     applications: &Applications,
 ) -> Result<()> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let invariants = invariant_ids(&memory)?;
     let selected = globs(&context.config.paths.sources)?;
     let chosen = files.iter().filter(|path| selected.is_match(path));
