@@ -3,7 +3,7 @@ use crate::shared::fs_with_context as fs;
 use crate::shared::parallel_map::in_parallel;
 use crate::shared::paths::globs;
 use crate::structural_lint::architecture::{
-    contract_rules::{self, Dependency, EnvironmentUse, Issue, Relation, Rooted},
+    contract_rules::{Dependency, Issue, Relation, Rooted},
     extraction::{self, Reference, References, Target},
     resolution::{python::Python, resolved::Resolved, rust::Rust},
 };
@@ -261,13 +261,11 @@ impl<'a> Resolvers<'a> {
         let mut violations = Vec::new();
         let mut edges = Vec::new();
         let mut used = Externals::default();
-        let mut environment = Vec::new();
         for reference in &references.items {
             match self.resolve(path, &reference.target) {
                 Ok(resolved) => {
                     if let Some(external) = &resolved.external {
                         used.record(&reference.target, external);
-                        environment.extend(environment_use(reference.line, external));
                         // DECISION: D105
                         violations.extend(self.disallowed.check(path, reference.line, external));
                     }
@@ -283,7 +281,6 @@ impl<'a> Resolvers<'a> {
             incomplete: gaps,
             violations,
             used,
-            environment,
         }
     }
 
@@ -307,21 +304,10 @@ impl<'a> Resolvers<'a> {
     }
 }
 
-// DECISION: D078
-// DECISION: D083
-// DECISION: D104
-fn environment_use(line: usize, external: &str) -> Option<EnvironmentUse> {
-    contract_rules::effect(external).map(|_| EnvironmentUse {
-        line,
-        path: external.trim_start_matches("::").to_owned(),
-    })
-}
-
 // DECISION: D141
 pub struct Dependencies {
     pub edges: Vec<Dependency>,
     pub incomplete: Vec<Issue>,
     pub violations: Vec<Issue>,
     pub used: Externals,
-    pub environment: Vec<EnvironmentUse>,
 }

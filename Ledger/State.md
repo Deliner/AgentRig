@@ -2,24 +2,22 @@
 
 ## Focus
 
-RIG-230, then RIG-228: the user selected both for autonomous delivery. VAC 1: both cards, with the readings the user
-told to put into them, move to Plan.
+RIG-230, first card of the authorized set RIG-230 then RIG-228. VAC: a directory contract has no `zone`; the field and
+the purity check are removed (D255).
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: 90f282c
-Untracked Backlog drafts RIG-218, 219, 220, 221, 226, 227 are the user's unrelated work: never stage them; stash
-them only while propose-pin or feature-merge need a clean tree, then pop.
+Revision: 2f66eb1f96e79d5e7a6a4d219d4f34ba590cce62
+Untracked Backlog drafts RIG-218, 219, 220, 221, 226 and 227 are the user's unrelated work: never stage them.
 
 ## Progress
 
-Blind retellings of both cards were shown to the user, who told to write the listed readings into the cards and move
-them to Plan without another retelling.
+Zone code, its tests, the one contract line, guide and rule description removed; D255 recorded.
 
 ## Verification
 
-Memory check of this VAC runs in its commit gate. No product code changed.
+Commit gate of this VAC.
 
 ## Blockers
 
@@ -27,5 +25,6 @@ None.
 
 ## Next action
 
-Read Plan/RIG-230.md, current decisions and the architecture and lint owners, then choose the first code VAC.
-RIG-228 starts after RIG-230 is archived and merged.
+Next VACs: remove feature `type` with `feature_root`; align each parent line with the child purpose (AC2); open
+directories by their content (AC4) and the leaf dependents limit (AC3) with refactoring, then propose-pin; strict
+contract fields (AC1); lint weakening waits for approval (AC5), last because later `lint.yaml` edits would then wait.

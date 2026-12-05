@@ -1,4 +1,4 @@
-use crate::structural_lint::architecture::contract_rules::{self, Issue};
+use crate::structural_lint::architecture::contract_rules::Issue;
 use crate::structural_lint::architecture::extraction::PropagatedCall;
 use crate::structural_lint::rule_identities::Disallowed;
 use anyhow::Result;
@@ -21,9 +21,10 @@ impl<'a> Policy<'a> {
 
     pub fn check(&self, file: &Path, line: usize, external: &str) -> Option<Issue> {
         let path = external.trim_start_matches("::");
-        let (entry, _) = self.entries.iter().find(|(entry, allowed)| {
-            contract_rules::bounded(path, &[entry.path.as_str()]) && !allowed.is_match(file)
-        })?;
+        let (entry, _) = self
+            .entries
+            .iter()
+            .find(|(entry, allowed)| names(entry, path) && !allowed.is_match(file))?;
         Some(Issue {
             path: file.into(),
             line: Some(line),
@@ -58,4 +59,9 @@ impl<'a> Policy<'a> {
             ),
         })
     }
+}
+
+fn names(entry: &Disallowed, path: &str) -> bool {
+    path.strip_prefix(entry.path.as_str())
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
 }

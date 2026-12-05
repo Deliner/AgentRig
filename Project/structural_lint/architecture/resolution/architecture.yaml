@@ -1,6 +1,5 @@
 purpose: Resolve extracted language references into project files or explicitly declared external modules
 group: true
-zone: pure
 files:
   mod.rs: Declarations of the language resolvers and their shared result
   resolved.rs: The project files, initialized packages and external module a reference resolves to

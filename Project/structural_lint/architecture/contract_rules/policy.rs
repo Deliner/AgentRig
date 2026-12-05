@@ -1,6 +1,7 @@
 // DECISION: D028
 // DECISION: D043
 // DECISION: D044
+// DECISION: D255
 use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use anyhow::{Result, ensure};
@@ -34,13 +35,6 @@ const PLACEHOLDER_PURPOSES: &[&str] = &[
     "temporary",
 ];
 
-// DECISION: D078
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum Zone {
-    Pure,
-}
-
 // DECISION: D079
 const DEFAULT_DEPENDENTS: usize = 6;
 
@@ -54,9 +48,6 @@ pub(super) struct Declaration {
     directories: BTreeMap<String, String>,
     #[serde(default, rename = "type")]
     kind: Option<Kind>,
-    // DECISION: D078
-    #[serde(default)]
-    zone: Option<Zone>,
     // DECISION: D079
     #[serde(default)]
     dependents: Option<usize>,
@@ -74,9 +65,6 @@ impl Declaration {
     }
     pub(super) fn kind(&self) -> Option<Kind> {
         self.kind
-    }
-    pub(super) fn zone(&self) -> Option<Zone> {
-        self.zone
     }
     pub(super) fn dependents(&self) -> usize {
         self.dependents.unwrap_or(DEFAULT_DEPENDENTS)

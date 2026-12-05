@@ -4,9 +4,7 @@ mod diagnostic;
 mod disallowed;
 mod scope;
 
-use super::contract_rules::{
-    self, Contracts, Dependency, EnvironmentUse, Issue, Loaded, Neighbours, Rooted,
-};
+use super::contract_rules::{self, Contracts, Dependency, Issue, Loaded, Neighbours, Rooted};
 use super::extraction::References;
 use crate::shared::diagnostics::Diagnostic;
 use crate::shared::paths::globs;
@@ -112,8 +110,6 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
     issues.extend(contract_rules::fan_out(&analyzed.edges, settings));
     let features = settings.feature_root.as_deref();
     issues.extend(contracts.check_features(features, &scope.inventory, &analyzed.edges));
-    // DECISION: D078
-    issues.extend(contracts.check_zones(&analyzed.environment));
     // DECISION: D079
     issues.extend(contracts.check_coupling(&analyzed.edges));
     let findings = issues
@@ -128,7 +124,6 @@ struct Analysis {
     edges: Vec<Dependency>,
     issues: Vec<Issue>,
     used: Option<analysis::Externals>,
-    environment: BTreeMap<PathBuf, Vec<EnvironmentUse>>,
 }
 fn dependencies(
     resolvers: &analysis::Resolvers<'_>,
@@ -138,14 +133,12 @@ fn dependencies(
     let mut issues = Vec::new();
     let mut used = analysis::Externals::default();
     let mut complete = true;
-    let mut environment = BTreeMap::new();
-    for (path, dependencies) in resolvers.dependencies(sources)? {
+    for dependencies in resolvers.dependencies(sources)?.into_values() {
         let analysis::Dependencies {
             edges: resolved,
             incomplete,
             violations,
             used: references_used,
-            environment: references_environment,
         } = dependencies;
         edges.extend(resolved);
         complete &= incomplete.is_empty();
@@ -153,17 +146,11 @@ fn dependencies(
         issues.extend(violations);
         used.rust.extend(references_used.rust);
         used.python.extend(references_used.python);
-        // DECISION: D078
-        let has_environment = !references_environment.is_empty();
-        if has_environment {
-            environment.insert(path, references_environment);
-        }
     }
     Ok(Analysis {
         edges,
         issues,
         used: complete.then_some(used),
-        environment,
     })
 }
 

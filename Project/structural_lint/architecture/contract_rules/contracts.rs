@@ -1,7 +1,6 @@
 use super::dependency::Dependency;
-use super::effects::{self, EnvironmentUse};
 use super::issue::Issue;
-use super::policy::{Declaration, Rooted, Zone};
+use super::policy::{Declaration, Rooted};
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use crate::structural_lint::targeting::file_discovery::Inventory;
 use std::{
@@ -11,15 +10,6 @@ use std::{
 
 pub struct Contracts {
     declarations: BTreeMap<PathBuf, Declaration>,
-}
-
-// DECISION: D083
-// DECISION: D104
-fn zone_message(path: &str) -> Option<String> {
-    let effect = effects::effect(path)?;
-    Some(format!(
-        "zone `pure` directory must not {effect}; move the effect out or drop the zone: {path}"
-    ))
 }
 
 impl Contracts {
@@ -39,36 +29,6 @@ impl Contracts {
         edges: &[Dependency],
     ) -> Vec<Issue> {
         super::features::check(root, &self.declarations, inventory, edges)
-    }
-
-    // DECISION: D078
-    pub fn check_zones(&self, environment: &BTreeMap<PathBuf, Vec<EnvironmentUse>>) -> Vec<Issue> {
-        let mut issues = Vec::new();
-        for (directory, declaration) in &self.declarations {
-            let foreign_zone = declaration.zone() != Some(Zone::Pure);
-            if foreign_zone {
-                continue;
-            }
-            'files: for (file, uses) in environment {
-                let parent = file
-                    .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                    .unwrap_or_else(|| Path::new("."));
-                let other_directory = parent != directory.as_path();
-                if other_directory {
-                    continue 'files;
-                }
-                issues.extend(uses.iter().filter_map(|use_site| {
-                    let message = zone_message(&use_site.path)?;
-                    Some(Issue {
-                        path: file.clone(),
-                        line: Some(use_site.line),
-                        message,
-                    })
-                }));
-            }
-        }
-        issues
     }
 
     // DECISION: D079
