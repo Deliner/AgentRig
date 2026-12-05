@@ -1,5 +1,4 @@
 purpose: Measure scalar rules in supported source languages through registered syntax handlers
-dependents: 7
 files:
   manifest.rs: TOML manifest lint tables, a lint set to allow under lints or workspace.lints without a reference above, and rustflags keys in any table
   flag_list.rs: YAML rustflags sequences, an item that lowers lint levels without a reference above
@@ -10,6 +9,6 @@ files:
   python_override.rs: Python methods marked with typing.override whose base chain leaves the project, so that code outside it sets their signature
   test_files.rs: Rust and Python test file names and the test file that lies outside a tests directory
 directories:
-  neutral_metrics: Define the located measurement record and the language-neutral measurements shared by syntax handlers and their detectors
+  neutral_metrics: Define the per-file analysis and the language-neutral measurements shared by syntax handlers and their detectors
   rust: Measure Rust conditions, function lengths, parameters, comments and the Rust-only source rules
   tests: Verify language-specific measurements from native analysis

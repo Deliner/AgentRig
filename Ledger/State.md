@@ -2,30 +2,30 @@
 
 ## Focus
 
-RIG-230, authorized with RIG-228 after it, autonomously. VAC: shared/diagnostics and structural_lint/rule_identities
-meet the dependents limit of 6.
+RIG-230, VAC приведения репозитория к лимиту 6: разобранный исходник и классификации Rust — лист
+`structural_lint/source_reading`.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: 7a4f916312af0fb328c4bd2b088d62e01d74057a
-Untracked Ledger/Backlog drafts RIG-218..221, 226, 227 are the user's work and stay unstaged.
+Revision: 7d5dc113ad37d2c91408a62234fee7584532a76d
+Черновики Ledger/Backlog/RIG-218..227 не относятся к карточке и не индексируются.
 
 ## Progress
 
-diagnostics only declares guidance, named_skills and rerun_command. The finding record moved to
-structural_lint/actionable_findings, the severity level to rule_identities, which is now a leaf. A catalog run with
-its failed-check guidance moved to cli_dispatch/catalog_run.rs. Application links and the impact map follow.
+`languages/rust/exemptions` переехал в `source_reading` вместе с `Code`, `text`, обходом узлов и `Project`;
+`Measurement` принадлежит `rule_identities`; ссылки решений перенесены, среди них исключение D127, переехавшее
+вместе с `text`. Выполнено 8 из 11 папок, замыслы остальных — в results/dependents-triage.md.
 
 ## Verification
 
-just candidate lint --root . passes. just run test -- structural_lint:: cli_dispatch:: agent_hooks:: command_runner::
-passed 459 tests.
+`just candidate lint --root .` без находок; `just run test -- structural_lint::` 358 passed;
+`just check --only memory` PASS.
 
 ## Blockers
 
-None.
+Нет.
 
 ## Next action
 
-Commit, then the next directory over the limit from Ledger/Plan/RIG-230/results/dependents-triage.md.
+`project_config`, затем `command_runner` и фасад `structural_lint`.

@@ -6,8 +6,9 @@ mod paired_calls;
 mod recursive_deletion;
 mod unit_lock;
 mod wrapper;
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement};
+use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::Pair;
+use crate::structural_lint::source_reading::Code;
 use tree_sitter::Node;
 pub(super) fn inspect(
     node: Node<'_>,

@@ -1,4 +1,4 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, sole, text};
+use crate::structural_lint::source_reading::{Code, sole, text};
 use tree_sitter::Node;
 
 pub(super) fn method<'t, 's>(call: Node<'t>, source: Code<'s>) -> Option<(&'s str, Node<'t>)> {

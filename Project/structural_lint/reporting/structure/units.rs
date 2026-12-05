@@ -1,6 +1,6 @@
 use super::corpus::{Corpus, Counts};
 use super::words::stems;
-use crate::structural_lint::languages::ENTRY_FILES;
+use crate::structural_lint::source_reading::ENTRY_FILES;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 

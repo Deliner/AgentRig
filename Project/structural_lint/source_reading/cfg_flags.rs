@@ -1,5 +1,5 @@
 use super::attributes::attribute_path;
-use crate::structural_lint::languages::neutral_metrics::{Code, text};
+use super::code::{Code, text};
 use tree_sitter::Node;
 
 pub(super) fn cfg_marker(node: Node<'_>, source: Code<'_>, flag: &str) -> bool {

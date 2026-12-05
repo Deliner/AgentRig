@@ -2,7 +2,8 @@ mod false_pass;
 mod shared_resource;
 mod test_in_code_file;
 mod test_placement;
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement};
+use crate::structural_lint::rule_identities::Measurement;
+use crate::structural_lint::source_reading::Code;
 use tree_sitter::Node;
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {

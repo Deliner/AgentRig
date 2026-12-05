@@ -1,7 +1,6 @@
 mod blocking_async;
 mod control_flow;
 mod errors;
-mod exemptions;
 mod naming;
 mod ownership;
 mod panic_surface;
@@ -13,13 +12,13 @@ mod suppression;
 mod test_code;
 mod unsafe_site;
 use crate::structural_lint::languages::neutral_metrics::{
-    Analysis, Branch, Code, Context, Measurement, Nest, Project, boolean_expression,
-    boolean_parameters, branching, comment, condition, credential, function_lines, mixed_junction,
-    nesting, parameter_count, reparse, text,
+    Analysis, Branch, Context, Nest, boolean_expression, boolean_parameters, branching, comment,
+    condition, credential, function_lines, mixed_junction, nesting, parameter_count, reparse,
 };
-use crate::structural_lint::rule_identities::{Kind, Reference, Structure};
-pub(crate) use exemptions::{ENTRY_FILES, in_test_context};
-use exemptions::{foreign_signature, in_debug_only_context};
+use crate::structural_lint::rule_identities::{Kind, Measurement, Reference, Structure};
+use crate::structural_lint::source_reading::{
+    Code, Project, foreign_signature, in_debug_only_context, in_test_context, text,
+};
 use tree_sitter::Node;
 // DECISION: D017
 // DECISION: D037

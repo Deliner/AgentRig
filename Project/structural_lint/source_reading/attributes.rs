@@ -1,4 +1,4 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, descendants, text};
+use super::code::{Code, descendants, text};
 use tree_sitter::Node;
 
 pub fn attributed(

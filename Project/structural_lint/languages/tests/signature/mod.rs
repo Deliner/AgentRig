@@ -9,8 +9,9 @@ mod same_type;
 mod tuple_as_record;
 mod type_shape;
 mod untyped_conversion;
-use crate::structural_lint::languages::{Context, Project, analyze, tests::DETACHED};
+use crate::structural_lint::languages::{Context, analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::Kind;
+use crate::structural_lint::source_reading::Project;
 use std::path::Path;
 
 fn measured_within(

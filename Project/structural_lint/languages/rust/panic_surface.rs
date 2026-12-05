@@ -1,7 +1,7 @@
-use super::exemptions::{in_test_context, last_segment};
 use super::suppression;
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement, text};
+use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
+use crate::structural_lint::source_reading::{Code, in_test_context, last_segment, text};
 use tree_sitter::Node;
 
 const UNWRAPPING: [&str; 4] = ["unwrap", "expect", "unwrap_err", "expect_err"];

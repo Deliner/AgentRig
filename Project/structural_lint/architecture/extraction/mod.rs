@@ -4,7 +4,7 @@ mod rust;
 mod tests;
 
 pub(crate) mod references;
-use crate::structural_lint::languages;
+use crate::structural_lint::{languages, source_reading};
 use anyhow::{Context, Result};
 use references::Source;
 pub use references::{PropagatedCall, Reference, References, RustMacro, Target};
@@ -18,7 +18,7 @@ pub fn extract(path: &Path, text: &str) -> Result<References> {
         .context("unsupported dependency language")?;
     let mut source = Source {
         path,
-        text: languages::Code::new(path, text),
+        text: source_reading::Code::new(path, text),
         output: References::default(),
     };
     let malformed = tree.root_node().has_error();

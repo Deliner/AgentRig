@@ -8,6 +8,7 @@ mod rule_evaluation;
 mod rule_identities;
 // DECISION: D007
 mod rule_set;
+mod source_reading;
 mod targeting;
 #[cfg(test)]
 mod tests;

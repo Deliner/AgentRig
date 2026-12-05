@@ -1,4 +1,4 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, text};
+use super::code::{Code, text};
 use tree_sitter::Node;
 
 pub fn last_segment<'a>(path: Node<'_>, source: Code<'a>) -> &'a str {

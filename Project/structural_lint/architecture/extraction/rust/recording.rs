@@ -3,7 +3,7 @@ use super::prelude;
 use crate::structural_lint::architecture::extraction::references::{
     Reference, RustImport, Source, Target,
 };
-use crate::structural_lint::languages;
+use crate::structural_lint::source_reading;
 use tree_sitter::Node;
 
 pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
@@ -20,7 +20,7 @@ pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
         | Target::PythonFrom { .. }) => target,
     };
     // DECISION: D146
-    let test = languages::in_test_context(node, source.text);
+    let test = source_reading::in_test_context(node, source.text);
     source.add(Reference {
         line: node.start_position().row + 1,
         target,

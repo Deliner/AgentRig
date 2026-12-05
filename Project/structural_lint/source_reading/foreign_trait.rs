@@ -1,4 +1,5 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, Project, text};
+use super::code::{Code, text};
+use super::project::Project;
 use tree_sitter::Node;
 
 // DECISION: D229

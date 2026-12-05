@@ -1,11 +1,12 @@
 // DECISION: D033
 // DECISION: D098
 // DECISION: D223
-use super::neutral_metrics::{Analysis, Code, Context};
+use super::neutral_metrics::{Analysis, Context};
 use super::{flag_list, manifest, python, rust, test_files};
 use crate::structural_lint::rule_identities::{
     ControlFlow, Kind, Ownership, Reference, Signature, Structure,
 };
+use crate::structural_lint::source_reading::Code;
 use std::path::Path;
 use tree_sitter::Node;
 

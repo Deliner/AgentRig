@@ -1,6 +1,6 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement, sole, text};
-use crate::structural_lint::languages::rust::exemptions::{in_test_context, last_segment};
+use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Ownership};
+use crate::structural_lint::source_reading::{Code, in_test_context, last_segment, sole, text};
 use tree_sitter::Node;
 
 const LOCKS: &[&str] = &["Mutex", "RwLock"];

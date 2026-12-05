@@ -1,5 +1,7 @@
-use super::neutral_metrics::{Code, Imported, Project, PythonImport, Source, descendants, text};
 use crate::shared::source_parsers;
+use crate::structural_lint::source_reading::{
+    Code, Imported, Project, PythonImport, Source, descendants, text,
+};
 use tree_sitter::Node;
 
 // DECISION: D229

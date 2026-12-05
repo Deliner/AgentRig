@@ -1,6 +1,6 @@
 use super::{dependency::Dependency, issue::Issue};
-use crate::structural_lint::languages::ENTRY_FILES;
 use crate::structural_lint::rule_identities::Settings;
+use crate::structural_lint::source_reading::ENTRY_FILES;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},

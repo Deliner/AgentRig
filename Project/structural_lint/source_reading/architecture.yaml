@@ -1,7 +1,8 @@
-purpose: Classify where a Rust node sits, test-only, debug-only or async code, a directory entry file or a signature that code outside the project sets, for the exemptions and scope of every Rust detector
-dependents: 7
+purpose: Read parsed source, node text and children, what lies around it in the project and where a Rust node sits
 files:
-  mod.rs: Name the directory entry files, decide whether an item is a member of a trait impl and whether a literal is a numeric zero, and offer the attribute, path name, foreign signature and context classifications
+  mod.rs: Declare the readings and offer them, name the directory entry files and decide whether an item is a member of a trait impl and whether a literal is a numeric zero
+  code.rs: The text and path of a source, the text of a node, its descendants and the children of a list other than comments
+  project.rs: What a reading asks about the project around a file, whether a crate is foreign and where a Python import leads
   foreign_trait.rs: Decide whether an item is a member of an extern block or of an impl of a trait the file's paths and imports place in an external crate or the standard prelude
   attributes.rs: Walk the attributes above an item, read derive and other attribute lists and decide whether an item with attributes carries a reference above them
   path_names.rs: Name the last segment of a path and the base name of a plain or generic type

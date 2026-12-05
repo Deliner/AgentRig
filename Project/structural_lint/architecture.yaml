@@ -13,4 +13,5 @@ directories:
   rule_evaluation: Load the lint configuration, check it or evaluate its rules and the Clippy messages into lifted findings and count their errors
   rule_identities: Define rule identities, metrics, parameters and architecture settings independently of language handlers
   rule_set: Describe implemented rule capabilities and load and validate strict lint policy
+  source_reading: Read parsed source, node text and children, what lies around it in the project and where a Rust node sits
   targeting: Discover maintained files and directories and select lint targets with their effective thresholds

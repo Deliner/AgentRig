@@ -2,37 +2,14 @@ mod conditions;
 mod nesting;
 mod record;
 
-use crate::structural_lint::rule_identities::{Kind, Reference, Signature, Structure};
+use crate::structural_lint::rule_identities::{Kind, Measurement, Reference, Signature, Structure};
+use crate::structural_lint::source_reading::{Code, text};
 pub use conditions::{boolean_expression, condition, mixed_junction};
 pub use nesting::{Branch, Nest, branching, nesting};
-pub use record::{
-    Analysis, Code, Context, Imported, Measurement, Project, PythonImport, Source, text,
-};
+pub use record::{Analysis, Context};
 use std::path::Path;
 use tree_sitter::{Node, Tree};
 
-pub fn descendants(node: Node<'_>) -> Vec<Node<'_>> {
-    let mut found = Vec::new();
-    let mut pending = vec![node];
-    while let Some(current) = pending.pop() {
-        let mut cursor = current.walk();
-        pending.extend(current.named_children(&mut cursor));
-        found.push(current);
-    }
-    found
-}
-pub fn values(list: Node<'_>) -> Vec<Node<'_>> {
-    let mut cursor = list.walk();
-    list.named_children(&mut cursor)
-        .filter(|child| !child.is_extra())
-        .collect()
-}
-pub fn sole(list: Node<'_>) -> Option<Node<'_>> {
-    match values(list).as_slice() {
-        [single] => Some(*single),
-        _ => None,
-    }
-}
 pub fn reparse(path: &Path, fragment: &str) -> Option<Tree> {
     let Ok(Some(parsed)) = crate::shared::source_parsers::parse(path, fragment) else {
         return None;

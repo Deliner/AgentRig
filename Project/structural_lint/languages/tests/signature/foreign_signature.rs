@@ -1,6 +1,6 @@
 use super::measured_within;
-use crate::structural_lint::languages::{Imported, Project, PythonImport};
 use crate::structural_lint::rule_identities::{ControlFlow, Kind, Signature, Structure};
+use crate::structural_lint::source_reading::{Imported, Project, PythonImport};
 use std::path::Path;
 
 const COUNT: Kind = Kind::Signature(Signature::ParameterCount);

@@ -1,6 +1,6 @@
 use super::attributes::attributed;
 use super::cfg_flags::{cfg_marker, cfg_requires};
-use crate::structural_lint::languages::neutral_metrics::{Code, text};
+use super::code::{Code, text};
 use tree_sitter::Node;
 
 // DECISION: D115

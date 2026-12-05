@@ -1,6 +1,7 @@
 // DECISION: D037
-use super::{Context, Imported, Project, PythonImport, analyze};
+use super::{Context, analyze};
 use crate::structural_lint::rule_identities::{Kind, RUST_SEED, Reference, Signature, Structure};
+use crate::structural_lint::source_reading::{Imported, Project, PythonImport};
 use std::path::Path;
 
 struct Detached;
