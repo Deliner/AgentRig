@@ -1,5 +1,4 @@
 purpose: Resolve extracted language references into project files or explicitly declared external modules
-group: true
 files:
   mod.rs: Declarations of the language resolvers and their shared result
 directories:

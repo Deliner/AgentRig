@@ -5,7 +5,7 @@
 use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use anyhow::{Result, ensure};
-use serde::{Deserialize, de::IgnoredAny};
+use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     path::{Component, Path, PathBuf},
@@ -35,9 +35,7 @@ const PLACEHOLDER_PURPOSES: &[&str] = &[
     "temporary",
 ];
 
-// DECISION: D079
-const DEFAULT_DEPENDENTS: usize = 6;
-
+// DECISION: D260
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Declaration {
@@ -46,12 +44,6 @@ pub(super) struct Declaration {
     files: BTreeMap<String, String>,
     #[serde(default)]
     directories: BTreeMap<String, String>,
-    // DECISION: D079
-    #[serde(default)]
-    dependents: Option<usize>,
-    // DECISION: D258
-    #[serde(default, rename = "group")]
-    _group: Option<IgnoredAny>,
 }
 // DECISION: D129
 impl Declaration {
@@ -63,9 +55,6 @@ impl Declaration {
     }
     pub(super) fn directories(&self) -> &BTreeMap<String, String> {
         &self.directories
-    }
-    pub(super) fn dependents(&self) -> usize {
-        self.dependents.unwrap_or(DEFAULT_DEPENDENTS)
     }
 }
 

@@ -42,12 +42,12 @@ directories:
 ```
 
 A contract has `purpose`, one nonempty line, and `files` and `directories`, which register every immediate entry
-except the contract by literal name with a nonempty responsibility; stale entries, wrong kinds and unknown fields are
-errors, and so is a `directories` line that differs from the child's own `purpose`. Optional: `dependents`, the most
-other directories using its files (default 6). It limits only a directory whose files use another project directory,
-its own subdirectories included; module declarations, `tests/` and `#[cfg(test)]`/`#[test]` items count on neither
-side. A Rust directory whose only own code is a `mod.rs` of submodule declarations is open to `entry-bypass`: outside
-code takes the entry of each subdirectory. Contracts stay in the project.
+except the contract by literal name with a nonempty responsibility; stale entries, wrong kinds and any other field are
+errors, and so is a `directories` line that differs from the child's own `purpose`. At most 6 other directories may use
+the files of a directory whose own files use another project directory, its own subdirectories included; no contract
+changes the limit. Module declarations, `tests/` and `#[cfg(test)]`/`#[test]` items count on neither side. A Rust
+directory whose only own code is a `mod.rs` of submodule declarations is open to `entry-bypass`: outside code takes the
+entry of each subdirectory. Contracts stay in the project.
 
 ## Cycles and fan-out
 

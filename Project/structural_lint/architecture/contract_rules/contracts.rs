@@ -58,12 +58,9 @@ impl Contracts {
     // DECISION: D259
     pub fn check_coupling(&self, edges: &[Dependency]) -> Vec<Issue> {
         let couplings = super::graph::couplings(edges);
-        let declarations = self.declarations.iter();
-        declarations
-            .filter_map(|(directory, declaration)| {
-                let budget = declaration.dependents();
-                overused(Budgeted { directory, budget }, &couplings)
-            })
+        let directories = self.declarations.keys();
+        directories
+            .filter_map(|directory| overused(directory, &couplings))
             .collect()
     }
 
@@ -96,17 +93,15 @@ pub struct Loaded {
     pub issues: Vec<Issue>,
 }
 
-struct Budgeted<'a> {
-    directory: &'a Path,
-    budget: usize,
-}
+// DECISION: D079
+// DECISION: D260
+const DEPENDENTS: usize = 6;
 
 // DECISION: D259
-fn overused(budgeted: Budgeted<'_>, couplings: &Couplings<'_>) -> Option<Issue> {
-    let Budgeted { directory, budget } = budgeted;
+fn overused(directory: &Path, couplings: &Couplings<'_>) -> Option<Issue> {
     let uses = couplings.uses.get(directory)?;
     let users = couplings.users.get(directory)?;
-    let within = users.len() <= budget;
+    let within = users.len() <= DEPENDENTS;
     if within {
         return None;
     }
@@ -114,7 +109,7 @@ fn overused(budgeted: Budgeted<'_>, couplings: &Couplings<'_>) -> Option<Issue> 
         path: directory.join(CONTRACT_FILENAME),
         line: None,
         message: format!(
-            "directory is depended on by {count} other directories (budget {budget}): {users}; it depends on {uses}; reduce incoming coupling, or remove every dependency of its own, since a directory that depends on no other project directory has no limit",
+            "directory is depended on by {count} other directories (limit {DEPENDENTS}): {users}; it depends on {uses}; reduce incoming coupling, or remove every dependency of its own, since a directory that depends on no other project directory has no limit",
             count = users.len(),
             users = named(users),
             uses = named(uses)

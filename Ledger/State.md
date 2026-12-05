@@ -2,23 +2,24 @@
 
 ## Focus
 
-RIG-230 conformance: the structural_lint facade becomes declarations only, the last of 11 over-limit directories.
+RIG-230: architecture.yaml only describes a directory and only the user weakens the lint standard (AC1-AC5).
+Then RIG-228. This VAC finishes AC1 and AC3.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: dffc4d6f325740b1ebf9ff57109c221f7af2f8d4
-Untracked Backlog drafts RIG-218 to RIG-221, RIG-226 and RIG-227 are unrelated work and stay unstaged.
+Revision: 595055cf1ec4c66a0253ad41e56a17cdf2522ee7
+Untracked Ledger/Backlog drafts belong to the user: never stage them.
 
 ## Progress
 
-structural_lint declares its parts only; Inventory is the leaf targeting/inventory (D016), the program-language check
-has rule_evaluation/program_languages.rs (D198), clippy settings take the manifest path and the dependents budget of
-structural_lint is removed. Consumers use the parts directly.
+Contracts hold only purpose, files and directories: dependents and group are refused as unknown fields, the
+dependents limit is a fixed 6 for directories that depend on another, and the last group and dependents lines
+are gone from the repository. D260 records it.
 
 ## Verification
 
-Candidate lint, config check, format check and memory check pass; 587 tests of the affected areas pass.
+Candidate lint clean; 484 structural_lint, change_delivery and project_setup tests pass; memory check passes.
 
 ## Blockers
 
@@ -26,6 +27,4 @@ None.
 
 ## Next action
 
-Make contract rules ignore the dependents field and apply the fixed limit 6, after removing the last budget line
-in shared/testing/architecture.yaml; then the strict architecture.yaml schema of AC1 and the lint weakening
-approval of AC5.
+AC5: a commit that weakens the lint settings is refused in slave and master until the user approves it.

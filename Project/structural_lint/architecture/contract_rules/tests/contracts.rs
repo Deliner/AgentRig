@@ -33,8 +33,6 @@ fn contracts_reject_missing_invalid_or_escaping_descriptions() {
         "purpose: Good\nunknown: value",
         "purpose: 123",
         "purpose: A\npurpose: B",
-        "purpose: A\ntype: flat",
-        "purpose: A\nzone: pure",
         "purpose: TODO",
         "purpose: Module",
         "purpose: '...'",
@@ -50,6 +48,28 @@ fn contracts_reject_missing_invalid_or_escaping_descriptions() {
             .message
             .contains("invalid directory path")
     );
+}
+
+// DECISION: D260
+#[test]
+fn a_contract_with_a_field_beyond_the_description_is_refused_by_name() {
+    let root = tempfile::tempdir().unwrap();
+    let directories = BTreeSet::from([PathBuf::from("src")]);
+    for (field, value) in [
+        ("type", "flat"),
+        ("group", "true"),
+        ("zone", "pure"),
+        ("dependents", "20"),
+    ] {
+        write(root.path(), "src", &format!("purpose: A\n{field}: {value}"));
+        let issues = Contracts::load(root.path(), &directories).issues;
+        let refusal = format!("unknown field `{field}`");
+        assert!(
+            issues[0].message.contains(&refusal),
+            "{}",
+            issues[0].message
+        );
+    }
 }
 
 // DECISION: D070

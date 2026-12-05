@@ -1,6 +1,4 @@
 purpose: Construct configured consumer projects and invoke their workflow commands for behavior tests
-group: true
-dependents: 10
 files:
   mod.rs: Declaration of the test support module
 directories:

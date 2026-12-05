@@ -1,5 +1,4 @@
 purpose: Discover maintained files and directories and select lint targets with their effective thresholds
-group: true
 files:
   mod.rs: Declarations of the file discovery, inventory and target selection parts
 directories:
