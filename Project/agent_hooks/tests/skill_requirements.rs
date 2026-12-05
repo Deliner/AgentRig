@@ -352,6 +352,33 @@ fn path_program_writes_name_only_the_routes_their_paths_reach() {
     assert_eq!(write("just write -- cp --target-directory=docs x"), "");
 }
 
+// DECISION: D275
+#[test]
+fn an_unbalanced_quote_inside_an_argument_refuses_nothing_by_itself() {
+    let (_temp, root) = project();
+    let search = r#"just run read -- rg -F '"call_id":"exec-'"#;
+    assert_eq!(hook(&root, "Bash", json!({"command": search})), Value::Null);
+    let commits = [
+        r#"just run write -- git commit -q -m "this repository's commands""#,
+        r#"just run write -- sh -c "git commit -m done""#,
+        r#"just run write -- sh -c "git commit -m done # it's""#,
+        r#"just run write -- sh -c "echo; 'git' commit -m 'x""#,
+    ];
+    for commit in commits {
+        let response = hook(&root, "Bash", json!({"command": commit}));
+        let (decision, message) = answer(&response);
+        assert_eq!(decision, "deny", "{commit}: {message}");
+        let stated = skill_block(message, "edit-state");
+        assert!(stated.contains("VAC check entry"), "{commit}: {message}");
+        assert!(!message.contains("closing quote"), "{commit}: {message}");
+    }
+    read_skill(&root, "edit-state");
+    for commit in commits {
+        let response = hook(&root, "Bash", json!({"command": commit}));
+        assert_eq!(response, Value::Null, "{commit}");
+    }
+}
+
 #[test]
 fn vac_check_entry_stops_until_state_is_read() {
     let (_temp, root) = project();

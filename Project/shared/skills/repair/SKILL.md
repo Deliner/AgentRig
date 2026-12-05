@@ -34,13 +34,17 @@ Use `just config-check` for settings and `just lint-rules` for implemented
 capabilities. The shell guard runs only Just recipes, so the user diagnoses an
 installation problem, such as a missing runtime, program, sandbox or hook
 registration, with the installed binary's `doctor` in a terminal. While hooks
-report invalid configuration, only edits of the listed configuration files,
-`cat` of them and of this skill, and `just config-check` run: read and edit the
-reported file directly and rerun `just config-check`; normal work resumes once
-it passes. The protected `.agentrig/project.yaml`, `git.yaml`, `commands.yaml`
-and `hooks.yaml` are readable but not editable: when the error lies in one of
-them, ask the user to correct it in mode slave, and in mode master correct it yourself. Apply the named skill, then rerun through Just: a RERUN line names
-the runtime binary, which the shell guard does not run. Rerun the recipe that
+report invalid configuration, only edits of the configuration files the refusal
+lists as editable, `cat` of its listed files and of this skill, `just skill` and
+`just config-check` run: read and edit the reported file directly and rerun
+`just config-check`; normal work resumes once it passes. The files the refusal
+names as protected are readable but not editable, and when the error lies in one
+of them, ask the user to correct it. In mode slave, or when the mode cannot be
+read, these are `.agentrig/project.yaml`, `git.yaml`, `commands.yaml`,
+`checks.yaml`, `hooks.yaml`, `tools.yaml` and `rust.yaml`; in mode master only
+`hooks.yaml`, and you correct the others yourself. Apply the named skill, then
+rerun through Just: a RERUN line names the runtime binary, which the shell guard
+does not run. Rerun the recipe that
 failed, and a gate check as `just check` with the arguments that follow
 `--root ROOT`, such as `just check --only CHECK_ID --staged`. `just report`
 shows consecutive failures and delivered guidance, not proof of reading or a

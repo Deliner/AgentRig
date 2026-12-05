@@ -1,6 +1,8 @@
 use super::config_files::{project_root, read};
 use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Agent, Caller, Config, Context, Protection, VERSION};
+use crate::shared::project_model::{
+    Agent, Caller, Config, Context, Paths, Protection, VERSION, kept_values,
+};
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
@@ -31,6 +33,11 @@ fn loaded(root: &Path, adopt: fn(&mut Config)) -> Result<Context> {
         caller,
         protection,
     })
+}
+// DECISION: D276
+pub fn kept_paths(root: &Path, settings: &Paths) -> Result<Vec<PathBuf>> {
+    let kept = kept_values(settings);
+    kept.iter().map(|value| inside(root, value)).collect()
 }
 fn inside(root: &Path, value: &str) -> Result<PathBuf> {
     Ok(fs::relative(root, value)?.strip_prefix(root)?.to_owned())

@@ -66,9 +66,9 @@ In mode master the `propose-pin` command takes only a clean `HEAD`, runs the
 branch gate, installs the revision and writes the pin; commit it with State.
 Never run the installer with a revision: the hook refuses it, and without one
 it installs the pinned revision. A later change that needs an earlier one in
-the installed runtime waits for the user's approval of a pin mid-branch. When
-the configuration is invalid in a protected file, ask the user to correct it in
-mode slave, and in mode master correct it yourself.
+the installed runtime waits for the user's approval of a pin mid-branch. While
+the configuration is invalid, the refusal names the protected files closed to
+you: ask the user to correct those and correct the others yourself.
 
 Edit the lint configuration itself to tighten it: in both modes the gate accepts
 without approval added rules, lowered thresholds, raised levels, enabled rules,

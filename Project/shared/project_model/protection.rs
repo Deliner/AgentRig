@@ -24,9 +24,14 @@ const STANDARDS: [&str; 6] = [
     ".agentrig/just/mode.just",
 ];
 
+fn records(settings: &Paths) -> String {
+    format!("{}/{RECORDS}", settings.runtime)
+}
+
 // DECISION: D246
-fn kept_values(settings: &Paths, records: String) -> Vec<String> {
-    let mut kept = vec![".git".to_owned(), records];
+// DECISION: D276
+pub fn kept_values(settings: &Paths) -> Vec<String> {
+    let mut kept = vec![".git".to_owned(), records(settings)];
     kept.extend(STANDARDS.map(String::from));
     kept.push(format!("{}/NorthStar.md", settings.memory));
     kept.push(settings.service_path("hooks"));
@@ -63,10 +68,9 @@ pub struct Protection {
 impl Protection {
     pub fn of(config: &Config, resolve: impl Fn(&str) -> Result<PathBuf>) -> Result<Self> {
         let settings = &config.paths;
-        let records = format!("{}/{RECORDS}", settings.runtime);
-        let mut directories = vec![".git".to_owned(), records.clone(), FIXED[1].to_owned()];
+        let mut directories = vec![".git".to_owned(), records(settings), FIXED[1].to_owned()];
         directories.extend(SERVICE.map(|name| settings.service_path(name)));
-        let kept = kept_values(settings, records);
+        let kept = kept_values(settings);
         let mut named: Vec<String> = FIXED.map(String::from).into();
         named.extend(configuration());
         named.extend(SERVICE.map(|name| settings.service_path(name)));

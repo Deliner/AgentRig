@@ -64,6 +64,41 @@ fn in_master_agents_change_protected_files_except_the_mode_and_standards_files()
     }
 }
 
+// DECISION: D276
+#[test]
+fn an_invalid_configuration_keeps_the_edit_rights_of_the_mode() {
+    let (_temp, root) = project();
+    switched(&root, "master");
+    fs::write(root.join(".agentrig/commands.yaml"), "read:\n  argv: []\n").unwrap();
+    for path in [".agentrig/commands.yaml", ".agentrig/checks.yaml"] {
+        assert_eq!(edit(&root, path), "", "{path}");
+    }
+    let closed = edit(&root, ".agentrig/hooks.yaml");
+    for expected in ["protected .agentrig/hooks.yaml;", "ask the user"] {
+        assert!(closed.contains(expected), "{expected}: {closed}");
+    }
+    assert!(closed.contains(".agentrig/checks.yaml, "), "{closed}");
+    for path in ["Project/main.py", "CLAUDE.md"] {
+        assert_eq!(edit(&root, path), closed, "{path}");
+    }
+    assert_eq!(shell(&root, "just run test"), closed);
+    let project = root.join(".agentrig/project.yaml");
+    let settings = fs::read_to_string(&project).unwrap();
+    let aimed = settings.replace(".agentrig/lint.yaml", "CLAUDE.md");
+    assert_ne!(aimed, settings);
+    fs::write(&project, aimed).unwrap();
+    assert!(edit(&root, "CLAUDE.md").contains("ask the user"));
+    fs::write(&project, settings).unwrap();
+    fs::write(root.join(MODE), "{").unwrap();
+    let unknown = edit(&root, ".agentrig/checks.yaml");
+    for expected in [
+        ".agentrig/checks.yaml, .agentrig/hooks.yaml",
+        "The mode counts as slave, because it could not be read",
+    ] {
+        assert!(unknown.contains(expected), "{expected}: {unknown}");
+    }
+}
+
 #[test]
 fn an_unreadable_mode_refuses_changes_of_files() {
     let (_temp, root) = project();

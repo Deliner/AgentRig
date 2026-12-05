@@ -106,21 +106,24 @@ pub fn arguments(command: Option<&str>) -> Result<Vec<String>> {
 }
 
 // DECISION: D047
-fn enters_check(argv: &[String]) -> Result<bool> {
+fn enters_check(argv: &[String]) -> bool {
     let recipe = argv.get(1).is_some_and(|arg| arg == "check");
-    let mut words = Vec::new();
-    for word in argv {
-        let split = shell_words::split(word)
-            .map_err(|error| anyhow::anyhow!("cannot analyze shell word {word:?}: {error}"))?;
-        words.extend(split);
-    }
+    let words: Vec<String> = argv.iter().flat_map(|word| nested_words(word)).collect();
     let git = words.iter().position(|word| {
         Path::new(word)
             .file_name()
             .is_some_and(|name| name == "git")
     });
     let commit = git.is_some_and(|start| words[start..].iter().any(|word| word == "commit"));
-    Ok(recipe || commit)
+    recipe || commit
+}
+
+// DECISION: D275
+fn nested_words(word: &str) -> Vec<String> {
+    shell_words::split(word).unwrap_or_else(|_| {
+        let parts = word.split(|part: char| part.is_whitespace() || matches!(part, '\'' | '"'));
+        parts.map(str::to_owned).collect()
+    })
 }
 
 pub struct Inspection {
@@ -174,7 +177,7 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         .transpose()?
         .unwrap_or_default();
     Ok(Inspection {
-        check: enters_check(argv)?,
+        check: enters_check(argv),
         written,
         named,
         report: reported,
