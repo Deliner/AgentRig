@@ -37,8 +37,8 @@ chat, and leave undone a change that still waits for the user's `! just approve`
 and `Write`, without a `just write` operation. Do not require a Just wrapper for ordinary file editing.**
 
 Invoke shell operations through the Just recipes grouped under .agentrig/just/. Use `just read -- PROGRAM ...` for
-sandboxed inspection, `just write -- PROGRAM ...` for shell mutations with configured programs and
-`just run NAME -- ...` for catalog commands. Each recipe is a thin adapter directly preceded by a What/Why comment.
+sandboxed inspection, `just write -- PROGRAM ...` for sandboxed shell mutations and `just run NAME -- ...` for catalog
+commands. Each recipe is a thin adapter directly preceded by a What/Why comment.
 
 Choose a cohesive VAC and a falsifiable focused check, edit and correct failures, then inspect and stage only that
 change. When a VAC adds or changes tests, apply testing-discipline. Commit through .agentrig/hooks/pre-commit, which
@@ -51,8 +51,8 @@ tests affected by the whole branch; retain the branch. Never commit directly to 
 
 Before editing Plan, Archive, Backlog, Decisions, Invariants or State (including detail files), read the matching
 edit-* skill. Skills keep one copy in Project/shared/skills, which Codex reads via .agents/skills and Claude Code via
-.claude/skills. Hook routes in .agentrig/hooks.yaml give skill guidance, and a blocking route stops the first
-matching edit, check or commit until its skill is read (D186, D047); for opaque shell writes, apply the skill yourself.
+.claude/skills. Hook routes in .agentrig/hooks.yaml name skills, and a blocking route stops a matching edit, command
+or check until `just skill NAME` has printed its skill in the current context window (D047, D186, D247).
 
 Use edit-backlog to draft new ideas and requirement changes in chat; save the shown version only after explicit user
 agreement. New product outcomes pass through Backlog, which has no priority, to Plan, which holds only selected work.

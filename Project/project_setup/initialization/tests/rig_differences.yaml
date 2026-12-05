@@ -60,19 +60,25 @@
   - [.agentrig, commands.yaml, test, argv, --lib]
   - [.agentrig, commands.yaml, test, argv, '--']
 - reason: >-
+    The rig's tests start sandboxes of their own, which cannot start inside the sandbox of a run; the tests of a new
+    project start none.
+  at:
+  - [.agentrig, commands.yaml, test, own_sandboxes]
+- reason: The rig requires each skill of its memory to be read before the memory changes; init only suggests it.
+  at:
+  - [.agentrig, hooks.yaml, routes, '1', block]
+  - [.agentrig, hooks.yaml, routes, '2', block]
+  - [.agentrig, hooks.yaml, routes, '3', block]
+  - [.agentrig, hooks.yaml, routes, '4', block]
+  - [.agentrig, hooks.yaml, routes, '5', block]
+  - [.agentrig, hooks.yaml, routes, '6', block]
+  - [.agentrig, hooks.yaml, routes, '10', block]
+- reason: >-
     Init runs language checks only for Project changes so a project without sources yet can commit; the rig always has
     its crate and its tests also read the setup itself.
   at:
   - [.agentrig, checks.yaml, rustfmt, include]
   - [.agentrig, checks.yaml, rust-test, include]
-- reason: >-
-    The rig's read and write keep their program lists and purposes until its pinned runtime reads an open command
-    without a program list; this entry goes with that configuration change.
-  at:
-  - [.agentrig, commands.yaml, read, purpose]
-  - [.agentrig, commands.yaml, read, programs]
-  - [.agentrig, commands.yaml, write, purpose]
-  - [.agentrig, commands.yaml, write, programs]
 - reason: The rig maps changed paths to its own test groups.
   at:
   - [.agentrig, checks.yaml, rust-test, affected]

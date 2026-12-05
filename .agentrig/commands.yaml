@@ -1,26 +1,10 @@
 read:
-  purpose: Inspect files and Git history with configured programs
+  purpose: Run any program to inspect files and Git history; it writes nothing
   argv: []
   accepts_args: true
   access: read-only
-  programs:
-    git:
-      subcommands: [status, diff, log, show, rev-parse, branch, ls-files, grep, blame, merge-base, describe, cat-file, ls-tree]
-      deny: [-O, --open-files-in-pager]
-    ls: {}
-    cat: {}
-    head: {}
-    tail: {}
-    wc: {}
-    grep: {}
-    # DECISION: D202
-    rg: {deny: [--pre, --hostname-bin]}
-    sed: {}
-    diff: {}
-    stat: {}
-    find: {deny: [-exec, -ok]}
 write:
-  purpose: Change files and Git state with configured programs
+  purpose: Run any program to change project files, and git to change Git state
   argv: []
   accepts_args: true
   # DECISION: D203
@@ -31,14 +15,6 @@ write:
       # DECISION: D204
       deny: [--exec, -x, --no-verify, -n]
       access: unconfined
-    mkdir: {}
-    cp: {}
-    mv: {}
-    rm: {}
-    touch: {}
-    chmod: {}
-    # DECISION: D198
-    ln: {}
 build:
   purpose: Build the candidate runtime from Project and print its version
   doc: Project/README.md#build
@@ -51,6 +27,7 @@ candidate:
   argv:
   - tooling/worker/build
   accepts_args: true
+  own_sandboxes: true
 lint:
   purpose: Lint the repository with the candidate runtime
   doc: Project/README.md#lint
@@ -66,6 +43,7 @@ propose-pin:
   doc: tooling/distribution/README.md
   argv: [.agentrig/bin/agentrig, propose-pin]
   accepts_args: true
+  own_sandboxes: true
 release:
   purpose: Build and assemble portable release artifacts
   doc: tooling/distribution/RELEASE.md
@@ -92,6 +70,7 @@ test:
   - --
   # DECISION: D202
   accepts_args: operands
+  own_sandboxes: true
   output:
     success: {matching: ["test result:"]}
     failure: {matching: [FAILED, panicked, "error", "test result:"]}
