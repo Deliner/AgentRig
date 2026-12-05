@@ -1,8 +1,9 @@
 // DECISION: D218
-use crate::command_runner;
-use crate::project_config::Context;
+use crate::command_runner::catalog_commands;
 use crate::shared::atomic_files::Overlay;
 use crate::shared::console;
+use crate::shared::paths::globs;
+use crate::shared::project_model::Context;
 use crate::shared::vcs::{Repository, Revisions};
 use anyhow::{Context as _, Result, ensure};
 use std::path::Path;
@@ -61,7 +62,7 @@ pub(super) fn install_revision(context: &Context, revision: &str) -> Result<()> 
     let Some(installer) = context.config.git.install.as_deref() else {
         return Ok(());
     };
-    let code = command_runner::run(context, installer, &[revision.to_owned()])?;
+    let code = catalog_commands::run(context, installer, &[revision.to_owned()])?;
     ensure!(
         code == 0,
         "installing {revision} failed with exit code {code}; the pin is unchanged"
@@ -94,7 +95,7 @@ pub(super) fn sources(
     repository: &Repository<'_>,
     revisions: Revisions<'_>,
 ) -> Result<Vec<String>> {
-    let sources = context.config.paths.source_matcher()?;
+    let sources = globs(&context.config.paths.sources)?;
     Ok(repository
         .changed_paths(revisions)?
         .into_iter()

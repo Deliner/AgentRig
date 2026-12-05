@@ -1,5 +1,5 @@
 use crate::project_setup::init;
-use crate::shared::testing::{invoke, repository};
+use crate::shared::testing::tests::{invoke, repository};
 use serde_json::Value;
 use std::{
     fs,

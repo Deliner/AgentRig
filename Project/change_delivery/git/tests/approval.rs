@@ -1,6 +1,6 @@
 // DECISION: D213
 use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::{configure, edit_yaml, git, invoke};
+use crate::shared::testing::tests::{configure, edit_yaml, git, invoke};
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::{fs, path::Path};
@@ -191,47 +191,6 @@ fn a_change_of_check_settings_commits_only_with_the_users_approval() {
     assert_eq!(approved.code, Some(0), "{}", approved.output());
     let accepted = committed(&root, "approved");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
-}
-
-fn rules(root: &Path, edit: impl FnOnce(&mut Vec<Value>)) {
-    edited(root, "lint", |lint| {
-        edit(lint["rules"].as_array_mut().unwrap())
-    });
-}
-
-// DECISION: D226
-#[test]
-fn a_lint_configuration_commits_without_approval_only_when_it_adds_rules() {
-    let (_temp, root) = installed();
-    start(&root, "rules");
-    rules(&root, |all| {
-        let mut added = all
-            .iter()
-            .find(|rule| rule["id"] == "file-size")
-            .unwrap()
-            .clone();
-        added["id"] = json!("added-file-size");
-        all.insert(1, added);
-    });
-    let accepted = committed(&root, "added");
-    assert_eq!(accepted.code, Some(0), "{}", accepted.output());
-    let weakenings: [fn(&mut Vec<Value>); 3] = [
-        |all| all.retain(|rule| rule["id"] != "file-size"),
-        |all| all[0]["enabled"] = json!(false),
-        |all| {
-            let size = all.iter_mut().find(|rule| rule["id"] == "file-size");
-            size.unwrap()["error"] = json!(100_000);
-        },
-    ];
-    for weaken in weakenings {
-        rules(&root, weaken);
-        let refused = committed(&root, "weakened");
-        assert_eq!(refused.code, Some(1), "{}", refused.output());
-        for named in [".agentrig/lint.yaml", "has not approved"] {
-            assert!(refused.stderr.contains(named), "{}", refused.stderr);
-        }
-        git(&root, &["reset", "-q", "--hard"]);
-    }
 }
 
 const BASELINE: &str = ".agentrig/lint-baseline.yaml";

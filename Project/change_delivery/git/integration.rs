@@ -1,11 +1,12 @@
 // DECISION: D010
 use super::state::State;
-use crate::project_config::Context as ProjectContext;
-use crate::shared::vcs::{Repository, Revisions, Settings};
+use crate::shared::project_model::Context as ProjectContext;
+use crate::shared::project_model::Git;
+use crate::shared::vcs::{Repository, Revisions};
 use anyhow::{Context, Result, ensure};
 
 // DECISION: D194
-pub(super) fn start(repository: &Repository, settings: &Settings, name: &str) -> Result<String> {
+pub(super) fn start(repository: &Repository, settings: &Git, name: &str) -> Result<String> {
     ensure!(
         !name.is_empty() && !name.starts_with('-'),
         "feature name required"
@@ -80,7 +81,7 @@ fn rebase_divergent(
     Ok(0)
 }
 
-fn select_base(repository: &Repository, settings: &Settings, feature: &str) -> Result<()> {
+fn select_base(repository: &Repository, settings: &Git, feature: &str) -> Result<()> {
     let base = repository.resolve(&settings.base)?;
     switch_or_restore_head(repository, &settings.base)?;
     let unchanged = repository.resolve(&settings.base)? == base

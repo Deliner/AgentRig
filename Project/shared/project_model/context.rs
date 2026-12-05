@@ -1,0 +1,20 @@
+use super::calling_agent::Caller;
+use super::config::Config;
+use super::protection::Protection;
+use std::path::PathBuf;
+
+pub struct Context {
+    pub root: PathBuf,
+    pub config: Config,
+    pub runtime: PathBuf,
+    pub cargo_target: Option<PathBuf>,
+    pub caller: Caller,
+    pub protection: Protection,
+}
+impl Context {
+    pub fn protection_skill(&self) -> String {
+        let skills = &self.config.paths.skills;
+        self.caller
+            .skill(&format!("{skills}/propose-protected-change/SKILL.md"))
+    }
+}

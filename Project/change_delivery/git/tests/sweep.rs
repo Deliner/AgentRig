@@ -1,6 +1,6 @@
 // DECISION: D233
 use super::{approve_commands, commit, installed, start};
-use crate::shared::testing::{Run, configure, git, git_run, invoke, run, runtime};
+use crate::shared::testing::tests::{Run, configure, git, git_run, invoke, run, runtime};
 use serde_json::Value;
 use std::{
     fs::{self, Permissions},

@@ -1,7 +1,7 @@
 // DECISION: D191
 use super::{STATE, commit, installed, merge, read, start};
 use crate::project_memory::state_template;
-use crate::shared::testing::{git, invoke};
+use crate::shared::testing::tests::{git, invoke};
 use std::fs;
 
 #[test]

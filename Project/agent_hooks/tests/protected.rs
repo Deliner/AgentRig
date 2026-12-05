@@ -1,7 +1,7 @@
 // DECISION: D213
 // DECISION: D214
 use super::{edit, hook, project, reason, shell};
-use crate::shared::testing::configure;
+use crate::shared::testing::tests::configure;
 use serde_json::{Value, json};
 use std::path::Path;
 

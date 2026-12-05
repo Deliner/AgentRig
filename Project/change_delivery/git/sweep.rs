@@ -1,9 +1,12 @@
 // DECISION: D233
+use super::removal::{Removal, remove_ignored};
 use super::{approval, compaction, proposal};
-use crate::command_runner::{finished_runs, jobs_directory};
-use crate::project_config::Context;
+use crate::command_runner::jobs;
 use crate::shared::console;
-use crate::shared::vcs::{Removal, Repository, remove_ignored};
+use crate::shared::fs_with_context as fs;
+use crate::shared::paths::globs;
+use crate::shared::project_model::Context;
+use crate::shared::vcs::Repository;
 use anyhow::Result;
 use globset::GlobSet;
 use std::{
@@ -52,11 +55,11 @@ struct Plan {
 
 impl Plan {
     fn of(context: &Context, repository: &Repository<'_>) -> Result<Self> {
-        let runtime = context.path(&context.config.paths.runtime)?;
-        let jobs = jobs_directory(&runtime);
+        let runtime = fs::relative(&context.root, &context.config.paths.runtime)?;
+        let jobs = jobs::directory(&runtime);
         let paths = vec![
             approval::record_path(context)?,
-            context.mode_record()?,
+            crate::project_config::runtime_records::mode_record(context)?,
             proposal::mirror(context)?,
             compaction::location(context)?,
             jobs.clone(),
@@ -65,7 +68,7 @@ impl Plan {
             root: context.root.clone(),
             paths,
             revision: pinned(context, repository)?,
-            patterns: context.config.keep_matcher()?,
+            patterns: globs(&context.config.git.keep)?,
         };
         let entries: Vec<PathBuf> = repository
             .ignored()?
@@ -74,7 +77,7 @@ impl Plan {
             .collect();
         Ok(Self {
             kept,
-            runs: finished_runs(&runtime)?,
+            runs: jobs::finished(&runtime)?,
             jobs,
             entries,
         })

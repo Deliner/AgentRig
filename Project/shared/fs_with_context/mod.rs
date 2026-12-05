@@ -1,5 +1,7 @@
 // DECISION: D106
+mod contained;
 mod path_errors;
+mod symlinks;
 #[cfg(test)]
 mod tests;
 
@@ -7,13 +9,16 @@ use path_errors::at;
 use std::{
     ffi::OsStr,
     fs::{DirEntry, Metadata},
-    path::{Path, PathBuf},
+    io::{BufRead, BufReader, Read},
+    path::Path,
     time::SystemTime,
 };
 
+pub use contained::{relative, rooted};
 pub use path_errors::{Error, Result, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;
+pub use symlinks::{canonicalize, read_link, resolve, symlink_metadata};
 
 pub fn read(path: impl AsRef<Path>) -> Result<Vec<u8>> {
     at("read", path.as_ref(), std::fs::read(&path))
@@ -21,6 +26,13 @@ pub fn read(path: impl AsRef<Path>) -> Result<Vec<u8>> {
 
 pub fn read_to_string(path: impl AsRef<Path>) -> Result<String> {
     at("read", path.as_ref(), std::fs::read_to_string(&path))
+}
+
+pub fn first_line(path: impl AsRef<Path>, limit: u64) -> Result<Vec<u8>> {
+    let mut line = Vec::new();
+    let mut start = BufReader::new(open(&path)?.take(limit));
+    at("read", path.as_ref(), start.read_until(b'\n', &mut line))?;
+    Ok(line)
 }
 
 pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> Result<()> {
@@ -88,18 +100,6 @@ pub fn file_metadata(file: &File, path: impl AsRef<Path>) -> Result<Metadata> {
 
 pub fn try_exists(path: impl AsRef<Path>) -> Result<bool> {
     at("inspect", path.as_ref(), path.as_ref().try_exists())
-}
-
-pub fn symlink_metadata(path: impl AsRef<Path>) -> Result<Metadata> {
-    at("inspect", path.as_ref(), std::fs::symlink_metadata(&path))
-}
-
-pub fn read_link(path: impl AsRef<Path>) -> Result<PathBuf> {
-    at("read link", path.as_ref(), std::fs::read_link(&path))
-}
-
-pub fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf> {
-    at("resolve", path.as_ref(), std::fs::canonicalize(&path))
 }
 
 pub fn set_permissions(path: impl AsRef<Path>, permissions: Permissions) -> Result<()> {

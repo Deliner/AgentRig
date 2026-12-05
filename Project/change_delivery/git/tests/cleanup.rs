@@ -1,5 +1,5 @@
 use super::{approve_commands, commit, installed, start};
-use crate::shared::testing::{Run, hermetic, invoke, run, runtime, worker};
+use crate::shared::testing::tests::{Run, hermetic, invoke, run, runtime, worker};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader},

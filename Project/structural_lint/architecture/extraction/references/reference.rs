@@ -9,6 +9,8 @@ pub struct References {
     pub rust_macros: Vec<RustItem>,
     pub rust_generated: Vec<Vec<String>>,
     pub propagated_calls: Vec<PropagatedCall>,
+    // DECISION: D258
+    pub declares_only: bool,
 }
 
 // DECISION: D125

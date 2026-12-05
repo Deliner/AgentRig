@@ -1,6 +1,7 @@
 // DECISION: D179
 use crate::shared::console;
-use crate::shared::vcs::{Repository, Settings};
+use crate::shared::project_model::Git;
+use crate::shared::vcs::Repository;
 use anyhow::Result;
 
 #[derive(Clone, Copy)]
@@ -44,7 +45,7 @@ impl Push<'_> {
     }
 }
 
-pub(super) fn merged(repository: &Repository<'_>, settings: &Settings, feature: &str) -> i32 {
+pub(super) fn merged(repository: &Repository<'_>, settings: &Git, feature: &str) -> i32 {
     let Some(remote) = settings.remote.as_deref() else {
         return 0;
     };
@@ -76,7 +77,7 @@ pub(super) fn merged(repository: &Repository<'_>, settings: &Settings, feature: 
     i32::from(failed)
 }
 
-pub(super) fn committed(repository: &Repository<'_>, settings: &Settings) -> Result<i32> {
+pub(super) fn committed(repository: &Repository<'_>, settings: &Git) -> Result<i32> {
     let Some(remote) = settings.remote.as_deref() else {
         return Ok(0);
     };

@@ -3,7 +3,7 @@
 // DECISION: D240
 use super::{initialized, lint, text};
 use crate::project_setup::init;
-use crate::shared::testing::{invoke, repository, snapshot, write};
+use crate::shared::testing::tests::{invoke, repository, snapshot, write};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::{

@@ -1,12 +1,16 @@
 // DECISION: D020
 
+use agentrig::agent_hooks;
 use agentrig::cli_dispatch::{commands::Command, dispatch};
-use agentrig::shared::calling_agent::{Agent, Caller};
+use agentrig::command_runner::catalog_commands;
 use agentrig::shared::console;
 use agentrig::shared::diagnostics;
+use agentrig::shared::fs_with_context as fs;
+use agentrig::shared::project_model::{Agent, Caller};
 use agentrig::shared::shared_options::take_option;
-use agentrig::structural_lint::Location;
-use agentrig::{agent_hooks, command_runner, project_config, structural_lint};
+use agentrig::structural_lint::clippy::Clippy;
+use agentrig::structural_lint::reporting;
+use agentrig::structural_lint::rule_evaluation::{Location, Mode};
 use anyhow::{Result, bail};
 use serde_json::Value;
 use std::{
@@ -37,15 +41,18 @@ fn run() -> Result<i32> {
         "lint" | "lint-config-check" | "lint-explain" | "lint-edges" | "lint-tree" => {
             run_lint(&root, &mut args, &command)
         }
-        "lint-rules" | "lint-rule" => structural_lint::discovery(&command, &args),
-        "lint-structure" => structural_lint::lint_structure(&args),
+        "lint-rules" | "lint-rule" => reporting::discovery(&command, &args),
+        "lint-structure" => reporting::lint_structure(&args),
         _ => bail!("unknown command {command:?}; run agentrig --help for the command table"),
     }
 }
 fn immediate(command: &str) -> Option<Result<i32>> {
     Some(match command {
         "--version" => {
-            console::stdout(format!("agentrig {}", project_config::VERSION));
+            console::stdout(format!(
+                "agentrig {}",
+                agentrig::shared::project_model::VERSION
+            ));
             Ok(0)
         }
         "--help" => {
@@ -62,7 +69,7 @@ fn project_root(args: &mut Vec<String>, command: &str) -> Result<PathBuf> {
     };
     let initializing = command == "init";
     if initializing {
-        return agentrig::shared::paths::resolve(&env::current_dir()?.join(root));
+        return agentrig::shared::fs_with_context::resolve(&env::current_dir()?.join(root));
     }
     Ok(agentrig::shared::fs_with_context::canonicalize(&root)?)
 }
@@ -99,22 +106,24 @@ struct Settings {
 }
 // DECISION: D239
 struct RustProject {
-    context: project_config::Context,
+    context: agentrig::shared::project_model::Context,
     manifest: PathBuf,
 }
 impl RustProject {
-    fn of(context: project_config::Context) -> Result<Option<Self>> {
-        let manifest = context.manifest()?;
+    fn of(context: agentrig::shared::project_model::Context) -> Result<Option<Self>> {
+        let configured = context.config.rust.manifest.as_deref();
+        let resolve = |path| fs::relative(&context.root, path);
+        let manifest = configured.map(resolve).transpose()?;
         Ok(manifest.map(|manifest| Self { context, manifest }))
     }
 }
 fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
     let explicit = take_option(args, "--config")?;
     // DECISION: D143
-    let inspection = structural_lint::inspection(command);
+    let inspection = reporting::inspection(command);
     let reported = inspection.is_none();
     // DECISION: D188
-    let caller = diagnostics::caller(root, Agent::calling());
+    let caller = diagnostics::guidance::caller(root, Agent::calling());
     let settings = match settings(root, explicit, command) {
         Ok(settings) => settings,
         Err(error) if reported => return unresolved(&caller, command, args, error),
@@ -128,25 +137,25 @@ fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
         return inspect(location, args);
     }
     let Some(rust) = &settings.rust else {
-        let mode = structural_lint::Mode::of(command);
-        return structural_lint::execute(location, &caller, args, mode);
+        let mode = Mode::of(command);
+        return reporting::execute(location, &caller, args, mode);
     };
-    let launch = |argv: &[String]| command_runner::output(&rust.context, argv);
-    let clippy = Some(structural_lint::Clippy {
+    let launch = |argv: &[String]| catalog_commands::output(&rust.context, argv);
+    let clippy = Some(Clippy {
         manifest: &rust.manifest,
         skills: Path::new(&rust.context.config.paths.skills),
         launch: &launch,
     });
-    let mode = structural_lint::Mode::Lint { clippy };
-    structural_lint::execute(location, &caller, args, mode)
+    let mode = Mode::Lint { clippy };
+    reporting::execute(location, &caller, args, mode)
 }
 fn settings(root: &Path, explicit: Option<String>, command: &str) -> Result<Settings> {
-    let configured = root.join(project_config::FILE).is_file();
+    let configured = root.join(agentrig::shared::project_model::FILE).is_file();
     let linted = command == "lint";
     let needed = explicit.is_none() || linted;
     let loaded = configured && needed;
     let context = loaded
-        .then(|| project_config::Context::load(root))
+        .then(|| agentrig::project_config::settings_load::load(root))
         .transpose()?;
     let lint = match (explicit, &context) {
         (Some(path), _) => root.join(path),
@@ -168,25 +177,25 @@ fn unresolved(
     let invocation: Vec<String> = std::iter::once(command.to_owned())
         .chain(args.iter().cloned())
         .collect();
-    let path = caller.root.join(project_config::FILE);
+    let path = caller.root.join(agentrig::shared::project_model::FILE);
     let location = Location {
         root: &caller.root,
         config: &path,
     };
-    structural_lint::failure(location, caller, error, &invocation)
+    reporting::failure(location, caller, error, &invocation)
 }
-fn project_lint(context: &project_config::Context) -> Result<PathBuf> {
+fn project_lint(context: &agentrig::shared::project_model::Context) -> Result<PathBuf> {
     anyhow::ensure!(
         context.config.capabilities.lint,
         "capabilities.lint is disabled"
     );
-    context.path(&context.config.paths.lint)
+    fs::relative(&context.root, &context.config.paths.lint)
 }
 fn main() {
     let code = match run() {
         Ok(code) => code,
         Err(error) => {
-            console::stderr(diagnostics::failure(&error));
+            console::stderr(diagnostics::guidance::failure(&error));
             2
         }
     };

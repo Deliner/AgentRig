@@ -1,11 +1,7 @@
-purpose: Represent actionable findings, validate their skill references and render diagnostic guidance with reproducible rerun commands
-type: flat
-dependents: 12
+purpose: Group the skill demands, repair guidance and rerun commands that diagnostics are told with
 files:
-  mod.rs: Command failure recovery instructions built from guidance and the rerun command
-  actionable_findings.rs: Serializable lint findings and their text rendering grouped by shared cause
-  guidance.rs: Shared guidance formatting and the repair skill a failure names
-  rerun_command.rs: Reproducible rerun commands from the invocation and the running executable
-  skill_demand.rs: The explanation every demand to read a skill gives, with the skill's description and its command
-  skill_refs.rs: Project skills by name, their text and validation that configured guidance references a SKILL.md
-directories: {}
+  mod.rs: Declare the diagnostic capabilities
+directories:
+  guidance: Render one line of repair guidance with the configured skill and the message of a failed command
+  named_skills: Resolve and validate project skills by name and explain every demand to read one
+  rerun_command: Reproduce the running command as text from its invocation and the running executable

@@ -1,5 +1,4 @@
 use crate::shared::fs_with_context as fs;
-use crate::structural_lint::CargoLayout;
 use anyhow::{Context, Result, ensure};
 use std::path::{Path, PathBuf};
 
@@ -22,8 +21,8 @@ impl Settings {
 }
 
 // DECISION: D154
-pub fn settings(root: &Path, rust: &CargoLayout) -> Result<Settings> {
-    let manifest = root.join(&rust.manifest);
+pub fn settings(root: &Path, manifest: &str) -> Result<Settings> {
+    let manifest = root.join(manifest);
     let directory = manifest
         .parent()
         .context("Cargo manifest has no directory")?;

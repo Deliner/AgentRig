@@ -1,5 +1,6 @@
-use super::record::{Code, Measurement, text};
+use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
+use crate::structural_lint::source_reading::{Code, text};
 use tree_sitter::Node;
 
 // DECISION: D061

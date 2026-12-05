@@ -3,8 +3,8 @@
 // DECISION: D236
 // DECISION: D245
 use super::{cards::PLAN, format, invariant_history, revision_memory::Snapshot, source::Sources};
-use crate::project_config::Context;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result, ensure};
 use std::{
@@ -68,7 +68,10 @@ fn revisions(
         }
     };
     let fork = match tip {
-        Some(tip) => repository.fork(&context.config.git, &tip)?,
+        Some(tip) => repository.fork(crate::shared::vcs::Revisions {
+            from: &context.config.git.base,
+            to: &tip,
+        })?,
         None => None,
     };
     Ok(Revisions { parents, fork })
@@ -85,7 +88,7 @@ fn check_revision(context: &Context, prior: &mut Snapshot<'_>) -> Result<Vec<Str
         let detail = prior.text(path)?;
         details.push(detail.with_context(|| format!("cannot read committed memory {path}"))?);
     }
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let current = format::table(&memory.join("Decisions.md"), format::Catalog::Decisions)?;
     let mut kept = Vec::new();
     for (old, detail) in rows.into_iter().zip(details) {

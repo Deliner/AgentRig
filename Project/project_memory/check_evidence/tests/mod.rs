@@ -1,6 +1,6 @@
 use super::resume;
-use crate::project_config::Context;
-use crate::shared::testing::{
+use crate::shared::project_model::Context;
+use crate::shared::testing::tests::{
     checked_repository, configure, git, hermetic, invoke, run, runtime, snapshot,
 };
 use serde_json::Value;
@@ -16,7 +16,7 @@ use std::{
 const REPEATED: &str = "Repeated check failure";
 
 fn checks(root: &Path) -> Value {
-    resume(&Context::load(root).unwrap())
+    resume(&crate::project_config::settings_load::load(root).unwrap())
 }
 
 fn command(root: &Path, script: &str) {

@@ -9,14 +9,17 @@ mod mode;
 mod pin;
 mod proposal;
 mod push;
+mod removal;
 mod state;
 mod sweep;
 #[cfg(test)]
 mod tests;
 use super::gate;
-use crate::command_runner::{self, CATALOG_ROOT, catalog_run};
-use crate::project_config::{Context, Mode};
+use crate::command_runner::jobs;
+use crate::command_runner::sandbox::{CATALOG_ROOT, catalog_run};
 use crate::shared::console;
+use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::{Context, Mode};
 use crate::shared::vcs::{Revisions, git_context as git};
 use anyhow::{Result, ensure};
 pub use approval::{Guarded, approve, record as record_approval};
@@ -76,7 +79,7 @@ pub fn push(context: &Context) -> Result<i32> {
 
 // DECISION: D246
 pub fn propose_pin(context: &Context, reference: &str) -> Result<i32> {
-    match context.mode()? {
+    match crate::project_config::runtime_records::mode(context)? {
         Mode::Master => mode::pin(context, reference, || checked(context)),
         Mode::Slave => pin::propose(context, reference),
     }
@@ -98,17 +101,19 @@ fn execute_vcs(repository: &crate::shared::vcs::Repository<'_>, args: &[&str]) -
     let mut command = repository.command(args);
     // DECISION: D204
     command.env_remove(CATALOG_ROOT);
-    command_runner::streamed(&mut command)
+    jobs::streamed(&mut command)
 }
 
 fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {
-    let identified = command_runner::job_owner().is_some();
+    let identified = jobs::owner().is_some();
     let anonymous = !identified;
     if anonymous {
         return Ok(0);
     }
-    let result =
-        command_runner::clean_jobs(&context.path(&context.config.paths.runtime)?, Some(feature));
+    let result = jobs::clean_jobs(
+        &fs::relative(&context.root, &context.config.paths.runtime)?,
+        Some(feature),
+    );
     match result {
         Ok(report) => {
             let failed = report["errors"]
@@ -162,10 +167,10 @@ pub fn guard_reference(root: &Path, phase: &str) -> Result<i32> {
     if no_validation_needed {
         return Ok(0);
     }
-    let context = Context::load(root)?;
+    let context = crate::project_config::settings_load::load(root)?;
     prepared_references(&context.root, &context.config.git)
 }
-fn prepared_references(root: &Path, settings: &crate::shared::vcs::Settings) -> Result<i32> {
+fn prepared_references(root: &Path, settings: &crate::shared::project_model::Git) -> Result<i32> {
     let catalog = catalog_run(root)?;
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

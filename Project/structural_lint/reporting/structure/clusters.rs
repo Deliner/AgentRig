@@ -1,4 +1,4 @@
-use crate::structural_lint::languages::{Code, in_test_context, text};
+use crate::structural_lint::source_reading::{Code, in_test_context, text};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 

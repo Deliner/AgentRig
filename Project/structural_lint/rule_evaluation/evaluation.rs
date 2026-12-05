@@ -2,17 +2,16 @@ use super::file_measures::{structural_measurements, syntax_analyses};
 use super::findings::{finding, mixed_junction, syntax_error};
 use super::foreign_code::Declared;
 use super::lifting;
-use crate::shared::diagnostics::Diagnostic;
-use crate::shared::fs_with_context as fs;
+use super::program_languages::foreign_programs;
 use crate::shared::paths::globs;
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture;
-use crate::structural_lint::languages::{self, program_language};
+use crate::structural_lint::languages;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind, Reference, Settings, Structure};
 use crate::structural_lint::rule_set::{capabilities, lint_config};
-use crate::structural_lint::targeting::{file_discovery, lint_targets};
+use crate::structural_lint::targeting::{file_discovery, inventory::Inventory, lint_targets};
 use anyhow::{Context, Result};
 use std::collections::{BTreeSet, HashMap, hash_map::Entry};
-use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 struct Evaluation<'a> {
@@ -28,11 +27,8 @@ struct Evaluation<'a> {
     dependency_rules: Vec<DependencyRule<'a>>,
     edges: architecture::Edges,
 }
-type DependencyCheck = fn(
-    &lint_config::Rule,
-    &architecture::Edges,
-    &file_discovery::Inventory,
-) -> Result<Vec<Diagnostic>>;
+type DependencyCheck =
+    fn(&lint_config::Rule, &architecture::Edges, &Inventory) -> Result<Vec<Diagnostic>>;
 struct DependencyRule<'a> {
     rule: &'a lint_config::Rule,
     check: DependencyCheck,
@@ -82,7 +78,7 @@ impl<'a> Evaluation<'a> {
         &mut self,
         root: &Path,
         rule: &'a lint_config::Rule,
-        inventory: &file_discovery::Inventory,
+        inventory: &Inventory,
     ) -> Result<()> {
         match rule.kind {
             Kind::Reference(Reference::Comment) => self.comment_rules.push(rule),
@@ -116,11 +112,7 @@ impl<'a> Evaluation<'a> {
         self.dependency_rules.push(DependencyRule { rule, check });
     }
     // DECISION: D225
-    fn measure_deferred(
-        &mut self,
-        root: &Path,
-        inventory: &file_discovery::Inventory,
-    ) -> Result<()> {
+    fn measure_deferred(&mut self, root: &Path, inventory: &Inventory) -> Result<()> {
         for DependencyRule { rule, check } in std::mem::take(&mut self.dependency_rules) {
             let found = check(rule, &self.edges, inventory)?;
             self.output.extend(found);
@@ -155,43 +147,10 @@ fn repeated(rule: &lint_config::Rule, output: &mut Vec<Diagnostic>, start: usize
         }
     }
 }
-// DECISION: D198
-fn foreign_programs(
-    root: &Path,
-    rule: &lint_config::Rule,
-    inventory: &file_discovery::Inventory,
-) -> Result<Vec<Diagnostic>> {
-    let allowed = rule.allowed_languages.as_deref().unwrap_or_default();
-    let list = allowed.join(", ");
-    let mut found = Vec::new();
-    for selected in lint_targets::select(rule, inventory)? {
-        let path = root.join(selected.path);
-        let Some(name) = program_language(&path, || first_line(&path))? else {
-            continue;
-        };
-        let foreign = !allowed.iter().any(|allowed_name| allowed_name == name);
-        if foreign {
-            let reported = finding(rule, &selected, 1)?;
-            let mut item = reported.context("program-language reports at its level")?;
-            item.message = format!(
-                "{name} program; allowed languages: {list}; rewrite it in an allowed language"
-            );
-            found.push(item);
-        }
-    }
-    Ok(found)
-}
-fn first_line(path: &Path) -> Result<Vec<u8>> {
-    let mut line = Vec::new();
-    BufReader::new(fs::open(path)?.take(SHEBANG_BYTES))
-        .read_until(b'\n', &mut line)
-        .with_context(|| format!("read the first line of {}", path.display()))?;
-    Ok(line)
-}
 fn scalar_findings(
     root: &Path,
     rule: &lint_config::Rule,
-    inventory: &file_discovery::Inventory,
+    inventory: &Inventory,
     evaluation: &mut Evaluation<'_>,
 ) -> Result<()> {
     let targets = lint_targets::select(rule, inventory)?;
@@ -242,8 +201,6 @@ fn syntax_rule_findings(
     }
     Ok(())
 }
-// DECISION: D198
-const SHEBANG_BYTES: u64 = 256;
 fn syntax_findings(
     rule: &lint_config::Rule,
     selected: &lint_targets::Selected<'_>,

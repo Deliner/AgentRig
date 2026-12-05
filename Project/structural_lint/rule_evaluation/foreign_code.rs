@@ -1,7 +1,7 @@
 use crate::shared::fs_with_context as fs;
 use crate::structural_lint::architecture::{Python, Target};
-use crate::structural_lint::languages::{Imported, Project, PythonImport, Source};
 use crate::structural_lint::rule_identities::Settings;
+use crate::structural_lint::source_reading::{Imported, Project, PythonImport, Source};
 use std::path::Path;
 
 // DECISION: D229

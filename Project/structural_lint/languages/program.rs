@@ -2,6 +2,8 @@
 use anyhow::Result;
 use std::path::Path;
 
+pub const SHEBANG_BYTES: u64 = 256;
+
 struct Language {
     name: &'static str,
     extensions: &'static [&'static str],

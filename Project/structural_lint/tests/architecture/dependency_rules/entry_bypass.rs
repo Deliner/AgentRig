@@ -3,7 +3,7 @@ use super::measured::measured;
 use crate::structural_lint::tests::architecture::coupling::edges;
 use crate::structural_lint::tests::architecture::{Consumer, Language};
 use serde_json::Value;
-use std::{collections::BTreeSet, fs};
+use std::collections::BTreeSet;
 
 const RULE: &str = "entry-bypass";
 
@@ -68,43 +68,7 @@ const PYTHON_LAYERS: [(&str, &str); 10] = [
     ),
 ];
 
-const RUST_SHARED: [(&str, &str); 6] = [
-    ("src/lib.rs", "pub mod shared;\npub mod user;\n"),
-    ("src/shared/mod.rs", "pub mod paths;\npub mod x;\n"),
-    ("src/shared/x.rs", "pub fn x() -> i32 { 1 }\n"),
-    (
-        "src/shared/paths/mod.rs",
-        "pub mod glob_patterns;\npub fn path() -> i32 { 2 }\n",
-    ),
-    (
-        "src/shared/paths/glob_patterns.rs",
-        "pub fn glob() -> i32 { 3 }\n",
-    ),
-    (
-        "src/user/mod.rs",
-        "pub fn user() -> i32 {\n    crate::shared::x::x()\n        + crate::shared::paths::path()\n        + crate::shared::paths::glob_patterns::glob()\n}\n",
-    ),
-];
-
-const PYTHON_SHARED: [(&str, &str); 6] = [
-    ("src/shared/__init__.py", ""),
-    ("src/shared/x.py", "def x():\n    return 1\n"),
-    (
-        "src/shared/paths/__init__.py",
-        "def path():\n    return 2\n",
-    ),
-    (
-        "src/shared/paths/glob_patterns.py",
-        "def glob():\n    return 3\n",
-    ),
-    ("src/user/__init__.py", ""),
-    (
-        "src/user/run.py",
-        "from shared.x import x\nfrom shared.paths import path\nfrom shared.paths.glob_patterns import glob\n",
-    ),
-];
-
-fn found(consumer: &Consumer) -> Vec<String> {
+pub fn found(consumer: &Consumer) -> Vec<String> {
     let found = consumer.lint().into_iter().filter(|item| item.rule == RULE);
     let mut found: Vec<String> = found
         .map(|item| {
@@ -122,15 +86,9 @@ fn found(consumer: &Consumer) -> Vec<String> {
     found
 }
 
-fn past(source: &str, target: &str, entry: &str) -> String {
+pub fn past(source: &str, target: &str, entry: &str) -> String {
     let directory = entry.rsplit_once('/').unwrap().0;
     format!("{source} uses {target} inside {directory} past its entry {entry}")
-}
-
-fn group(consumer: &Consumer, directory: &str) {
-    let path = consumer.root.join(directory).join("architecture.yaml");
-    let contract = fs::read_to_string(&path).unwrap();
-    fs::write(path, contract + "group: true\n").unwrap();
 }
 
 #[test]
@@ -169,40 +127,6 @@ fn a_use_inside_another_directory_goes_through_the_entry_of_the_topmost_one() {
         ];
         expected.sort();
         assert_eq!(found(&measured(language, RULE, files)), expected);
-    }
-}
-
-#[test]
-fn a_group_has_no_boundary_of_its_own_while_each_of_its_directories_has_one() {
-    let cases = [
-        (
-            Language::Rust,
-            &RUST_SHARED[..],
-            ["mod.rs", "rs", "src/user/mod.rs"],
-            2,
-        ),
-        (
-            Language::Python,
-            &PYTHON_SHARED[..],
-            ["__init__.py", "py", "src/user/run.py"],
-            1,
-        ),
-    ];
-    for (language, files, [entry, extension, source], first) in cases {
-        let x = format!("src/shared/x.{extension}");
-        let paths = format!("src/shared/paths/{entry}");
-        let glob = format!("src/shared/paths/glob_patterns.{extension}");
-        let shared = format!("src/shared/{entry}");
-        let consumer = measured(language, RULE, files);
-        let line = |offset: usize| format!("{source}:{}", first + offset);
-        let closed = [
-            past(&line(0), &x, &shared),
-            past(&line(1), &paths, &shared),
-            past(&line(2), &glob, &shared),
-        ];
-        assert_eq!(found(&consumer), closed);
-        group(&consumer, "src/shared");
-        assert_eq!(found(&consumer), [past(&line(2), &glob, &paths)]);
     }
 }
 

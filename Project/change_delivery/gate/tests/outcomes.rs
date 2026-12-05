@@ -1,5 +1,5 @@
 use super::{gated, large, stage_an_oversized_source};
-use crate::shared::testing::{FAIL, GATE, REPAIR, git, invoke, project, rerun, write};
+use crate::shared::testing::tests::{FAIL, GATE, REPAIR, git, invoke, project, rerun, write};
 use std::fs;
 
 const CANDIDATE: &str = "- id: candidate-lint

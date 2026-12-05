@@ -1,5 +1,4 @@
 purpose: Detect Rust resources, locks, process-global state and wrapped values whose lifetime or access bypasses an owner
-type: flat
 files:
   mod.rs: Dispatch files, statics, macro invocations, calls, functions, generic types, blocks and let bindings to the ownership detectors, and calls re-parsed from macro bodies
   exposed_guard.rs: Rust fn with a visibility modifier whose return type contains a lock guard or RefCell borrow, lacking a reference on the line above

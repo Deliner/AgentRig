@@ -1,5 +1,5 @@
 use super::consumer::{append, committed};
-use crate::shared::testing::{git, invoke};
+use crate::shared::testing::tests::{git, invoke};
 use std::{fs, path::Path};
 
 const EMPTY_INDEX: &str = "# Decisions\n\n| ID | Decision | Applies in |\n";

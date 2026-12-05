@@ -1,6 +1,6 @@
 // DECISION: D230
-use crate::project_config::Context;
 use crate::shared::atomic_files::{load_json, save_json, save_json_creating_parent};
+use crate::shared::project_model::Context;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,7 @@ const RECORD: &str = "compaction";
 const INSTRUCTION: &str = include_str!("compaction.txt");
 
 pub(super) fn location(context: &Context) -> Result<PathBuf> {
-    Ok(context.records()?.join(RECORD))
+    Ok(crate::project_config::runtime_records::records(context)?.join(RECORD))
 }
 
 fn required(location: &Path) -> Result<bool> {

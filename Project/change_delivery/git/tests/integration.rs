@@ -1,7 +1,7 @@
 // DECISION: D010
 // DECISION: D012
 use super::{DECISION, STATE, approve_commands, commit, installed, merge, read, start};
-use crate::shared::testing::{describe_state, git, git_run, invoke, run, runtime};
+use crate::shared::testing::tests::{describe_state, git, git_run, invoke, run, runtime};
 use std::{fs, path::Path};
 
 const MUTATING_COMMAND: &str = r#"probe:

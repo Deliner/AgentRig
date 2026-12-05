@@ -6,9 +6,9 @@ mod flag_filter;
 mod indexed_array;
 mod max_fallback;
 mod superseded_form;
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement};
-use crate::structural_lint::languages::rust::exemptions::in_test_context;
+use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
+use crate::structural_lint::source_reading::{Code, in_test_context};
 use tree_sitter::Node;
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {

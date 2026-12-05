@@ -1,5 +1,4 @@
 purpose: Generate the environment files that init installs and recognize the hook registrations they contain
-type: flat
 files:
   mod.rs: Assemble the environment bundle and offer it with the scaffold, skill links, recipes, runtime installation and registration checks
   contents.rs: Bundle file contents and the skill links installed beside them, keyed by path

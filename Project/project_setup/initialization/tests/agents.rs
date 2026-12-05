@@ -1,7 +1,9 @@
 // DECISION: D188
 use crate::project_setup::initialization::init;
-use crate::shared::calling_agent::Agent;
-use crate::shared::testing::{hermetic, initialized, repository, run, runtime, snapshot, write};
+use crate::shared::project_model::Agent;
+use crate::shared::testing::tests::{
+    hermetic, initialized, repository, run, runtime, snapshot, write,
+};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::{fs, path::Path};

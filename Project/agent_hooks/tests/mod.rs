@@ -9,7 +9,7 @@ mod skill_requirements;
 mod tools;
 
 use super::dispatch;
-use crate::shared::calling_agent::Agent;
+use crate::shared::project_model::Agent;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

@@ -1,4 +1,4 @@
-use super::neutral_metrics::Measurement;
+use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use std::path::Path;
 

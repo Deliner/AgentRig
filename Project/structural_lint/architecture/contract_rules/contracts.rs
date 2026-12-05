@@ -1,9 +1,9 @@
 use super::dependency::Dependency;
-use super::effects::{self, EnvironmentUse};
+use super::graph::Couplings;
 use super::issue::Issue;
-use super::policy::{Declaration, Rooted, Zone};
+use super::policy::{Declaration, Rooted};
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
-use crate::structural_lint::targeting::file_discovery::Inventory;
+use crate::structural_lint::targeting::inventory::Inventory;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -11,15 +11,6 @@ use std::{
 
 pub struct Contracts {
     declarations: BTreeMap<PathBuf, Declaration>,
-}
-
-// DECISION: D083
-// DECISION: D104
-fn zone_message(path: &str) -> Option<String> {
-    let effect = effects::effect(path)?;
-    Some(format!(
-        "zone `pure` directory must not {effect}; move the effect out or drop the zone: {path}"
-    ))
 }
 
 impl Contracts {
@@ -32,87 +23,45 @@ impl Contracts {
         issues
     }
 
-    pub fn check_features(
-        &self,
-        root: Option<&Path>,
-        inventory: &Inventory,
-        edges: &[Dependency],
-    ) -> Vec<Issue> {
-        super::features::check(root, &self.declarations, inventory, edges)
+    // DECISION: D257
+    pub fn check_descriptions(&self) -> Vec<Issue> {
+        let declarations = self.declarations.iter();
+        declarations
+            .flat_map(|(directory, declaration)| self.differing(directory, declaration))
+            .collect()
     }
 
-    // DECISION: D078
-    pub fn check_zones(&self, environment: &BTreeMap<PathBuf, Vec<EnvironmentUse>>) -> Vec<Issue> {
-        let mut issues = Vec::new();
-        for (directory, declaration) in &self.declarations {
-            let foreign_zone = declaration.zone() != Some(Zone::Pure);
-            if foreign_zone {
-                continue;
-            }
-            'files: for (file, uses) in environment {
-                let parent = file
-                    .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                    .unwrap_or_else(|| Path::new("."));
-                let other_directory = parent != directory.as_path();
-                if other_directory {
-                    continue 'files;
-                }
-                issues.extend(uses.iter().filter_map(|use_site| {
-                    let message = zone_message(&use_site.path)?;
-                    Some(Issue {
-                        path: file.clone(),
-                        line: Some(use_site.line),
-                        message,
-                    })
-                }));
-            }
-        }
-        issues
+    fn differing(&self, directory: &Path, declaration: &Declaration) -> Vec<Issue> {
+        let parent = directory.join(CONTRACT_FILENAME);
+        let lines = declaration.directories().iter();
+        let differing = lines.filter_map(|(name, line)| {
+            let child = directory.join(name);
+            let child = child.trim_prefix(".");
+            let described = self.declarations.get(child)?;
+            (described.purpose() != line).then(|| child.join(CONTRACT_FILENAME))
+        });
+        differing
+            .map(|child| Issue {
+                path: parent.clone(),
+                line: None,
+                message: format!(
+                    "directories line differs from the purpose in {child}; write the same text in {parent} and {child}",
+                    child = child.display(),
+                    parent = parent.display()
+                ),
+            })
+            .collect()
     }
 
     // DECISION: D079
     // DECISION: D142
+    // DECISION: D259
     pub fn check_coupling(&self, edges: &[Dependency]) -> Vec<Issue> {
-        let dependents = super::graph::dependents(edges);
-        let mut issues = Vec::new();
-        for (directory, declaration) in &self.declarations {
-            let budget = declaration.dependents();
-            let Some(sources) = dependents.get(directory.as_path()) else {
-                continue;
-            };
-            let over_budget = sources.len() > budget;
-            if over_budget {
-                let named: Vec<_> = sources
-                    .iter()
-                    .map(|(source, edge)| {
-                        let source = super::graph::directory_key(source);
-                        format!(
-                            "{source} ({evidence})",
-                            source = source.display(),
-                            evidence = super::graph::evidence(edge)
-                        )
-                    })
-                    .collect();
-                issues.push(Issue {
-                    path: directory.join(CONTRACT_FILENAME),
-                    line: None,
-                    message: format!(
-                        "directory is depended on by {count} other directories (budget {budget}): {listed}; reduce incoming coupling or raise the declared dependents budget",
-                        count = sources.len(),
-                        listed = named.join(", ")
-                    ),
-                });
-            }
-        }
-        issues
-    }
-
-    // DECISION: D228
-    pub fn groups(&self) -> BTreeSet<PathBuf> {
-        let declarations = self.declarations.iter();
-        let groups = declarations.filter(|(_, declaration)| declaration.group());
-        groups.map(|(directory, _)| directory.clone()).collect()
+        let couplings = super::graph::couplings(edges);
+        let directories = self.declarations.keys();
+        directories
+            .filter_map(|directory| overused(directory, &couplings))
+            .collect()
     }
 
     pub fn load(root: &Path, directories: &BTreeSet<PathBuf>) -> Loaded {
@@ -142,4 +91,40 @@ impl Contracts {
 pub struct Loaded {
     pub contracts: Contracts,
     pub issues: Vec<Issue>,
+}
+
+// DECISION: D079
+// DECISION: D260
+const DEPENDENTS: usize = 6;
+
+// DECISION: D259
+fn overused(directory: &Path, couplings: &Couplings<'_>) -> Option<Issue> {
+    let uses = couplings.uses.get(directory)?;
+    let users = couplings.users.get(directory)?;
+    let within = users.len() <= DEPENDENTS;
+    if within {
+        return None;
+    }
+    Some(Issue {
+        path: directory.join(CONTRACT_FILENAME),
+        line: None,
+        message: format!(
+            "directory is depended on by {count} other directories (limit {DEPENDENTS}): {users}; it depends on {uses}; reduce incoming coupling, or remove every dependency of its own, since a directory that depends on no other project directory has no limit",
+            count = users.len(),
+            users = named(users),
+            uses = named(uses)
+        ),
+    })
+}
+
+fn named(directories: &BTreeMap<&Path, &Dependency>) -> String {
+    let named = directories.iter().map(|(directory, edge)| {
+        let directory = super::graph::directory_key(directory);
+        format!(
+            "{directory} ({evidence})",
+            directory = directory.display(),
+            evidence = super::graph::evidence(edge)
+        )
+    });
+    named.collect::<Vec<_>>().join(", ")
 }

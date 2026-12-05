@@ -1,5 +1,5 @@
 use super::call_syntax::{method, sole_argument};
-use crate::structural_lint::languages::neutral_metrics::{Code, text};
+use crate::structural_lint::source_reading::{Code, text};
 use tree_sitter::Node;
 
 // DECISION: D181

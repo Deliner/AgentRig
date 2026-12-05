@@ -1,0 +1,5 @@
+purpose: Find the path areas that a route listening to shell writes covers
+files:
+  mod.rs: Offer the covered areas of a route
+  covered.rs: The path areas, each a directory or a named file, that a route listening to shell writes covers
+directories: {}

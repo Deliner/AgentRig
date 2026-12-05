@@ -1,9 +1,10 @@
-use crate::shared::calling_agent::Caller;
 use crate::shared::console;
-use crate::shared::diagnostics::{Diagnostic, Level, print_diagnostics};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Caller;
+use crate::structural_lint::actionable_findings::{Diagnostic, print_diagnostics};
 use crate::structural_lint::clippy::Clippy;
 use crate::structural_lint::rule_evaluation::{Location, Mode, analyze};
+use crate::structural_lint::rule_identities::Level;
 use anyhow::Result;
 use std::path::Path;
 
@@ -76,7 +77,7 @@ pub(super) fn run_output(location: Location<'_>, output: Output<'_>) -> Result<i
         item.rerun = output
             .rerun
             .map(str::to_owned)
-            .unwrap_or_else(|| crate::shared::diagnostics::rerun(root, &args));
+            .unwrap_or_else(|| crate::shared::diagnostics::rerun_command::rerun(root, &args));
     }
     let failed = diagnostics.iter().any(|item| item.level.blocking());
     match output.format {

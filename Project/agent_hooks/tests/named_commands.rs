@@ -1,5 +1,5 @@
 use super::{hook, project, read_skill, reason};
-use crate::shared::testing::repository;
+use crate::shared::testing::tests::repository;
 use serde_json::{Value, json};
 use std::{
     fs,

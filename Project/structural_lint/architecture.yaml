@@ -1,15 +1,16 @@
 purpose: Compose lint capabilities into configuration checks, source evaluation and actionable CLI output
-dependents: 10
 files:
-  mod.rs: Declarations of the lint parts and the location, modes, commands, Clippy run, error count, lint file checks, rule kinds, maintained files, Cargo crate layouts and crate module paths they offer
+  mod.rs: Declarations of the lint parts
 directories:
+  actionable_findings: Represent actionable lint findings and print them grouped by shared cause with their repair guidance
   clippy: Run Clippy with the AgentRig profile on the library, binaries and examples of the configured Cargo manifest and report its messages with the skill that repairs each profile lint
-  lint_files: Read and compare the lint configuration files without evaluating lint
-  tests: Verify composed lint CLI diagnostics, explanation and portable consumers
-  architecture: Check directory contracts, feature types, measured dependency cycles and file fan-out and read Cargo crate layouts
-  languages: Parse source syntax and measure language-specific scalar rules
+  lint_files: Compare the lint settings of the committed and staged revisions and decide whether the staged ones only tighten
+  tests: Verify composed lint CLI diagnostics and portable consumer behavior
+  architecture: Validate directory contracts, cycles and file fan-out over resolved source dependencies and give the module paths of Cargo crates
+  languages: Measure scalar rules in supported source languages through registered syntax handlers
   reporting: Parse lint commands and print findings, rule discovery, explanations, measured edges and the tree and structure reports
   rule_evaluation: Load the lint configuration, check it or evaluate its rules and the Clippy messages into lifted findings and count their errors
-  rule_identities: Define stable rule identities, parameters and architecture settings
+  rule_identities: Define rule identities, metrics, parameters and architecture settings independently of language handlers
   rule_set: Describe implemented rule capabilities and load and validate strict lint policy
-  targeting: Discover maintained files and directories and select targets with their effective thresholds
+  source_reading: Read parsed source, node text and children, what lies around it in the project and where a Rust node sits
+  targeting: Discover maintained files and directories and select lint targets with their effective thresholds

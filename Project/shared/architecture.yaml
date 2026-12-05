@@ -1,19 +1,18 @@
 purpose: Repository access, path patterns, source parsing, diagnostics, artifacts, skills and test support shared by features
-group: true
 files:
   mod.rs: Shared module declarations
 directories:
-  atomic_files: Read, fingerprint and atomically persist shared file artifacts
-  calling_agent: Name the coding agents, their skill directories and the skill path shown to the calling agent
-  console: Own console output for the product with line writers for stdout and stderr and a flushed prompt
-  diagnostics: Render failures and actionable repair guidance and validate referenced skills
+  atomic_files: Read, fingerprint and atomically persist shared file artifacts for execution and verification
+  console: Own console output for the product so every printed line reaches stdout or stderr through this leaf
+  diagnostics: Group the skill demands, repair guidance and rerun commands that diagnostics are told with
   fs_with_context: Own filesystem access for the product with errors naming the action and the path
   mods: Claude Code mods that installed environments receive as a plugin marketplace
-  parallel_map: Apply one function to many items on the available threads with results in item order
-  paths: Resolve filesystem paths and match repository glob patterns consistently across capabilities
-  shared_options: Shared command argument extraction
-  skills: Canonical agent guidance embedded into installed environments
-  source_parsers: Parse supported source files into syntax trees for lint measurements and memory markers
-  strict_yaml: Decode and encode strict YAML configuration
-  testing: Construct configured consumer projects and example deliveries for behavior tests
-  vcs: Observe and change Git repositories for delivery workflows
+  parallel_map: Apply one function to every item on the available threads and return the results in item order
+  paths: Compile repository glob patterns and find the literal path a pattern starts with
+  project_model: Name the project settings, the loaded context and the calling agents as types and data that features read, without reading the disk
+  shared_options: Consume shared command-line options while preserving literal arguments and caller-owned command parsing
+  skills: "Provide canonical agent guidance for delivery, architectural repair and project memory"
+  source_parsers: Parse Rust, Python and shell sources and recognize exact decision and invariant reference and lint exception comments; the vendored tree-sitter-rust fork beside mod.rs is excluded from lint and typos
+  strict_yaml: Decode and encode strict YAML configuration shared by all capabilities
+  testing: Construct configured consumer projects and invoke their workflow commands for behavior tests
+  vcs: Provide Git repository observation, queries, hook registration and controlled commands shared by features

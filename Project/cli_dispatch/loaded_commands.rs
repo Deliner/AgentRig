@@ -1,0 +1,49 @@
+use super::catalog_run::run_command;
+use super::commands::{Configured, Runner};
+use crate::command_runner::{catalog_commands, jobs, tool_registry};
+use crate::shared::project_model::{Context, Mode};
+use crate::{change_delivery, project_memory, project_setup};
+use anyhow::Result;
+
+pub(super) fn run_runner(context: &Context, command: Runner, args: &[String]) -> Result<i32> {
+    match command {
+        Runner::JobStart => catalog_commands::background(context, args),
+        Runner::JobRun => catalog_commands::background_run(context, args),
+        Runner::Jobs(job) => jobs::cli(&context.runtime, job, args),
+    }
+}
+
+pub(super) fn configured_command(
+    context: &Context,
+    command: Configured,
+    args: &[String],
+) -> Result<i32> {
+    match command {
+        Configured::Doctor => project_setup::doctor(context),
+        Configured::RuntimeAdd => project_setup::runtime_add(context),
+        Configured::ConfigCheck => project_setup::config_check(context),
+        Configured::FeatureStart => change_delivery::feature_start(context, &args[0]),
+        Configured::FeatureMerge => change_delivery::feature_merge(context),
+        Configured::FeaturePush => change_delivery::feature_push(context),
+        Configured::StateReset => change_delivery::reset_state(context),
+        Configured::Approve => change_delivery::approve(context),
+        Configured::ProposePin => change_delivery::propose_pin(context, &args[0]),
+        Configured::Master => change_delivery::switch_mode(context, Mode::Master),
+        Configured::Slave => change_delivery::switch_mode(context, Mode::Slave),
+        Configured::MemoryCheck => project_memory::check(context),
+        Configured::Resume => {
+            project_memory::resume(context)?;
+            Ok(0)
+        }
+        Configured::Commands => {
+            tool_registry::list(context)?;
+            Ok(0)
+        }
+        Configured::Run => run_command(context, args),
+        Configured::Report => {
+            catalog_commands::report(context)?;
+            project_memory::report_checks(context)?;
+            Ok(0)
+        }
+    }
+}

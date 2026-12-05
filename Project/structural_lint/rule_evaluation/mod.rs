@@ -5,6 +5,7 @@ mod findings;
 mod foreign_code;
 mod lifting;
 mod location;
+mod program_languages;
 #[cfg(test)]
 mod tests;
 

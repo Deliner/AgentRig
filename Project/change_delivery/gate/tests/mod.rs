@@ -1,9 +1,10 @@
 mod affected_checks;
 mod outcomes;
 mod revision;
+mod revision_export;
 mod staged;
 
-use crate::shared::testing::{FAIL, GATE, git, project};
+use crate::shared::testing::tests::{FAIL, GATE, git, project};
 use serde_json::Value;
 use std::{
     fs,

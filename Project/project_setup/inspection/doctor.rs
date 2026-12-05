@@ -1,10 +1,10 @@
-use crate::command_runner;
-use crate::project_config::{Access, Context};
+use crate::command_runner::sandbox;
 use crate::project_setup::bundle;
 use crate::project_setup::rust::Requirement;
-use crate::shared::calling_agent::Agent;
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, PermissionsExt};
+use crate::shared::project_model::Agent;
+use crate::shared::project_model::Context;
 use anyhow::Result;
 use std::{env, path::Path};
 
@@ -23,7 +23,7 @@ fn available(program: &str, cwd: &Path) -> bool {
 pub fn run(context: &Context) -> Result<i32> {
     console::stdout(format!(
         "runtime {version}: compatible; platform {platform}",
-        version = crate::project_config::VERSION,
+        version = crate::shared::project_model::VERSION,
         platform = env::consts::OS
     ));
     let mut failed = !installed_binary(context);
@@ -34,8 +34,9 @@ pub fn run(context: &Context) -> Result<i32> {
     failed |= !codex_registration(context);
     failed |= !bundle::claude_registration(context);
     if failed {
-        let rerun = crate::shared::diagnostics::rerun(&context.root, &["doctor".into()]);
-        console::stderr(crate::shared::diagnostics::Guidance {
+        let rerun =
+            crate::shared::diagnostics::rerun_command::rerun(&context.root, &["doctor".into()]);
+        console::stderr(crate::shared::diagnostics::guidance::Guidance {
             level: "ERROR",
             id: "doctor",
             location: &context.root.display().to_string(),
@@ -50,23 +51,16 @@ fn installed_binary(context: &Context) -> bool {
     let binary = context
         .root
         .join(context.config.paths.service_path("bin/agentrig"));
-    let installed = command_runner::tracked(
+    let installed = sandbox::tracked(
         &context.root,
         &[binary.to_string_lossy().into_owned(), "--version".into()],
-        command_runner::Sandboxing {
-            access: Access::Unconfined,
-            capture: command_runner::Capture::Collect,
-            cargo_target: None,
-            rustflags: &context.config.rust.rustflags,
-            denied: &[],
-            project: &context.root,
-        },
+        sandbox::Sandboxing::collecting_unconfined(&context.root, &context.config.rust.rustflags),
         None,
     );
     let matches = installed.is_ok_and(|output| {
         output.status.success()
             && String::from_utf8_lossy(&output.stdout).trim()
-                == format!("agentrig {}", crate::project_config::VERSION)
+                == format!("agentrig {}", crate::shared::project_model::VERSION)
     });
     console::stdout(format!(
         "installed binary: {}",
@@ -82,7 +76,7 @@ fn command_availability(context: &Context) -> Result<bool> {
     let mut failed = false;
     for (name, command) in &context.config.commands {
         if let Some(program) = command.argv.first() {
-            let found = available(program, &context.path(&command.cwd)?);
+            let found = available(program, &fs::relative(&context.root, &command.cwd)?);
             console::stdout(format!(
                 "command {name}: {} ({program})",
                 if found { "available" } else { "MISSING" }
@@ -118,7 +112,7 @@ fn sandbox_availability(context: &Context) -> bool {
         .values()
         .any(|command| command.access.sandboxed());
     if sandboxed {
-        let works = command_runner::sandbox_available();
+        let works = sandbox::available();
         console::stdout(format!(
             "sandbox backend: {}",
             if works { "available" } else { "UNAVAILABLE" }

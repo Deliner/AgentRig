@@ -1,5 +1,4 @@
 purpose: List registered tools with their owners and check tool placement, registration and removal records
-type: flat
 files:
   mod.rs: Print active catalog commands, entry tools and removed tools and offer the tool check
   finding.rs: A tool check finding with its path and message

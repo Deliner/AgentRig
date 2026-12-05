@@ -3,7 +3,7 @@
 // DECISION: D014
 use super::{DECISION, STATE, commit, committed, installed, read, start};
 use crate::project_memory::state_template;
-use crate::shared::testing::{describe_state, git, git_run, hermetic, invoke, run, runtime};
+use crate::shared::testing::tests::{describe_state, git, git_run, hermetic, invoke, run, runtime};
 use std::{fs, path::Path};
 
 const PRIOR_DECISION: &str = "# D001\n\n## Context\n\nText.\n\n## Chosen\n\nText.\n\n## Rejected\n\nText.\n\n## Rationale\n\nText.\n\n## Consequences\n\nText.\n";

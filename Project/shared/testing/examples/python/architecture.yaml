@@ -2,4 +2,4 @@ purpose: Provide an independently installable Python consumer example
 files:
   .gitignore: Exclude generated Python consumer state from version control
 directories:
-  Project: Minimal consumer behavior and its executable invariant
+  Project: Demonstrate a Python executable invariant in a consumer source directory

@@ -1,8 +1,8 @@
-use crate::project_config::{self, Config};
 use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, OpenOptions, Permissions, PermissionsExt};
-use crate::structural_lint::Location;
+use crate::shared::project_model::Config;
+use crate::structural_lint::rule_evaluation::{self, Location};
 use anyhow::{Result, ensure};
 use std::{io::Write, path::Path};
 
@@ -15,7 +15,7 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<i32> {
     console::stdout(format!(
         "Initialized {language} scaffold with runtime {version}. Run config-check and doctor; source files remain yours to create.",
         language = options["language"],
-        version = project_config::VERSION
+        version = crate::shared::project_model::VERSION
     ));
     report_lint_errors(root, &scaffold.config)?;
     Ok(0)
@@ -26,8 +26,8 @@ pub(super) fn report_lint_errors(root: &Path, config: &Config) -> Result<()> {
     if disabled {
         return Ok(());
     }
-    let lint = project_config::relative(root, &config.paths.lint)?;
-    let errors = crate::structural_lint::error_count(Location {
+    let lint = fs::relative(root, &config.paths.lint)?;
+    let errors = rule_evaluation::error_count(Location {
         root,
         config: &lint,
     })?;
@@ -53,7 +53,7 @@ pub(super) fn prepare(root: &Path, config: &Config, files: &Files) -> Result<()>
 }
 fn check_collisions<'a>(root: &Path, paths: impl Iterator<Item = &'a String>) -> Result<()> {
     for path in paths {
-        let resolved = project_config::relative(root, path)?;
+        let resolved = fs::relative(root, path)?;
         for parent in resolved
             .ancestors()
             .skip(1)
@@ -76,14 +76,14 @@ fn validate_bundle(files: &Files) -> Result<()> {
     let preview = tempfile::tempdir()?;
     let root = fs::canonicalize(preview.path())?;
     for (path, contents) in files {
-        let path = project_config::relative(&root, path)?;
+        let path = fs::relative(&root, path)?;
         let parent = path
             .parent()
             .ok_or_else(|| anyhow::anyhow!("bundle path has no parent"))?;
         fs::create_dir_all(parent)?;
         fs::write(path, contents)?;
     }
-    project_config::Context::load(&root)?;
+    crate::project_config::settings_load::load(&root)?;
     Ok(())
 }
 pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result<()> {
@@ -91,7 +91,7 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
     fs::create_dir_all(root)?;
     for (path, contents) in files {
         let executable = executable(config, path);
-        let path = project_config::relative(root, path)?;
+        let path = fs::relative(root, path)?;
         let parent = path
             .parent()
             .ok_or_else(|| anyhow::anyhow!("install path has no parent"))?;
@@ -103,7 +103,7 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
         }
     }
     for (path, target) in skill_links(config) {
-        let link = project_config::relative(root, &path)?;
+        let link = fs::relative(root, &path)?;
         let parent = link
             .parent()
             .ok_or_else(|| anyhow::anyhow!("link path has no parent"))?;
@@ -118,14 +118,14 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
     let repository = crate::shared::vcs::Repository::new(root);
     repository.register_hooks(&config.paths.service_path("hooks"))?;
     // DECISION: D213
-    let context = project_config::Context::load(root)?;
+    let context = crate::project_config::settings_load::load(root)?;
     crate::change_delivery::record_approval(&context, &repository)?;
     Ok(())
 }
 // DECISION: D242
 fn create_directories(root: &Path, config: &Config) -> Result<()> {
-    fs::create_dir_all(project_config::relative(root, &config.paths.runtime)?)?;
-    let memory = project_config::relative(root, &config.paths.memory)?;
+    fs::create_dir_all(fs::relative(root, &config.paths.runtime)?)?;
+    let memory = fs::relative(root, &config.paths.memory)?;
     for directory in crate::project_memory::CARD_DIRECTORIES {
         fs::create_dir_all(memory.join(directory))?;
     }

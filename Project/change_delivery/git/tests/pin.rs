@@ -1,6 +1,6 @@
 // DECISION: D218
 use super::{PROBE_CHECK, commit, committed, installed, read, start};
-use crate::shared::testing::{configure, git, invoke, run, runtime};
+use crate::shared::testing::tests::{configure, git, invoke, run, runtime};
 use std::{
     fs,
     path::{Path, PathBuf},

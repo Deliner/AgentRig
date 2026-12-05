@@ -6,7 +6,8 @@ mod stale_check;
 mod unlabeled_exit;
 mod variant_equality;
 mod variant_list;
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement};
+use crate::structural_lint::rule_identities::Measurement;
+use crate::structural_lint::source_reading::Code;
 use tree_sitter::Node;
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {

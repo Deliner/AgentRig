@@ -1,5 +1,6 @@
+use super::git;
 use super::repository::Repository;
-use super::{export, git};
+use super::tree_entry::validate_entry_path;
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
 
@@ -31,7 +32,7 @@ pub fn generate(request: &Generation<'_>) -> Result<BTreeMap<String, String>> {
     .map(|(name, contents)| (format!("{}/{name}", request.directory), contents))
     .collect();
     for path in files.keys() {
-        export::validate_path(path)?;
+        validate_entry_path(path)?;
     }
     Ok(files)
 }

@@ -2,15 +2,15 @@
 // DECISION: D022
 // DECISION: D242
 use super::{cards, check_evidence};
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use crate::shared::vcs::Repository;
 use anyhow::Result;
 use serde_json::{Value, json};
 
 pub fn run(context: &Context) -> Result<()> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let state = fs::read_to_string(memory.join("State.md"))?;
     let repository = crate::shared::vcs::Repository::discover(&context.root)?;
     let observed = repository.as_ref().map(Repository::observe).transpose()?;
@@ -24,7 +24,7 @@ pub fn run(context: &Context) -> Result<()> {
     let snapshot = claims.snapshot(branch, &recorded);
     let report = json!({"state": state, "card": card, "vcs": observed,
         "snapshot": snapshot, "state_revision": recorded, "checks": check_evidence::resume(context),
-        "jobs": crate::command_runner::list_jobs(&context.path(&context.config.paths.runtime)?)?});
+        "jobs": crate::command_runner::jobs::list(&fs::relative(&context.root, &context.config.paths.runtime)?)?});
     console::stdout(report);
     Ok(())
 }

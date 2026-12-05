@@ -1,4 +1,3 @@
-use super::branches::Settings;
 use super::git::{self, Revisions, Staging};
 use super::tree_entry::Entry;
 use anyhow::{Context, Result, ensure};
@@ -67,11 +66,7 @@ impl<'a> Repository<'a> {
             .filter(|value| value.bytes().any(|byte| byte != b'0')))
     }
 
-    pub fn fork(&self, settings: &Settings, tip: &str) -> Result<Option<String>> {
-        let revisions = Revisions {
-            from: &settings.base,
-            to: tip,
-        };
+    pub fn fork(&self, revisions: Revisions<'_>) -> Result<Option<String>> {
         git::fork(self.root, revisions)?
             .map(validate_revision)
             .transpose()

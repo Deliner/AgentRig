@@ -1,5 +1,5 @@
 use super::{command, configured, jobs, parsed, status, until};
-use crate::shared::testing::{Run, commit_identity, git, initialized, invoke, run, runtime};
+use crate::shared::testing::tests::{Run, commit_identity, git, initialized, invoke, run, runtime};
 use serde_json::json;
 use std::{
     fs,

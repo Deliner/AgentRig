@@ -4,8 +4,9 @@
 // DECISION: D245
 use super::card_text::{self, Layout, SCENARIOS};
 use super::format::number;
-use crate::project_config::{Context, Key};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
+use crate::shared::project_model::Key;
 use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{
@@ -65,7 +66,7 @@ pub fn active_card(context: &Context) -> Result<Option<PathBuf>> {
     card_of(context, &repository.observe()?.branch)
 }
 pub fn card_of(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let Some(card) = carried(context, branch) else {
         return Ok(None);
     };

@@ -1,8 +1,8 @@
 use super::schema::{Config, Override, Rule};
-use crate::shared::{diagnostics::validate_skill, paths::globs};
-use crate::structural_lint::rule_identities::{ControlFlow, Ownership, Pair, Structure};
+use crate::shared::{diagnostics::named_skills::validate_skill, paths::globs};
+use crate::structural_lint::rule_identities::{ControlFlow, Ownership, Pair, Settings, Structure};
 use crate::structural_lint::rule_set::capabilities;
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use std::{collections::HashSet, path::Path};
 
 #[derive(Clone, Copy)]
@@ -20,6 +20,14 @@ impl Thresholds {
             _ => Ok(()),
         }
     }
+}
+// DECISION: D105
+fn allowed_globs(settings: &Settings) -> Result<()> {
+    for entry in &settings.disallowed {
+        globs(&entry.allow)
+            .with_context(|| format!("disallowed path allow globs: {}", entry.path))?;
+    }
+    Ok(())
 }
 struct Checked<'a> {
     resources: &'a Path,
@@ -175,6 +183,7 @@ impl Rule {
                 self.id
             );
             settings.validate()?;
+            allowed_globs(settings)?;
         } else {
             anyhow::ensure!(
                 self.architecture.is_none(),

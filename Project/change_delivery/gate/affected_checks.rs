@@ -1,6 +1,6 @@
 // DECISION: D035
-use crate::project_config::Check;
 use crate::shared::paths::globs;
+use crate::shared::project_model::Check;
 use crate::shared::vcs::Revisions;
 use anyhow::{Context, Result};
 use globset::GlobSet;

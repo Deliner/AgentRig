@@ -1,6 +1,6 @@
 // DECISION: D189
 use crate::project_config;
-use crate::shared::testing::{git, invoke, repository, write};
+use crate::shared::testing::tests::{git, invoke, repository, write};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::{
@@ -102,8 +102,8 @@ fn setup(root: &Path) -> Value {
     let mut tree: Map<String, Value> = present
         .map(|name| (name.into(), node(&root.join(name))))
         .collect();
-    let config = project_config::read(root).unwrap();
-    for module in project_config::files(&config).unwrap() {
+    let config = crate::project_config::settings_load::read(root).unwrap();
+    for module in crate::project_config::settings_load::files(&config).unwrap() {
         let (service, file) = module.path.split_once('/').unwrap();
         tree[service][file] = serde_yaml_ng::from_str(&module.source).unwrap();
     }

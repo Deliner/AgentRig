@@ -23,10 +23,11 @@ use self::responses::{Event, context};
 use self::shell_guard::Report;
 use self::skill_requirements::Answer;
 use self::tools::Tool;
-use crate::project_config::{Context, RouteEvent};
-use crate::shared::calling_agent::Agent;
 use crate::shared::console;
-use crate::shared::diagnostics::{Force, SkillCall, explanation, proposal};
+use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation, proposal};
+use crate::shared::project_model::Agent;
+use crate::shared::project_model::Context;
+use crate::shared::project_model::RouteEvent;
 use crate::{change_delivery, project_memory};
 use anyhow::{Result, bail};
 pub use reassessment::stated_reassessment;
@@ -59,7 +60,7 @@ pub fn dispatch(root: &Path, event: &Value, agent: Agent) -> Result<Option<Value
     if invalid_event {
         bail!("expected a hook event object");
     }
-    let mut configured = match Context::load(root) {
+    let mut configured = match crate::project_config::settings_load::load(root) {
         Ok(configured) => configured,
         Err(error) => return Ok(recovery::respond(root, agent, event, &error)),
     };
@@ -121,7 +122,7 @@ fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Opt
         message.push_str(&format!("\n\n{failure}"));
     }
     // DECISION: D246
-    let mode = match configured.mode() {
+    let mode = match crate::project_config::runtime_records::mode(configured) {
         Ok(mode) => {
             message.push_str(&format!("\n\nAgentRig is in {}.", mode.described()));
             Some(mode)
@@ -203,7 +204,7 @@ fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
         return None;
     }
     // DECISION: D246
-    let mode = match configured.mode() {
+    let mode = match crate::project_config::runtime_records::mode(configured) {
         Ok(mode) => mode,
         Err(error) => return Some(deny(&mode_failure(&error))),
     };
@@ -316,7 +317,7 @@ fn remind(event: &Value, configured: &Context, state: &mut Value, reminding: Rem
 }
 // DECISION: D246
 fn switched(configured: &Context, state: &mut Value) -> Option<String> {
-    let mode = match configured.mode() {
+    let mode = match crate::project_config::runtime_records::mode(configured) {
         Ok(mode) => mode,
         Err(error) => return Some(mode_failure(&error)),
     };
@@ -336,7 +337,7 @@ fn mode_failure(error: &anyhow::Error) -> String {
 }
 // DECISION: D253
 fn state_directory(configured: &Context) -> Result<PathBuf> {
-    Ok(configured.records()?.join("reminders"))
+    Ok(crate::project_config::runtime_records::records(configured)?.join("reminders"))
 }
 fn state_failure(configured: &Context, error: &anyhow::Error) -> String {
     format!(

@@ -4,9 +4,10 @@ mod input_fingerprint;
 mod tests;
 pub use input_fingerprint::native_index;
 
-use crate::project_config::{self, Check, Context};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Check;
+use crate::shared::project_model::Context;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -96,7 +97,7 @@ impl Attempt {
             Input::Index(index) => (Source::Index(index), None),
             Input::Revision(revision) => (Source::Revision, Some(revision)),
         };
-        let directory = project_config::relative(origin, &context.config.paths.runtime)?;
+        let directory = fs::relative(origin, &context.config.paths.runtime)?;
         let path = directory.join("checks.json");
         let mut record = Record {
             timestamp: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
@@ -137,7 +138,7 @@ impl Attempt {
         if let Some(revision) = self.exported_revision() {
             args.extend(["--revision".into(), revision.into()]);
         }
-        crate::shared::diagnostics::rerun(root, &args)
+        crate::shared::diagnostics::rerun_command::rerun(root, &args)
     }
     pub fn checked(&mut self, check: &Check, code: i32, rerun: String) -> Result<()> {
         let prior = self
@@ -206,9 +207,7 @@ pub fn resume(context: &Context) -> Value {
     }
 }
 fn observed(context: &Context) -> Result<Value> {
-    let path = context
-        .path(&context.config.paths.runtime)?
-        .join("checks.json");
+    let path = fs::relative(&context.root, &context.config.paths.runtime)?.join("checks.json");
     let Some(record) = read(&path)? else {
         return Ok(json!({"status": "absent"}));
     };

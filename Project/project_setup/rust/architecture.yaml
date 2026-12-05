@@ -1,5 +1,4 @@
 purpose: Support Rust projects in environment setup from their Clippy configuration, build flags and Rust version
-type: flat
 files:
   mod.rs: Declare the Rust project support modules and offer the Clippy settings, build flags and toolchain they provide
   clippy.rs: Complete the consumer's effective Clippy file with the AgentRig thresholds

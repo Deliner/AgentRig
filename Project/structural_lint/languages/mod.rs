@@ -11,14 +11,12 @@ mod rust;
 mod test_files;
 #[cfg(test)]
 mod tests;
-pub use neutral_metrics::{
-    Analysis, Code, Context, Imported, Measurement, Project, PythonImport, Source, text,
-};
-pub use program::{program_language, program_languages};
+pub use neutral_metrics::{Analysis, Context};
+pub use program::{SHEBANG_BYTES, program_language, program_languages};
 pub use registry::{HANDLERS, handler};
-pub(crate) use rust::{ENTRY_FILES, in_test_context};
 
 use crate::shared::source_parsers;
+use crate::structural_lint::source_reading::Code;
 use anyhow::{Context as _, Result};
 use std::path::Path;
 

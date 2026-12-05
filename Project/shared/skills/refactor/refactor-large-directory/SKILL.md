@@ -85,31 +85,25 @@ change in responsibility or contract.
 
 ## Repository binding and completion
 
-Give each feature without nested features the type matching its actual
-structure: flat for files only, layered, hexagonal, onion or clean when its
-parts follow that style, custom otherwise. For a type finding, move code into
-the part that owns it, invert an outward dependency at its owner, or split a
-composite responsibility into nested features. Never change a type merely to
-pass; a different type must describe the code as it is.
-
 Give each scoped directory one line of purpose. Register files other than the
 contract individually with what belongs in each and describe children in the
-separate directories block; each child has its own architecture.yaml contract.
+separate directories block; each child has its own architecture.yaml contract,
+and its line in the parent repeats the child's purpose word for word.
 Express ownership through these contracts without requiring role-named directories.
 
 A directory entry, `mod.rs`, `lib.rs`, `main.rs` or `__init__.py`, is its table
 of contents: it declares the parts, may wire them and offers the API; it need
 not be empty. Items the directory's own code uses live in files named by their
 meaning, and that code uses those files, not the entry. Other directories use
-the directory only through its entry; a contract with `group: true` declares
-independent parts without a boundary of their own. A reexport in the entry is
+the directory only through its entry, except that a Rust directory whose only
+own code is a `mod.rs` of submodule declarations is open. A reexport in the entry is
 API when other directories rely on the item as the directory's promise; a
 reexport added only so a finding passes, or one that opens every part, is not.
 When a finding may describe module wiring rather than an architectural
 dependency, inspect the measured edge and analyzer semantics before moving code.
 
 Lint enforces the inventory, acyclic measured dependencies among directories and
-among one directory's files, entry use and bypass, file fan-out and feature types;
+among one directory's files, entry use and bypass and file fan-out;
 the meaning of a public surface follows from ownership. Depth, extensive sharing,
 abstraction and asymmetry prompt analysis; they are not violations by themselves.
 Preserve configured hard size limits. Inventory and measured edges are mechanical

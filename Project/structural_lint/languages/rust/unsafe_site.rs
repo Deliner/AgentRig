@@ -1,5 +1,6 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement, text};
+use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
+use crate::structural_lint::source_reading::{Code, text};
 use tree_sitter::Node;
 
 // DECISION: D065

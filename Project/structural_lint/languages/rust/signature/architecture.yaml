@@ -1,5 +1,4 @@
 purpose: Detect Rust signatures, type shapes, trait implementations and conversions that misstate or hide what a type or function promises
-type: flat
 files:
   mod.rs: Dispatch source files, structs, enums, variants, functions, aliases, generic types, impls, traits, let bindings and paths to the signature detectors
   checked_constructor.rs: Find the constructor in the same file that refuses on a tested parameter, directly or through a derived local, and stores it in a field of its own type

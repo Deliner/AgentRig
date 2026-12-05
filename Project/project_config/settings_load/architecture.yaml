@@ -1,0 +1,8 @@
+purpose: Load, write and validate the project settings files into the loaded project context
+files:
+  mod.rs: Offer context loading and the configuration files and their reading
+  config_files.rs: Configuration modules, their YAML reading and writing and the repairable source files
+  loading.rs: Load the canonical project root, validated settings, runtime directory, caller and protection
+  validation.rs: Structural validation of paths, commands, checks, hooks and oracles and their names
+directories:
+  tests: Verify invalid runtime and execution settings are rejected before project operations

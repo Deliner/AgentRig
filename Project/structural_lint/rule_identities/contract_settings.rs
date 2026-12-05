@@ -1,7 +1,4 @@
-// DECISION: D044
-use crate::shared::paths::globs;
-use anyhow::{Context, Result, ensure};
-use globset::GlobSet;
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,8 +14,6 @@ pub struct Settings {
     pub rust_roots: Vec<PathBuf>,
     pub rust_crates: BTreeMap<String, PathBuf>,
     pub external: External,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub feature_root: Option<PathBuf>,
     // DECISION: D105
     pub disallowed: Vec<Disallowed>,
     // DECISION: D121
@@ -38,13 +33,6 @@ pub struct Disallowed {
     // DECISION: D125
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<String>,
-}
-
-// DECISION: D105
-impl Disallowed {
-    pub fn allowed(&self) -> Result<GlobSet> {
-        globs(&self.allow).with_context(|| format!("disallowed path allow globs: {}", self.path))
-    }
 }
 
 // DECISION: D076
@@ -69,14 +57,17 @@ impl Default for External {
     }
 }
 
-// DECISION: D104
+// DECISION: D255
+// DECISION: D256
+// DECISION: D257
+// DECISION: D259
+// DECISION: D260
 // DECISION: D136
 impl Settings {
     pub fn describe() -> serde_json::Value {
         serde_json::json!({
-            "contract": "architecture.yaml: single-line purpose, files and directories responsibility maps; type on a feature without nested features; zone pure on a directory whose own files must not reach std::env, std::fs, std::process, read the wall clock (Instant::now, SystemTime::now), draw entropy (rand::random, rand::thread_rng, rand::rng, getrandom::getrandom, getrandom::fill), reach std::net, std::thread, std::io::stdin, std::io::stdout or std::io::stderr, or print through print!, println!, eprint! or eprintln!; dependents budget capping how many other directories may depend on a directory; every selected directory",
+            "contract": "architecture.yaml: only a single-line purpose and the files and directories responsibility maps, each directories line equal to the child's purpose; at most 6 other directories may depend on a directory that depends on another itself, which no contract changes; every selected directory",
             "selection": "directory include/exclude; explicit extensions select immediate source files",
-            "feature_root": "selected directory whose subdirectories are features; untyped features are composite, features without nested features declare flat, layered, hexagonal, onion, clean or custom with required parts and inward dependencies",
             "python_root": "one project-relative import root; default project root",
             "rust_roots": "explicit project-relative crate root files; required for selected Rust sources",
             "rust_crates": "local Rust crate name to a root listed in rust_roots; resolved to measured file edges before external classification",
@@ -95,7 +86,6 @@ impl Settings {
         for path in std::iter::once(&self.python_root)
             .chain(&self.rust_roots)
             .chain(self.rust_crates.values())
-            .chain(&self.feature_root)
         {
             let relative = path
                 .components()
@@ -153,7 +143,6 @@ impl Settings {
                 "disallowed methods must be nonempty Rust identifiers: {}",
                 entry.path
             );
-            entry.allowed()?;
         }
         Ok(())
     }

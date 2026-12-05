@@ -1,5 +1,5 @@
 use super::{commit, installed, read, start};
-use crate::shared::testing::{git, invoke};
+use crate::shared::testing::tests::{git, invoke};
 use std::fs;
 
 #[test]

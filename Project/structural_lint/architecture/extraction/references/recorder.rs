@@ -1,11 +1,11 @@
 use super::reference::{Reference, References, Target};
-use crate::structural_lint::{architecture::contract_rules::Issue, languages};
+use crate::structural_lint::{architecture::contract_rules::Issue, source_reading};
 use std::path::Path;
 use tree_sitter::Node;
 
 pub struct Source<'a> {
     pub path: &'a Path,
-    pub text: languages::Code<'a>,
+    pub text: source_reading::Code<'a>,
     pub output: References,
 }
 
@@ -23,7 +23,7 @@ impl Source<'_> {
     }
 
     pub fn text(&self, node: Node<'_>) -> &str {
-        languages::text(node, self.text)
+        source_reading::text(node, self.text)
     }
 
     pub fn record(&mut self, node: Node<'_>, target: Target) {

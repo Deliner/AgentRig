@@ -1,10 +1,10 @@
 use super::diagnostic::diagnostic;
-use crate::shared::diagnostics::Diagnostic;
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture::contract_rules::{
     self, Boundaries, Dependency, Issue, own_uses,
 };
 use crate::structural_lint::rule_set::lint_config::Rule;
-use crate::structural_lint::targeting::{file_discovery::Inventory, lint_targets};
+use crate::structural_lint::targeting::{inventory::Inventory, lint_targets};
 use anyhow::Result;
 use std::{
     collections::BTreeSet,
@@ -13,22 +13,20 @@ use std::{
 
 // DECISION: D225
 // DECISION: D228
+// DECISION: D258
 #[derive(Default)]
 pub struct Edges {
     dependencies: Vec<Dependency>,
-    groups: BTreeSet<PathBuf>,
+    open: BTreeSet<PathBuf>,
 }
 
 impl Edges {
-    pub(super) fn new(dependencies: Vec<Dependency>, groups: BTreeSet<PathBuf>) -> Self {
-        Self {
-            dependencies,
-            groups,
-        }
+    pub(super) fn new(dependencies: Vec<Dependency>, open: BTreeSet<PathBuf>) -> Self {
+        Self { dependencies, open }
     }
     pub fn append(&mut self, mut more: Edges) {
         self.dependencies.append(&mut more.dependencies);
-        self.groups.append(&mut more.groups);
+        self.open.append(&mut more.open);
     }
 }
 
@@ -52,7 +50,7 @@ pub fn entry_bypasses(
     inventory: &Inventory,
 ) -> Result<Vec<Diagnostic>> {
     let directories = directories(rule, inventory)?;
-    let boundaries = Boundaries::new(&edges.groups, &inventory.files);
+    let boundaries = Boundaries::new(&edges.open, &inventory.files);
     findings(rule, boundaries.bypasses(&edges.dependencies, &directories))
 }
 

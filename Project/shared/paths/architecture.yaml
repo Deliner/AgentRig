@@ -1,9 +1,5 @@
-purpose: Resolve existing symbolic links, normalize paths with a not-yet-created tail and match repository glob patterns
-type: flat
-dependents: 13
+purpose: Compile repository glob patterns and find the literal path a pattern starts with
 files:
-  mod.rs: Declarations of the symbolic-link resolution and glob pattern parts
+  mod.rs: Declarations of the glob pattern part
   glob_patterns.rs: Repository-relative glob patterns compiled for selection
-  symlinks.rs: Component resolution with bounded symbolic-link traversal
-directories:
-  tests: Missing tails, link-relative parent traversal, absolute links and cycles
+directories: {}

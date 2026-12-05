@@ -1,7 +1,7 @@
 // DECISION: D242
 // DECISION: D245
 use super::consumer::{accepts, append, card, committed, consumer, edit, rejects};
-use crate::shared::testing::{git, invoke, write};
+use crate::shared::testing::tests::{git, invoke, write};
 use std::{
     fs,
     path::{Path, PathBuf},

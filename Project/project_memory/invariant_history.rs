@@ -4,8 +4,9 @@ use super::{
     revision_memory::Snapshot,
     source::{self, Sources},
 };
-use crate::project_config::{Context, Oracle, module};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Oracle;
+use crate::shared::project_model::{Context, module};
 use anyhow::{Result, ensure};
 use format::{Catalog, Row};
 use std::{
@@ -34,7 +35,7 @@ pub fn check(context: &Context, mut snapshot: Snapshot<'_>, sources: &mut Source
         return Ok(());
     };
     prior.read_ahead(&rows)?;
-    let current_memory = context.path(&context.config.paths.memory)?;
+    let current_memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let current = format::table(&current_memory.join("Invariants.md"), Catalog::Invariants)?;
     let introduced = introduced(&mut prior.snapshot, &current_memory)?;
     let mut linked = Vec::new();
@@ -81,7 +82,7 @@ fn unchanged(
 ) -> Result<bool> {
     let Change { old, row } = change;
     let id = &old.id;
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let statement = row.cells[1] == old.cells[1];
     let located = prior.snapshot.located(&old.detail)?;
     let prior_detail = prior.snapshot.text(&located)?;

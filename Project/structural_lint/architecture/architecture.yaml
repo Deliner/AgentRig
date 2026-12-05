@@ -1,11 +1,10 @@
-purpose: Validate directory contracts, feature types, cycles and file fan-out over resolved source dependencies and give the module paths of Cargo crates
-type: custom
+purpose: Validate directory contracts, cycles and file fan-out over resolved source dependencies and give the module paths of Cargo crates
 files:
   mod.rs: Declarations of the architecture parts and the contract check and Cargo crate layout they offer
-  README.md: Rule configuration, contract format, feature types and source analysis limits
+  README.md: Rule configuration, contract format and source analysis limits
   cargo_crates.rs: The crate roots, local crates and dependency names of a Cargo manifest and the module paths its crate roots give the Rust files of the manifest a cargo command names
 directories:
-  contract_check: Combine configured scope, extraction, resolution and actionable findings
-  contract_rules: Directory contracts, resolved dependency records and the rules checked over them
-  extraction: Extract located dependency references from supported syntax
-  resolution: Resolve extracted references to concrete project source files
+  contract_check: Execute architecture analysis over configured scope and convert measured contract findings into lint diagnostics
+  contract_rules: Load directory contracts and check them, cycles, fan-out and entries over resolved dependencies
+  extraction: Extract located dependency references from supported source languages before module resolution
+  resolution: Resolve extracted language references into project files or explicitly declared external modules

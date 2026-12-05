@@ -4,16 +4,14 @@ mod diagnostic;
 mod disallowed;
 mod scope;
 
-use super::contract_rules::{
-    self, Contracts, Dependency, EnvironmentUse, Issue, Loaded, Neighbours, Rooted,
-};
+use super::contract_rules::{self, Contracts, Dependency, Issue, Loaded, Neighbours, Rooted};
 use super::extraction::References;
-use crate::shared::diagnostics::Diagnostic;
 use crate::shared::paths::globs;
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::rule_identities::{PYTHON_SEED, RUST_SEED, Settings};
 use crate::structural_lint::{
     rule_set::lint_config::Rule,
-    targeting::file_discovery::{self, Inventory},
+    targeting::{file_discovery, inventory::Inventory},
 };
 use anyhow::Result;
 pub use dependency_rules::{Edges, entry_bypasses, entry_uses, file_cycles};
@@ -53,6 +51,7 @@ struct Measured<'r> {
     settings: &'r Settings,
     issues: Vec<Issue>,
     analyzed: Analysis,
+    open: BTreeSet<PathBuf>,
 }
 
 // DECISION: D143
@@ -74,12 +73,21 @@ fn measure<'r>(root: &Path, rule: &'r Rule, inventory: &Inventory) -> Result<Opt
     let parsed = analysis::Parsed::new(&root, &files, &scope)?;
     let (resolvers, issues) = analysis::Resolvers::new(&root, &files, parsed.rust(), settings)?;
     let analyzed = dependencies(&resolvers, &parsed.scope())?;
+    let declarations = parsed.rust().iter();
+    let sources = declarations.filter(|(_, references)| references.declares_only);
+    let declaring = contract_rules::Declaring {
+        root: &root,
+        files: &files,
+        sources: sources.map(|(path, _)| path.as_path()).collect(),
+    };
+    let open = declaring.open_directories()?;
     Ok(Some(Measured {
         root,
         scope,
         settings,
         issues,
         analyzed,
+        open,
     }))
 }
 
@@ -97,6 +105,7 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
         settings,
         mut issues,
         analyzed,
+        open,
     }) = measure(root, rule, inventory)?
     else {
         return Ok(Checked::default());
@@ -105,22 +114,19 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
     issues.extend(loaded.issues);
     let contracts = loaded.contracts;
     issues.extend(contracts.check_inventory(&root, &scope.inventory));
+    issues.extend(contracts.check_descriptions());
     issues.extend(analyzed.issues);
     issues.extend(unused_externals(settings, &scope, analyzed.used.as_ref()));
     issues.extend(contract_rules::cycles(&analyzed.edges));
     // DECISION: D121
     issues.extend(contract_rules::fan_out(&analyzed.edges, settings));
-    let features = settings.feature_root.as_deref();
-    issues.extend(contracts.check_features(features, &scope.inventory, &analyzed.edges));
-    // DECISION: D078
-    issues.extend(contracts.check_zones(&analyzed.environment));
     // DECISION: D079
     issues.extend(contracts.check_coupling(&analyzed.edges));
     let findings = issues
         .into_iter()
         .map(|issue| diagnostic(rule, issue))
         .collect::<Result<_>>()?;
-    let edges = Edges::new(analyzed.edges, contracts.groups());
+    let edges = Edges::new(analyzed.edges, open);
     Ok(Checked { findings, edges })
 }
 
@@ -128,7 +134,6 @@ struct Analysis {
     edges: Vec<Dependency>,
     issues: Vec<Issue>,
     used: Option<analysis::Externals>,
-    environment: BTreeMap<PathBuf, Vec<EnvironmentUse>>,
 }
 fn dependencies(
     resolvers: &analysis::Resolvers<'_>,
@@ -138,14 +143,12 @@ fn dependencies(
     let mut issues = Vec::new();
     let mut used = analysis::Externals::default();
     let mut complete = true;
-    let mut environment = BTreeMap::new();
-    for (path, dependencies) in resolvers.dependencies(sources)? {
+    for dependencies in resolvers.dependencies(sources)?.into_values() {
         let analysis::Dependencies {
             edges: resolved,
             incomplete,
             violations,
             used: references_used,
-            environment: references_environment,
         } = dependencies;
         edges.extend(resolved);
         complete &= incomplete.is_empty();
@@ -153,17 +156,11 @@ fn dependencies(
         issues.extend(violations);
         used.rust.extend(references_used.rust);
         used.python.extend(references_used.python);
-        // DECISION: D078
-        let has_environment = !references_environment.is_empty();
-        if has_environment {
-            environment.insert(path, references_environment);
-        }
     }
     Ok(Analysis {
         edges,
         issues,
         used: complete.then_some(used),
-        environment,
     })
 }
 
@@ -177,10 +174,6 @@ fn unused_externals(
     let Some(used) = used else {
         return Vec::new();
     };
-    let owner = settings
-        .feature_root
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("."));
     let searched = format!(
         "{count} files this rule reads under {root}",
         count = scope.files.len(),
@@ -198,7 +191,7 @@ fn unused_externals(
         .iter()
         .filter(|name| !PYTHON_SEED.contains(&name.as_str()) && !used.python.contains(*name))
         .map(|name| format!("Python dependency {name}"));
-    unused(&owner, &searched, rust.chain(python))
+    unused(Path::new("."), &searched, rust.chain(python))
 }
 
 fn unused(owner: &Path, searched: &str, dependencies: impl Iterator<Item = String>) -> Vec<Issue> {

@@ -1,7 +1,7 @@
 purpose: "Maintain durable project knowledge and factual recovery context"
 files: {}
 directories:
-  edit-backlog: "Agree business outcomes in chat and preserve approved Backlog contracts"
+  edit-backlog: Agree feature meaning and acceptance before saving Backlog cards
   edit-plan: "Maintain scope and acceptance selected for current execution"
   edit-state: "Maintain factual recovery context and a concrete next action"
   edit-decisions: "Preserve contextual choices and their current application links"

@@ -7,7 +7,7 @@
 use super::consumer::{
     accepts, append, committed, consumer, decision, detail, edit, record, rejects,
 };
-use crate::shared::testing::{commit_identity, git, invoke, repository, snapshot};
+use crate::shared::testing::tests::{commit_identity, git, invoke, repository, snapshot};
 use serde_json::Value;
 use std::fs;
 

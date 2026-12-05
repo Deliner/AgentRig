@@ -1,5 +1,5 @@
 // DECISION: D254
-use crate::shared::testing::{configure, git, initialized, invoke};
+use crate::shared::testing::tests::{configure, git, initialized, invoke};
 use serde_json::json;
 use std::{fs, path::Path};
 

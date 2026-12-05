@@ -1,6 +1,9 @@
-purpose: Read the lint configuration at a revision and decide whether a staged one only adds rules
-type: flat
+purpose: Compare the lint settings of the committed and staged revisions and decide whether the staged ones only tighten
 files:
-  mod.rs: Declaration of the admission of a staged lint configuration
-  rules.rs: The admission of a staged lint configuration whose committed rules stay unchanged and in order
+  mod.rs: Declaration of the admission of staged lint settings
+  revisions.rs: Read the lint configuration and the project settings at both revisions and judge their whole fields
+  sides.rs: One setting at both revisions and the ways it may change, lowered, shrunk, grown or unchanged
+  rules.rs: Every committed rule is kept with thresholds, level, exclusions and enablement no weaker
+  overrides.rs: Threshold overrides are lowered or removed only where the removal loosens nothing
+  dependency_settings.rs: Disallowed paths keep their entries without wider allowances and the fan-out limit does not rise
 directories: {}

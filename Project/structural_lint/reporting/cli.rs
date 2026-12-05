@@ -1,6 +1,6 @@
 use super::findings::{Format, Output, configuration_error, run_output};
-use crate::shared::calling_agent::{Agent, Caller};
 use crate::shared::console;
+use crate::shared::project_model::{Agent, Caller};
 use crate::shared::shared_options::take_option;
 use crate::structural_lint::rule_evaluation::{Location, Mode};
 use crate::structural_lint::rule_identities::{self, Structure};
@@ -57,7 +57,7 @@ pub fn failure(
         return Err(error);
     }
     let mut finding = configuration_error(location.config, caller, error);
-    finding.rerun = crate::shared::diagnostics::rerun(location.root, invocation);
+    finding.rerun = crate::shared::diagnostics::rerun_command::rerun(location.root, invocation);
     console::stdout(serde_json::to_string(&[finding])?);
     Ok(2)
 }
@@ -98,7 +98,7 @@ pub fn standalone(mut args: Vec<String>) -> Result<i32> {
         return inspect(location, &args);
     }
     // DECISION: D188
-    let caller = crate::shared::diagnostics::caller(&root, Agent::calling());
+    let caller = crate::shared::diagnostics::guidance::caller(&root, Agent::calling());
     execute(location, &caller, &args, Mode::of(&command))
 }
 

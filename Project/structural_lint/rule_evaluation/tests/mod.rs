@@ -1,6 +1,6 @@
 // DECISION: D036
 use super::evaluation::evaluate;
-use crate::shared::testing::write;
+use crate::shared::testing::tests::write;
 use crate::structural_lint::rule_set::lint_config::Config;
 
 mod lifting;

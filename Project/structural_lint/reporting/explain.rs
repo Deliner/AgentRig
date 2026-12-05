@@ -4,7 +4,7 @@ use crate::structural_lint::architecture::{self, Rooted};
 use crate::structural_lint::rule_evaluation::Location;
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::rule_set::lint_config;
-use crate::structural_lint::targeting::{file_discovery, lint_targets};
+use crate::structural_lint::targeting::{file_discovery, inventory::Inventory, lint_targets};
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
@@ -122,7 +122,7 @@ pub(super) fn selected_path(value: &str) -> Result<PathBuf> {
 fn explain(
     rule: &lint_config::Rule,
     path: &Path,
-    inventory: &file_discovery::Inventory,
+    inventory: &Inventory,
     exclusion: Exclusion,
 ) -> Result<Value> {
     let selector = lint_targets::Selector::new(rule)?;
@@ -159,7 +159,7 @@ fn explain(
 fn inventory_reason(
     rule: &lint_config::Rule,
     path: &Path,
-    inventory: &file_discovery::Inventory,
+    inventory: &Inventory,
 ) -> Option<&'static str> {
     let file = inventory.files.iter().any(|entry| entry == path);
     let directory = inventory.directories.contains_key(path);

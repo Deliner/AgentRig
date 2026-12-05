@@ -4,4 +4,4 @@ files:
   Cargo.lock: Locked consumer package graph
   lib.rs: Crate root that declares the tests directory
 directories:
-  tests: Minimal consumer behavior and its executable invariant
+  tests: Demonstrate a Rust executable invariant in the tests directory of a consumer crate

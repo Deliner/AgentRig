@@ -1,6 +1,6 @@
 // DECISION: D246
 use super::{edit, pre_tool, project, respond, shell};
-use crate::shared::testing::invoke;
+use crate::shared::testing::tests::invoke;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

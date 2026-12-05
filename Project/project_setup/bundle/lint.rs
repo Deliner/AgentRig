@@ -1,9 +1,11 @@
 // DECISION: D021
 // DECISION: D036
 use super::template::{CACHE, SOURCE};
-use crate::project_config::{Config, Paths};
 use crate::project_memory::{CARD_DIRECTORIES, GLOSSARY, NORTH_STAR, STORED_MATERIALS};
-use crate::structural_lint::{CargoLayout, Kind, RULE_KINDS, RUST_SEED, Structure, example_rule};
+use crate::shared::project_model::{Config, Paths};
+use crate::structural_lint::architecture::CargoLayout;
+use crate::structural_lint::rule_identities::{Kind, RUST_SEED, Structure};
+use crate::structural_lint::rule_set::capabilities::{RULE_KINDS, example_rule};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -176,7 +178,6 @@ fn architecture(skills: &str, rust: &CargoLayout) -> Value {
     rule["include"] = tree();
     rule["extensions"] = json!([".rs", ".py", ".pyi"]);
     rule["architecture"]["rust_roots"] = json!(rust.roots);
-    rule["architecture"]["feature_root"] = json!(SOURCE);
     let crates = !rust.crates.is_empty();
     if crates {
         rule["architecture"]["rust_crates"] = json!(rust.crates);

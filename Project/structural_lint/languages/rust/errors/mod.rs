@@ -3,7 +3,8 @@ mod collapsed_chain;
 mod discarded_result;
 mod error_verdict;
 mod process_success;
-use crate::structural_lint::languages::neutral_metrics::{Code, Measurement};
+use crate::structural_lint::rule_identities::Measurement;
+use crate::structural_lint::source_reading::Code;
 use tree_sitter::Node;
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {

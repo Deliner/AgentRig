@@ -1,5 +1,5 @@
-use crate::project_config::Config;
-use crate::shared::calling_agent::Agent;
+use crate::shared::project_model::Agent;
+use crate::shared::project_model::Config;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

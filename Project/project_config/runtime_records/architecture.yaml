@@ -1,0 +1,5 @@
+purpose: Keep the runtime records of the project, among them the mode that the user switches
+files:
+  mod.rs: Offer the records directory and reading and switching the mode
+  mode_record.rs: The records directory in the runtime state and the mode record in it
+directories: {}

@@ -4,5 +4,6 @@ files:
   measured.rs: A consumer project whose given files and directory contracts one dependency rule measures
   file_cycle.rs: Cycles among the files of one directory, the entry left out and the needed architecture rule
   entry_use.rs: Own code using its directory entry or one above, test code and Python initializers left out
-  entry_bypass.rs: Uses past the entry of another directory, test code included, groups and entryless directories
+  entry_bypass.rs: Uses past the entry of another directory, test code included, and entryless directories
+  open_directories.rs: Directories open to outside code and the code of their own that closes them
 directories: {}

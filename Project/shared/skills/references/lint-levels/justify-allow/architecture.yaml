@@ -1,5 +1,4 @@
-purpose: "Remove a broad Rust allow attribute and fix the finding, or record why it is suppressed with an exception"
-type: flat
+purpose: "Remove a Rust allow, expect, cfg_attr, TOML allow-level or rig flag-list suppression and fix the finding, or record why it is suppressed with an exception"
 files:
   SKILL.md: "Canonical agent instructions to remove or justify a broad allow attribute"
 directories: {}

@@ -3,7 +3,7 @@ files: {}
 directories:
   replace-comment: "Replace source comments other than exact references and exceptions with owned knowledge or clearer code, and repair an exception that lifts nothing"
   justify-unsafe: "Justify an unsafe block or function with an approved exception, one operation per block, or remove the unsafe"
-  handle-error: "Handle a swallowed error or a cause that map_err drops, or record why it is safe to ignore with an exception"
+  handle-error: "Handle a swallowed exception or a cause that map_err drops, or record why the error is safe to ignore with an exception"
   lint-levels: "Repair where lint levels are lowered outside the code they govern or without an exception: a broad allow or a silencing flag, and compiler flags kept in a Cargo configuration instead of the rig's flag list"
   remove-debug: "Remove a leftover Rust dbg! macro and keep any value it wrapped"
   handle-panic: "Return or handle a Rust error instead of unwrap, expect, their _err forms, resume_unwind, a panic macro, a string slice by byte range or a process exit outside main, or justify the panic or the exit with an exception"
@@ -15,4 +15,4 @@ directories:
   await-not-block: "Await a sleep or future instead of blocking an executor thread with thread::sleep or a nested block_on, or justify the intended block with an exception"
   anchor-at-crate: "Replace a super::super path with a crate:: path to the file that owns the item, or justify the intended reach with an exception"
   pass-arguments-apart: "Pass each value to a launched program apart from the shell command string instead of substituting it into that string, or justify the shell code with an exception"
-  false-pass: "Repair tests that keep the suite green while the behavior they claim goes unchecked: a disabled test, a should_panic test that passes on any panic and an item compiled out of every test build"
+  false-pass: "Repair tests that keep the suite green while the behavior they claim goes unchecked: a disabled test, a should_panic test that passes on any panic and an item compiled out of every test build, or justify the departure with an exception"

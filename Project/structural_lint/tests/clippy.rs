@@ -1,6 +1,6 @@
 // DECISION: D239
 use super::consumer::parsed;
-use crate::shared::testing::{FAIL, GATE, REPAIR, invoke, project, write};
+use crate::shared::testing::tests::{FAIL, GATE, REPAIR, invoke, project, write};
 use serde_json::Value;
 use std::{
     fs,

@@ -1,5 +1,4 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, text};
-use crate::structural_lint::languages::rust::exemptions::last_segment;
+use crate::structural_lint::source_reading::{Code, last_segment, text};
 use tree_sitter::Node;
 
 // DECISION: D181

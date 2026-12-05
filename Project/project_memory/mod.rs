@@ -27,11 +27,11 @@ pub use check_evidence::{
 pub use format::{Catalog, reset_state, state_holds_notes, state_template, table};
 pub use resume::run as resume;
 
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
-use crate::structural_lint;
+use crate::shared::project_model::Context;
+use crate::structural_lint::targeting::file_discovery;
 use anyhow::{Context as _, Result, ensure};
 use format::{Row, sections, target};
 use source::{Invariant, Sources};
@@ -46,12 +46,12 @@ pub fn check(context: &Context) -> Result<i32> {
     check_with_history(context, &context.root, None)
 }
 pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>) -> Result<i32> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let mut sources = Sources::default();
     let committed = history::check(context, root, revision, &mut sources)?;
     cards::check(context, &memory, &committed.planned)?;
     let applications = decisions(context, &memory, &committed.decisions, &mut sources)?;
-    let files = structural_lint::maintained_files(&context.root, &globs(&[])?)?;
+    let files = file_discovery::maintained_files(&context.root, &globs(&[])?)?;
     references(context, &files, &mut sources, &applications)?;
     exceptions::check(context, &memory, &files)?;
     invariants(context, &memory, &files, &mut sources)?;
@@ -67,7 +67,7 @@ fn references(
     sources: &mut Sources,
     applications: &Applications,
 ) -> Result<()> {
-    let memory = context.path(&context.config.paths.memory)?;
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let invariants = invariant_ids(&memory)?;
     let selected = globs(&context.config.paths.sources)?;
     let chosen = files.iter().filter(|path| selected.is_match(path));
@@ -78,7 +78,7 @@ fn references(
         let Some(source) = sources.inspect(&file)? else {
             continue;
         };
-        let file = crate::shared::paths::resolve(&file)?;
+        let file = crate::shared::fs_with_context::resolve(&file)?;
         let decisions = source.references().filter(|id| !invariants.contains(*id));
         for id in decisions {
             let linked = applications.get(id).with_context(|| {

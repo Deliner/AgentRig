@@ -1,4 +1,4 @@
-use crate::structural_lint::languages::neutral_metrics::{Code, text};
+use crate::structural_lint::source_reading::{Code, text};
 use tree_sitter::Node;
 
 pub(super) fn method_receiver<'a>(

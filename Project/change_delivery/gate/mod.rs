@@ -1,19 +1,23 @@
 use crate::project_memory::{Attempt, Input, native_index};
 use crate::shared::console;
+use crate::shared::fs_with_context as fs;
 mod affected_checks;
 mod check;
+mod revision_export;
 mod staged;
 #[cfg(test)]
 mod tests;
 pub use affected_checks::AffectedMap;
 use affected_checks::Scope;
+use revision_export::export_revision;
 // DECISION: D016
 // DECISION: D015
 // DECISION: D005
 // DECISION: D004
-use crate::project_config::{self, Check, CheckKind, Context};
 use crate::shared::paths::globs;
-use crate::structural_lint;
+use crate::shared::project_model::Context;
+use crate::shared::project_model::{Check, CheckKind};
+use crate::structural_lint::targeting::file_discovery;
 use anyhow::{Result, ensure};
 use check::{CheckRun, Outcome};
 use std::path::{Path, PathBuf};
@@ -70,8 +74,8 @@ pub fn selected(root: &Path, options: Options<'_>) -> Result<i32> {
     let (mut snapshot, input) = prepare(root, &options)?;
     let only = options.only;
     let tree = snapshot.as_ref().map(|dir| dir.path()).unwrap_or(root);
-    let mut context = Context::load(tree)?;
-    context.runtime = project_config::relative(root, &context.config.paths.runtime)?;
+    let mut context = crate::project_config::settings_load::load(tree)?;
+    context.runtime = fs::relative(root, &context.config.paths.runtime)?;
     context.caller.root = root.to_owned();
     let export = snapshot.take_if(|_| options.staged);
     let _staged = export
@@ -100,7 +104,7 @@ fn prepare(root: &Path, options: &Options<'_>) -> Result<(Option<tempfile::TempD
     if let Some(reference) = options.revision {
         let repository = crate::shared::vcs::Repository::require(root, "revision checking")?;
         let revision = repository.resolve(reference)?;
-        let snapshot = repository.export_revision(&revision)?;
+        let snapshot = export_revision(&repository, &revision)?;
         return Ok((Some(snapshot), Input::Revision(revision)));
     }
     Ok((None, Input::Worktree))
@@ -216,9 +220,12 @@ fn export(root: &Path) -> Result<tempfile::TempDir> {
     let repository = crate::shared::vcs::Repository::require(root, "index export")?;
     let directory = repository.export_index()?;
     ensure!(
-        directory.path().join(project_config::FILE).is_file(),
+        directory
+            .path()
+            .join(crate::shared::project_model::FILE)
+            .is_file(),
         "stage {} before checking the index",
-        project_config::FILE
+        crate::shared::project_model::FILE
     );
     Ok(directory)
 }
@@ -229,5 +236,5 @@ pub fn files(context: &Context) -> Result<Vec<PathBuf>> {
         context.config.paths.runtime.clone(),
         format!("{}/**", context.config.paths.runtime),
     ];
-    structural_lint::maintained_files(&context.root, &globs(&excludes)?)
+    file_discovery::maintained_files(&context.root, &globs(&excludes)?)
 }

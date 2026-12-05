@@ -1,6 +1,7 @@
 // DECISION: D028
 // DECISION: D043
-// DECISION: D044
+// DECISION: D255
+// DECISION: D256
 use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use anyhow::{Result, ensure};
@@ -34,16 +35,7 @@ const PLACEHOLDER_PURPOSES: &[&str] = &[
     "temporary",
 ];
 
-// DECISION: D078
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum Zone {
-    Pure,
-}
-
-// DECISION: D079
-const DEFAULT_DEPENDENTS: usize = 6;
-
+// DECISION: D260
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Declaration {
@@ -52,73 +44,17 @@ pub(super) struct Declaration {
     files: BTreeMap<String, String>,
     #[serde(default)]
     directories: BTreeMap<String, String>,
-    #[serde(default, rename = "type")]
-    kind: Option<Kind>,
-    // DECISION: D078
-    #[serde(default)]
-    zone: Option<Zone>,
-    // DECISION: D079
-    #[serde(default)]
-    dependents: Option<usize>,
-    // DECISION: D228
-    #[serde(default)]
-    group: bool,
 }
 // DECISION: D129
 impl Declaration {
+    pub(super) fn purpose(&self) -> &str {
+        &self.purpose
+    }
     pub(super) fn files(&self) -> &BTreeMap<String, String> {
         &self.files
     }
     pub(super) fn directories(&self) -> &BTreeMap<String, String> {
         &self.directories
-    }
-    pub(super) fn kind(&self) -> Option<Kind> {
-        self.kind
-    }
-    pub(super) fn zone(&self) -> Option<Zone> {
-        self.zone
-    }
-    pub(super) fn dependents(&self) -> usize {
-        self.dependents.unwrap_or(DEFAULT_DEPENDENTS)
-    }
-    // DECISION: D228
-    pub(super) fn group(&self) -> bool {
-        self.group
-    }
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Flat,
-    Layered,
-    Hexagonal,
-    Onion,
-    Clean,
-    Custom,
-}
-
-impl Kind {
-    pub(super) fn name(self) -> &'static str {
-        match self {
-            Self::Flat => "flat",
-            Self::Layered => "layered",
-            Self::Hexagonal => "hexagonal",
-            Self::Onion => "onion",
-            Self::Clean => "clean",
-            Self::Custom => "custom",
-        }
-    }
-
-    pub(super) fn parts(self) -> Option<&'static [&'static str]> {
-        match self {
-            Self::Flat => Some(&[]),
-            Self::Layered => Some(&["presentation", "application", "domain", "infrastructure"]),
-            Self::Hexagonal => Some(&["adapters", "ports", "domain"]),
-            Self::Onion => Some(&["infrastructure", "application", "domain"]),
-            Self::Clean => Some(&["frameworks", "adapters", "use_cases", "entities"]),
-            Self::Custom => None,
-        }
     }
 }
 
@@ -174,7 +110,8 @@ impl Rooted<'_> {
             fs::canonicalize(&path)?.starts_with(fs::canonicalize(root)?),
             "contract escapes project root"
         );
-        let declaration: Declaration = crate::shared::strict_yaml::read(&path)?;
+        let declaration: Declaration =
+            crate::shared::strict_yaml::read(&path, |path| fs::read_to_string(path))?;
         let purpose = declaration.purpose.trim();
         ensure!(
             !purpose.is_empty() && !declaration.purpose.contains(['\n', '\r']),

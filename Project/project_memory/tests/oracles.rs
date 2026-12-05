@@ -1,5 +1,5 @@
 // DECISION: D238
-use crate::shared::testing::{
+use crate::shared::testing::tests::{
     Run, commit_identity, configure, git, invoke, python_path, run, runtime,
 };
 use std::{fs, path::Path, path::PathBuf};
@@ -102,7 +102,7 @@ fn bind(root: &Path, runner: &Runner, target: &str) {
 }
 
 fn write(root: &Path, runner: &Runner, tests: &str) {
-    crate::shared::testing::write(root, runner.file, tests);
+    crate::shared::testing::tests::write(root, runner.file, tests);
 }
 
 fn memory_check(root: &Path) -> Run {
@@ -248,11 +248,11 @@ fn cargo_oracle_rejects_a_marked_test_in_a_file_its_target_does_not_reach() {
         "#[cfg(test)]\nmod tests {\n    // INVARIANT: I001\n    #[test]\n    fn doubles() {}\n}\n";
     let (_temp, root) = project(&elsewhere, marked);
     let crate_root = "Project/src/lib.rs";
-    crate::shared::testing::write(&root, crate_root, "mod feature;\nmod other;\n");
+    crate::shared::testing::tests::write(&root, crate_root, "mod feature;\nmod other;\n");
     write(&root, &CARGO, "#[test]\nfn doubles() {}\n");
     rejected(&root, "marked oracle function");
     let detached = "Project/src/detached.rs";
-    crate::shared::testing::write(&root, detached, marked);
+    crate::shared::testing::tests::write(&root, detached, marked);
     let index = root.join("Ledger/Invariants.md");
     let linked = fs::read_to_string(&index)
         .unwrap()

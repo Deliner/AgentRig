@@ -1,5 +1,4 @@
 purpose: Describe and validate rule capabilities using the existing definitions and language handlers
-type: flat
 files:
   mod.rs: Declarations of the capability parts and the rule kinds, descriptions and validations they offer
   kinds.rs: Supported rules and parsing a configured rule kind name
