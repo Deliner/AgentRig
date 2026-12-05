@@ -78,7 +78,7 @@ fn references(
         let Some(source) = sources.inspect(&file)? else {
             continue;
         };
-        let file = crate::shared::paths::resolve(&file)?;
+        let file = crate::shared::fs_with_context::resolve(&file)?;
         let decisions = source.references().filter(|id| !invariants.contains(*id));
         for id in decisions {
             let linked = applications.get(id).with_context(|| {

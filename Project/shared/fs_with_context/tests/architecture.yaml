@@ -1,4 +1,5 @@
-purpose: Verify filesystem errors that name the action and the path
+purpose: Verify filesystem errors that name the action and the path and resolution through symbolic links
 files:
   mod.rs: Error wording, kinds and wrapper behavior through temporary directories
+  symlinks.rs: Missing tails, link-relative parent traversal, absolute links and cycles
 directories: {}

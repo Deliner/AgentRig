@@ -2,23 +2,24 @@
 
 ## Focus
 
-RIG-230, mid-branch pin after the leaf exemption (D259); next the conformance of the rig to the limit of six.
+RIG-230 conformance, first move: path resolution belongs to `shared/fs_with_context`, so `shared/paths` is a leaf.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: d1fff9a195e001f6df6b3793c2b747264ed0e832
-Untracked Backlog cards RIG-218 to RIG-221, RIG-226 and RIG-227 are unrelated user work, set aside in the stash
-`rig230-backlog` during the pin; restore with `git stash pop`.
+Revision: c94a3103c2049f8e4f5ff54685aa58e0ba7ea2cd
+Untracked Backlog cards RIG-218 to RIG-221, RIG-226 and RIG-227 are unrelated user work and stay unstaged.
 
 ## Progress
 
-The installed and pinned runtime is d1fff9a: contracts have no zone or type, parent lines equal child purposes,
-openness follows from code and a directory without dependencies of its own has no dependents limit.
+`resolve` and the link wrappers moved to `fs_with_context/symlinks.rs` with their tests. The leaves paths,
+fs_with_context, console and calling_agent no longer declare budgets. The card is now a directory with the triage
+table in `Ledger/Plan/RIG-230/results/dependents-triage.md`.
 
 ## Verification
 
-`just propose-pin HEAD` ran the whole gate on d1fff9a with 678 Rust tests passing.
+Candidate lint is clean; `shared::fs_with_context::`, `agent_hooks::`, `project_memory::` and `project_config::`
+tests passed (130). The commit gate checks the staged tree.
 
 ## Blockers
 
@@ -26,6 +27,5 @@ None.
 
 ## Next action
 
-Bring the eleven directories with more than six users and dependencies of their own into conformance:
-command_runner, project_config, shared/diagnostics, shared/paths, shared/strict_yaml, shared/vcs, structural_lint,
-languages, neutral_metrics, rust/exemptions and rule_identities. Then ignore `dependents`, then VAC 5 and VAC 6.
+Make `shared/strict_yaml` a leaf by letting its callers read the file, then `shared/vcs`, `shared/diagnostics` and
+`rule_identities` as the triage table names, then settle the six directories without a chosen exit.

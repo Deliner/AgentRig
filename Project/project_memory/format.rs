@@ -231,7 +231,7 @@ pub fn target(context: &Context, memory: &Path, value: &str) -> Result<PathBuf> 
         !Path::new(value).is_absolute(),
         "memory link must be relative: {value}"
     );
-    let path = crate::shared::paths::resolve(&memory.join(value))?;
+    let path = crate::shared::fs_with_context::resolve(&memory.join(value))?;
     ensure!(
         path.starts_with(&context.root) && path.is_file(),
         "missing or escaping memory link: {value}"

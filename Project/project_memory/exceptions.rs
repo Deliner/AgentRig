@@ -17,7 +17,7 @@ struct Entry {
 pub(super) fn check(context: &Context, memory: &Path, files: &[PathBuf]) -> Result<()> {
     let listed = listed(context, memory)?;
     let carried = carried(context, files)?;
-    let root = crate::shared::paths::resolve(&context.root)?;
+    let root = crate::shared::fs_with_context::resolve(&context.root)?;
     let describe = |entry: &Entry| {
         let Entry {
             decision,
@@ -62,7 +62,7 @@ fn carried(context: &Context, files: &[PathBuf]) -> Result<BTreeSet<Entry>> {
     Ok(carried)
 }
 fn exceptions_in(context: &Context, path: &Path) -> Result<Vec<Entry>> {
-    let file = crate::shared::paths::resolve(&context.root.join(path))?;
+    let file = crate::shared::fs_with_context::resolve(&context.root.join(path))?;
     let Ok(source) = String::from_utf8(fs::read(&file)?) else {
         return Ok(Vec::new());
     };

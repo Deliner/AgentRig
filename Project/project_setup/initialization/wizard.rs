@@ -56,7 +56,7 @@ fn selection(root: &Path) -> Result<Option<(PathBuf, Scaffold)>> {
     let Some(target) = ask("Project directory", root.to_string_lossy().into_owned())? else {
         return Ok(None);
     };
-    let root = crate::shared::paths::resolve(&std::env::current_dir()?.join(target))?;
+    let root = crate::shared::fs_with_context::resolve(&std::env::current_dir()?.join(target))?;
     ensure!(
         !root.join(project_config::FILE).exists(),
         "project already has {}",

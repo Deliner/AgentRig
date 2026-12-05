@@ -1,6 +1,21 @@
-use crate::shared::fs_with_context as fs;
+use super::path_errors::{self, at};
 use anyhow::{Result, bail};
-use std::path::{Component, Path, PathBuf};
+use std::{
+    fs::Metadata,
+    path::{Component, Path, PathBuf},
+};
+
+pub fn symlink_metadata(path: impl AsRef<Path>) -> path_errors::Result<Metadata> {
+    at("inspect", path.as_ref(), std::fs::symlink_metadata(&path))
+}
+
+pub fn read_link(path: impl AsRef<Path>) -> path_errors::Result<PathBuf> {
+    at("read link", path.as_ref(), std::fs::read_link(&path))
+}
+
+pub fn canonicalize(path: impl AsRef<Path>) -> path_errors::Result<PathBuf> {
+    at("resolve", path.as_ref(), std::fs::canonicalize(&path))
+}
 
 // DECISION: D199
 pub fn resolve(path: &Path) -> Result<PathBuf> {
@@ -8,7 +23,7 @@ pub fn resolve(path: &Path) -> Result<PathBuf> {
     if relative {
         return resolve_limited(path, 0);
     }
-    match fs::canonicalize(path) {
+    match canonicalize(path) {
         Ok(existing) => Ok(existing),
         Err(_) => resolve_limited(path, 0),
     }
@@ -29,9 +44,9 @@ fn resolve_limited(path: &Path, depth: u8) -> Result<PathBuf> {
                 result.push(other.as_os_str());
             }
         }
-        let symlink = fs::symlink_metadata(&result).is_ok_and(|meta| meta.file_type().is_symlink());
+        let symlink = symlink_metadata(&result).is_ok_and(|meta| meta.file_type().is_symlink());
         if symlink {
-            let target = fs::read_link(&result)?;
+            let target = read_link(&result)?;
             result.pop();
             result = resolve_limited(&result.join(target), depth + 1)?;
         } else {
@@ -42,7 +57,7 @@ fn resolve_limited(path: &Path, depth: u8) -> Result<PathBuf> {
 }
 // DECISION: D199
 fn stored_name(path: &mut PathBuf) {
-    let canonical = fs::canonicalize(&*path);
+    let canonical = canonicalize(&*path);
     let stored = canonical
         .ok()
         .and_then(|found| found.file_name().map(|name| name.to_os_string()));

@@ -1,3 +1,5 @@
+mod symlinks;
+
 // DECISION: D106
 use super::{Error, OpenOptions, Permissions, PermissionsExt};
 use std::{ffi::OsStr, io::ErrorKind, path::Path};

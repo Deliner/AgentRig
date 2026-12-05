@@ -1,5 +1,6 @@
 // DECISION: D106
 mod path_errors;
+mod symlinks;
 #[cfg(test)]
 mod tests;
 
@@ -8,13 +9,14 @@ use std::{
     ffi::OsStr,
     fs::{DirEntry, Metadata},
     io::{BufRead, BufReader, Read},
-    path::{Path, PathBuf},
+    path::Path,
     time::SystemTime,
 };
 
 pub use path_errors::{Error, Result, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;
+pub use symlinks::{canonicalize, read_link, resolve, symlink_metadata};
 
 pub fn read(path: impl AsRef<Path>) -> Result<Vec<u8>> {
     at("read", path.as_ref(), std::fs::read(&path))
@@ -96,18 +98,6 @@ pub fn file_metadata(file: &File, path: impl AsRef<Path>) -> Result<Metadata> {
 
 pub fn try_exists(path: impl AsRef<Path>) -> Result<bool> {
     at("inspect", path.as_ref(), path.as_ref().try_exists())
-}
-
-pub fn symlink_metadata(path: impl AsRef<Path>) -> Result<Metadata> {
-    at("inspect", path.as_ref(), std::fs::symlink_metadata(&path))
-}
-
-pub fn read_link(path: impl AsRef<Path>) -> Result<PathBuf> {
-    at("read link", path.as_ref(), std::fs::read_link(&path))
-}
-
-pub fn canonicalize(path: impl AsRef<Path>) -> Result<PathBuf> {
-    at("resolve", path.as_ref(), std::fs::canonicalize(&path))
 }
 
 pub fn set_permissions(path: impl AsRef<Path>, permissions: Permissions) -> Result<()> {

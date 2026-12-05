@@ -1,4 +1,4 @@
-use super::resolve;
+use crate::shared::fs_with_context::resolve;
 use std::{fs, os::unix::fs::symlink};
 
 #[test]

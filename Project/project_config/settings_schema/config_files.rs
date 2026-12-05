@@ -86,7 +86,7 @@ pub fn project_root(path: &Path) -> Result<PathBuf> {
 }
 // DECISION: D254
 pub fn rooted(root: &Path, value: &str) -> Option<PathBuf> {
-    let resolved = crate::shared::paths::resolve(&root.join(value)).ok()?;
+    let resolved = crate::shared::fs_with_context::resolve(&root.join(value)).ok()?;
     resolved.strip_prefix(root).ok().map(Path::to_owned)
 }
 pub fn relative(root: &Path, value: &str) -> Result<PathBuf> {
@@ -97,7 +97,7 @@ pub fn relative(root: &Path, value: &str) -> Result<PathBuf> {
             && !path.components().any(|c| matches!(c, Component::ParentDir)),
         "path must stay relative to project: {value}"
     );
-    let resolved = crate::shared::paths::resolve(&root.join(path))?;
+    let resolved = crate::shared::fs_with_context::resolve(&root.join(path))?;
     ensure!(resolved.starts_with(root), "path escapes project: {value}");
     Ok(resolved)
 }

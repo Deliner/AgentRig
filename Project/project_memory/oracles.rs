@@ -75,7 +75,7 @@ pub fn validate<'a>(
             let file = oracle.target.split("::").next().unwrap_or("");
             let cwd = context.path(&context.config.commands[command].cwd)?;
             ensure!(
-                crate::shared::paths::resolve(&cwd.join(file))? == source,
+                crate::shared::fs_with_context::resolve(&cwd.join(file))? == source,
                 "{id}: oracle target does not match linked source"
             );
         }

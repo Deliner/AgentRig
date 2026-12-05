@@ -62,7 +62,7 @@ fn project_root(args: &mut Vec<String>, command: &str) -> Result<PathBuf> {
     };
     let initializing = command == "init";
     if initializing {
-        return agentrig::shared::paths::resolve(&env::current_dir()?.join(root));
+        return agentrig::shared::fs_with_context::resolve(&env::current_dir()?.join(root));
     }
     Ok(agentrig::shared::fs_with_context::canonicalize(&root)?)
 }
