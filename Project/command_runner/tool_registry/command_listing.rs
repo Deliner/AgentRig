@@ -18,6 +18,7 @@ pub fn list(context: &Context) -> Result<()> {
     for (name, command) in context.config.project_commands() {
         let entry = Entry {
             invocation: format!("just {name}{}", parameters(command)),
+            purpose: &command.purpose,
             name,
             command,
         };
@@ -37,6 +38,7 @@ fn supplied(context: &Context, rig: &RigCommand, tools: &[String]) {
         (Target::Catalog, Some(command)) => {
             let entry = Entry {
                 invocation: format!("just {name}{}", parameters(command)),
+                purpose: purpose_of(rig, command),
                 name,
                 command,
             };
@@ -47,24 +49,63 @@ fn supplied(context: &Context, rig: &RigCommand, tools: &[String]) {
             console::stdout("  not configured; declare it in .agentrig/commands.yaml");
         }
         (Target::Runtime(_), _) => {
-            let forwarded = if rig.forwards { " ARGS" } else { "" };
+            let takes = forwarded(rig);
             console::stdout(format!("{name}: {}", rig.purpose));
-            console::stdout(format!("  just {name}{forwarded}"));
+            console::stdout(format!("  just {name}{takes}"));
         }
     }
 }
+// DECISION: D269
+pub fn announced(context: &Context) -> String {
+    let rig = RIG_GROUPS.iter().flat_map(|group| group.commands);
+    let rig = rig.map(|rig| offered(context, rig));
+    let project = context.config.announced_commands().map(|(name, command)| {
+        let takes = parameters(command);
+        format!("- `just {name}{takes}`: {}", command.purpose)
+    });
+    let lines: Vec<String> = rig.chain(project).collect();
+    let lines = lines.join("\n");
+    format!(
+        "The commands of the rig and those this project puts into every context; `just list` shows all:\n{lines}"
+    )
+}
+// DECISION: D269
+fn offered(context: &Context, rig: &RigCommand) -> String {
+    let RigCommand { name, purpose, .. } = rig;
+    match (rig.target, context.config.commands.get(*name)) {
+        (Target::Catalog, Some(command)) => {
+            let takes = parameters(command);
+            let purpose = purpose_of(rig, command);
+            format!("- `just {name}{takes}`: {purpose}")
+        }
+        (Target::Catalog, None) => format!("- `just {name}`: {purpose}; not configured"),
+        (Target::Runtime(_), _) => {
+            let takes = forwarded(rig);
+            format!("- `just {name}{takes}`: {purpose}")
+        }
+    }
+}
+fn purpose_of<'a>(rig: &RigCommand, command: &'a Command) -> &'a str {
+    let own = Some(command.purpose.as_str()).filter(|own| !own.is_empty());
+    own.unwrap_or(rig.purpose)
+}
+fn forwarded(rig: &RigCommand) -> &'static str {
+    if rig.forwards { " ARGS" } else { "" }
+}
 struct Entry<'a> {
     name: &'a str,
+    purpose: &'a str,
     command: &'a Command,
     invocation: String,
 }
 fn declared(context: &Context, entry: &Entry<'_>, tools: &[String]) {
     let Entry {
         name,
+        purpose,
         command,
         invocation,
     } = entry;
-    console::stdout(format!("{name}: {}", command.purpose));
+    console::stdout(format!("{name}: {purpose}"));
     console::stdout(format!("  {invocation}"));
     let fixed = !command.argv.is_empty();
     match (location(command, tools), fixed) {

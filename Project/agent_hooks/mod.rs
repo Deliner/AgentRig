@@ -23,6 +23,7 @@ use self::responses::{Event, context};
 use self::shell_guard::Report;
 use self::skill_requirements::Answer;
 use self::tools::Tool;
+use crate::command_runner::tool_registry;
 use crate::shared::console;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation, proposal};
 use crate::shared::project_model::Agent;
@@ -113,8 +114,10 @@ fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Opt
     let memory = root.join(&configured.config.paths.memory);
     let full = introduced(configured);
     let briefing = project_memory::briefing(&memory);
+    // DECISION: D269
+    let commands = tool_registry::announced(configured);
     let mut message = format!(
-        "{briefing}\n\nResume from {state} and {work}. Compare the recorded task, VAC, checks, blockers, and next action with current Git status, diff, and recent commits before acting. State may be stale after an interruption; current contracts and Git take precedence. Missing State is a recovery task, not evidence that previous work completed.\n\n{full}",
+        "{briefing}\n\nResume from {state} and {work}. Compare the recorded task, VAC, checks, blockers, and next action with current Git status, diff, and recent commits before acting. State may be stale after an interruption; current contracts and Git take precedence. Missing State is a recovery task, not evidence that previous work completed.\n\n{commands}\n\n{full}",
         state = memory.join("State.md").display(),
         work = resumed(configured, &memory).display(),
     );

@@ -26,8 +26,7 @@ Init registers Codex in `.codex/` and Claude Code in `.claude/`, each running `h
 `linux-x86_64`. Without one, hooks and recipes name the platform and `agentrig runtime-add`, to run in the project root
 with an AgentRig built for it. The first merge that brings a platform to the base runs on a platform the base has.
 
-`init --interactive` asks for each option and the checks; Enter accepts defaults, and `cancel`, EOF or declining leaves
-the target untouched. It shows the configuration and files, rechecks collisions, installs and runs doctor.
+`init --interactive` asks each option and check, Enter accepting defaults, and installs only once confirmed.
 
 ## Commands
 
@@ -59,6 +58,7 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
   `-`), `access` (`read-only`, `project` writing only in the project, `unconfined`), `lifetime`, `programs`, `writes`,
   `output` (`success`, `failure` show `matching`, `tail`). An empty `argv` runs any program, one in `programs` only with
   its `subcommands`, `deny` flags and own `access`; with `project` it cannot write `.git` or agent-closed files. With
+  `announce: context` (at most 16) a project command joins the rig's in every context window. With
   `writes` (project, absolute or `~/` paths) a command writes only those and `$TMPDIR`; else an agent's run writes no
   `shell` route's paths unless `mkdir`, `cp`, `mv`, `rm`, `touch` or `chmod` names them, the caller names Git or the
   command sets `own_sandboxes`. Rig `read`, `write`, `build` and `test` run these entries; other names are project's.

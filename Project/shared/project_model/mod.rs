@@ -18,8 +18,8 @@ pub use calling_agent::{Agent, Caller};
 pub use capabilities::Capabilities;
 pub use checks::{AffectedTests, Check, CheckKind};
 pub use config::{
-    Command, Config, Hooks, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent, Runner,
-    Rust, Tools, VERSION, View, Views,
+    Announcement, Command, Config, Hooks, Lifetime, Oracle, Paths, Program, Removed, Route,
+    RouteEvent, Runner, Rust, Tools, VERSION, View, Views,
 };
 pub use config_names::{FILE, module};
 pub use context::Context;

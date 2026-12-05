@@ -64,6 +64,12 @@ impl Config {
             .iter()
             .filter(|(name, _)| !configures_rig(name))
     }
+    // DECISION: D269
+    pub fn announced_commands(&self) -> impl Iterator<Item = (&String, &Command)> {
+        self.commands
+            .iter()
+            .filter(|(_, command)| command.announce.in_context())
+    }
 }
 
 fn configures_rig(name: &str) -> bool {

@@ -1,7 +1,7 @@
 purpose: List registered tools with their owners and check tool placement, registration and removal records
 files:
-  mod.rs: Declare the registry parts and offer the command listing and the tool check
-  command_listing.rs: Print the rig commands, the project commands, entry tools and removed tools
+  mod.rs: Declare the registry parts and offer the command listings and the tool check
+  command_listing.rs: Print the rig commands, the project commands, entry tools and removed tools, and word the commands every context window receives
   finding.rs: A tool check finding with its path and message
   placement_check.rs: Run the tool check; report misplaced, unregistered or undescribed tools and stale references
   removal_records.rs: Report invalid removal records and remaining references to removed tools

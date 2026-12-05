@@ -2,12 +2,17 @@ use crate::shared::{
     diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
     paths::globs,
-    project_model::{Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module},
+    project_model::{
+        Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module, rig_command,
+    },
     vcs::branch_name,
 };
 use anyhow::{Context, Result, ensure};
 use std::collections::HashSet;
 use std::{collections::BTreeMap, path::Path};
+
+// DECISION: D269
+const ANNOUNCED_LIMIT: usize = 16;
 
 fn validate_branches(git: &Git) -> Result<()> {
     ensure!(
@@ -114,7 +119,7 @@ impl Config {
             fs::relative(root, &command.cwd).with_context(|| format!("commands.{id}.cwd"))?;
             validate_writes(root, command).with_context(|| format!("commands.{id}.writes"))?;
         }
-        Ok(())
+        validate_announced(self)
     }
     fn validate_oracles(&self) -> Result<()> {
         for (id, oracle) in &self.oracles {
@@ -252,6 +257,27 @@ impl Hooks {
         }
         Ok(())
     }
+}
+// DECISION: D269
+fn validate_announced(config: &Config) -> Result<()> {
+    let mut names = Vec::new();
+    for (id, command) in config.announced_commands() {
+        ensure!(
+            rig_command(id).is_none(),
+            "commands.{id}.announce: the rig puts its own commands into every context"
+        );
+        ensure!(
+            !command.purpose.trim().is_empty(),
+            "commands.{id}.announce: a command put into every context needs a purpose"
+        );
+        names.push(id.as_str());
+    }
+    ensure!(
+        names.len() <= ANNOUNCED_LIMIT,
+        "commands: at most {ANNOUNCED_LIMIT} project commands set announce: context; marked: {}",
+        names.join(", ")
+    );
+    Ok(())
 }
 // DECISION: D254
 // DECISION: D268

@@ -3,8 +3,8 @@ use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, c
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Agent;
 use crate::shared::project_model::{
-    Access, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Key, Paths, Program,
-    Route, RouteEvent, Rust, Tools, View, Views,
+    Access, Announcement, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Key,
+    Paths, Program, Route, RouteEvent, Rust, Tools, View, Views,
 };
 use crate::structural_lint::architecture::{CargoLayout, cargo_layout};
 use anyhow::{Context as _, Result, bail, ensure};
@@ -291,6 +291,7 @@ fn command(purpose: &str, argv: Vec<String>, access: Access) -> Command {
         output: None,
         writes: Vec::new(),
         own_sandboxes: false,
+        announce: Announcement::Listing,
     }
 }
 fn test_views(options: &Options<'_>) -> Views {
