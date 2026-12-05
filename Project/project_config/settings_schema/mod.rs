@@ -5,6 +5,7 @@ mod checks;
 mod config;
 mod config_files;
 mod flag;
+mod git_settings;
 mod key;
 mod shell_areas;
 mod validation;
@@ -21,4 +22,4 @@ pub use flag::Flag;
 pub use key::Key;
 pub use shell_areas::{Area, Kind};
 // DECISION: D005
-pub use crate::shared::vcs::Settings as Git;
+pub use git_settings::Git;

@@ -3,6 +3,7 @@ use crate::command_runner;
 use crate::project_config::Context;
 use crate::shared::atomic_files::Overlay;
 use crate::shared::console;
+use crate::shared::paths::globs;
 use crate::shared::vcs::{Repository, Revisions};
 use anyhow::{Context as _, Result, ensure};
 use std::path::Path;
@@ -94,7 +95,7 @@ pub(super) fn sources(
     repository: &Repository<'_>,
     revisions: Revisions<'_>,
 ) -> Result<Vec<String>> {
-    let sources = context.config.paths.source_matcher()?;
+    let sources = globs(&context.config.paths.sources)?;
     Ok(repository
         .changed_paths(revisions)?
         .into_iter()

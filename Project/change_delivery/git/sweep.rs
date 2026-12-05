@@ -5,6 +5,7 @@ use crate::command_runner::{finished_runs, jobs_directory};
 use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::paths::globs;
 use crate::shared::vcs::Repository;
 use anyhow::Result;
 use globset::GlobSet;
@@ -67,7 +68,7 @@ impl Plan {
             root: context.root.clone(),
             paths,
             revision: pinned(context, repository)?,
-            patterns: context.config.keep_matcher()?,
+            patterns: globs(&context.config.git.keep)?,
         };
         let entries: Vec<PathBuf> = repository
             .ignored()?

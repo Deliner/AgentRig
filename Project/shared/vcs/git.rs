@@ -28,7 +28,7 @@ pub fn context_text(root: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?.trim().into())
 }
 
-pub(super) fn branch_name(value: &str) -> bool {
+pub fn branch_name(value: &str) -> bool {
     let reserved = value.is_empty() || value == "HEAD" || value.starts_with('-');
     let malformed = value.ends_with('.') || value.contains("..") || value.contains("@{");
     let forbidden_byte = value

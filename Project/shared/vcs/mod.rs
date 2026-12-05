@@ -1,5 +1,4 @@
 // DECISION: D033
-mod branches;
 mod exclusion;
 mod git;
 mod hooks;
@@ -9,8 +8,7 @@ mod repository;
 #[cfg(test)]
 mod tests;
 mod tree_entry;
-pub use branches::Settings;
-pub use git::{Revisions, Staging, context_text as git_context};
+pub use git::{Revisions, Staging, branch_name, context_text as git_context};
 pub use hooks::{Generation, generate};
 pub use observation::Observation;
 pub use repository::{Repository, initialize};

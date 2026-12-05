@@ -169,7 +169,7 @@ pub fn guard_reference(root: &Path, phase: &str) -> Result<i32> {
     let context = Context::load(root)?;
     prepared_references(&context.root, &context.config.git)
 }
-fn prepared_references(root: &Path, settings: &crate::shared::vcs::Settings) -> Result<i32> {
+fn prepared_references(root: &Path, settings: &crate::project_config::Git) -> Result<i32> {
     let catalog = catalog_run(root)?;
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

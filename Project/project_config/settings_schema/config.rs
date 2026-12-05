@@ -3,9 +3,8 @@ use super::arguments::{self, Arguments};
 use super::capabilities::Capabilities;
 use super::checks::Check;
 use super::flag::Flag;
+use super::git_settings::Git;
 use super::key::Key;
-use crate::shared::vcs::Settings as Git;
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -80,16 +79,6 @@ pub struct Paths {
 impl Paths {
     pub fn service_path(&self, path: &str) -> String {
         format!("{}/{path}", self.service)
-    }
-    // DECISION: D218
-    pub fn source_matcher(&self) -> Result<globset::GlobSet> {
-        crate::shared::paths::globs(&self.sources)
-    }
-}
-impl Config {
-    // DECISION: D233
-    pub fn keep_matcher(&self) -> Result<globset::GlobSet> {
-        crate::shared::paths::globs(&self.git.keep)
     }
 }
 fn service() -> String {

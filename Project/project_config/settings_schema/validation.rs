@@ -1,14 +1,34 @@
 use super::checks::{Check, CheckKind};
 use super::config::{Command, Config, Hooks, VERSION};
 use super::config_files::{FILE, module};
+use super::git_settings::Git;
 use crate::shared::{
     diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
     paths::globs,
+    vcs::branch_name,
 };
 use anyhow::{Context, Result, ensure};
 use std::collections::HashSet;
 use std::{collections::BTreeMap, path::Path};
+
+fn validate_branches(git: &Git) -> Result<()> {
+    ensure!(
+        branch_name(&git.base),
+        "vcs.base must name a valid git branch without normalization"
+    );
+    ensure!(
+        !git.prefix.is_empty()
+            && branch_name(&format!("{}example", git.prefix))
+            && !git.base.starts_with(&git.prefix),
+        "vcs.prefix must form valid git branches distinct from vcs.base"
+    );
+    ensure!(
+        git.remote.as_deref().is_none_or(branch_name),
+        "vcs.remote must name a git remote"
+    );
+    Ok(())
+}
 
 impl Config {
     pub(crate) fn validate(&self, root: &Path) -> Result<()> {
@@ -27,7 +47,7 @@ impl Config {
     // DECISION: D045
     pub(crate) fn validate_structure(&self, root: &Path) -> Result<()> {
         self.validate_project(root).context(FILE)?;
-        self.git.validate().with_context(|| module("git"))?;
+        validate_branches(&self.git).with_context(|| module("git"))?;
         self.validate_commands(root)
             .with_context(|| module("commands"))?;
         // DECISION: D218
@@ -39,8 +59,7 @@ impl Config {
             module("git")
         );
         // DECISION: D233
-        self.keep_matcher()
-            .with_context(|| format!("{}: git.keep", module("git")))?;
+        globs(&self.git.keep).with_context(|| format!("{}: git.keep", module("git")))?;
         self.validate_checks(root)
             .with_context(|| module("checks"))?;
         self.hooks

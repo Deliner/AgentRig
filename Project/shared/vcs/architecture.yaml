@@ -1,7 +1,6 @@
 purpose: Provide Git repository observation, queries, hook registration and controlled commands shared by features
 files:
-  mod.rs: Offer the repository, its settings, revision pairs, tree entries, hook generation and observation
-  branches.rs: The base and feature prefix branch settings with their validation
+  mod.rs: Offer the repository, revision pairs, tree entries, branch names, hook generation and observation
   exclusion.rs: Keep the paths that Git ignore rules do not exclude
   git.rs: Execute Git queries over revision pairs and decode repository contents
   hooks.rs: Generate, validate and register Git hook adapters

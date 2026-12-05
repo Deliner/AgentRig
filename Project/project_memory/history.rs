@@ -68,7 +68,10 @@ fn revisions(
         }
     };
     let fork = match tip {
-        Some(tip) => repository.fork(&context.config.git, &tip)?,
+        Some(tip) => repository.fork(crate::shared::vcs::Revisions {
+            from: &context.config.git.base,
+            to: &tip,
+        })?,
         None => None,
     };
     Ok(Revisions { parents, fork })
