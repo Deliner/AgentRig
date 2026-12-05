@@ -1,6 +1,6 @@
 use super::{evaluation, findings::clippy_finding, location::Location};
-use crate::shared::diagnostics::Diagnostic;
 use crate::shared::paths::globs;
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture;
 use crate::structural_lint::clippy::Clippy;
 use crate::structural_lint::rule_identities::{Kind, Structure};

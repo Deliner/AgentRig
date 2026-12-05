@@ -1,4 +1,4 @@
-use crate::shared::diagnostics::Diagnostic;
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::languages::{Analysis, Measurement};
 use crate::structural_lint::rule_set::lint_config::Rule;
 use crate::structural_lint::targeting::{file_discovery::Inventory, lint_targets};

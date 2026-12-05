@@ -26,7 +26,7 @@ use self::tools::Tool;
 use crate::project_config::{Context, RouteEvent};
 use crate::shared::calling_agent::Agent;
 use crate::shared::console;
-use crate::shared::diagnostics::{Force, SkillCall, explanation, proposal};
+use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation, proposal};
 use crate::{change_delivery, project_memory};
 use anyhow::{Result, bail};
 pub use reassessment::stated_reassessment;

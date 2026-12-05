@@ -2,7 +2,7 @@
 // DECISION: D138
 use crate::change_delivery::{AffectedMap, checked_files, included};
 use crate::project_config::{Check, Context};
-use crate::shared::diagnostics::{Guidance, rerun};
+use crate::shared::diagnostics::{guidance::Guidance, rerun_command::rerun};
 use crate::shared::{console, fs_with_context as fs};
 use crate::structural_lint::{self, Format, Location, Mode};
 use anyhow::Result;

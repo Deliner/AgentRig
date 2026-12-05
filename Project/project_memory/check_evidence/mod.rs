@@ -137,7 +137,7 @@ impl Attempt {
         if let Some(revision) = self.exported_revision() {
             args.extend(["--revision".into(), revision.into()]);
         }
-        crate::shared::diagnostics::rerun(root, &args)
+        crate::shared::diagnostics::rerun_command::rerun(root, &args)
     }
     pub fn checked(&mut self, check: &Check, code: i32, rerun: String) -> Result<()> {
         let prior = self

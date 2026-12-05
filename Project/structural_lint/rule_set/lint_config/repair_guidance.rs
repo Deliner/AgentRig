@@ -1,5 +1,5 @@
 use super::schema::{Config, Rule};
-use crate::shared::diagnostics::Level;
+use crate::structural_lint::rule_identities::Level;
 use std::path::Path;
 
 impl Config {

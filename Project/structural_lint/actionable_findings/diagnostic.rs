@@ -1,28 +1,11 @@
-use super::guidance::Guidance;
-use super::skill_demand::{Force, SkillCall, explanation};
 use crate::shared::console;
-use serde::{Deserialize, Serialize};
+use crate::shared::diagnostics::{
+    guidance::Guidance,
+    named_skills::{Force, SkillCall, explanation},
+};
+use crate::structural_lint::rule_identities::Level;
+use serde::Serialize;
 
-#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Level {
-    Warning,
-    Error,
-}
-impl Level {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Warning => "warning",
-            Self::Error => "error",
-        }
-    }
-    pub fn blocking(self) -> bool {
-        match self {
-            Self::Warning => false,
-            Self::Error => true,
-        }
-    }
-}
 #[derive(Serialize)]
 pub struct Diagnostic {
     pub(crate) rule: String,

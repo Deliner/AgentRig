@@ -1,5 +1,5 @@
-use super::skill_demand::{Force, SkillCall, explanation};
 use crate::shared::calling_agent::{Agent, Caller};
+use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
 use serde_json::Value;
 use std::{
     fmt,
@@ -30,7 +30,7 @@ impl fmt::Display for Guidance<'_> {
     }
 }
 impl Guidance<'_> {
-    pub(super) fn line(&self) -> String {
+    pub fn line(&self) -> String {
         let advisory = self.level.eq_ignore_ascii_case("warning");
         let action = if advisory { "Consider" } else { "Apply" };
         format!(

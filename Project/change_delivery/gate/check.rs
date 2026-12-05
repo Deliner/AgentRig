@@ -71,7 +71,7 @@ pub(super) fn checked(
     if failed {
         let advisory = check.warning && !broken;
         let level = if advisory { "WARNING" } else { "ERROR" };
-        console::stderr(crate::shared::diagnostics::Guidance {
+        console::stderr(crate::shared::diagnostics::guidance::Guidance {
             level,
             id: &check.id,
             location: &check.include.join(", "),

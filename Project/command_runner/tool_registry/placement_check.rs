@@ -2,9 +2,9 @@ use super::finding::{Finding, Findings};
 use super::removal_records;
 use super::tool_files::tools;
 use crate::project_config::{Check, Context, module};
-use crate::shared::diagnostics::{Diagnostic, Level, print_diagnostics};
 use crate::shared::paths::globs;
 use crate::shared::vcs::Repository;
+use crate::structural_lint::{Diagnostic, Level, print_diagnostics};
 use anyhow::Result;
 use std::path::Path;
 

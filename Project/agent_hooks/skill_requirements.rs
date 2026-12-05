@@ -2,7 +2,7 @@
 use super::input::text;
 use super::responses::{Event, context, deny};
 use crate::project_config::{Context, RouteEvent};
-use crate::shared::diagnostics::{Force, SkillCall, explanation};
+use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
 use crate::shared::paths::globs;
 use anyhow::Result;
 use serde_json::{Value, json};

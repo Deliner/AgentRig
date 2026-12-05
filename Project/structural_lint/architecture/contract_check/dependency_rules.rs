@@ -1,5 +1,5 @@
 use super::diagnostic::diagnostic;
-use crate::shared::diagnostics::Diagnostic;
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture::contract_rules::{
     self, Boundaries, Dependency, Issue, own_uses,
 };

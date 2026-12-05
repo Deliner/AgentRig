@@ -1,4 +1,4 @@
-use crate::shared::diagnostics::Level as Severity;
+use super::severity::Level as Severity;
 use serde_json::{Value, json};
 
 pub enum Parameters {

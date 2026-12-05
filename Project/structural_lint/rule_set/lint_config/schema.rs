@@ -1,4 +1,4 @@
-use crate::shared::diagnostics::Level;
+use crate::structural_lint::rule_identities::Level;
 use crate::structural_lint::rule_identities::{Junctions, Kind, Pair, Settings};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

@@ -1,0 +1,5 @@
+purpose: Represent actionable lint findings and print them grouped by shared cause with their repair guidance
+files:
+  mod.rs: Declare the finding record and offer it with its printing
+  diagnostic.rs: Serializable lint findings and their text rendering grouped by shared cause
+directories: {}

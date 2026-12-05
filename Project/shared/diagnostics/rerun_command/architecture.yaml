@@ -1,0 +1,5 @@
+purpose: Reproduce the running command as text from its invocation and the running executable
+files:
+  mod.rs: Declare the command part and offer the invocation and the rerun command
+  command.rs: Reproducible rerun commands from the invocation and the running executable
+directories: {}

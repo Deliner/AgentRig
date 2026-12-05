@@ -3,6 +3,7 @@ files:
   main.rs: AgentRig process entry with hook and lint command dispatch
   standalone_lint.rs: Standalone agentrig-lint process entry and exit reporting
   mod.rs: Declare the command table and the dispatcher that the process entry uses
+  catalog_run.rs: Run a catalog command and name the repair skill of the check its failure breaks
   commands.rs: Command names, their parse and the validation of their arguments
   dispatch.rs: Run each parsed command through the feature that owns it, loading the project configuration when the command needs it
 directories:

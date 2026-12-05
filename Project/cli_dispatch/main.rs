@@ -114,7 +114,7 @@ fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
     let inspection = structural_lint::inspection(command);
     let reported = inspection.is_none();
     // DECISION: D188
-    let caller = diagnostics::caller(root, Agent::calling());
+    let caller = diagnostics::guidance::caller(root, Agent::calling());
     let settings = match settings(root, explicit, command) {
         Ok(settings) => settings,
         Err(error) if reported => return unresolved(&caller, command, args, error),
@@ -186,7 +186,7 @@ fn main() {
     let code = match run() {
         Ok(code) => code,
         Err(error) => {
-            console::stderr(diagnostics::failure(&error));
+            console::stderr(diagnostics::guidance::failure(&error));
             2
         }
     };

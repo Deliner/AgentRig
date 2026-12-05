@@ -6,7 +6,7 @@ directories:
   atomic_files: Read, fingerprint and atomically persist shared file artifacts for execution and verification
   calling_agent: Name the coding agents the rig serves, the directory through which each reaches the skills and the skill path shown to the calling agent
   console: Own console output for the product so every printed line reaches stdout or stderr through this leaf
-  diagnostics: Represent actionable findings, validate their skill references and render diagnostic guidance with reproducible rerun commands
+  diagnostics: Group the skill demands, repair guidance and rerun commands that diagnostics are told with
   fs_with_context: Own filesystem access for the product with errors naming the action and the path
   mods: Claude Code mods that installed environments receive as a plugin marketplace
   parallel_map: Apply one function to every item on the available threads and return the results in item order

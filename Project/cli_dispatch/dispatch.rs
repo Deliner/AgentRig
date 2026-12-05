@@ -1,9 +1,14 @@
+use super::catalog_run::run_command;
 use super::commands::{Command, Configured, Runner, validate_arguments};
 use crate::{
     agent_hooks, change_delivery, command_runner,
     project_config::{Context, Mode},
     project_memory, project_setup,
-    shared::{console, diagnostics, shared_options::forwarded},
+    shared::{
+        console,
+        diagnostics::{guidance::skills_directory, named_skills},
+        shared_options::forwarded,
+    },
 };
 use anyhow::{Result, bail};
 use std::path::Path;
@@ -38,10 +43,7 @@ fn print_skill(root: &Path, args: &[String]) -> Result<i32> {
     let [name] = args else {
         bail!("usage: skill NAME");
     };
-    console::stdout(diagnostics::skill_text(
-        &diagnostics::skills_directory(root),
-        name,
-    )?);
+    console::stdout(named_skills::skill_text(&skills_directory(root), name)?);
     Ok(0)
 }
 fn run_runner(context: &Context, command: Runner, args: &[String]) -> Result<i32> {
@@ -64,7 +66,7 @@ fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
     match change_delivery::guard_commit(&context)? {
         change_delivery::Guarded::Exited(code) => Ok(code),
         change_delivery::Guarded::Unapproved(reasons) => {
-            let proposed = diagnostics::proposal(&context.protection_skill());
+            let proposed = named_skills::proposal(&context.protection_skill());
             console::stderr(format!(
                 "AgentRig refused this commit: {reasons}.\n\n{proposed}"
             ));
@@ -102,33 +104,4 @@ fn configured_command(context: &Context, command: Configured, args: &[String]) -
             Ok(0)
         }
     }
-}
-
-fn run_command(context: &Context, args: &[String]) -> Result<i32> {
-    let (name, extra) = args
-        .split_first()
-        .ok_or_else(|| anyhow::anyhow!("run COMMAND [-- ARGS]"))?;
-    let extra = forwarded(extra);
-    // DECISION: D254
-    let code = command_runner::requested(context, name, extra)?;
-    let failed = code != 0;
-    let check = context
-        .config
-        .checks
-        .iter()
-        .find(|check| check.command.as_deref() == Some(name));
-    if let Some(check) = check.filter(|_| failed) {
-        let mut args = vec!["run".into(), name.into(), "--".into()];
-        args.extend_from_slice(extra);
-        let rerun = diagnostics::rerun(&context.root, &args);
-        console::stderr(diagnostics::Guidance {
-            level: "ERROR",
-            id: &check.id,
-            location: &context.config.commands[name].cwd,
-            message: &format!("exited {code}; see original output above"),
-            skill: &context.caller.skill(&check.skill),
-            rerun: &rerun,
-        });
-    }
-    Ok(code)
 }

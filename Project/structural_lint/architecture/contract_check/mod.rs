@@ -6,8 +6,8 @@ mod scope;
 
 use super::contract_rules::{self, Contracts, Dependency, Issue, Loaded, Neighbours, Rooted};
 use super::extraction::References;
-use crate::shared::diagnostics::Diagnostic;
 use crate::shared::paths::globs;
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::rule_identities::{PYTHON_SEED, RUST_SEED, Settings};
 use crate::structural_lint::{
     rule_set::lint_config::Rule,

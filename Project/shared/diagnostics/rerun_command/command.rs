@@ -9,11 +9,12 @@ pub fn rerun(root: &Path, args: &[String]) -> String {
     shell_words::join(argv)
 }
 
-pub(super) struct Invocation {
-    pub(super) root: std::path::PathBuf,
-    pub(super) args: Vec<String>,
+pub struct Invocation {
+    pub root: std::path::PathBuf,
+    pub command: String,
+    pub rerun: String,
 }
-pub(super) fn invocation() -> Invocation {
+pub fn invocation() -> Invocation {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let option = args
         .iter()
@@ -37,10 +38,17 @@ pub(super) fn invocation() -> Invocation {
             );
         }
     }
-    Invocation { root, args }
+    let command = args.first().cloned().unwrap_or_else(|| "worker".to_owned());
+    let binary = executable().to_string_lossy().into_owned();
+    let rerun = shell_words::join(std::iter::once(binary).chain(args));
+    Invocation {
+        root,
+        command,
+        rerun,
+    }
 }
 
-pub(super) fn executable() -> std::path::PathBuf {
+fn executable() -> std::path::PathBuf {
     let observed = std::env::current_exe().unwrap_or_else(|_| "agentrig".into());
     let available = observed.is_file();
     if available {

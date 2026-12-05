@@ -2,24 +2,25 @@
 
 ## Focus
 
-RIG-230 conformance, third move: `shared/vcs` only asks Git and depends on no directory.
+RIG-230, authorized with RIG-228 after it, autonomously. VAC: shared/diagnostics and structural_lint/rule_identities
+meet the dependents limit of 6.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: f0de4f7b364ee50ea1545effb832572aa0decba4
-Untracked Backlog cards RIG-218 to RIG-221, RIG-226 and RIG-227 are unrelated user work and stay unstaged.
+Revision: 7a4f916312af0fb328c4bd2b088d62e01d74057a
+Untracked Ledger/Backlog drafts RIG-218..221, 226, 227 are the user's work and stay unstaged.
 
 ## Progress
 
-Revision export moved to `change_delivery/gate`, ignored removal to `change_delivery/git`, the directory walk to
-`targeting/file_discovery`, whose budget line is gone. Path validation lists every component kind, so its D156
-exception is gone.
+diagnostics only declares guidance, named_skills and rerun_command. The finding record moved to
+structural_lint/actionable_findings, the severity level to rule_identities, which is now a leaf. A catalog run with
+its failed-check guidance moved to cli_dispatch/catalog_run.rs. Application links and the impact map follow.
 
 ## Verification
 
-Candidate lint was clean before the budget line of `file_discovery` was removed; `shared::vcs::`, `change_delivery::`
-and `structural_lint::` tests passed (425). Memory check passed. The commit gate checks the staged tree.
+just candidate lint --root . passes. just run test -- structural_lint:: cli_dispatch:: agent_hooks:: command_runner::
+passed 459 tests.
 
 ## Blockers
 
@@ -27,5 +28,4 @@ None.
 
 ## Next action
 
-Make `shared/diagnostics` and `rule_identities` conform as the triage table names, then settle the six directories
-without a chosen exit.
+Commit, then the next directory over the limit from Ledger/Plan/RIG-230/results/dependents-triage.md.

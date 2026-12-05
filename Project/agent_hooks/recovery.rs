@@ -19,7 +19,7 @@ pub(super) fn respond(
 ) -> Option<Value> {
     let sources = project_config::sources(root);
     let editable = editable(&sources);
-    let skill = diagnostics::config_skill(root, Some(agent));
+    let skill = diagnostics::guidance::config_skill(root, Some(agent));
     let message = message(error, &editable, skill.as_deref());
     match (text(event, "hook_event_name"), tools::classify(event)) {
         ("SessionStart", _) => Some(context(Event::SessionStart, &message)),
@@ -73,15 +73,19 @@ fn message(error: &anyhow::Error, editable: &[PathBuf], named: Option<&str>) -> 
         .map(|path| path.display().to_string())
         .collect();
     let protected = project_config::protected_configuration().join(", ");
-    let skill = named.unwrap_or(diagnostics::UNNAMED_SKILL);
+    let skill = named.unwrap_or(diagnostics::guidance::UNNAMED_SKILL);
     let mut message = format!(
         "AgentRig configuration error: {error:#}. Until `just config-check` passes, only edits of {editable}, `cat` of these files, {protected} and {skill}, `just skill` and `just config-check` are available. ACTION: Apply {skill}: correct the reported file directly, then run `just config-check`. Agents do not change the protected {protected}; when the error lies there, ask the user to correct it.",
         editable = editable.join(", ")
     );
     // DECISION: D248
     if let Some(skill) = named {
-        let calls = [diagnostics::SkillCall::of(skill)];
-        let why = diagnostics::explanation(&calls, diagnostics::Force::Hint, "work accordingly");
+        let calls = [diagnostics::named_skills::SkillCall::of(skill)];
+        let why = diagnostics::named_skills::explanation(
+            &calls,
+            diagnostics::named_skills::Force::Hint,
+            "work accordingly",
+        );
         message.push_str(&format!("\n\n{why}"));
     }
     message

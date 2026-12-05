@@ -1,0 +1,6 @@
+purpose: Render one line of repair guidance with the configured skill and the message of a failed command
+files:
+  mod.rs: Declare the guidance parts and offer guidance, the configured skills and the failure message
+  configured_guidance.rs: Shared guidance formatting and the repair skill a failure names
+  command_failure.rs: Command failure recovery instructions built from guidance and the rerun command
+directories: {}

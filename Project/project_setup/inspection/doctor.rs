@@ -34,8 +34,9 @@ pub fn run(context: &Context) -> Result<i32> {
     failed |= !codex_registration(context);
     failed |= !bundle::claude_registration(context);
     if failed {
-        let rerun = crate::shared::diagnostics::rerun(&context.root, &["doctor".into()]);
-        console::stderr(crate::shared::diagnostics::Guidance {
+        let rerun =
+            crate::shared::diagnostics::rerun_command::rerun(&context.root, &["doctor".into()]);
+        console::stderr(crate::shared::diagnostics::guidance::Guidance {
             level: "ERROR",
             id: "doctor",
             location: &context.root.display().to_string(),

@@ -1,6 +1,4 @@
-use crate::shared::paths::globs;
-use anyhow::{Context, Result, ensure};
-use globset::GlobSet;
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -35,13 +33,6 @@ pub struct Disallowed {
     // DECISION: D125
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<String>,
-}
-
-// DECISION: D105
-impl Disallowed {
-    pub fn allowed(&self) -> Result<GlobSet> {
-        globs(&self.allow).with_context(|| format!("disallowed path allow globs: {}", self.path))
-    }
 }
 
 // DECISION: D076
@@ -151,7 +142,6 @@ impl Settings {
                 "disallowed methods must be nonempty Rust identifiers: {}",
                 entry.path
             );
-            entry.allowed()?;
         }
         Ok(())
     }

@@ -1,6 +1,7 @@
 use super::lifting;
-use crate::shared::diagnostics::{Diagnostic, Level};
+use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::clippy::Message;
+use crate::structural_lint::rule_identities::Level;
 use crate::structural_lint::rule_identities::{self, MIXED_JUNCTIONS};
 use crate::structural_lint::rule_set::lint_config;
 use crate::structural_lint::targeting::lint_targets;

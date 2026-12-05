@@ -14,7 +14,7 @@ impl<'a> Policy<'a> {
     pub fn new(entries: &'a [Disallowed]) -> Result<Self> {
         let entries = entries
             .iter()
-            .map(|entry| Ok((entry, entry.allowed()?)))
+            .map(|entry| Ok((entry, crate::shared::paths::globs(&entry.allow)?)))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self { entries })
     }

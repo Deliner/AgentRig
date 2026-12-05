@@ -1,0 +1,6 @@
+purpose: Resolve and validate project skills by name and explain every demand to read one
+files:
+  mod.rs: Declare the skill parts and offer demands, texts and validation of skills
+  skill_demand.rs: The explanation every demand to read a skill gives, with the skill's description and its command
+  skill_refs.rs: Project skills by name, their text and validation that configured guidance references a SKILL.md
+directories: {}

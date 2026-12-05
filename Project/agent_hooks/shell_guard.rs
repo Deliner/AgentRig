@@ -4,7 +4,7 @@ use crate::change_delivery;
 use crate::command_runner;
 use crate::project_config::Context;
 use crate::project_setup;
-use crate::shared::diagnostics::{named_skill, proposal};
+use crate::shared::diagnostics::named_skills::{named_skill, proposal};
 use crate::shared::shared_options::forwarded;
 use crate::shared::{fs_with_context::resolve, paths::literal};
 use anyhow::{Result, bail, ensure};

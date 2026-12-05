@@ -2,7 +2,7 @@ use super::checks::{Check, CheckKind};
 use super::config::{Command, Config, Hooks, VERSION};
 use super::config_files::{FILE, module, relative};
 use crate::shared::{
-    diagnostics::{ProjectSkills, validate_named_skill, validate_skill},
+    diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
     paths::globs,
 };

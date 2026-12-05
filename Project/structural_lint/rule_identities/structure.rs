@@ -1,6 +1,6 @@
 use super::descriptor::{Descriptor, TEST_CODE};
 use super::parameters::Parameters;
-use crate::shared::diagnostics::Level as Severity;
+use super::severity::Level as Severity;
 use serde::{Deserialize, Serialize};
 
 // DECISION: D133

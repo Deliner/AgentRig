@@ -12,13 +12,13 @@
 - `shared/vcs`, 12. Выгрузка ревизии переехала в `change_delivery/gate`, удаление игнорируемого в
   `change_delivery/git`, обход папок в `targeting/file_discovery`; `vcs` отвечает только на вопросы к git и стал
   листом.
+- `shared/diagnostics`, 12. Вход только объявляет подпапки: `rerun_command` — лист, `named_skills` и `guidance`
+  по 6 пользователей. Запись о находке и её печать переехали в `structural_lint/actionable_findings`.
+- `structural_lint/rule_identities`, 16. Уровень правила принадлежит `rule_identities`, проверка шаблонов
+  `disallowed` ушла к потребителям, папка стала листом.
 
 ## Осталось
 
-- `shared/diagnostics`, 12. Зависит от `calling_agent`, `console`, `fs_with_context`, `strict_yaml`. Выход:
-  вход только объявляет подпапки по ответственностям, каждая — лист или не больше 6 пользователей.
-- `structural_lint/rule_identities`, 16. Зависит от `diagnostics` (`Level`) и `paths` (`globs`). Выход: уровень
-  правила принадлежит `rule_identities`, проверка шаблонов уходит к потребителю, папка становится листом.
 - `structural_lint/languages/neutral_metrics`, 9. Зависит от `source_parsers`, `rule_identities`. Выход не выбран.
 - `structural_lint/languages/rust/exemptions`, 7. Зависит от `neutral_metrics`. Выход не выбран.
 - `structural_lint/languages`, 7. Зависит от `source_parsers`, `neutral_metrics`, `rust`, `rule_identities`.
