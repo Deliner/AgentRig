@@ -211,11 +211,12 @@ const ENTRYUSE: Descriptor = Descriptor {
     accepts_exception: false,
 };
 // DECISION: D228
+// DECISION: D258
 const ENTRYBYPASS: Descriptor = Descriptor {
     default_id: "entry-bypass",
     exclude: &[],
     target: "directory",
-    metric: "every use, test code included, of a Rust or Python source inside a directory that does not contain the using file, unless the source is the entry mod.rs, lib.rs, main.rs or __init__.py of the topmost such directory; a directory declared group: true has no boundary of its own, so its files are open and each of its subdirectories has its own",
+    metric: "every use, test code included, of a Rust or Python source inside a directory that does not contain the using file, unless the source is the entry mod.rs, lib.rs, main.rs or __init__.py of the topmost such directory; a directory whose only code of its own is a mod.rs of submodule declarations is open, so each of its subdirectories is entered through its own entry",
     skill: "go-through-entry",
     parameters: Parameters::Level {
         default: Severity::Error,

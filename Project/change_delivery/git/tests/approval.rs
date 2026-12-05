@@ -1,6 +1,6 @@
 // DECISION: D213
 use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::{configure, edit_yaml, git, invoke};
+use crate::shared::testing::tests::{configure, edit_yaml, git, invoke};
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::{fs, path::Path};

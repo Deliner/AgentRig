@@ -1,5 +1,5 @@
 use super::{GENERATED, example, installed_runtime};
-use crate::shared::testing::{
+use crate::shared::testing::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, hermetic, invoke, launch,
     python_path, run, worker,
 };

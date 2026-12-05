@@ -1,7 +1,8 @@
 purpose: Construct configured consumer projects and invoke their workflow commands for behavior tests
 group: true
 dependents: 10
-files: {}
+files:
+  mod.rs: Declaration of the test support module
 directories:
   examples: Demonstrate independent AgentRig consumers and measure their installed behavior
   tests: Run the candidate runtime, installed launchers and Git as processes with a hermetic environment for Rust behavior tests

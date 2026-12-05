@@ -1,7 +1,7 @@
 use crate::project_config::VERSION;
 use crate::shared::{
     fs_with_context::{Permissions, PermissionsExt},
-    testing::{git, invoke, rerun},
+    testing::tests::{git, invoke, rerun},
 };
 use std::{fs, path::Path};
 

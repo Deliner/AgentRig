@@ -2,7 +2,7 @@ purpose: Resolve extracted language references into project files or explicitly 
 group: true
 files:
   mod.rs: Declarations of the language resolvers and their shared result
-  resolved.rs: The project files, initialized packages and external module a reference resolves to
 directories:
   python: Resolve Python imports through regular packages, namespace packages and modules under the configured root
+  resolved: The project files, initialized packages and external module a reference resolves to
   rust: Resolve Rust references through declared crate modules, aliases and supported macro origins

@@ -1,4 +1,6 @@
-use crate::shared::testing::{FAIL, GATE, REPAIR, hermetic, launch, project, rerun, run, worker};
+use crate::shared::testing::tests::{
+    FAIL, GATE, REPAIR, hermetic, launch, project, rerun, run, worker,
+};
 use std::fs;
 
 #[test]

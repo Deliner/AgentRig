@@ -1,5 +1,5 @@
 use super::evidence;
-use crate::shared::testing::{checked_repository, git, invoke, rerun};
+use crate::shared::testing::tests::{checked_repository, git, invoke, rerun};
 use serde_json::Value;
 use std::{fs, path::Path};
 

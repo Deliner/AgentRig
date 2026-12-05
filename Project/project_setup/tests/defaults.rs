@@ -1,7 +1,7 @@
 // DECISION: D021
 use super::{initialized, lint, text};
 use crate::shared::strict_yaml;
-use crate::shared::testing::{invoke, write};
+use crate::shared::testing::tests::{invoke, write};
 use serde_json::Value;
 use std::{collections::BTreeSet, fs, path::Path, thread};
 

@@ -1,6 +1,6 @@
 // DECISION: D230
 use super::{commit, installed, start};
-use crate::shared::testing::{invoke, run, runtime};
+use crate::shared::testing::tests::{invoke, run, runtime};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::{fs, path::Path};

@@ -1,4 +1,4 @@
-use crate::shared::testing::{git, invoke};
+use crate::shared::testing::tests::{git, invoke};
 use crate::structural_lint::tests::architecture::{INCOMPLETE, rust};
 
 const EMBEDDED: [&str; 4] = [

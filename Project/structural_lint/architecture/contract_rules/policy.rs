@@ -5,7 +5,7 @@
 use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use anyhow::{Result, ensure};
-use serde::Deserialize;
+use serde::{Deserialize, de::IgnoredAny};
 use std::{
     collections::BTreeMap,
     path::{Component, Path, PathBuf},
@@ -49,9 +49,9 @@ pub(super) struct Declaration {
     // DECISION: D079
     #[serde(default)]
     dependents: Option<usize>,
-    // DECISION: D228
-    #[serde(default)]
-    group: bool,
+    // DECISION: D258
+    #[serde(default, rename = "group")]
+    _group: Option<IgnoredAny>,
 }
 // DECISION: D129
 impl Declaration {
@@ -66,10 +66,6 @@ impl Declaration {
     }
     pub(super) fn dependents(&self) -> usize {
         self.dependents.unwrap_or(DEFAULT_DEPENDENTS)
-    }
-    // DECISION: D228
-    pub(super) fn group(&self) -> bool {
-        self.group
     }
 }
 

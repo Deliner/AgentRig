@@ -7,6 +7,6 @@ files:
   contracts.rs: Load the contracts of a scope and check inventory, lines about subdirectories and incoming coupling against them
   inventory.rs: Exact file and child-directory responsibility coverage checks
   graph.rs: Cycles, per-file fan-out, dependents and directory edges over measured dependencies
-  entries.rs: Uses of a directory entry by the directory's own code and uses that pass a directory's entry, with declared groups
+  entries.rs: Uses of a directory entry by the directory's own code, uses that pass a directory's entry and the directories open because their only own code is a mod.rs of submodule declarations
 directories:
   tests: Verify directory contracts and measured cycles

@@ -1,6 +1,6 @@
 // DECISION: D013
 use super::consumer::consumer;
-use crate::shared::testing::invoke;
+use crate::shared::testing::tests::invoke;
 use std::fs;
 
 const SNAPSHOT: &str = "# State

@@ -7,6 +7,7 @@ use path_errors::at;
 use std::{
     ffi::OsStr,
     fs::{DirEntry, Metadata},
+    io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -21,6 +22,13 @@ pub fn read(path: impl AsRef<Path>) -> Result<Vec<u8>> {
 
 pub fn read_to_string(path: impl AsRef<Path>) -> Result<String> {
     at("read", path.as_ref(), std::fs::read_to_string(&path))
+}
+
+pub fn first_line(path: impl AsRef<Path>, limit: u64) -> Result<Vec<u8>> {
+    let mut line = Vec::new();
+    let mut start = BufReader::new(open(&path)?.take(limit));
+    at("read", path.as_ref(), start.read_until(b'\n', &mut line))?;
+    Ok(line)
 }
 
 pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> Result<()> {

@@ -1,4 +1,4 @@
-use crate::shared::testing::{launch, run, worker, write};
+use crate::shared::testing::tests::{launch, run, worker, write};
 use crate::structural_lint::tests::architecture::binaries;
 use crate::structural_lint::tests::consumer::{CONFIG, command_with, consumer, lint, lint_with};
 use serde_json::{Value, json};

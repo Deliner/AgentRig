@@ -1,7 +1,7 @@
 use super::installed_runtime;
 use crate::shared::{
     fs_with_context::{Permissions, PermissionsExt},
-    testing::{
+    testing::tests::{
         Run, commit_identity, describe_state, git, hermetic, invoke, launch, run, search_path,
         worker,
     },

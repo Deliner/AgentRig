@@ -1,4 +1,4 @@
-use crate::shared::testing::{FAIL, commit_identity, git, invoke, memory, project};
+use crate::shared::testing::tests::{FAIL, commit_identity, git, invoke, memory, project};
 use std::{
     fs,
     path::{Path, PathBuf},

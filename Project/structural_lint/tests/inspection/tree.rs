@@ -1,4 +1,4 @@
-use crate::shared::testing::write;
+use crate::shared::testing::tests::write;
 use crate::structural_lint::tests::architecture::binaries;
 use crate::structural_lint::tests::consumer::{CONFIG, command_with, consumer};
 

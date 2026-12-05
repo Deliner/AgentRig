@@ -33,13 +33,16 @@ entry, and never widen the API only for a test. Update each architecture.yaml
 inventory you change, build, run the affected tests and rerun the reported
 lint check.
 
-## Groups
+## Open directories
 
-A directory whose architecture.yaml declares `group: true` is a group of
-independent parts. It has no boundary of its own: its files are open to
-every directory, and each of its subdirectories keeps its own boundary and
-entry. Declare a group only when its parts change independently of each
-other, never to silence a finding.
+A Rust directory with nothing of its own is open: its `mod.rs` holds only
+submodule declarations, with or without attributes, and no other code file
+lies beside it. Subdirectories, `tests/` among them, are not its own code.
+Outside code takes the entry of each of its subdirectories, and an open
+subdirectory opens its own in turn. Any item or `use` in `mod.rs`, a module
+with a body, another code file beside it or a missing `mod.rs` closes the
+directory. Python packages are never open. The contract declares nothing
+about this.
 
 ## Rule binding
 
@@ -50,6 +53,6 @@ source is the entry of the topmost such directory, with `file:line`, the
 target and the entry to go through. A directory without an entry is closed:
 every outside use is a finding. Module declarations, embedded resources and
 the packages a Python import initializes on its way are not uses. The rule
-accepts no exception. Do not exclude the directory, declare a group or weaken
-the rule merely to pass. Apply complexity-discipline; stop when every outside
+accepts no exception. Do not exclude the directory, empty its entry only to
+open it or weaken the rule merely to pass. Apply complexity-discipline; stop when every outside
 use goes through the entry and the affected tests pass.

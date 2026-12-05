@@ -1,7 +1,7 @@
 use super::{
     WAIT, by_command, command, configured, jobs, parsed, pid, signal, spawn, status, until,
 };
-use crate::shared::testing::{configure, invoke, runtime, worker};
+use crate::shared::testing::tests::{configure, invoke, runtime, worker};
 use serde_json::{Value, json};
 use std::{
     fs,

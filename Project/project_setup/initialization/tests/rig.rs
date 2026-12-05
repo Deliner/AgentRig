@@ -1,6 +1,6 @@
 // DECISION: D189
 use crate::project_config;
-use crate::shared::testing::{git, invoke, repository, write};
+use crate::shared::testing::tests::{git, invoke, repository, write};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::{

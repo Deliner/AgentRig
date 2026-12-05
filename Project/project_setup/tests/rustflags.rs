@@ -1,6 +1,6 @@
 use super::{initialized, lint, text};
 use crate::project_setup::init;
-use crate::shared::testing::write;
+use crate::shared::testing::tests::write;
 use serde_yaml_ng::Value;
 use std::fs;
 

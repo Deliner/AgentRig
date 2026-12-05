@@ -1,6 +1,6 @@
 // DECISION: D005
 use super::{hook, project, reason};
-use crate::shared::testing::{configure, repository};
+use crate::shared::testing::tests::{configure, repository};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

@@ -1,5 +1,8 @@
 use super::graph::{directory_key, entry};
 use super::{dependency::Dependency, issue::Issue};
+use crate::shared::fs_with_context as fs;
+use crate::structural_lint::languages::{SHEBANG_BYTES, program_language};
+use anyhow::Result;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -28,21 +31,68 @@ fn own_use(edge: &Dependency, selected: &BTreeSet<&Path>) -> bool {
     working && inside && selected.contains(directory_key(directory).as_path())
 }
 
+const TABLE: &str = "mod.rs";
+
+pub struct Declaring<'a> {
+    pub root: &'a Path,
+    pub files: &'a BTreeSet<PathBuf>,
+    pub sources: Vec<&'a Path>,
+}
+
+impl Declaring<'_> {
+    // DECISION: D258
+    pub fn open_directories(&self) -> Result<BTreeSet<PathBuf>> {
+        let mut open = BTreeSet::new();
+        let tables = self.sources.iter().filter(|source| table(source));
+        for directory in tables.filter_map(|source| source.parent()) {
+            let shared = self.holds_other_code(directory)?;
+            if shared {
+                continue;
+            }
+            open.insert(directory.to_path_buf());
+        }
+        Ok(open)
+    }
+
+    // DECISION: D258
+    fn holds_other_code(&self, directory: &Path) -> Result<bool> {
+        let beside = self.files.iter().filter(|file| {
+            let inside = file.parent() == Some(directory);
+            inside && !table(file)
+        });
+        for file in beside {
+            let path = self.root.join(file);
+            let first_line = || Ok(fs::first_line(&path, SHEBANG_BYTES)?);
+            let language = program_language(file, first_line)?;
+            let code = language.is_some();
+            if code {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+fn table(file: &Path) -> bool {
+    file.file_name().is_some_and(|name| name == TABLE)
+}
+
 // DECISION: D228
+// DECISION: D258
 pub struct Boundaries<'a> {
-    groups: &'a BTreeSet<PathBuf>,
+    open: &'a BTreeSet<PathBuf>,
     entries: BTreeMap<&'a Path, Vec<&'a Path>>,
 }
 
 impl<'a> Boundaries<'a> {
-    pub fn new(groups: &'a BTreeSet<PathBuf>, files: &'a [PathBuf]) -> Self {
+    pub fn new(open: &'a BTreeSet<PathBuf>, files: &'a [PathBuf]) -> Self {
         let mut entries: BTreeMap<&Path, Vec<&Path>> = BTreeMap::new();
         for file in files.iter().filter(|file| entry(file)) {
             if let Some(directory) = file.parent() {
                 entries.entry(directory).or_default().push(file);
             }
         }
-        Self { groups, entries }
+        Self { open, entries }
     }
 
     // DECISION: D228
@@ -76,8 +126,8 @@ impl<'a> Boundaries<'a> {
             }
             let part = owner.strip_prefix(&boundary).ok()?.components().next()?;
             let next = boundary.join(part);
-            let group = self.groups.contains(&next);
-            if group {
+            let open = self.open.contains(&next);
+            if open {
                 boundary = next;
                 continue;
             }

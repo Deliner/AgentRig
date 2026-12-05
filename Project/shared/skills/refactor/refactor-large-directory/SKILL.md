@@ -95,8 +95,8 @@ A directory entry, `mod.rs`, `lib.rs`, `main.rs` or `__init__.py`, is its table
 of contents: it declares the parts, may wire them and offers the API; it need
 not be empty. Items the directory's own code uses live in files named by their
 meaning, and that code uses those files, not the entry. Other directories use
-the directory only through its entry; a contract with `group: true` declares
-independent parts without a boundary of their own. A reexport in the entry is
+the directory only through its entry, except that a Rust directory whose only
+own code is a `mod.rs` of submodule declarations is open. A reexport in the entry is
 API when other directories rely on the item as the directory's promise; a
 reexport added only so a finding passes, or one that opens every part, is not.
 When a finding may describe module wiring rather than an architectural

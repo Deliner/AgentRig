@@ -1,5 +1,5 @@
 use super::{Consumer, Language, described};
-use crate::shared::testing::invoke;
+use crate::shared::testing::tests::invoke;
 use serde_json::{Value, json};
 use std::fs;
 

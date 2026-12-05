@@ -1,5 +1,5 @@
 use super::Python;
-use crate::shared::testing::write;
+use crate::shared::testing::tests::write;
 use crate::structural_lint::architecture::extraction::{self, Target};
 use anyhow::{Result, ensure};
 use std::{

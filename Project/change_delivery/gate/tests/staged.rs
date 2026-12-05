@@ -1,5 +1,7 @@
 use super::{gated, stage_an_oversized_source};
-use crate::shared::testing::{FAIL, GATE, REPAIR, Run, git, invoke, project, rerun, run, runtime};
+use crate::shared::testing::tests::{
+    FAIL, GATE, REPAIR, Run, git, invoke, project, rerun, run, runtime,
+};
 use std::{
     fs,
     path::Path,

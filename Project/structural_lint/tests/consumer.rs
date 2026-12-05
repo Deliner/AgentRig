@@ -1,5 +1,5 @@
 use super::architecture::FRONTMATTER;
-use crate::shared::testing::{Run, launch, run, worker, write};
+use crate::shared::testing::tests::{Run, launch, run, worker, write};
 use serde_json::Value;
 use std::{
     fs,

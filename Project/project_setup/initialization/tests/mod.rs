@@ -5,7 +5,7 @@ mod rust_layout;
 mod wizard;
 
 use super::init;
-use crate::shared::testing::{git, repository};
+use crate::shared::testing::tests::{git, repository};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::{

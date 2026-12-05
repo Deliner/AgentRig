@@ -1,6 +1,6 @@
 // DECISION: D017
 use super::consumer::{LANGUAGES, LEVEL, SKILL, command, configured, consumer, lint};
-use crate::shared::testing::write;
+use crate::shared::testing::tests::write;
 use serde_json::Value;
 
 const WARNING: &str = r#"level: "warning""#;

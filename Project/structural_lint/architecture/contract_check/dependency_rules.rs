@@ -13,22 +13,20 @@ use std::{
 
 // DECISION: D225
 // DECISION: D228
+// DECISION: D258
 #[derive(Default)]
 pub struct Edges {
     dependencies: Vec<Dependency>,
-    groups: BTreeSet<PathBuf>,
+    open: BTreeSet<PathBuf>,
 }
 
 impl Edges {
-    pub(super) fn new(dependencies: Vec<Dependency>, groups: BTreeSet<PathBuf>) -> Self {
-        Self {
-            dependencies,
-            groups,
-        }
+    pub(super) fn new(dependencies: Vec<Dependency>, open: BTreeSet<PathBuf>) -> Self {
+        Self { dependencies, open }
     }
     pub fn append(&mut self, mut more: Edges) {
         self.dependencies.append(&mut more.dependencies);
-        self.groups.append(&mut more.groups);
+        self.open.append(&mut more.open);
     }
 }
 
@@ -52,7 +50,7 @@ pub fn entry_bypasses(
     inventory: &Inventory,
 ) -> Result<Vec<Diagnostic>> {
     let directories = directories(rule, inventory)?;
-    let boundaries = Boundaries::new(&edges.groups, &inventory.files);
+    let boundaries = Boundaries::new(&edges.open, &inventory.files);
     findings(rule, boundaries.bypasses(&edges.dependencies, &directories))
 }
 

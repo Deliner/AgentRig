@@ -1,6 +1,6 @@
 // DECISION: D240
 use super::profile::{denials, skill};
-use crate::shared::testing::repository;
+use crate::shared::testing::tests::repository;
 use std::fs;
 
 #[test]

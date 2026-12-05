@@ -1,5 +1,5 @@
 use super::consumer::card;
-use crate::shared::testing::{
+use crate::shared::testing::tests::{
     FAIL, GATE, checked_repository, git, git_run, invoke, memory, project, snapshot,
 };
 use serde_json::Value;

@@ -10,7 +10,7 @@ mod start;
 mod state;
 mod sweep;
 
-use crate::shared::testing::{
+use crate::shared::testing::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, invoke,
 };
 use std::{fs, path::Path, path::PathBuf};

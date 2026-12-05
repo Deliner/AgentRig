@@ -1,6 +1,8 @@
 use super::evidence;
 use crate::project_memory::state_template;
-use crate::shared::testing::{REPAIR, Run, commit_identity, configure, git, invoke, project};
+use crate::shared::testing::tests::{
+    REPAIR, Run, commit_identity, configure, git, invoke, project,
+};
 use serde_json::Value;
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;

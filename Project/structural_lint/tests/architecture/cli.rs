@@ -1,5 +1,5 @@
 use super::{Consumer, Language, SKILL, binaries, described};
-use crate::shared::testing::{git, launch, run, worker};
+use crate::shared::testing::tests::{git, launch, run, worker};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, os::unix::fs::symlink};
 

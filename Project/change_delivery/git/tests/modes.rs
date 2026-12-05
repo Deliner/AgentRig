@@ -1,6 +1,6 @@
 // DECISION: D246
 use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::{configure, git, invoke};
+use crate::shared::testing::tests::{configure, git, invoke};
 use std::{fs, path::Path};
 
 const COMMANDS: &str = ".agentrig/commands.yaml";

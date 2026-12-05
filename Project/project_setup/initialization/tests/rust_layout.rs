@@ -1,5 +1,5 @@
 use super::{consumer, flow, initialize, yaml};
-use crate::shared::testing::{invoke, write};
+use crate::shared::testing::tests::{invoke, write};
 use serde_yaml_ng::Value;
 use std::{fs, path::Path};
 

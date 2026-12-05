@@ -51,6 +51,7 @@ struct Measured<'r> {
     settings: &'r Settings,
     issues: Vec<Issue>,
     analyzed: Analysis,
+    open: BTreeSet<PathBuf>,
 }
 
 // DECISION: D143
@@ -72,12 +73,21 @@ fn measure<'r>(root: &Path, rule: &'r Rule, inventory: &Inventory) -> Result<Opt
     let parsed = analysis::Parsed::new(&root, &files, &scope)?;
     let (resolvers, issues) = analysis::Resolvers::new(&root, &files, parsed.rust(), settings)?;
     let analyzed = dependencies(&resolvers, &parsed.scope())?;
+    let declarations = parsed.rust().iter();
+    let sources = declarations.filter(|(_, references)| references.declares_only);
+    let declaring = contract_rules::Declaring {
+        root: &root,
+        files: &files,
+        sources: sources.map(|(path, _)| path.as_path()).collect(),
+    };
+    let open = declaring.open_directories()?;
     Ok(Some(Measured {
         root,
         scope,
         settings,
         issues,
         analyzed,
+        open,
     }))
 }
 
@@ -95,6 +105,7 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
         settings,
         mut issues,
         analyzed,
+        open,
     }) = measure(root, rule, inventory)?
     else {
         return Ok(Checked::default());
@@ -115,7 +126,7 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
         .into_iter()
         .map(|issue| diagnostic(rule, issue))
         .collect::<Result<_>>()?;
-    let edges = Edges::new(analyzed.edges, contracts.groups());
+    let edges = Edges::new(analyzed.edges, open);
     Ok(Checked { findings, edges })
 }
 

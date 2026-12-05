@@ -1,6 +1,6 @@
 use super::resume;
 use crate::project_config::Context;
-use crate::shared::testing::{
+use crate::shared::testing::tests::{
     checked_repository, configure, git, hermetic, invoke, run, runtime, snapshot,
 };
 use serde_json::Value;

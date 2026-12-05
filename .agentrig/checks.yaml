@@ -62,7 +62,7 @@
   - include: ['Project/shared/parallel_map/**']
     targets: ['project_memory::', 'change_delivery::', 'structural_lint::', 'project_setup::']
   - include: ['tooling/worker/**', 'Project/cli_dispatch/mod.rs', 'Project/cli_dispatch/commands.rs', 'Project/cli_dispatch/dispatch.rs', 'Project/project_config/**', 'Project/shared/paths/**', 'Project/shared/shared_options/**', 'Project/shared/diagnostics/**', 'Project/command_runner/jobs/**', 'Project/shared/atomic_files/**', 'Project/shared/vcs/**', 'Project/shared/strict_yaml/**', 'Project/shared/testing/**', 'Project/clippy.toml', 'Project/project_setup/**', 'Project/shared/skills/**']
-    targets: ['shared::testing::launchers::']
+    targets: ['shared::testing::tests::launchers::']
 - id: ruff-format
   kind: command
   skill: .agentrig/skills/repair/SKILL.md

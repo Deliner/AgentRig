@@ -8,7 +8,5 @@ pub mod paths;
 pub mod shared_options;
 pub mod source_parsers;
 pub mod strict_yaml;
-#[cfg(test)]
-#[path = "testing/tests/mod.rs"]
 pub mod testing;
 pub mod vcs;
