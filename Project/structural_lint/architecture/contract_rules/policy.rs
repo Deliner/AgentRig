@@ -55,6 +55,9 @@ pub(super) struct Declaration {
 }
 // DECISION: D129
 impl Declaration {
+    pub(super) fn purpose(&self) -> &str {
+        &self.purpose
+    }
     pub(super) fn files(&self) -> &BTreeMap<String, String> {
         &self.files
     }

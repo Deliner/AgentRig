@@ -1,4 +1,4 @@
-purpose: "Rewrite a program in a language the project does not allow in one of its allowed languages"
+purpose: "Rewrite a program in a language the project does not allow in one of its allowed languages and delete the original"
 files:
   SKILL.md: "Canonical agent instructions to move a program's behavior into an allowed language and delete the original"
 directories: {}

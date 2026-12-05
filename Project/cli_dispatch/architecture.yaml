@@ -6,4 +6,4 @@ files:
   commands.rs: Command names, their parse and the validation of their arguments
   dispatch.rs: Run each parsed command through the feature that owns it, loading the project configuration when the command needs it
 directories:
-  tests: Verify failure guidance and reruns of commands
+  tests: Verify that failing commands print guidance with a rerun command that reproduces the failure

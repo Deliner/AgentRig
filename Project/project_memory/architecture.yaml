@@ -14,5 +14,5 @@ files:
   resume.rs: Combine recorded State with the card of the current branch and current repository, job and check observations
   source.rs: Inspect supported source syntax for decision and invariant markers
 directories:
-  tests: Memory, plan and State behavior scenarios and shared memory fixtures
-  check_evidence: Persist check results and determine whether checked inputs remain current
+  tests: Verify project memory contracts, committed decision history and card and recovery records
+  check_evidence: Record verification attempts and establish whether their results still match project inputs

@@ -3,4 +3,4 @@ dependents: 9
 files:
   mod.rs: Strict YAML decoding with duplicate, anchor and type checks and canonical encoding
 directories:
-  tests: Strict decoding failures and round-trip encoding behavior
+  tests: Verify strict YAML decoding and canonical encoding

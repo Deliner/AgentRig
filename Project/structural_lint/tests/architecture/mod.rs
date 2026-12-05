@@ -170,9 +170,10 @@ impl Consumer {
             let directory = entry.file_type().unwrap().is_dir();
             let file = !directory && name != "architecture.yaml";
             if directory {
-                directories.insert(name, "Fixture child responsibility");
+                let line = format!("{name} responsibility");
+                directories.insert(name, line);
             } else if file {
-                files.insert(name, "Fixture source or resource");
+                files.insert(name, "Fixture source or resource".to_owned());
             }
         }
         let name = path.file_name().unwrap().to_string_lossy();

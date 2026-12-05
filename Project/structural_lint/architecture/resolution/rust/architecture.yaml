@@ -6,4 +6,4 @@ files:
   use_aliases.rs: Scoped path lookup and its located results, aliases, imported bindings and external names
   macro_origins.rs: Known macro and derive origins and embedded resource dependencies
 directories:
-  tests: Module and alias resolution, incomplete forms and compiled consumer comparisons
+  tests: Verify Rust module and alias resolution against compiled consumers

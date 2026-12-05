@@ -3,5 +3,5 @@ files:
   README.md: Instructions for installing and exercising independent consumers
   measure.rs: Measure installed hook and lint process latency in fresh consumers
 directories:
-  python: Independent Python consumer source and checks
-  rust: Independent Rust consumer crate and checks
+  python: Provide an independently installable Python consumer example
+  rust: Provide an independently installable Rust consumer example

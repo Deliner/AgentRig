@@ -4,4 +4,4 @@ files:
   no_overwrite_init.rs: Create a new environment after collision and generated bundle validation
   wizard.rs: Collect interactive initialization settings and confirm the shown installation
 directories:
-  tests: Verify declarative and interactive initialization and client settings
+  tests: Verify environment initialization while preserving existing consumer files

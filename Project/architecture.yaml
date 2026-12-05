@@ -6,12 +6,12 @@ files:
   README.md: Runtime commands, build and lint rule user guide
   lib.rs: Library declarations of the first-level features and shared support
 directories:
-  agent_hooks: Interpret agent hook events and deliver command guards, edit guidance and context reminders
+  agent_hooks: Interpret agent hook events and deliver command guards, coordinated skill requirements and context reminders
   change_delivery: Gate commits on selected checks and integrate feature branches
-  cli_dispatch: Parse agentrig commands and dispatch them to the features that own them
+  cli_dispatch: Parse agentrig and agentrig-lint commands and dispatch them to the features that own them
   command_runner: Run catalog commands in the foreground and as tracked background jobs
   project_config: Define, load and validate the project configuration that workflow features read
-  project_memory: Validate project memory contracts, record check evidence and report recovery context
+  project_memory: Validate project memory contracts, record check evidence and report recovery and session context
   project_setup: Initialize agent environments and inspect their readiness
   shared: Repository access, path patterns, source parsing, diagnostics, artifacts, skills and test support shared by features
-  structural_lint: Inspect source measurements and architecture contracts
+  structural_lint: Compose lint capabilities into configuration checks, source evaluation and actionable CLI output

@@ -3,4 +3,4 @@ files:
   mod.rs: Persist check outcomes and report freshness and repeated failures
   input_fingerprint.rs: Fingerprint checked files, revisions and VCS indexes
 directories:
-  tests: Verify verification evidence and observed input freshness
+  tests: Verify that check evidence describes the actual observed project inputs

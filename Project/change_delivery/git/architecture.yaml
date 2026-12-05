@@ -13,4 +13,4 @@ files:
   compaction.txt: Instruction to compact the conversation that a merge prints and the agent hook repeats
   sweep.rs: Remove after a merge the finished runs and every file Git ignores except the rig's working state, the pinned runtime and the kept paths, and report what was freed or could not be removed
 directories:
-  tests: Feature delivery and native or private transaction behavior scenarios
+  tests: Verify Git feature delivery and transaction guards through the runtime process in installed projects

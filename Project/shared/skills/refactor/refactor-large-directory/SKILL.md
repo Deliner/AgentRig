@@ -87,7 +87,8 @@ change in responsibility or contract.
 
 Give each scoped directory one line of purpose. Register files other than the
 contract individually with what belongs in each and describe children in the
-separate directories block; each child has its own architecture.yaml contract.
+separate directories block; each child has its own architecture.yaml contract,
+and its line in the parent repeats the child's purpose word for word.
 Express ownership through these contracts without requiring role-named directories.
 
 A directory entry, `mod.rs`, `lib.rs`, `main.rs` or `__init__.py`, is its table

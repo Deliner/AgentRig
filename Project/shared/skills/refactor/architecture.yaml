@@ -6,7 +6,7 @@ directories:
   drop-the-dot: "Write the extension passed to with_extension or set_extension without its leading dot, or justify the dot with an exception"
   extract-embedded-text: "Move long string literals out of code into their own files while preserving their values"
   go-through-entry: "Let code use another directory only through its entry, and move a test of a directory's inside into its tests/ directory"
-  move-out-of-entry: "Let a directory's own code use the file that defines an item instead of the directory entry"
+  move-out-of-entry: "Let a directory's own code use the file that defines an item instead of the directory entry, so the entry stays its table of contents"
   move-into-mod-rs: "Move a module file beside the directory of its child modules into that directory as mod.rs"
   move-test-code-out: "Move Rust test code out of a code file into the tests/ directory of its directory, so tests call only what the file opens"
   name-the-tolerance: "Replace f32::EPSILON or f64::EPSILON compared as an absolute tolerance with a named tolerance scaled to the values, or justify it with an exception"

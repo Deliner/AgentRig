@@ -13,4 +13,4 @@ files:
   removal.rs: Remove ignored work-tree entries except kept paths with their freed sizes and failures, keeping each .gitignore while its directory remains
   tree_entry.rs: A tree or index entry with its file kind and Git mode
 directories:
-  tests: Verify repository behavior, hook registration and real repository queries
+  tests: Verify Git behavior against real repository consumers

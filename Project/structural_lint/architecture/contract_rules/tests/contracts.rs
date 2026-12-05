@@ -2,6 +2,27 @@ use super::write;
 use crate::structural_lint::architecture::contract_rules::Contracts;
 use std::{collections::BTreeSet, fs, path::PathBuf};
 
+// DECISION: D257
+#[test]
+fn a_parent_line_that_differs_from_the_child_purpose_names_both_contracts() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    write(root, ".", "purpose: Whole\ndirectories:\n  src: Orders");
+    write(root, "src", "purpose: Orders\ndirectories:\n  api: Calls");
+    write(root, "src/api", "purpose: Requests");
+    let directories = BTreeSet::from([".", "src", "src/api"].map(PathBuf::from));
+    let found = Contracts::load(root, &directories)
+        .contracts
+        .check_descriptions();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].path, PathBuf::from("src/architecture.yaml"));
+    assert_eq!(
+        found[0].message,
+        "directories line differs from the purpose in src/api/architecture.yaml; \
+         write the same text in src/architecture.yaml and src/api/architecture.yaml"
+    );
+}
+
 #[test]
 fn contracts_reject_missing_invalid_or_escaping_descriptions() {
     let root = tempfile::tempdir().unwrap();

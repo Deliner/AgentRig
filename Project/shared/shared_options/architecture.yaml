@@ -4,4 +4,4 @@ files:
   forwarded_args.rs: Arguments forwarded after the literal argument separator
   take_option.rs: Extract one named option before the literal argument separator
 directories:
-  tests: Option order, duplicates, separator handling and missing-value behavior
+  tests: Verify shared command-line option extraction and forwarded arguments

@@ -9,5 +9,5 @@ files:
   portable.rs: Standalone and embedded linter portability scenarios and their shared Git tracked and untracked inventory
   mod.rs: Declarations of the composed lint test groups
 directories:
-  architecture: Directory architecture findings for Rust and Python consumer projects
+  architecture: Verify directory architecture findings by linting Rust and Python consumer projects in process
   inspection: Verify the lint-explain, lint-tree and lint-structure commands that describe the project instead of linting it

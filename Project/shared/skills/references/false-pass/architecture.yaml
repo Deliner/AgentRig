@@ -2,5 +2,5 @@ purpose: "Repair tests that keep the suite green while the behavior they claim g
 files: {}
 directories:
   justify-skip: "Re-enable or delete a disabled test, or record why it is skipped with an exception"
-  expect-the-panic: "Name the panic a should_panic test expects or test the returned error, or justify any panic with an exception"
-  inject-the-variant: "Inject what varies between product and test instead of compiling an item out of test builds, or justify the exclusion with an exception"
+  expect-the-panic: "Name the panic a should_panic test expects, test the returned error instead, or record why any panic is intended with an exception"
+  inject-the-variant: "Inject what varies between product and test instead of compiling an item out of test builds, or record why tests must not compile it with an exception"

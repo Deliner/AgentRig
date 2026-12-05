@@ -43,9 +43,10 @@ directories:
 
 A contract has `purpose`, one nonempty line, and `files` and `directories`, which register every immediate entry
 except the contract by literal name with a nonempty responsibility; stale entries, wrong kinds and unknown fields are
-errors. Optional: `dependents`, the most other directories using
-its files (default 6), ignoring `tests/` and `#[cfg(test)]`/`#[test]` items; `group: true`, independent parts: the
-directory has no `entry-bypass` boundary, each subdirectory keeps its entry. Contracts stay in the project.
+errors, and so is a `directories` line that differs from the child's own `purpose`. Optional: `dependents`, the most
+other directories using its files (default 6), ignoring `tests/` and `#[cfg(test)]`/`#[test]` items; `group: true`,
+independent parts: the directory has no `entry-bypass` boundary, each subdirectory keeps its entry. Contracts stay in
+the project.
 
 ## Cycles and fan-out
 

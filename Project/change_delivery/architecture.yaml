@@ -2,5 +2,5 @@ purpose: Gate commits on selected checks and integrate feature branches
 files:
   mod.rs: Delivery module declarations and the check, feature branch, guard, approval and mode functions its parts offer
 directories:
-  gate: Run checks against selected source snapshots and affected targets
-  git: Coordinate feature branches, checked integration and Git commit guards
+  gate: Execute configured checks against working, staged or revision inputs and record their results through project_memory check evidence
+  git: Coordinate VCS feature branches, checked integration and commit guards

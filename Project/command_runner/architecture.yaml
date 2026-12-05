@@ -7,6 +7,6 @@ files:
   sandbox.rs: Run catalog commands as tracked subprocesses with the project's Rust compiler flags, read-only and project-confined ones inside the platform sandbox that also refuses launching programs outside it and writing the denied paths or, where a read-only command's directory refuses writes, directly in that environment
   summary.rs: Print the configured outcome view of captured command output with its status and log
 directories:
-  tests: Configured execution, managed job lifecycle and shared command fixtures
+  tests: Verify configured command execution and the lifecycle of its owned jobs
   jobs: Track and control owned process execution, lifetime, process groups and captured output
   tool_registry: List registered tools with their owners and check tool placement, registration and removal records

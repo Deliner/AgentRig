@@ -3,5 +3,5 @@ group: true
 dependents: 10
 files: {}
 directories:
-  examples: Independent consumer projects and portable usage demonstrations
-  tests: Rust support that runs the candidate runtime and Git as processes in temporary projects
+  examples: Demonstrate independent AgentRig consumers and measure their installed behavior
+  tests: Run the candidate runtime, installed launchers and Git as processes with a hermetic environment for Rust behavior tests

@@ -9,8 +9,8 @@ files:
   naming.rs: Rust values tied to their slot by position instead of a name, a format string with two or more unnamed placeholders, a struct literal field set from another field's name and an index found by position in one collection and read from another
   shell_command.rs: Rust shell launch whose command flag is followed by a value that is neither a literal nor a constant, so the value is parsed as shell code, lacking a reference on the line above
 directories:
-  exemptions: Classify where a Rust node sits, test-only, debug-only or async code, for the exemptions and scope of every Rust detector
-  control_flow: Detect Rust control flow whose shape hides which loop it leaves, which case it handles or whether the length suffices
+  exemptions: Classify where a Rust node sits, test-only, debug-only or async code, a directory entry file or a signature that code outside the project sets, for the exemptions and scope of every Rust detector
+  control_flow: Detect Rust control flow whose shape hides which loop it leaves, which case it handles, whether the length suffices, that a macro exits its caller, that a checked path can change before the action or that a classification repeats one written elsewhere
   errors: Detect Rust code where an error disappears without a trace instead of being handled or propagated
   ownership: Detect Rust resources, locks, process-global state and wrapped values whose lifetime or access bypasses an owner
   signature: Detect Rust signatures, type shapes, trait implementations and conversions that misstate or hide what a type or function promises

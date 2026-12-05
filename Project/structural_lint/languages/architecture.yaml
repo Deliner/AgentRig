@@ -10,6 +10,6 @@ files:
   python_override.rs: Python methods marked with typing.override whose base chain leaves the project, so that code outside it sets their signature
   test_files.rs: Rust and Python test file names and the test file that lies outside a tests directory
 directories:
-  neutral_metrics: Located measurement record and the condition, boolean expression, comment, credential, function, nesting, parameter and branch measurements shared by syntax handlers
+  neutral_metrics: Define the located measurement record and the language-neutral measurements shared by syntax handlers and their detectors
   rust: Measure Rust conditions, function lengths, parameters, comments and the Rust-only source rules
-  tests: Verify language measurements and delivery enforcement
+  tests: Verify language-specific measurements from native analysis

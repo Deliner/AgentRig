@@ -22,6 +22,36 @@ impl Contracts {
         issues
     }
 
+    // DECISION: D257
+    pub fn check_descriptions(&self) -> Vec<Issue> {
+        let declarations = self.declarations.iter();
+        declarations
+            .flat_map(|(directory, declaration)| self.differing(directory, declaration))
+            .collect()
+    }
+
+    fn differing(&self, directory: &Path, declaration: &Declaration) -> Vec<Issue> {
+        let parent = directory.join(CONTRACT_FILENAME);
+        let lines = declaration.directories().iter();
+        let differing = lines.filter_map(|(name, line)| {
+            let child = directory.join(name);
+            let child = child.trim_prefix(".");
+            let described = self.declarations.get(child)?;
+            (described.purpose() != line).then(|| child.join(CONTRACT_FILENAME))
+        });
+        differing
+            .map(|child| Issue {
+                path: parent.clone(),
+                line: None,
+                message: format!(
+                    "directories line differs from the purpose in {child}; write the same text in {parent} and {child}",
+                    child = child.display(),
+                    parent = parent.display()
+                ),
+            })
+            .collect()
+    }
+
     // DECISION: D079
     // DECISION: D142
     pub fn check_coupling(&self, edges: &[Dependency]) -> Vec<Issue> {

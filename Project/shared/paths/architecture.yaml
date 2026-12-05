@@ -5,4 +5,4 @@ files:
   glob_patterns.rs: Repository-relative glob patterns compiled for selection
   symlinks.rs: Component resolution with bounded symbolic-link traversal
 directories:
-  tests: Missing tails, link-relative parent traversal, absolute links and cycles
+  tests: Verify symbolic-link resolution and path normalization with a not-yet-created tail

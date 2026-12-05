@@ -1,4 +1,4 @@
 purpose: Demonstrate a Python executable invariant in a consumer source directory
 files: {}
 directories:
-  tests: Minimal consumer behavior and its executable invariant
+  tests: Demonstrate a Python executable invariant in the tests directory of a consumer source directory

@@ -3,5 +3,5 @@ group: true
 files:
   mod.rs: Declarations of the file discovery and target selection parts
 directories:
-  file_discovery: Discover maintained files and directories
-  lint_targets: Select targets and compute effective thresholds
+  file_discovery: Collect maintained files and directories consistently from versioned and unversioned projects
+  lint_targets: Select configured lint targets and compute their effective thresholds and overrides

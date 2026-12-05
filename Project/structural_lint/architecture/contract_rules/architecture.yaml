@@ -4,9 +4,9 @@ files:
   dependency.rs: Resolved dependency records with their declaration, use and initialization relations
   issue.rs: A located contract finding and its construction at a dependency
   policy.rs: Strict directory contracts with purpose, inventory and dependents budget
-  contracts.rs: Load the contracts of a scope and check inventory and incoming coupling against them
+  contracts.rs: Load the contracts of a scope and check inventory, lines about subdirectories and incoming coupling against them
   inventory.rs: Exact file and child-directory responsibility coverage checks
   graph.rs: Cycles, per-file fan-out, dependents and directory edges over measured dependencies
   entries.rs: Uses of a directory entry by the directory's own code and uses that pass a directory's entry, with declared groups
 directories:
-  tests: Contract validation and measured cycle behavior
+  tests: Verify directory contracts and measured cycles

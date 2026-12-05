@@ -2,23 +2,24 @@
 
 ## Focus
 
-RIG-230, VAC 2: remove the `type` field of directory contracts and the `feature_root` setting with the type checks.
-Authorized by the user: deliver RIG-230, then RIG-228, autonomously.
+RIG-230, VAC 3: a parent's line about a subdirectory equals the subdirectory's purpose (AC2). Authorized by the user:
+deliver RIG-230, then RIG-228, autonomously.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: 39081c2ea5c0eb7349ad4fd3b33317b0d1e4a3be
+Revision: 76c628ca4cbb4b48d125c90fa1fca33c78de7434
 Untracked Backlog drafts RIG-218 to RIG-221, RIG-226 and RIG-227 are unrelated user work: never staged.
 
 ## Progress
 
-VAC 1 (zone removal, D255) is committed. VAC 2 removes `type`, `feature_root`, the feature checks and their tests,
-the init line, the `type` lines of every contract and the texts; D256 supersedes D044 and D189's feature root clause.
+VAC 1 (zone removal, D255) and VAC 2 (type removal, D256) are committed. VAC 3 adds the check with its test, aligns
+the contracts and the test fixture and records D257.
 
 ## Verification
 
-Run before the commit: candidate lint, rustfmt and the commit gate.
+Candidate lint passed and `just run test -- structural_lint:: project_setup::` passed (418 tests) before the texts and
+D257 were added; the commit gate runs next.
 
 ## Blockers
 
@@ -26,6 +27,6 @@ None.
 
 ## Next action
 
-Commit VAC 2. Then VAC 3 (RIG-230 AC2): compare each parent line about a subdirectory with the child's purpose and
-align the contracts. Later VACs: openness from code and the leaf limit, propose-pin, the strict contract schema, the
-approval for softened lint settings.
+Commit VAC 3. Then VAC 4: openness computed from code (AC4) and the leaf and six-dependents budget (AC3) in the
+candidate while `group` and `dependents` lines stay until the pin; refactor directories over the budget, then
+propose-pin. Later: the strict contract schema (AC1) and the approval for softened lint settings (AC5).

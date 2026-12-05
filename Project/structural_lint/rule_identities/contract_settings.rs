@@ -68,11 +68,12 @@ impl Default for External {
 
 // DECISION: D255
 // DECISION: D256
+// DECISION: D257
 // DECISION: D136
 impl Settings {
     pub fn describe() -> serde_json::Value {
         serde_json::json!({
-            "contract": "architecture.yaml: single-line purpose, files and directories responsibility maps; dependents budget capping how many other directories may depend on a directory; every selected directory",
+            "contract": "architecture.yaml: single-line purpose, files and directories responsibility maps, each directories line equal to the child's purpose; dependents budget capping how many other directories may depend on a directory; every selected directory",
             "selection": "directory include/exclude; explicit extensions select immediate source files",
             "python_root": "one project-relative import root; default project root",
             "rust_roots": "explicit project-relative crate root files; required for selected Rust sources",

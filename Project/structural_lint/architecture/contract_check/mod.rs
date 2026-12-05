@@ -103,6 +103,7 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
     issues.extend(loaded.issues);
     let contracts = loaded.contracts;
     issues.extend(contracts.check_inventory(&root, &scope.inventory));
+    issues.extend(contracts.check_descriptions());
     issues.extend(analyzed.issues);
     issues.extend(unused_externals(settings, &scope, analyzed.used.as_ref()));
     issues.extend(contract_rules::cycles(&analyzed.edges));
