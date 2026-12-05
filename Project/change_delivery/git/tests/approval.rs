@@ -58,6 +58,19 @@ fn the_north_star_of_an_initialized_project_commits_only_after_the_user_approves
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
+// DECISION: D267
+fn refuses_a_waiting_operation(root: &Path, excepted: &Path) {
+    let operation = root.join(".cache/runtime/git-operation.json");
+    let kept = fs::read_to_string(excepted).unwrap();
+    fs::create_dir_all(operation.parent().unwrap()).unwrap();
+    fs::write(&operation, r#"["reset", "--hard"]"#).unwrap();
+    let refused = invoke(root, &["approve"]);
+    assert_ne!(refused.code, Some(0), "{}", refused.output());
+    assert!(refused.stderr.contains("nothing ran"), "{}", refused.stderr);
+    assert_eq!(fs::read_to_string(excepted).unwrap(), kept);
+    fs::remove_file(operation).unwrap();
+}
+
 // DECISION: D220
 #[test]
 fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
@@ -74,6 +87,7 @@ fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
     let unapproved = committed(&root, "unapproved");
     assert_eq!(unapproved.code, Some(1), "{}", unapproved.output());
     assert!(unapproved.stderr.contains(shown), "{}", unapproved.stderr);
+    refuses_a_waiting_operation(&root, &probe);
     let approved = invoke(&root, &["approve"]);
     assert_eq!(approved.code, Some(0), "{}", approved.output());
     assert!(approved.stdout.contains(shown), "{}", approved.stdout);

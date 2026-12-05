@@ -13,18 +13,19 @@ pub(super) fn mirror(context: &Context) -> Result<PathBuf> {
 // DECISION: D266
 pub(super) fn run_operation(
     context: &Context,
-    repository: &Repository<'_>,
     overlay: &Overlay<'_>,
+    alone: impl FnOnce() -> Result<bool>,
 ) -> Result<Option<i32>> {
     let named = context.git_operation();
     let path = fs::relative(&context.root, &named)?;
     let Some(proposed) = fs::present(fs::read(&path))? else {
         return Ok(None);
     };
-    let pending = overlay.pending()?;
+    // DECISION: D267
+    let waiting = overlay.pending()? || !alone()?;
     ensure!(
-        !pending,
-        "a git operation in {named} and proposed files both wait for approval; nothing ran; remove one of them"
+        !waiting,
+        "a git operation in {named} waits for approval beside proposed files, a change of protected files or a new lint exception; nothing ran; remove the operation, or commit or remove the rest"
     );
     let args = arguments(&proposed).with_context(|| {
         format!("{named} must hold a JSON list of git's arguments; nothing ran")
@@ -33,7 +34,8 @@ pub(super) fn run_operation(
     let shown = serde_json::to_string(&args)?;
     console::stdout(format!("running once, as you approved: git {shown}"));
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    super::integration::execute_vcs(repository, &args).map(Some)
+    let repository = Repository::require(&context.root, "approve")?;
+    super::integration::execute_vcs(&repository, &args).map(Some)
 }
 
 fn arguments(proposed: &[u8]) -> Result<Vec<String>> {

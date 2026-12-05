@@ -88,7 +88,8 @@ or a forced push, write git's arguments, without `git`, as a JSON list to
 command and why, and ask them to type `! just approve`; mode master needs it
 too. The approve command prints the command, removes the file and runs it once,
 so running it again needs a new approval. It runs nothing when the file is not
-such a list or proposed files wait beside it. Remove a file the user declined.
+such a list, or while proposed files, a change of protected files or a new lint
+exception also wait. Remove a file the user declined.
 
 ## Lint exceptions
 

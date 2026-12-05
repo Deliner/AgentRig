@@ -2,26 +2,25 @@
 
 ## Focus
 
-RIG-228: rig and project commands. VAC 6: the user allows a refused git operation once with `just approve` (AC12).
+RIG-228 (rig and project commands, sync, one-time user approval); VAC 7 closes two gaps of the AC12 approval (D267).
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: f4533a8f1866db139e4cc825f246347251a69802
+- Revision: 39e8813623ca4639d425135225105473dc07efaa
 
 ## Progress
 
-- VAC 1-5 committed: rig command table and `just sync` (D262), this repository's own recipes (D263), commit
-  refusal of drifted just files (D264), tests of refused git operations (AC11), recipe renewal on approval (D265).
-- VAC 6: git's arguments in `.cache/runtime/git-operation.json` run once on `approve` (D266); the refusal and the
-  proposal skill name it. AC12 row 4 is covered by the existing hook test that refuses `just approve` to an agent.
-- A forgotten operation file still runs at the next approval without proposed files, such as of a lint exception.
-- Untracked Backlog drafts RIG-218-221, 226 and 227 are the user's unrelated work; never staged.
+- Committed: VAC 1-3 rig command table, own recipes and drift guard (D262-D264), VAC 4 AC11 tests, VAC 5 recipe
+  renewal on approve (D265), VAC 6 one-time git operation (D266).
+- This VAC: approve refuses inside a catalog command and runs a proposed git operation only while no proposed file,
+  protected change or new lint exception waits; negative tests; propose-protected-change skill; D267.
 
 ## Verification
 
-- Tests of change_delivery, command_runner and agent_hooks::tests::shell passed (115); `just candidate-lint` passed
-  after a later import spelling change in catalog_commands.
+- `just run test -- change_delivery:: command_runner:: agent_hooks::tests::shell`: 116 passed; after it one type
+  annotation was added in approval.rs.
+- `just candidate-lint` passed after that annotation.
 
 ## Blockers
 
@@ -29,4 +28,5 @@ None.
 
 ## Next action
 
-Commit VAC 6; then AC7 `writes` allow-list in the sandbox, AC8 session command list, AC13-AC14 in `sync`.
+Commit, then AC7: a command that lists `writes` may write only there (successor of D254, planned D268); then AC8,
+AC13, AC14, acceptance records, propose-pin and feature-merge.

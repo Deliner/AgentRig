@@ -1,11 +1,12 @@
 // DECISION: D213
 use super::exceptions::{self, Added, Contents, Key};
+use crate::command_runner::sandbox::catalog_run;
 use crate::shared::atomic_files::{Overlay, load_json, save_json_creating_parent};
 use crate::shared::console;
 use crate::shared::project_model::{Context, FILE as PROJECT, Protection};
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
 use crate::structural_lint::lint_files;
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,12 @@ pub(super) fn record_path(context: &Context) -> Result<PathBuf> {
 
 // DECISION: D265
 pub fn approve(context: &Context, renew: fn(&Context) -> Result<()>) -> Result<i32> {
+    // DECISION: D267
+    let requested = catalog_run(&context.root)?;
+    ensure!(
+        !requested,
+        "approve is the user's own confirmation and does not run inside a catalog command"
+    );
     let repository = Repository::require(&context.root, "approve")?;
     let mirror = super::proposal::mirror(context)?;
     let overlay = Overlay {
@@ -57,7 +64,9 @@ pub fn approve(context: &Context, renew: fn(&Context) -> Result<()>) -> Result<i
         root: &context.root,
     };
     // DECISION: D266
-    if let Some(code) = super::proposal::run_operation(context, &repository, &overlay)? {
+    // DECISION: D267
+    let alone = || Ok(found(context, &repository)?.approved.nothing());
+    if let Some(code) = super::proposal::run_operation(context, &overlay, alone)? {
         return Ok(code);
     }
     // DECISION: D218
@@ -80,9 +89,12 @@ pub fn approve(context: &Context, renew: fn(&Context) -> Result<()>) -> Result<i
 }
 
 impl Approved {
+    fn nothing(&self) -> bool {
+        self.files.is_empty() && self.exceptions.is_empty()
+    }
     fn report(&self) {
         let Self { files, exceptions } = self;
-        let none = files.is_empty() && exceptions.is_empty();
+        let none = self.nothing();
         if none {
             console::stdout("no change of protected files and no new lint exception to approve");
         }
@@ -101,6 +113,17 @@ impl Approved {
 }
 
 pub fn record(context: &Context, repository: &Repository<'_>) -> Result<Approved> {
+    let Found { record, approved } = found(context, repository)?;
+    save_json_creating_parent(&record_path(context)?, &record)?;
+    Ok(approved)
+}
+
+struct Found {
+    record: Record,
+    approved: Approved,
+}
+
+fn found(context: &Context, repository: &Repository<'_>) -> Result<Found> {
     let status = repository.run(&[
         "status",
         "--porcelain=v1",
@@ -131,10 +154,10 @@ pub fn record(context: &Context, repository: &Repository<'_>) -> Result<Approved
             .collect(),
         exceptions: added.iter().map(|found| found.key.clone()).collect(),
     };
-    save_json_creating_parent(&record_path(context)?, &record)?;
-    Ok(Approved {
-        files,
-        exceptions: added.iter().map(Added::describe).collect(),
+    let exceptions: Vec<String> = added.iter().map(Added::describe).collect();
+    Ok(Found {
+        record,
+        approved: Approved { files, exceptions },
     })
 }
 

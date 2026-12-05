@@ -4,7 +4,7 @@
 use super::{DECISION, STATE, commit, committed, installed, read, start};
 use crate::project_memory::state_template;
 use crate::shared::testing::tests::{
-    Run, describe_state, git, git_run, hermetic, invoke, run, runtime,
+    Run, configure, describe_state, git, git_run, hermetic, invoke, run, runtime,
 };
 use std::{fs, path::Path};
 
@@ -284,6 +284,28 @@ fn an_unreadable_git_operation_or_one_beside_proposed_files_runs_nothing() {
     assert!(!root.join("note.txt").exists());
     assert!(root.join(OPERATION).exists());
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), tip);
+}
+
+// DECISION: D267
+#[test]
+fn a_waiting_git_operation_runs_neither_beside_another_approval_nor_from_a_catalog_command() {
+    let (_temp, root) = two_commits("waiting");
+    let tip = git(&root, &["rev-parse", "HEAD"]);
+    let approving =
+        "approving:\n  purpose: Approve\n  argv: [.agentrig/bin/agentrig, approve, --root, .]\n";
+    configure(&root, "commands", approving);
+    proposed(&root, RESET);
+    let requested = invoke(&root, &["run", "approving"]);
+    assert_ne!(requested.code, Some(0), "{}", requested.output());
+    let refusal = "does not run inside a catalog command";
+    let named = requested.output().contains(refusal);
+    assert!(named, "{}", requested.output());
+    let beside = invoke(&root, &["approve"]);
+    assert_ne!(beside.code, Some(0), "{}", beside.output());
+    assert!(beside.stderr.contains("nothing ran"), "{}", beside.stderr);
+    assert!(root.join(OPERATION).exists());
+    assert_eq!(git(&root, &["rev-parse", "HEAD"]), tip);
+    assert!(read(&root, ".agentrig/commands.yaml").contains("approving"));
 }
 
 // DECISION: D204
