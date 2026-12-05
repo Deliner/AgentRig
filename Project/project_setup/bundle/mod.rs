@@ -4,17 +4,18 @@ mod claude;
 mod contents;
 mod lint;
 mod recipes;
+mod registrations;
 mod runtime;
 mod skills;
 mod template;
 use crate::project_setup::rust::Version;
-use crate::shared::project_model::Agent;
 use crate::shared::project_model::Config;
 pub use adapters::{hooks_registered, vcs_hooks};
 use anyhow::{Result, ensure};
 pub use claude::{mod_files, registration as claude_registration};
 pub use contents::{Files, Links, skill_links};
 pub use recipes::justfiles;
+pub use registrations::outdated_registrations;
 pub use runtime::add as runtime_add;
 pub use template::{Scaffold, options, scaffold};
 
@@ -110,9 +111,6 @@ fn client_files(files: &mut Files, config: &Config) -> Result<()> {
         ".codex/config.toml".into(),
         adapters::CODEX_CONFIG.as_bytes().to_vec(),
     );
-    files.insert(
-        ".codex/hooks.json".into(),
-        adapters::registration(config, Agent::Codex)?,
-    );
+    files.extend(registrations::installed_registrations(config)?);
     claude::bundle(files, config)
 }

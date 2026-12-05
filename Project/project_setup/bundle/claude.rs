@@ -36,12 +36,7 @@ pub(super) fn bundle(files: &mut Files, config: &Config) -> Result<()> {
         .context("CLAUDE.md copies AGENTS.md, which the bundle lacks")?
         .clone();
     files.insert("CLAUDE.md".into(), instructions);
-    let mut settings = adapters::settings(config, Agent::ClaudeCode);
-    install_mods(files, config, &mut settings);
-    files.insert(
-        ".claude/settings.json".into(),
-        serde_json::to_vec_pretty(&settings)?,
-    );
+    files.extend(mod_files(config));
     Ok(())
 }
 
@@ -53,12 +48,13 @@ pub fn mod_files(config: &Config) -> Files {
 }
 
 // DECISION: D231
-fn install_mods(files: &mut Files, config: &Config, settings: &mut Value) {
-    files.extend(mod_files(config));
+pub(super) fn settings(config: &Config) -> Value {
+    let mut settings = adapters::settings(config, Agent::ClaudeCode);
     let directory = config.paths.service_path("mods");
     settings["extraKnownMarketplaces"][MARKETPLACE] =
         json!({"source": {"source": "directory", "path": directory}});
     settings["enabledPlugins"][format!("self-compact@{MARKETPLACE}")] = json!(true);
+    settings
 }
 
 pub fn registration(context: &Context) -> bool {

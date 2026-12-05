@@ -9,10 +9,12 @@ use anyhow::{Context as _, Result};
 use std::path::Path;
 
 // DECISION: D270
+// DECISION: D271
 pub fn sync(context: &Context) -> Result<i32> {
     let mut generated = justfiles(context)?;
     generated.extend(installed_files::supplied(context)?);
-    let stale = stale(context, generated)?;
+    let mut stale = stale(context, generated)?;
+    stale.extend(bundle::outdated_registrations(context)?);
     let links = installed_files::missing_links(context)?;
     let current = stale.is_empty() && links.is_empty();
     if current {

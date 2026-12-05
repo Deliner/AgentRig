@@ -21,7 +21,7 @@ directory, or a new root `clippy.toml`; a different value there is a collision.
 and `just/` always stay in `.agentrig`, runtime data in the ignored `.cache/runtime`. The root `justfile` imports
 recipes by group, the project's in `just/project.just`; `just sync` renews them (differing ones don't commit), the
 rig's mods and its skills (not through a linked skills directory), and restores a missing agent link to the skills.
-Init registers Codex in `.codex/` and Claude Code in `.claude/`, each running `hook --agent NAME`.
+Init registers Codex in `.codex/`, Claude Code in `.claude/`, each running `hook --agent NAME`; sync renews those.
 
 `bin/agentrig` runs the committed runtime `bin/PLATFORM/agentrig` for `uname -sm`, such as `macos-arm64` or
 `linux-x86_64`. Without one, hooks and recipes name the platform and `agentrig runtime-add`, to run in the project root

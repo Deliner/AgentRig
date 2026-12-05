@@ -1,4 +1,5 @@
 // DECISION: D262
+mod registrations;
 mod rig_files;
 
 use crate::shared::testing::tests::{
