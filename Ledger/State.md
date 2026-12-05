@@ -2,22 +2,21 @@
 
 ## Focus
 
-RIG-228: let `just sync` of the pinned runtime add the missing settings to this repository.
+RIG-228: record the acceptance and archive the card.
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: 0ec3ec9f1eda2f9148e66ef2a707b39846572048
+- Revision: 8c54097b4b9c3bf8662bbb3bb4b92d4ef6c00882
 
 ## Progress
 
-`just sync` with the pinned 1fd33ba added `paths.service` and `capabilities.lint` to `.agentrig/project.yaml` and
-nothing else. The untracked Backlog drafts are stashed as `rig228-drafts` and are unrelated work.
+The card lies in `Ledger/Archive/RIG-228/` with its acceptance in `results/acceptance.md`; the decision rows link it
+there. The untracked Backlog drafts are stashed as `rig228-drafts` and are unrelated work.
 
 ## Verification
 
-`just config-check` passed on the synced configuration. `just list` shows the rig and project groups, `.agentrig/just`
-holds no `development.just`, and the agent registrations stayed unchanged.
+Recorded in the acceptance: the propose-pin gate on 1fd33ba and the commit gate on 8c54097, 711 Rust tests each.
 
 ## Blockers
 
@@ -25,4 +24,4 @@ None.
 
 ## Next action
 
-Commit, write acceptance records, archive the card, feature-merge, restore the stash.
+Commit, run `just feature-merge`, restore the stash `rig228-drafts`.
