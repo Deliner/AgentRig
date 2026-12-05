@@ -1,7 +1,7 @@
 // DECISION: D213
 use super::exceptions::{self, Added, Contents, Key};
 use crate::project_config::{Context, Mode, Protection};
-use crate::shared::atomic_files::{Overlay, load_json, save_json};
+use crate::shared::atomic_files::{Overlay, load_json, save_json_creating_parent};
 use crate::shared::console;
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
 use crate::structural_lint;
@@ -45,7 +45,7 @@ impl Content {
 }
 
 pub(super) fn record_path(context: &Context) -> Result<PathBuf> {
-    Ok(context.path(&context.config.paths.runtime)?.join(RECORD))
+    Ok(context.records()?.join(RECORD))
 }
 
 pub fn approve(context: &Context) -> Result<i32> {
@@ -125,7 +125,7 @@ pub fn record(context: &Context, repository: &Repository<'_>) -> Result<Approved
             .collect(),
         exceptions: added.iter().map(|found| found.key.clone()).collect(),
     };
-    save_json(&record_path(context)?, &record)?;
+    save_json_creating_parent(&record_path(context)?, &record)?;
     Ok(Approved {
         files,
         exceptions: added.iter().map(Added::describe).collect(),

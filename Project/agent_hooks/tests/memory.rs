@@ -221,7 +221,7 @@ fn storage_failure_keeps_recovery_context() {
     fs::write(&storage, "occupied").unwrap();
     let session = r#"{"hook_event_name": "SessionStart"}"#;
     let result = run(&mut runtime(&root, &["hook", "--agent", "codex"]), session);
-    let reminders = storage.join("reminders");
+    let reminders = storage.join("records/reminders");
     let recovery = [
         "Ledger/State.md",
         "FULL_REFRESH_REQUIRED",

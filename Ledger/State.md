@@ -2,34 +2,34 @@
 
 ## Focus
 
-RIG-216, assigned by the user, mode master. VAC: AC6, a complexity checkpoint is lifted by `just reassess` (D251
-superseding D249); the conversation-record line and its readers are removed.
+RIG-216 AC10: any program runs through `just read` and `just write`; the sandbox refuses what the agent may not change
+(D252, D253). Mode master.
 
 ## Workspace
 
 Branch: feature/RIG-216-skill-read
-Revision: abd4b1c20b6a2e222bfad116e3d6f28485392412
-
+Revision: 92accd0bb9f71b52ab29bad14fdf1f8286bdb45b
 Untracked Backlog cards RIG-218, 219, 220, 221, 226 and 227 are not part of this VAC and stay unstaged.
 
 ## Progress
 
-AC4 (without this repository's memory routes), AC5, AC8 and AC9 are committed; D250 keeps the diagnostics budget at 12.
-This VAC implements AC6. AC10 is new in the card. RIG-228 and RIG-230 wait in Backlog, not selected; until RIG-230 is
-delivered no lint setting, exception or budget is weakened without the user, and dependents findings are repaired in
-code.
+Done in this VAC: `init` writes read and write without a program list; write runs refuse the closed files and `.git`,
+foreground and background; the runtime records moved to `records/`, whose writers create it; texts, tests, D252 and
+D253.
 
 ## Verification
 
-`just test agent_hooks` (60 passed), `just test project_setup` (65 passed) and `just lint` pass on the working tree; the
-README line the named-command test refused was repaired before the agent_hooks run that passed. `just reassess` has not
-run live: the installed runtime is older until the branch pins one.
+The first commit gate failed one atomic_files test (301 passed) because `save_json` created parents; that function is
+restored and `save_json_creating_parent` added. After it: candidate lint passed; the commit gate reruns the groups.
+Linux bwrap arguments are not run here (B112).
 
 ## Blockers
 
-None.
+None. The repository `.agentrig/commands.yaml` keeps its program lists until the pin, since the pinned runtime refuses
+a command without them.
 
 ## Next action
 
-AC10 with AC3, then AC2 with AC7; propose this repository's blocking memory routes for `! just approve` after the pin;
-propose-pin, archive the card and `just feature-merge`.
+Commit AC10. Then AC2 and AC3 (`writes` field, skill-route refusals), AC7, acceptance of all criteria, pin, trim
+`.agentrig/commands.yaml` and the temporary entry of rig_differences.yaml, archive, `just feature-merge`. After the pin
+mode reads slave until the user runs `! just master`.

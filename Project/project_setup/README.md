@@ -58,9 +58,9 @@ holds one section as its whole content; an absent module is an empty section, an
 
 - `git.yaml`: base branch, feature prefix, optional `remote` receiving branches, `keep` globs of ignored paths to keep.
 - `commands.yaml`: per name, `purpose`, `doc`, `argv`, `cwd`, `accepts_args` (`operands` refuses words starting with
-  `-`), `access` (`read-only`, `project` writing only in the project, `unconfined`), `lifetime`, `programs` and
-  `output`. An empty `argv` runs only listed programs, each within `subcommands`, refusing `deny` flags in any
-  spelling, optionally with own `access`. `output` views `success` and `failure` show `matching` and last `tail` lines.
+  `-`), `access` (`read-only`, `project` writing only in the project, `unconfined`), `lifetime`, `programs`, `output`.
+  An empty `argv` runs any program, one in `programs` only with its `subcommands`, `deny` flags and own `access`;
+  with `project` it cannot write `.git` or agent-closed files. `output`: `success`, `failure` show `matching`, `tail`.
 - `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `memory`, `tools`), command, `include`, `skill`, `warning`
   and [`affected`](../change_delivery/gate/README.md).
 - `tools.yaml`: `recognize` globs besides files with a shebang or executable bit, permitted `locations`, `entries`

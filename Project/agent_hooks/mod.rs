@@ -346,18 +346,16 @@ fn mode_failure(error: &anyhow::Error) -> String {
         "AgentRig could not read the mode the user switched: {error:#}. It refuses calls that change protected files; ask the user to switch the mode again with `just master` or `just slave`."
     )
 }
+// DECISION: D253
 fn state_directory(configured: &Context) -> Result<PathBuf> {
-    Ok(configured
-        .path(&configured.config.paths.runtime)?
-        .join("reminders"))
+    Ok(configured.records()?.join("reminders"))
 }
 fn state_failure(configured: &Context, error: &anyhow::Error) -> String {
     format!(
-        "Hook session state unavailable: {error}. Ask the user to repair the state storage at {} or the hook transcript_path. Until then a call that needs a required skill stops every time, because no skill reading can be recorded; calls without one proceed.",
+        "Hook session state unavailable: {error}. Ask the user to repair the state storage under {} or the hook transcript_path. Until then a call that needs a required skill stops every time, because no skill reading can be recorded; calls without one proceed.",
         configured
             .root
             .join(&configured.config.paths.runtime)
-            .join("reminders")
             .display()
     )
 }

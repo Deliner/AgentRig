@@ -65,6 +65,14 @@
   at:
   - [.agentrig, checks.yaml, rustfmt, include]
   - [.agentrig, checks.yaml, rust-test, include]
+- reason: >-
+    The rig's read and write keep their program lists and purposes until its pinned runtime reads an open command
+    without a program list; this entry goes with that configuration change.
+  at:
+  - [.agentrig, commands.yaml, read, purpose]
+  - [.agentrig, commands.yaml, read, programs]
+  - [.agentrig, commands.yaml, write, purpose]
+  - [.agentrig, commands.yaml, write, programs]
 - reason: The rig maps changed paths to its own test groups.
   at:
   - [.agentrig, checks.yaml, rust-test, affected]

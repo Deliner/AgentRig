@@ -1,5 +1,5 @@
 // DECISION: D213
-use super::mode::{self, Mode};
+use super::mode::Mode;
 use super::settings_schema::{Config, FILE, module, relative};
 use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
@@ -11,7 +11,8 @@ const MODULES: [&str; 6] = ["git", "commands", "checks", "hooks", "tools", "rust
 const SERVICE: [&str; 3] = ["bin", "hooks", "mods"];
 // DECISION: D226
 // DECISION: D230
-const RUNTIME: [&str; 4] = ["reminders", "approved", mode::RECORD, "compaction"];
+// DECISION: D253
+pub(super) const RECORDS: &str = "records";
 // DECISION: D246
 const STANDARDS: [&str; 6] = [
     "CLAUDE.md",
@@ -28,9 +29,22 @@ pub fn configuration() -> Vec<String> {
         .collect()
 }
 
+// DECISION: D252
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Directory,
+    File,
+}
+
+pub struct Closed<'a> {
+    pub path: &'a Path,
+    pub kind: Kind,
+}
+
 pub struct Protection {
     paths: Vec<PathBuf>,
     kept: Vec<PathBuf>,
+    directories: Vec<PathBuf>,
     pin: Option<PathBuf>,
     lint: PathBuf,
 }
@@ -42,8 +56,10 @@ impl Protection {
         standards.push(format!("{}/NorthStar.md", settings.memory));
         standards.push(settings.service_path("hooks"));
         standards.push(module("hooks"));
-        let mut kept = vec![".git".to_owned()];
-        kept.extend(RUNTIME.map(|name| format!("{}/{name}", settings.runtime)));
+        let records = format!("{}/{RECORDS}", settings.runtime);
+        let mut directories = vec![".git".to_owned(), records.clone(), FIXED[1].to_owned()];
+        directories.extend(SERVICE.map(|name| settings.service_path(name)));
+        let mut kept = vec![".git".to_owned(), records];
         kept.extend(standards);
         let mut named: Vec<String> = FIXED.map(String::from).into();
         named.extend(configuration());
@@ -67,6 +83,7 @@ impl Protection {
         Ok(Self {
             paths,
             kept,
+            directories: rooted(root, &directories)?,
             pin,
             lint,
         })
@@ -84,6 +101,28 @@ impl Protection {
         match mode {
             Mode::Master => reaches(&self.kept, path),
             Mode::Slave => path != self.lint && self.touched(path),
+        }
+    }
+    // DECISION: D252
+    pub fn closed(&self, mode: Mode) -> impl Iterator<Item = Closed<'_>> {
+        let listed = match mode {
+            Mode::Master => &self.kept,
+            Mode::Slave => &self.paths,
+        };
+        listed
+            .iter()
+            .filter(move |path| self.closed_to_agents(path, mode))
+            .map(|path| Closed {
+                path,
+                kind: self.kind(path),
+            })
+    }
+    fn kind(&self, path: &PathBuf) -> Kind {
+        let directory = self.directories.contains(path);
+        if directory {
+            Kind::Directory
+        } else {
+            Kind::File
         }
     }
     // DECISION: D246

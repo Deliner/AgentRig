@@ -161,12 +161,13 @@ fn follow_schedule(root: &Path, edit: &Value, agent: Agent) {
     }
     let size = fs::metadata(&transcript).unwrap().len();
     assert_eq!(
-        saved(&root.join(".scratch/state/reminders"))["scan_offset"],
+        saved(&root.join(".scratch/state/records/reminders"))["scan_offset"],
         size
     );
 }
 
 // DECISION: D243
+// DECISION: D253
 // INVARIANT: I007
 #[test]
 fn portable_reminder_schedule_retry_and_compaction() {
@@ -184,7 +185,7 @@ fn portable_reminder_schedule_retry_and_compaction() {
         let compact = merged(&start, json!({"source": "compact"}));
         let refreshed = answer(&root, &compact, agent).to_string();
         assert!(refreshed.contains(FULL_REFRESH), "{refreshed}");
-        let state = saved(&root.join(".scratch/state/reminders"));
+        let state = saved(&root.join(".scratch/state/records/reminders"));
         assert_eq!(state["baseline_tokens"], 150);
         let output = answer(&root, &edit, agent);
         let decided = output["hookSpecificOutput"].get("permissionDecision");
@@ -317,7 +318,7 @@ fn reminder_storage_failure_is_visible_and_recovers() {
         let specific = &output["hookSpecificOutput"];
         assert!(specific.get("permissionDecision").is_none(), "{output}");
         let context = specific["additionalContext"].as_str().unwrap();
-        let reminders = runtime.join("reminders");
+        let reminders = runtime.join("records/reminders");
         for expected in [UNAVAILABLE, reminders.to_str().unwrap()] {
             assert!(context.contains(expected), "{expected}: {context}");
         }
@@ -359,7 +360,7 @@ fn partial_and_truncated_transcripts_recover() {
         "tool_input": {"path": "Ledger/State.md"}});
     let event = merged(&common, fields);
     let denied = || respond(&root, &event).to_string().contains("deny");
-    let reminders = root.join(".cache/runtime/reminders");
+    let reminders = root.join(".cache/runtime/records/reminders");
     let record = usage(100, Agent::Codex).to_string();
     fs::write(&transcript, record.strip_suffix("}}").unwrap()).unwrap();
     assert!(!denied());

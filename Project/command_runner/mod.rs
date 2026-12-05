@@ -1,4 +1,5 @@
 // DECISION: D005
+mod denial;
 // DECISION: D107 allow-justification
 #[expect(unsafe_code)]
 mod jobs;
@@ -54,18 +55,11 @@ fn access(command: &Command, argv: &[String]) -> Access {
         .and_then(|program| program.access)
         .unwrap_or(command.access)
 }
+// DECISION: D252
 fn permitted(name: &str, programs: &BTreeMap<String, Program>, argv: &[String]) -> Result<()> {
-    let unrestricted = programs.is_empty();
-    if unrestricted {
+    let Some(program) = programs.get(&argv[0]) else {
         return Ok(());
-    }
-    let known = programs.keys().cloned().collect::<Vec<_>>().join(", ");
-    let program = programs.get(&argv[0]).with_context(|| {
-        format!(
-            "{name} does not run {}; configured programs: {known}. Project commands: just list",
-            argv[0]
-        )
-    })?;
+    };
     let subcommand = argv.get(1).map_or("", String::as_str);
     let listed =
         program.subcommands.is_empty() || program.subcommands.iter().any(|item| item == subcommand);
@@ -120,6 +114,7 @@ pub fn output(context: &Context, argv: &[String]) -> Result<Output> {
         capture: Capture::Collect,
         cargo_target: context.cargo_target.as_deref(),
         rustflags: &context.config.rust.rustflags,
+        denied: &[],
     };
     tracked(&context.root, argv, options, None)
 }
@@ -132,11 +127,13 @@ fn logged(
     let spec = &context.config.commands[name];
     let cwd = context.path(&spec.cwd)?;
     let access = access(spec, &argv);
+    let denied = denial::closed(context, name, spec, access)?;
     let options = Sandboxing {
         access,
         capture,
         cargo_target: context.cargo_target.as_deref(),
         rustflags: &context.config.rust.rustflags,
+        denied: &denied,
     };
     let launch = jobs::Launch {
         command: name,
@@ -192,17 +189,23 @@ pub fn background_run(context: &Context, args: &[String]) -> Result<i32> {
     let mut job = jobs::Job::adopt(&runtime, &args[0])?;
     let record = job.record();
     let (cwd, argv, access) = (record.cwd.clone(), record.argv.clone(), record.access);
-    let result = tracked(
-        &cwd,
-        &argv,
-        Sandboxing {
+    // DECISION: D252
+    let denied = context
+        .config
+        .commands
+        .get(&record.command)
+        .with_context(|| format!("unknown command {}", record.command))
+        .and_then(|spec| denial::closed(context, &record.command, spec, access));
+    let result = denied.and_then(|denied| {
+        let options = Sandboxing {
             access,
             capture: Capture::Stream,
             cargo_target: None,
             rustflags: &context.config.rust.rustflags,
-        },
-        Some(&mut job),
-    );
+            denied: &denied,
+        };
+        tracked(&cwd, &argv, options, Some(&mut job))
+    });
     let code = result.as_ref().map(jobs::exit_code).unwrap_or(127);
     job.finish(
         code,

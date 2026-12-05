@@ -6,7 +6,7 @@ mod tests;
 use crate::shared::calling_agent::{Agent, Caller};
 use anyhow::Result;
 pub use mode::Mode;
-pub use protection::{Protection, configuration as protected_configuration};
+pub use protection::{Kind, Protection, configuration as protected_configuration};
 pub use settings_schema::{
     Access, AffectedTests, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE, Flag,
     Git, Hooks, Key, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent, Runner, Rust,
@@ -55,9 +55,15 @@ impl Context {
         self.caller
             .skill(&format!("{skills}/propose-protected-change/SKILL.md"))
     }
+    // DECISION: D253
+    pub fn records(&self) -> Result<PathBuf> {
+        Ok(self
+            .path(&self.config.paths.runtime)?
+            .join(protection::RECORDS))
+    }
     // DECISION: D246
     pub fn mode_record(&self) -> Result<PathBuf> {
-        Ok(self.path(&self.config.paths.runtime)?.join(mode::RECORD))
+        Ok(self.records()?.join(mode::RECORD))
     }
     pub fn mode(&self) -> Result<Mode> {
         mode::read(&self.mode_record()?)

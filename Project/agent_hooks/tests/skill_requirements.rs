@@ -360,7 +360,7 @@ fn corrupt_or_unavailable_route_state_stops_like_an_unapplied_requirement() {
     assert_eq!(decision(source), "deny");
     read_skill(&root, "refactor-large-directory");
     assert_eq!(edit(&root, source), Value::Null);
-    let reminders = root.join(".cache/runtime/reminders");
+    let reminders = root.join(".cache/runtime/records/reminders");
     for entry in fs::read_dir(&reminders).unwrap() {
         let path = entry.unwrap().path();
         let state = path

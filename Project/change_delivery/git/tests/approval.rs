@@ -7,7 +7,7 @@ use std::{fs, path::Path};
 
 const CATALOG: &str = ".agentrig/commands.yaml";
 const PROPOSAL: &str = ".cache/runtime/proposal";
-const RECORD: &str = ".cache/runtime/approved";
+const RECORD: &str = ".cache/runtime/records/approved";
 const ADDED: &str = "extra:\n  purpose: Run an approved addition\n  argv: [sh, -c, 'true']\n";
 
 #[test]

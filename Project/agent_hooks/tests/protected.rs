@@ -14,16 +14,16 @@ const ENFORCEMENT: [&str; 15] = [
     ".agentrig/checks.yaml",
     ".agentrig/hooks/pre-commit",
     ".agentrig/mods/self-compact/hooks/register.ts",
-    ".cache/runtime/compaction",
+    ".cache/runtime/records/compaction",
     ".git/config",
     ".agentrig/just/x.just",
     "justfile",
     ".claude/settings.json",
     ".codex/hooks.json",
     ".codex/config.toml",
-    ".cache/runtime/reminders/x",
-    ".cache/runtime/approved",
-    ".cache/runtime/mode",
+    ".cache/runtime/records/reminders/x",
+    ".cache/runtime/records/approved",
+    ".cache/runtime/records/mode",
 ];
 
 fn delivered(root: &Path, tool: &str, input: Value) -> String {

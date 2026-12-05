@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 const REFUSAL: &str = "protected enforcement files";
-const MODE: &str = ".cache/runtime/mode";
+const MODE: &str = ".cache/runtime/records/mode";
 const SWITCHED: &str = "AgentRig is now in mode";
 
 fn switched(root: &Path, mode: &str) {
@@ -53,7 +53,7 @@ fn in_master_agents_change_protected_files_except_the_mode_and_standards_files()
         ".codex/config.toml",
         ".agentrig/just/mode.just",
         MODE,
-        ".cache/runtime/compaction",
+        ".cache/runtime/records/compaction",
         ".git/config",
     ] {
         assert!(edit(&root, path).contains(REFUSAL), "{path}");

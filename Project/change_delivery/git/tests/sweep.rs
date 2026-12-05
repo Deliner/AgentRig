@@ -17,10 +17,10 @@ const WAIT: &str = r#"wait:
 "#;
 const OWNER: &str = "other-owner";
 const STATE: [&str; 4] = [
-    ".cache/runtime/approved",
-    ".cache/runtime/mode",
+    ".cache/runtime/records/approved",
+    ".cache/runtime/records/mode",
     ".cache/runtime/proposal/stable.txt",
-    ".cache/runtime/compaction",
+    ".cache/runtime/records/compaction",
 ];
 
 fn merged(root: &Path) -> Run {
@@ -88,7 +88,8 @@ fn built(root: &Path, outside: &Path) {
 }
 
 fn pending(root: &Path) {
-    fs::write(root.join(".cache/runtime/mode"), "\"slave\"").unwrap();
+    fs::create_dir_all(root.join(".cache/runtime/records")).unwrap();
+    fs::write(root.join(".cache/runtime/records/mode"), "\"slave\"").unwrap();
     fs::create_dir_all(root.join(".cache/runtime/proposal")).unwrap();
     fs::write(root.join(".cache/runtime/proposal/stable.txt"), "proposed").unwrap();
 }

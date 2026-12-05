@@ -1,4 +1,4 @@
-use super::{command, configured, jobs};
+use super::{command, configured, jobs, parsed, status, until};
 use crate::shared::testing::{Run, commit_identity, git, initialized, invoke, run, runtime};
 use serde_json::json;
 use std::{
@@ -19,27 +19,25 @@ const JOBS: &str = ".runtime/jobs";
 const PROBE: &str = "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>probe</string>\
 <key>CFBundleIdentifier</key><string>dev.agentrig.sandbox-probe</string>\
 <key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n";
-const REFUSALS: [(&[&str], &str); 5] = [
+const REFUSALS: [(&[&str], &str); 2] = [
     (
-        &["read", "--", "sh", "-c", "ls"],
-        "read does not run sh; configured programs: cat, diff, find, git, grep, head, ls, rg, sed, stat, tail, \
-wc. Project commands: just list",
-    ),
-    (
-        &["write", "--", "python3", "-c", "pass"],
-        "write does not run python3; configured",
-    ),
-    (
-        &["read", "--", "git", "-c", "core.pager=sh", "log"],
-        "read runs git only with: status,",
-    ),
-    (
-        &["read", "--", "find", ".", "-exec", "cat", "{}", "+"],
-        "read does not run find with -exec",
+        &["write", "--", "git", "-c", "core.pager=sh", "log"],
+        "write runs git only with: add,",
     ),
     (
         &["write", "--", "git", "rebase", "--exec", "true", "main"],
         "does not run git with --exec",
+    ),
+];
+const CLOSED_WRITES: [(&str, &str); 6] = [
+    (".codex/config.toml", "echo forged > .codex/config.toml"),
+    (".git/HEAD", "echo forged > .git/HEAD"),
+    (".git/HEAD", "git symbolic-ref HEAD refs/heads/forged"),
+    (".git/HEAD", "mv .git moved && echo forged > moved/HEAD"),
+    (".git/HEAD", "ln .git/HEAD linked && echo forged > linked"),
+    (
+        ".agentrig/hooks.yaml",
+        "mv .agentrig moved && mkdir .agentrig && echo forged > .agentrig/hooks.yaml",
     ),
 ];
 
@@ -223,11 +221,73 @@ fn base_programs_and_argument_forms() {
         assert!(result.stderr.contains(message), "{}", result.stderr);
     }
     let commands = root.join(".agentrig/commands.yaml");
-    fs::write(commands, "read:\n  argv: []\n  accepts_args: true\n").unwrap();
+    fs::write(commands, "read:\n  argv: []\n").unwrap();
     let invalid = invoke(&root, &["config-check"]);
     assert_eq!(invalid.code, Some(2));
-    let named = "commands.read: empty argv requires programs";
+    let named = "commands.read: empty argv requires accepts_args";
     assert!(invalid.stderr.contains(named), "{}", invalid.stderr);
+}
+
+// DECISION: D252
+#[test]
+fn any_program_changes_sources_but_nothing_closed_to_the_agent() {
+    let (_temp, root) = initialized();
+    let script = |access: &str, text: &str| invoke(&root, &["run", access, "--", "sh", "-c", text]);
+    let reading = script("read", "echo made > made");
+    assert_ne!(reading.code, Some(0), "{}", reading.output());
+    assert!(!root.join("made").exists());
+    let writing = script(
+        "write",
+        "mkdir -p src && echo made > src/made && cat src/made",
+    );
+    assert_eq!(writing.code, Some(0), "{}", writing.output());
+    assert_eq!(writing.stdout, "made\n");
+    for (closed, text) in CLOSED_WRITES {
+        let kept = fs::read_to_string(root.join(closed)).unwrap();
+        let attempt = script("write", text);
+        assert_ne!(attempt.code, Some(0), "{text}: {}", attempt.output());
+        let after = fs::read_to_string(root.join(closed)).unwrap();
+        assert_eq!(after, kept, "{text}: {}", attempt.output());
+    }
+}
+
+// DECISION: D252
+#[test]
+fn a_missing_closed_directory_is_created_and_a_missing_closed_file_stops_the_run() {
+    let (_temp, root) = initialized();
+    let records = root.join(".cache/runtime/records");
+    fs::create_dir_all(&records).unwrap();
+    fs::remove_dir_all(&records).unwrap();
+    let forging = ["run", "write", "--", "touch", ".cache/runtime/records/mode"];
+    let forged = invoke(&root, &forging);
+    assert_ne!(forged.code, Some(0), "{}", forged.output());
+    assert!(records.is_dir() && !records.join("mode").exists());
+    fs::remove_file(root.join(".codex/config.toml")).unwrap();
+    let stopped = invoke(&root, &["run", "write", "--", "touch", "made"]);
+    assert_eq!(stopped.code, Some(127), "{}", stopped.output());
+    assert!(
+        stopped.stderr.contains(".codex/config.toml is closed"),
+        "{}",
+        stopped.stderr
+    );
+    assert!(!root.join("made").exists());
+}
+
+// DECISION: D252
+#[test]
+fn a_background_job_cannot_write_what_is_closed_to_the_agent() {
+    let (_temp, root) = initialized();
+    let closed = root.join(".codex/config.toml");
+    let kept = fs::read_to_string(&closed).unwrap();
+    let forging = "echo forged > .codex/config.toml";
+    let started = ["job-start", "write", "--", "sh", "-c", forging];
+    let started = parsed(&invoke(&root, &started));
+    let identifier = started["run_id"].as_str().unwrap();
+    let code = until("the job end", || {
+        status(&root, identifier)["exit_code"].as_i64()
+    });
+    assert_ne!(code, 0);
+    assert_eq!(fs::read_to_string(&closed).unwrap(), kept);
 }
 
 // DECISION: D203

@@ -17,7 +17,6 @@ fn recipes_run_on_the_project_of_their_justfile_whatever_root_the_words_name() {
     assert_eq!(echoed.stdout, "moved\n", "{}", echoed.output());
     let other_root = other.to_str().unwrap();
     let moved = just(&project, &["read", "echo", "--root", other_root, "moved"]);
-    assert!(!moved.stdout.contains("moved"), "{}", moved.output());
-    let own_catalog = moved.output().contains(" does not run ");
-    assert!(own_catalog, "{}", moved.output());
+    let given_to_the_program = format!("--root {other_root} moved\n");
+    assert_eq!(moved.stdout, given_to_the_program, "{}", moved.output());
 }

@@ -13,11 +13,10 @@ const BYPASSES: [&str; 7] = [
     "just list\npwd",
     "just list write echo bypass",
 ];
-const WRAPPERS: [&str; 2] = [
-    "just run write -- sh -c 'git commit -m x'",
+const LISTINGS: [&str; 11] = [
+    // DECISION: D252
+    "just run write -- sh -c 'echo made > src/made'",
     "just read -- python3 tool.py",
-];
-const LISTINGS: [&str; 9] = [
     "just --list",
     "just list",
     "just lint-rule function-lines --example",
@@ -55,26 +54,17 @@ const UNRESOLVED_RECIPES: [&str; 6] = [
 
 // DECISION: D202
 // DECISION: D204
-const DENIED_SPELLINGS: [&str; 12] = [
+const DENIED_SPELLINGS: [&str; 6] = [
     "just write -- git rebase --exe=id main",
     "just write -- git rebase --exec id main",
     "just write -- git rebase -qxid main",
     "just write -- git commit --no-verify -qm x",
     "just write -- git commit --no-ver -qm x",
     "just write -- git commit -qnm x",
-    "just read -- git grep --open-files-in-pa=cat x",
-    "just read -- git grep -iOcat x",
-    "just read -- rg --pr cat x",
-    "just read -- rg --pre=cat x",
-    "just read -- rg --hostname-bin=sh x",
-    "just read -- find . -okdir id +",
 ];
-const NEIGHBOR_FLAGS: [&str; 5] = [
+const NEIGHBOR_FLAGS: [&str; 2] = [
     "just write -- git rebase --empty=drop main",
     "just write -- git rebase --no-ff main",
-    "just read -- git grep --or x",
-    "just read -- rg --pretty --pre-glob '*.gz' x",
-    "just read -- find . -name x",
 ];
 
 fn denied(root: &Path, command: &str) -> Value {
@@ -145,18 +135,6 @@ fn an_agent_installs_only_the_pinned_runtime_revision() {
 }
 
 #[test]
-fn shell_base_programs_refuse_wrappers() {
-    let (_temp, root) = project();
-    for command in WRAPPERS {
-        let output = denied(&root, command);
-        let reason = reason(&output);
-        for text in [" does not run ", "configured programs: "] {
-            assert!(reason.contains(text), "{command}: {reason}");
-        }
-    }
-}
-
-#[test]
 fn shell_catalog_and_recipe_listing() {
     let (_temp, root) = project();
     for command in LISTINGS {
@@ -207,9 +185,12 @@ fn denied_flags_are_refused_in_every_spelling_their_program_reads() {
 #[test]
 fn background_jobs_get_the_checks_of_the_command_they_start() {
     let (_temp, root) = project();
-    let wrapper = denied(&root, "just read -- python3 tool.py");
-    let started = denied(&root, "just job-start read -- python3 tool.py");
-    assert_eq!(reason(&started), reason(&wrapper));
+    let skipped = denied(&root, "just write -- git commit --no-verify -qm x");
+    let started = denied(
+        &root,
+        "just job-start write -- git commit --no-verify -qm x",
+    );
+    assert_eq!(reason(&started), reason(&skipped));
     let removal = json!({"command": "just job-start write -- rm Ledger/Plan/001.md"});
     let routed = hook(&root, "Bash", removal).to_string();
     for named in [
