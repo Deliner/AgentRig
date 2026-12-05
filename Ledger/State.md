@@ -2,23 +2,21 @@
 
 ## Focus
 
-RIG-228, VAC12: acceptance tests for the card rows that already behaved: a refused `init` of an installed project and
-configured and unconfigured `build` and `test`.
+RIG-228: pin the runtime built from the branch head.
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: b29fe101b4266fb2d0129fe71cec2ee25ccd0d66
+- Revision: 1fd33bac35be7dd62aca2c2feb20eaedfbdacf1c
 
 ## Progress
 
-The implementation of AC1–AC9 and AC11–AC14 is committed on this branch; VAC12 adds tests only. Untracked Backlog
-drafts RIG-218–221, 226 and 227 are unrelated work and stay unstaged.
+`just propose-pin HEAD` installed 1fd33ba and wrote it to `tooling/distribution/stable.txt` in mode master. The
+untracked Backlog drafts are stashed as `rig228-drafts` and are unrelated work.
 
 ## Verification
 
-`just run test -- project_setup::synchronization:: project_setup::initialization::tests::layout::`: 29 passed.
-`just candidate-lint` passed.
+The propose-pin gate passed on 1fd33ba with 711 tests.
 
 ## Blockers
 
@@ -26,5 +24,5 @@ None.
 
 ## Next action
 
-Commit VAC12, compare this repository's agent registrations with the generator, write acceptance records, propose-pin,
-feature-merge.
+Commit the pin, run `just sync` and `just list` on this repository, write acceptance records, feature-merge, restore the
+stash.
