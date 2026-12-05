@@ -16,4 +16,4 @@ directories:
   source_parsers: Parse Rust, Python and shell sources and recognize exact decision and invariant reference and lint exception comments; the vendored tree-sitter-rust fork beside mod.rs is excluded from lint and typos
   strict_yaml: Decode and encode strict YAML configuration shared by all capabilities
   testing: Construct configured consumer projects and invoke their workflow commands for behavior tests
-  vcs: Provide Git repository observation, queries, exports, hook registration and controlled commands shared by features
+  vcs: Provide Git repository observation, queries, hook registration and controlled commands shared by features

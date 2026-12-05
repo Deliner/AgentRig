@@ -1,4 +1,5 @@
 mod inventory;
+mod maintained_directories;
 mod unversioned;
 mod versioned;
 

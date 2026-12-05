@@ -1,4 +1,5 @@
 use super::inventory::{Inventory, directories};
+use super::maintained_directories::maintained_directories;
 use super::unversioned::unversioned;
 use crate::shared::fs_with_context as fs;
 use anyhow::Result;
@@ -13,7 +14,7 @@ pub fn maintained_inventory(root: &Path, exclude: &GlobSet) -> Result<Inventory>
         return unversioned(root, exclude);
     };
     let listed = repository.working_files()?;
-    let directory_paths = repository.working_directories(&listed)?;
+    let directory_paths = maintained_directories(&repository, root, &listed)?;
     let files = selected(root, exclude, listed);
     let mut directories = directories(&files);
     add_directories(root, exclude, directory_paths, &mut directories);
@@ -41,11 +42,11 @@ fn selected(root: &Path, exclude: &GlobSet, listed: Vec<String>) -> Vec<PathBuf>
 fn add_directories(
     root: &Path,
     exclude: &GlobSet,
-    paths: Vec<String>,
+    paths: Vec<PathBuf>,
     output: &mut BTreeMap<PathBuf, BTreeSet<String>>,
 ) {
     output.entry(".".into()).or_default();
-    for path in paths.into_iter().map(PathBuf::from) {
+    for path in paths {
         let selected = !exclude.is_match(&path)
             && fs::symlink_metadata(root.join(&path)).is_ok_and(|meta| meta.is_dir());
         if selected {

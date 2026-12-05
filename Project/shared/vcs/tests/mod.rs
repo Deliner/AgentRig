@@ -2,7 +2,7 @@ mod context;
 mod fixture;
 use super::{FileKind, Repository, Revisions};
 use fixture::{command, commit, initialize, revisions};
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{fs, path::Path};
 
 #[test]
 fn revisions_are_read_exactly_and_preserve_worktrees() {
@@ -49,59 +49,6 @@ fn heads_distinguish_unborn_repositories_from_committed_revisions() {
 }
 
 #[test]
-fn full_revision_exports_preserve_project_inputs_and_file_kinds() {
-    {
-        let root = tempfile::tempdir().unwrap();
-        let (base, _) = revisions(root.path());
-        fs::create_dir_all(root.path().join(".agents/skills/example")).unwrap();
-        fs::write(
-            root.path().join(".agents/skills/example/SKILL.md"),
-            "instructions",
-        )
-        .unwrap();
-        fs::write(root.path().join("agentrig.yaml"), "version: 1\n").unwrap();
-        let candidate = commit(root.path());
-        fs::write(root.path().join("agentrig.yaml"), "dirty").unwrap();
-        let repository = Repository::new(root.path());
-        let export = repository.export_revision(&candidate).unwrap();
-        assert_eq!(
-            fs::read(export.path().join("agentrig.yaml")).unwrap(),
-            b"version: 1\n"
-        );
-        assert_eq!(
-            fs::read(export.path().join(".agents/skills/example/SKILL.md")).unwrap(),
-            b"instructions"
-        );
-        assert_exported_file_kinds(export.path());
-        assert!(!export.path().join("old name").exists());
-        assert!(!export.path().join(".git").exists());
-        let previous = repository.export_revision(&base).unwrap();
-        assert_eq!(fs::read(previous.path().join("link")).unwrap(), b"before\n");
-        assert!(!previous.path().join("new name").exists());
-        assert_eq!(
-            fs::read(root.path().join("agentrig.yaml")).unwrap(),
-            b"dirty"
-        );
-    }
-}
-
-fn assert_exported_file_kinds(root: &Path) {
-    assert_eq!(fs::read(root.join("binary")).unwrap(), [0, 255, 20]);
-    assert_eq!(
-        fs::read_link(root.join("link")).unwrap(),
-        Path::new("old name")
-    );
-    assert_eq!(
-        fs::metadata(root.join("executable"))
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-        0o755
-    );
-}
-
-#[test]
 fn index_export_preserves_staged_content() {
     let root = tempfile::tempdir().unwrap();
     revisions(root.path());
@@ -114,35 +61,6 @@ fn index_export_preserves_staged_content() {
     assert_eq!(fs::read(export.path().join("new name")).unwrap(), b"staged");
     assert_eq!(fs::read(root.path().join("new name")).unwrap(), b"unstaged");
     assert_eq!(repository.index_entries().unwrap(), before);
-}
-
-#[test]
-fn full_revision_export_rejects_control_metadata_and_submodules() {
-    let root = tempfile::tempdir().unwrap();
-    let (_, revision) = revisions(root.path());
-    command(
-        root.path(),
-        "git",
-        &[
-            "update-index",
-            "--add",
-            "--cacheinfo",
-            &format!("160000,{revision},dependency"),
-        ],
-    );
-    command(root.path(), "git", &["commit", "-qm", "submodule"]);
-    let repository = Repository::new(root.path());
-    let error = repository.export_revision("HEAD").unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("cannot include submodule dependency")
-    );
-    command(
-        root.path(),
-        "git",
-        &["update-index", "--force-remove", "dependency"],
-    );
 }
 
 #[test]

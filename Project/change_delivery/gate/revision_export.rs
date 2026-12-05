@@ -1,20 +1,12 @@
-use super::repository::Repository;
-use super::tree_entry::{Entry, FileKind};
 use crate::shared::fs_with_context::{self as fs, Permissions, PermissionsExt};
-use anyhow::{Context, Result, bail, ensure};
+use crate::shared::vcs::{Entry, FileKind, Repository, validate_entry_path};
+use anyhow::{Context, Result, bail};
 use std::{
     collections::BTreeMap,
     ffi::OsStr,
     os::unix::ffi::OsStrExt,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
-
-impl Repository<'_> {
-    pub fn export_revision(&self, reference: &str) -> Result<tempfile::TempDir> {
-        let resolved = self.resolve(reference)?;
-        revision(self, &resolved)
-    }
-}
 
 struct Exported {
     path: PathBuf,
@@ -22,9 +14,10 @@ struct Exported {
     object: String,
 }
 
-fn revision(repository: &Repository<'_>, revision: &str) -> Result<tempfile::TempDir> {
+pub fn export_revision(repository: &Repository<'_>, reference: &str) -> Result<tempfile::TempDir> {
+    let revision = repository.resolve(reference)?;
     let directory = tempfile::tempdir()?;
-    let files = planned(repository.tree(revision)?, directory.path())?;
+    let files = planned(repository.tree(&revision)?, directory.path())?;
     let objects: Vec<&str> = files.iter().map(|file| file.object.as_str()).collect();
     let mut pending = files.iter();
     let mut links_after_contents = Vec::new();
@@ -50,7 +43,7 @@ fn revision(repository: &Repository<'_>, revision: &str) -> Result<tempfile::Tem
 fn planned(entries: BTreeMap<String, Entry>, directory: &Path) -> Result<Vec<Exported>> {
     let mut files = Vec::new();
     for (name, entry) in entries {
-        validate_path(&name)?;
+        validate_entry_path(&name)?;
         let mode = match entry.kind {
             FileKind::Submodule => bail!(
                 "revision export cannot include submodule {name}; export its repository separately"
@@ -68,16 +61,4 @@ fn planned(entries: BTreeMap<String, Entry>, directory: &Path) -> Result<Vec<Exp
         files.push(Exported { path, mode, object });
     }
     Ok(files)
-}
-
-pub(super) fn validate_path(name: &str) -> Result<()> {
-    let present = !name.is_empty() && !name.contains('\0');
-    let plain_segments = name.split('/').all(|part| !matches!(part, "" | "." | ".."));
-    let normal_components = Path::new(name)
-        .components()
-        // DECISION: D156 variant-equality
-        .all(|part| matches!(part, Component::Normal(value) if value != ".git"));
-    let normal = present && plain_segments && normal_components;
-    ensure!(normal, "unsafe VCS export path: {name}");
-    Ok(())
 }

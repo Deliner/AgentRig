@@ -1,9 +1,10 @@
 // DECISION: D233
+use super::removal::{Removal, remove_ignored};
 use super::{approval, compaction, proposal};
 use crate::command_runner::{finished_runs, jobs_directory};
 use crate::project_config::Context;
 use crate::shared::console;
-use crate::shared::vcs::{Removal, Repository, remove_ignored};
+use crate::shared::vcs::Repository;
 use anyhow::Result;
 use globset::GlobSet;
 use std::{

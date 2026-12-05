@@ -9,6 +9,7 @@ mod mode;
 mod pin;
 mod proposal;
 mod push;
+mod removal;
 mod state;
 mod sweep;
 #[cfg(test)]

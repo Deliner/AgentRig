@@ -2,11 +2,13 @@ use crate::project_memory::{Attempt, Input, native_index};
 use crate::shared::console;
 mod affected_checks;
 mod check;
+mod revision_export;
 mod staged;
 #[cfg(test)]
 mod tests;
 pub use affected_checks::AffectedMap;
 use affected_checks::Scope;
+use revision_export::export_revision;
 // DECISION: D016
 // DECISION: D015
 // DECISION: D005
@@ -100,7 +102,7 @@ fn prepare(root: &Path, options: &Options<'_>) -> Result<(Option<tempfile::TempD
     if let Some(reference) = options.revision {
         let repository = crate::shared::vcs::Repository::require(root, "revision checking")?;
         let revision = repository.resolve(reference)?;
-        let snapshot = repository.export_revision(&revision)?;
+        let snapshot = export_revision(&repository, &revision)?;
         return Ok((Some(snapshot), Input::Revision(revision)));
     }
     Ok((None, Input::Worktree))

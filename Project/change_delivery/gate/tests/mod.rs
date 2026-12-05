@@ -1,6 +1,7 @@
 mod affected_checks;
 mod outcomes;
 mod revision;
+mod revision_export;
 mod staged;
 
 use crate::shared::testing::tests::{FAIL, GATE, git, project};

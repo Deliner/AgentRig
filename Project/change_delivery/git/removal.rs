@@ -17,7 +17,7 @@ pub struct Removal {
     pub failures: Vec<String>,
 }
 
-pub fn remove(entries: &[PathBuf], kept: &dyn Fn(&Path) -> bool) -> Removal {
+pub fn remove_ignored(entries: &[PathBuf], kept: &dyn Fn(&Path) -> bool) -> Removal {
     let mut sweep = Sweep {
         kept,
         removal: Removal {
