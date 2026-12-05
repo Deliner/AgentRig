@@ -12,9 +12,9 @@ fn commands(root: &Path) {
         "commands",
         &format!(
             "undeclared: {{purpose: p, argv: {WRITING}}}\n\
-             declaring: {{purpose: p, argv: {WRITING}, writes: [Ledger/Plan]}}\n\
+             declaring: {{purpose: p, argv: [sh, -c, 'echo made > {CARD}'], writes: [Ledger/Plan]}}\n\
              sandboxing: {{purpose: p, argv: {WRITING}, own_sandboxes: true}}\n\
-             restating: {{purpose: p, argv: [touch, made], writes: [Ledger/State.md]}}\n\
+             restating: {{purpose: p, argv: [touch, Ledger/State.md], writes: [Ledger]}}\n\
              restoring: {{purpose: p, argv: [git, checkout, --, Ledger/State.md]}}\n"
         ),
     );

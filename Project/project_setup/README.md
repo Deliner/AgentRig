@@ -58,10 +58,10 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
 - `commands.yaml`: per name, `purpose`, `doc`, `argv`, `cwd`, `accepts_args` (`operands` refuses words starting with
   `-`), `access` (`read-only`, `project` writing only in the project, `unconfined`), `lifetime`, `programs`, `writes`,
   `output` (`success`, `failure` show `matching`, `tail`). An empty `argv` runs any program, one in `programs` only with
-  its `subcommands`, `deny` flags and own `access`; with `project` it cannot write `.git` or agent-closed files. Nor can
-  an agent's run write a `shell` route's paths unless in `writes` or named by `mkdir`, `cp`, `mv`, `rm`, `touch` or
-  `chmod`; Git that the caller names as the program, or `own_sandboxes` on a command that makes sandboxes, lifts that.
-  Rig `read`, `write`, `build` and `test` run these entries; other names are the project's, not a rig command's.
+  its `subcommands`, `deny` flags and own `access`; with `project` it cannot write `.git` or agent-closed files. With
+  `writes` (project, absolute or `~/` paths) a command writes only those and `$TMPDIR`; else an agent's run writes no
+  `shell` route's paths unless `mkdir`, `cp`, `mv`, `rm`, `touch` or `chmod` names them, the caller names Git or the
+  command sets `own_sandboxes`. Rig `read`, `write`, `build` and `test` run these entries; other names are project's.
 - `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `memory`, `tools`), command, `include`, `skill`, `warning`
   and [`affected`](../change_delivery/gate/README.md).
 - `tools.yaml`: `recognize` globs besides shebang or executable files, `locations`, `entries` outside the catalog and

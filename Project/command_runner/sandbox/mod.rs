@@ -1,6 +1,6 @@
 // DECISION: D034
 use crate::command_runner::jobs::{self, Capture, Job};
-use crate::shared::fs_with_context::canonicalize as canonical;
+use crate::shared::fs_with_context::{canonicalize as canonical, create_dir_all};
 use crate::shared::project_model::Access;
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -21,6 +21,8 @@ pub struct Sandboxing<'a> {
     pub denied: &'a [PathBuf],
     // DECISION: D254
     pub project: &'a Path,
+    // DECISION: D268
+    pub listed: &'a [PathBuf],
 }
 impl<'a> Sandboxing<'a> {
     pub fn collecting_unconfined(project: &'a Path, rustflags: &'a [String]) -> Self {
@@ -31,6 +33,7 @@ impl<'a> Sandboxing<'a> {
             rustflags,
             denied: &[],
             project,
+            listed: &[],
         }
     }
 }
@@ -55,6 +58,38 @@ enum Confinement<'a> {
         project: &'a Path,
         denied: &'a [PathBuf],
     },
+    // DECISION: D268
+    Listed(Listed<'a>),
+}
+// DECISION: D268
+struct Listed<'a> {
+    writable: Vec<PathBuf>,
+    network: Network,
+    project: &'a Path,
+    denied: &'a [PathBuf],
+}
+#[derive(Clone, Copy)]
+enum Network {
+    Cut,
+    Open,
+}
+// DECISION: D268
+fn listed<'a>(options: Sandboxing<'a>) -> Result<Confinement<'a>> {
+    let mut writable = options.listed.to_vec();
+    if let Some(target) = options.cargo_target {
+        create_dir_all(target)?;
+        writable.push(canonical(target)?);
+    }
+    let network = match options.access {
+        Access::Unconfined => Network::Open,
+        Access::ReadOnly | Access::Project => Network::Cut,
+    };
+    Ok(Confinement::Listed(Listed {
+        writable,
+        network,
+        project: options.project,
+        denied: options.denied,
+    }))
 }
 // DECISION: D252
 fn ancestors<'a>(root: &Path, denied: &'a [PathBuf]) -> BTreeSet<&'a Path> {
@@ -83,15 +118,28 @@ pub fn tracked(
 ) -> Result<Output> {
     ensure!(!argv.is_empty(), "command requires an executable");
     let scratch = tempfile::tempdir()?;
-    let command = match options.access {
-        Access::ReadOnly => sandbox(root, argv, &scratch, &Confinement::Reading)?,
-        Access::Project => {
-            let denied = options.denied;
-            sandbox(root, argv, &scratch, &Confinement::Writing { denied })?
-        }
-        Access::Unconfined => unconfined(root, argv, &scratch, options)?,
+    let unlisted = options.listed.is_empty();
+    let command = if unlisted {
+        by_access(root, argv, &scratch, options)?
+    } else {
+        sandbox(root, argv, &scratch, &listed(options)?)?
     };
     launch(command, root, options, job)
+}
+fn by_access(
+    root: &Path,
+    argv: &[String],
+    scratch: &TempDir,
+    options: Sandboxing<'_>,
+) -> Result<Command> {
+    match options.access {
+        Access::ReadOnly => sandbox(root, argv, scratch, &Confinement::Reading),
+        Access::Project => {
+            let denied = options.denied;
+            sandbox(root, argv, scratch, &Confinement::Writing { denied })
+        }
+        Access::Unconfined => unconfined(root, argv, scratch, options),
+    }
 }
 // DECISION: D254
 fn unconfined(
@@ -172,11 +220,13 @@ pub fn available() -> bool {
 fn sandbox(
     root: &Path,
     argv: &[String],
-    _scratch: &TempDir,
+    scratch: &TempDir,
     confinement: &Confinement,
 ) -> Result<Command> {
     let mut command = Command::new("bwrap");
     match confinement {
+        // DECISION: D268
+        Confinement::Listed(listed) => bind_listed(&mut command, scratch, listed)?,
         Confinement::Reading => isolate(&mut command, root),
         Confinement::Writing { denied } => {
             isolate(&mut command, root);
@@ -218,6 +268,26 @@ fn isolate(command: &mut Command, root: &Path) {
     }
 }
 
+// DECISION: D268
+#[cfg(target_os = "linux")]
+fn bind_listed(command: &mut Command, scratch: &TempDir, listed: &Listed<'_>) -> Result<()> {
+    let project = canonical(listed.project)?;
+    match listed.network {
+        Network::Cut => isolate(command, &project),
+        Network::Open => {
+            command.args(["--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev"]);
+            command.arg("--die-with-parent");
+        }
+    }
+    let scratch = canonical(scratch.path())?;
+    for path in listed.writable.iter().chain([&scratch]) {
+        command.arg("--bind").arg(path).arg(path);
+    }
+    command.arg("--setenv").arg("TMPDIR").arg(&scratch);
+    refuse(command, &project, listed.denied);
+    Ok(())
+}
+
 // DECISION: D252
 #[cfg(target_os = "linux")]
 fn refuse(command: &mut Command, root: &Path, denied: &[PathBuf]) {
@@ -252,6 +322,8 @@ fn sandbox(
             let refused = refusal(&project, denied) + &immovable(&project);
             format!("(version 1)(allow default)(deny appleevent-send)(deny lsopen){refused}")
         }
+        // DECISION: D268
+        Confinement::Listed(listed) => listing(&subpath(&scratch), listed)?,
     };
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command
@@ -265,11 +337,33 @@ fn sandbox(
 
 #[cfg(target_os = "macos")]
 fn isolating(writable: &str) -> String {
+    let only = writing_only(writable);
+    format!("{only}(deny network*)")
+}
+
+#[cfg(target_os = "macos")]
+fn writing_only(writable: &str) -> String {
     format!(
-        "(version 1)(allow default)(deny network*)(deny file-write*)(deny appleevent-send)(deny lsopen)\
+        "(version 1)(allow default)(deny file-write*)(deny appleevent-send)(deny lsopen)\
          (allow file-write* (literal \"/dev/null\") (literal \"/dev/zero\") \
          (literal \"/dev/dtracehelper\") (regex #\"^/dev/tty\") (regex #\"^/dev/fd/\"){writable})"
     )
+}
+
+// DECISION: D268
+#[cfg(target_os = "macos")]
+fn listing(scratch: &str, listed: &Listed<'_>) -> Result<String> {
+    let paths = listed.writable.iter();
+    let paths: String = paths
+        .map(|path| format!(" (subpath {})", quoted(&path.to_string_lossy())))
+        .collect();
+    let writable = format!("{scratch}{paths}");
+    let profile = match listed.network {
+        Network::Cut => isolating(&writable),
+        Network::Open => writing_only(&writable),
+    };
+    let refused = refusal(&canonical(listed.project)?, listed.denied);
+    Ok(profile + &refused)
 }
 
 // DECISION: D252

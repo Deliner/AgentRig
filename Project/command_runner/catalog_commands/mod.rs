@@ -211,6 +211,7 @@ fn sandboxing<'a>(context: &'a Context, access: Access, denial: &'a Denial) -> S
         cargo_target: None,
         rustflags: &context.config.rust.rustflags,
         denied: denial.paths(),
+        listed: denial.listed(),
         project: &context.root,
     }
 }

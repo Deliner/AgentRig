@@ -1,6 +1,6 @@
 // DECISION: D252
 // DECISION: D254
-use super::writes::declared_writes;
+use super::writes::{allowed, declared_writes};
 use crate::project_config::shell_areas::{Area, shell_areas};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{Access, Command, Route};
@@ -29,13 +29,25 @@ struct Specified<'a> {
 pub(super) struct Denial {
     paths: Vec<PathBuf>,
     routed: Vec<Routed>,
+    listing: Listing,
+}
+// DECISION: D268
+struct Listing {
+    paths: Vec<PathBuf>,
+    explanation: Option<String>,
 }
 impl Denial {
     pub fn paths(&self) -> &[PathBuf] {
         &self.paths
     }
+    pub fn listed(&self) -> &[PathBuf] {
+        &self.listing.paths
+    }
     // DECISION: D254
     pub fn explanation(&self) -> Option<String> {
+        if let Some(allowed) = &self.listing.explanation {
+            return Some(allowed.clone());
+        }
         let unrouted = self.routed.is_empty();
         if unrouted {
             return None;
@@ -76,16 +88,37 @@ pub(super) fn of(context: &Context, run: &Run<'_>, requester: Requester) -> Resu
         .get(run.name)
         .with_context(|| format!("unknown command {}", run.name))?;
     let specified = Specified { run, command };
+    // DECISION: D268
+    let unlisted = command.writes.is_empty();
     let routed = match requester {
-        Requester::Agent => routed(context, &specified)?,
-        Requester::Rig => Vec::new(),
+        Requester::Agent if unlisted => routed(context, &specified)?,
+        Requester::Agent | Requester::Rig => Vec::new(),
     };
+    let listing = listing(context, &specified)?;
     let closed = closed(context, &specified)?;
     let under_routes = routed
         .iter()
         .map(|routed| context.root.join(&routed.prefix));
     let paths: Vec<PathBuf> = closed.into_iter().chain(under_routes).collect();
-    Ok(Denial { paths, routed })
+    Ok(Denial {
+        paths,
+        routed,
+        listing,
+    })
+}
+// DECISION: D268
+fn listing(context: &Context, specified: &Specified<'_>) -> Result<Listing> {
+    let Specified { run, command } = specified;
+    let paths = allowed(context, run.name, command)?;
+    let listed = !paths.is_empty();
+    let explanation = listed.then(|| {
+        let name = run.name;
+        let entries = command.writes.join(", ");
+        format!(
+            "AgentRig let this run write only its temporary directory and: {entries} (writes of command {name} in commands.yaml). What the command already did is not undone."
+        )
+    });
+    Ok(Listing { paths, explanation })
 }
 // DECISION: D254
 fn routed(context: &Context, specified: &Specified<'_>) -> Result<Vec<Routed>> {

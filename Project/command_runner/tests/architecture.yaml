@@ -4,6 +4,7 @@ files:
   foreground.rs: Foreground job identity, signals, bounded drain, recovery, nesting, captured logs and listing
   background.rs: Background job ownership, forced stop, nested cleanup, per-branch cleanup and the rig's compiler flags
   commands.rs: Command catalog streams, read and write confinement, program refusals, and output views
+  listed.rs: A command with a writes list writing only into it and its temporary directory, in the foreground and as a job, and the lists configuration refuses
   routes.rs: Writes under shell routes that a run refuses unless declared, and the refusal of a run over a missing routed file
   compiler_flags.rs: Gated cargo commands compile with the rig's current flag list, and environment and Cargo configuration flags never silence the gate
 directories: {}

@@ -112,10 +112,7 @@ impl Config {
                 "commands.{id}: empty executable"
             );
             fs::relative(root, &command.cwd).with_context(|| format!("commands.{id}.cwd"))?;
-            // DECISION: D254
-            for path in &command.writes {
-                fs::relative(root, path).with_context(|| format!("commands.{id}.writes"))?;
-            }
+            validate_writes(root, command).with_context(|| format!("commands.{id}.writes"))?;
         }
         Ok(())
     }
@@ -255,6 +252,26 @@ impl Hooks {
         }
         Ok(())
     }
+}
+// DECISION: D254
+// DECISION: D268
+fn validate_writes(root: &Path, command: &Command) -> Result<()> {
+    let unlisted = command.writes.is_empty();
+    if unlisted {
+        return Ok(());
+    }
+    let reading = command.access.read_only();
+    let mut programs = command.programs.values();
+    let overridden = programs.any(|program| program.access.is_some());
+    let unenforceable = reading || command.own_sandboxes || overridden;
+    ensure!(
+        !unenforceable,
+        "a command with writes cannot be read-only, set own_sandboxes or give a program its own access"
+    );
+    for path in &command.writes {
+        fs::granted(root, path)?;
+    }
+    Ok(())
 }
 fn validate_reminder(root: &Path, path: &str) -> Result<()> {
     let source = fs::read_to_string(fs::relative(root, path)?).context("hooks.reminder")?;

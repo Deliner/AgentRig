@@ -14,7 +14,7 @@ use std::{
     time::SystemTime,
 };
 
-pub use contained::{relative, rooted};
+pub use contained::{granted, relative, rooted};
 pub use path_errors::{Error, Result, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;
