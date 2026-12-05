@@ -28,13 +28,14 @@ staged change of them that the user has not approved. They are:
 
 Only the user switches the mode, typing `! just master` or `! just slave`; the
 hook refuses both to an agent, and slave holds until the user first chooses. In
-mode master an agent changes and commits protected files, new lint exceptions
-and the pin without approval, except the mode and standards files:
-`NorthStar.md`, `CLAUDE.md`, `AGENTS.md`, the Git hooks, `.agentrig/hooks.yaml`,
-the agent hook registrations and `.agentrig/just/mode.just`. Those, `.git` and
-the runtime records stay closed as in slave, which the rest of this skill
-describes. In mode master do not propose a change of them and do not ask the
-user about it: leave it undone and name it in the report.
+mode master an agent changes and commits protected files and the pin without
+approval, except the mode and standards files: `NorthStar.md`, `CLAUDE.md`,
+`AGENTS.md`, the Git hooks, `.agentrig/hooks.yaml`, the agent hook
+registrations and `.agentrig/just/mode.just`. Those, `.git` and the runtime
+records stay closed as in slave, which the rest of this skill describes. In
+mode master do not propose a change of them and do not ask the user about it:
+leave it undone and name it in the report. Weakening the lint settings and a new
+lint exception wait for the user's approval in both modes.
 
 ## Propose
 
@@ -67,10 +68,14 @@ the installed runtime waits for the user's approval of a pin mid-branch. When
 the configuration is invalid in a protected file, ask the user to correct it in
 mode slave, and in mode master correct it yourself.
 
-Edit the lint configuration itself to add a rule: the gate accepts it without
-approval while every committed rule stays unchanged and in order and the other
-settings stay equal. Removing, disabling or changing a rule, a threshold or an
-exclusion is a proposal.
+Edit the lint configuration itself to tighten it: in both modes the gate accepts
+without approval added rules, lowered thresholds, raised levels, enabled rules,
+removed exclusions, disallowed path allowances and overrides that only loosened,
+and added disallowed paths and methods. Every other change of it, including a
+removed or disabled rule or a raised threshold, and a project configuration that
+moves `paths.lint` or turns `capabilities.lint` off, waits for the user's
+approval: in slave as a proposal, in mode master as the edited file, which you
+show the user before asking for `! just approve`.
 
 ## Lint exceptions
 

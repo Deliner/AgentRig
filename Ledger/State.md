@@ -2,24 +2,23 @@
 
 ## Focus
 
-RIG-230: architecture.yaml only describes a directory and only the user weakens the lint standard (AC1-AC5).
-Then RIG-228. This VAC finishes AC1 and AC3.
+RIG-230 AC5: weakened lint settings and new lint exceptions wait for `just approve` in both modes (D261).
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: 595055cf1ec4c66a0253ad41e56a17cdf2522ee7
-Untracked Ledger/Backlog drafts belong to the user: never stage them.
+Revision: faea77618f8793ffb16f991a27d965ab9b67c65d
+The untracked Backlog drafts RIG-218 to 221, 226 and 227 are unrelated work and stay unstaged.
 
 ## Progress
 
-Contracts hold only purpose, files and directories: dependents and group are refused as unknown fields, the
-dependents limit is a fixed 6 for directories that depend on another, and the last group and dependents lines
-are gone from the repository. D260 records it.
+AC1 to AC4 are committed. AC5 is implemented: the tightening comparison in structural_lint/lint_files, the commit
+guard in both modes, the repointed project configuration, the mode message, the skill text, tests and D261.
 
 ## Verification
 
-Candidate lint clean; 484 structural_lint, change_delivery and project_setup tests pass; memory check passes.
+Candidate lint, memory check and config-check pass. 577 tests of change_delivery, structural_lint, project_setup,
+agent_hooks and shared passed; after them only decision markers changed. The commit gate runs next.
 
 ## Blockers
 
@@ -27,4 +26,4 @@ None.
 
 ## Next action
 
-AC5: a commit that weakens the lint settings is refused in slave and master until the user approves it.
+Commit AC5, run `just propose-pin HEAD`, record acceptance in the card results, archive the card and merge.

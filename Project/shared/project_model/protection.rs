@@ -138,9 +138,10 @@ impl Protection {
         }
     }
     // DECISION: D246
+    // DECISION: D261
     pub fn awaits_approval(&self, path: &Path, mode: Mode) -> bool {
         match mode {
-            Mode::Master => reaches(&self.kept, path),
+            Mode::Master => reaches(&self.kept, path) || path == self.lint,
             Mode::Slave => self.touched(path),
         }
     }

@@ -2,7 +2,7 @@
 use super::exceptions::{self, Added, Contents, Key};
 use crate::shared::atomic_files::{Overlay, load_json, save_json_creating_parent};
 use crate::shared::console;
-use crate::shared::project_model::{Context, Mode, Protection};
+use crate::shared::project_model::{Context, FILE as PROJECT, Protection};
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
 use crate::structural_lint::lint_files;
 use anyhow::Result;
@@ -140,16 +140,34 @@ fn committed(repository: &Repository<'_>) -> Result<BTreeMap<String, Entry>> {
 }
 
 // DECISION: D246
-fn awaited_exceptions(
-    mode: Mode,
+// DECISION: D261
+fn awaiting<'p>(
+    context: &Context,
     repository: &Repository<'_>,
-    staged: &[String],
-    contents: Contents<'_>,
-) -> Result<Vec<Added>> {
-    match mode {
-        Mode::Master => Ok(Vec::new()),
-        Mode::Slave => exceptions::added(repository, staged, contents),
+    staged: &'p [String],
+) -> Result<Vec<&'p String>> {
+    let mode = crate::project_config::runtime_records::mode(context)?;
+    let mut waiting = Vec::new();
+    for path in staged {
+        let waits = context.protection.awaits_approval(Path::new(path), mode)
+            || repoints_lint(repository, path)?;
+        if waits {
+            waiting.push(path);
+        }
     }
+    Ok(waiting)
+}
+
+// DECISION: D261
+fn repoints_lint(repository: &Repository<'_>, path: &str) -> Result<bool> {
+    let other = path != PROJECT;
+    if other {
+        return Ok(false);
+    }
+    Ok(!lint_files::keeps_lint_selected(
+        repository,
+        Path::new(PROJECT),
+    )?)
 }
 
 pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<Option<String>> {
@@ -160,12 +178,8 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<Op
         current: &index,
         committed: &committed,
     };
-    let mode = crate::project_config::runtime_records::mode(context)?;
-    let added = awaited_exceptions(mode, repository, &staged, contents)?;
-    let protected: Vec<&String> = staged
-        .iter()
-        .filter(|path| context.protection.awaits_approval(Path::new(path), mode))
-        .collect();
+    let added = exceptions::added(repository, &staged, contents)?;
+    let protected = awaiting(context, repository, &staged)?;
     let unchanged = protected.is_empty() && added.is_empty();
     if unchanged {
         return Ok(None);
@@ -220,10 +234,11 @@ impl Review<'_, '_> {
             };
         }
         // DECISION: D226
-        let extending = protection.lint() == file && !approved;
-        if extending {
+        // DECISION: D261
+        let tightening = protection.lint() == file && !approved;
+        if tightening {
             let kept = self.committed.contains_key(path) && self.index.contains_key(path);
-            return Ok(kept && lint_files::only_adds_rules(self.repository, file)?);
+            return Ok(kept && lint_files::only_tightens(self.repository, file)?);
         }
         Ok(approved)
     }
@@ -235,7 +250,7 @@ fn unapproved(refused: &[&str], exceptions: &[String]) -> String {
     let files = !refused.is_empty();
     if files {
         reasons.push(format!(
-            "the user has not approved the staged content of the protected enforcement files {}, or an approved pin does not descend from the committed one; without approval a staged lint configuration may only add rules",
+            "the user has not approved the staged content of the protected enforcement files {}, or an approved pin does not descend from the committed one; without approval staged lint settings may only add rules, lower thresholds, raise levels and remove exclusions or allowances",
             refused.join(", ")
         ));
     }
