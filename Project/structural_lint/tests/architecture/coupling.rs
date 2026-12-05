@@ -5,12 +5,16 @@ use std::fs;
 
 const WIDE: &str = "pub fn wide() -> i32 { crate::b::value() + crate::c::value() }\n";
 const HUB: &str = "src/hub/architecture.yaml";
-const TEST_ONLY_USERS: [(&str, &str); 8] = [
+const TEST_ONLY_USERS: [(&str, &str); 9] = [
     (
         "src/lib.rs",
         "pub mod hub; pub mod a; pub mod b; pub mod c; pub mod p;\n",
     ),
-    ("src/hub/mod.rs", "pub fn value() -> i32 { 7 }\n"),
+    (
+        "src/hub/mod.rs",
+        "pub mod base;\npub fn value() -> i32 { base::value() }\n",
+    ),
+    ("src/hub/base/mod.rs", "pub fn value() -> i32 { 7 }\n"),
     ("src/a/mod.rs", "#[cfg(test)]\nmod tests;\n"),
     ("src/a/tests/mod.rs", "use crate::hub::value;\n"),
     (
@@ -54,7 +58,9 @@ fn python_hub(packages: usize, filename: &str) -> Consumer {
 
 fn shared_hub() -> Consumer {
     let consumer = Consumer::empty(Language::Python);
-    consumer.write("src/hub/api.py", "def value():\n    return 1\n");
+    consumer.write("src/base/api.py", "def value():\n    return 1\n");
+    consumer.contract("src/base");
+    consumer.write("src/hub/api.py", "import base.api\n");
     consumer.contract("src/hub");
     budget(&consumer, 1);
     for name in ["p0", "p1"] {
@@ -107,7 +113,8 @@ fn edges_command_lists_the_edges_the_budget_counts() {
     let consumer = shared_hub();
     let used = |name: &str| json!([format!("src/{name}/use.py:2 uses src/hub/api.py")]);
     let expected = json!({"path": "src/hub", "rules": [{"id": "architecture",
-        "incoming": {"src/p0": used("p0"), "src/p1": used("p1")}, "outgoing": {}}]});
+        "incoming": {"src/p0": used("p0"), "src/p1": used("p1")},
+        "outgoing": {"src/base": ["src/hub/api.py:1 uses src/base/api.py"]}}]});
     assert_eq!(measured(&consumer, "src/hub"), expected);
     consumer.fails("depended on by 2 other directories");
     let p0 = measured(&consumer, "src/p0");
@@ -136,6 +143,7 @@ fn dependents_budget_counts_only_production_uses() {
         consumer.write(path, text);
     }
     for directory in [
+        "src/hub/base",
         "src/hub",
         "src/a/tests",
         "src/a",
@@ -154,6 +162,55 @@ fn dependents_budget_counts_only_production_uses() {
     assert_eq!(located(&consumer, "; "), [(HUB.to_owned(), None, expected)]);
     let hub = measured(&consumer, "src/hub");
     assert_eq!(hub["rules"][0]["incoming"], json!({"src/p": [production]}));
+}
+
+fn widely_used(entry: &str, users: usize) -> Consumer {
+    let consumer = Consumer::empty(Language::Rust);
+    let names = Vec::from_fn(users, |index| format!("d{index}"));
+    let mut root = String::from("pub mod base;\npub mod shared;\n");
+    for name in &names {
+        let path = format!("src/{name}/mod.rs");
+        consumer.write(&path, "use crate::shared;\n");
+        consumer.contract(&format!("src/{name}"));
+        root += &format!("pub mod {name};\n");
+    }
+    consumer.write("src/lib.rs", &root);
+    consumer.write("src/base/mod.rs", "pub fn value() -> i32 { 1 }\n");
+    consumer.write("src/shared/leaf/mod.rs", "pub fn value() -> i32 { 2 }\n");
+    consumer.write("src/shared/mod.rs", entry);
+    for directory in ["src/base", "src/shared/leaf", "src/shared", "src"] {
+        consumer.contract(directory);
+    }
+    consumer
+}
+
+// DECISION: D259
+#[test]
+fn a_directory_that_depends_on_no_other_has_no_dependents_limit() {
+    let own = "pub mod leaf;\npub fn value() -> i32 { 3 }\n";
+    for entry in [own, "pub mod leaf;\n"] {
+        let consumer = widely_used(entry, 20);
+        let incoming = &measured(&consumer, "src/shared")["rules"][0]["incoming"];
+        assert_eq!(incoming.as_object().unwrap().len(), 20, "{entry}");
+        consumer.passes();
+    }
+}
+
+// DECISION: D259
+#[test]
+fn a_directory_that_depends_on_another_is_limited_to_six_dependents() {
+    let elsewhere = "pub mod leaf;\npub fn value() -> i32 { crate::base::value() }\n";
+    let below = "pub mod leaf;\npub fn value() -> i32 { leaf::value() }\n";
+    for entry in [elsewhere, below] {
+        let over = "directory is depended on by 7 other directories (budget 6)";
+        let contract = "src/shared/architecture.yaml".to_owned();
+        assert_eq!(
+            located(&widely_used(entry, 7), ": "),
+            [(contract, None, over.to_owned())],
+            "{entry}"
+        );
+        widely_used(entry, 6).passes();
+    }
 }
 
 // DECISION: D121

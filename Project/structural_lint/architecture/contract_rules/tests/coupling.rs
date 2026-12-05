@@ -24,6 +24,7 @@ fn coupling_ignores_same_directory_and_module_declaration_edges() {
         edge("Project/a/f.rs", &hub("mod.rs")),
         edge("Project/b/f.rs", &hub("mod.rs")),
         edge(&hub("one.rs"), &hub("two.rs")),
+        edge(&hub("one.rs"), "Project/base/f.rs"),
     ];
     edges.push(Dependency {
         relation: Relation::Declaration,
@@ -38,7 +39,7 @@ fn coupling_ignores_same_directory_and_module_declaration_edges() {
     assert_eq!(
         messages(&found),
         [
-            "directory is depended on by 2 other directories (budget 1): Project/a (Project/a/f.rs:7 uses Project/hub/mod.rs), Project/b (Project/b/f.rs:7 uses Project/hub/mod.rs); reduce incoming coupling or raise the declared dependents budget"
+            "directory is depended on by 2 other directories (budget 1): Project/a (Project/a/f.rs:7 uses Project/hub/mod.rs), Project/b (Project/b/f.rs:7 uses Project/hub/mod.rs); it depends on Project/base (Project/hub/one.rs:7 uses Project/base/f.rs); reduce incoming coupling, or remove every dependency of its own, since a directory that depends on no other project directory has no limit"
         ]
     );
 }
@@ -53,9 +54,11 @@ fn coupling_uses_the_default_budget_when_unspecified() {
         contracts: loaded, ..
     } = Contracts::load(temp.path(), &directories);
     let into_wide = |count: usize| -> Vec<Dependency> {
-        Vec::from_fn(count, |n| {
+        let mut edges = Vec::from_fn(count, |n| {
             edge(&format!("Project/d{n}/f.rs"), "Project/wide/f.rs")
-        })
+        });
+        edges.push(edge("Project/wide/f.rs", "Project/base/f.rs"));
+        edges
     };
     let over = loaded.check_coupling(&into_wide(7));
     let named = Vec::from_fn(7, |n| {
@@ -64,7 +67,7 @@ fn coupling_uses_the_default_budget_when_unspecified() {
     assert_eq!(
         messages(&over),
         [format!(
-            "directory is depended on by 7 other directories (budget 6): {}; reduce incoming coupling or raise the declared dependents budget",
+            "directory is depended on by 7 other directories (budget 6): {}; it depends on Project/base (Project/wide/f.rs:7 uses Project/base/f.rs); reduce incoming coupling, or remove every dependency of its own, since a directory that depends on no other project directory has no limit",
             named.join(", ")
         )]
     );

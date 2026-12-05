@@ -90,19 +90,25 @@ pub(super) fn directory_edges(
 }
 
 // DECISION: D142
-pub(super) fn dependents(dependencies: &[Dependency]) -> Dependents<'_> {
-    let mut dependents: Dependents<'_> = BTreeMap::new();
+// DECISION: D259
+pub(super) fn couplings(dependencies: &[Dependency]) -> Couplings<'_> {
+    let mut couplings = Couplings::default();
     for (source, target, edge) in directory_edges(dependencies) {
-        dependents
-            .entry(target)
-            .or_default()
-            .entry(source)
-            .or_insert(edge);
+        let users = couplings.users.entry(target).or_default();
+        users.entry(source).or_insert(edge);
+        let uses = couplings.uses.entry(source).or_default();
+        uses.entry(target).or_insert(edge);
     }
-    dependents
+    couplings
 }
 
-pub(super) type Dependents<'a> = BTreeMap<&'a Path, BTreeMap<&'a Path, &'a Dependency>>;
+#[derive(Default)]
+pub(super) struct Couplings<'a> {
+    pub users: Directed<'a>,
+    pub uses: Directed<'a>,
+}
+
+type Directed<'a> = BTreeMap<&'a Path, BTreeMap<&'a Path, &'a Dependency>>;
 
 // DECISION: D143
 pub fn neighbours(dependencies: &[Dependency], directory: &Path) -> Neighbours {

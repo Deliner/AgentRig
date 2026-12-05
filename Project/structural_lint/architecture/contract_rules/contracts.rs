@@ -1,4 +1,5 @@
 use super::dependency::Dependency;
+use super::graph::Couplings;
 use super::issue::Issue;
 use super::policy::{Declaration, Rooted};
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
@@ -54,39 +55,16 @@ impl Contracts {
 
     // DECISION: D079
     // DECISION: D142
+    // DECISION: D259
     pub fn check_coupling(&self, edges: &[Dependency]) -> Vec<Issue> {
-        let dependents = super::graph::dependents(edges);
-        let mut issues = Vec::new();
-        for (directory, declaration) in &self.declarations {
-            let budget = declaration.dependents();
-            let Some(sources) = dependents.get(directory.as_path()) else {
-                continue;
-            };
-            let over_budget = sources.len() > budget;
-            if over_budget {
-                let named: Vec<_> = sources
-                    .iter()
-                    .map(|(source, edge)| {
-                        let source = super::graph::directory_key(source);
-                        format!(
-                            "{source} ({evidence})",
-                            source = source.display(),
-                            evidence = super::graph::evidence(edge)
-                        )
-                    })
-                    .collect();
-                issues.push(Issue {
-                    path: directory.join(CONTRACT_FILENAME),
-                    line: None,
-                    message: format!(
-                        "directory is depended on by {count} other directories (budget {budget}): {listed}; reduce incoming coupling or raise the declared dependents budget",
-                        count = sources.len(),
-                        listed = named.join(", ")
-                    ),
-                });
-            }
-        }
-        issues
+        let couplings = super::graph::couplings(edges);
+        let declarations = self.declarations.iter();
+        declarations
+            .filter_map(|(directory, declaration)| {
+                let budget = declaration.dependents();
+                overused(Budgeted { directory, budget }, &couplings)
+            })
+            .collect()
     }
 
     pub fn load(root: &Path, directories: &BTreeSet<PathBuf>) -> Loaded {
@@ -116,4 +94,42 @@ impl Contracts {
 pub struct Loaded {
     pub contracts: Contracts,
     pub issues: Vec<Issue>,
+}
+
+struct Budgeted<'a> {
+    directory: &'a Path,
+    budget: usize,
+}
+
+// DECISION: D259
+fn overused(budgeted: Budgeted<'_>, couplings: &Couplings<'_>) -> Option<Issue> {
+    let Budgeted { directory, budget } = budgeted;
+    let uses = couplings.uses.get(directory)?;
+    let users = couplings.users.get(directory)?;
+    let within = users.len() <= budget;
+    if within {
+        return None;
+    }
+    Some(Issue {
+        path: directory.join(CONTRACT_FILENAME),
+        line: None,
+        message: format!(
+            "directory is depended on by {count} other directories (budget {budget}): {users}; it depends on {uses}; reduce incoming coupling, or remove every dependency of its own, since a directory that depends on no other project directory has no limit",
+            count = users.len(),
+            users = named(users),
+            uses = named(uses)
+        ),
+    })
+}
+
+fn named(directories: &BTreeMap<&Path, &Dependency>) -> String {
+    let named = directories.iter().map(|(directory, edge)| {
+        let directory = super::graph::directory_key(directory);
+        format!(
+            "{directory} ({evidence})",
+            directory = directory.display(),
+            evidence = super::graph::evidence(edge)
+        )
+    });
+    named.collect::<Vec<_>>().join(", ")
 }
