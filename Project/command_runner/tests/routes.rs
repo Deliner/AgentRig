@@ -1,5 +1,5 @@
 // DECISION: D254
-use crate::shared::testing::{configure, initialized, invoke};
+use crate::shared::testing::{configure, git, initialized, invoke};
 use serde_json::json;
 use std::{fs, path::Path};
 
@@ -13,7 +13,9 @@ fn commands(root: &Path) {
         &format!(
             "undeclared: {{purpose: p, argv: {WRITING}}}\n\
              declaring: {{purpose: p, argv: {WRITING}, writes: [Ledger/Plan]}}\n\
-             sandboxing: {{purpose: p, argv: {WRITING}, own_sandboxes: true}}\n"
+             sandboxing: {{purpose: p, argv: {WRITING}, own_sandboxes: true}}\n\
+             restating: {{purpose: p, argv: [touch, made], writes: [Ledger/State.md]}}\n\
+             restoring: {{purpose: p, argv: [git, checkout, --, Ledger/State.md]}}\n"
         ),
     );
 }
@@ -86,6 +88,52 @@ fn a_missing_routed_file_refuses_a_run_that_does_not_declare_it() {
         assert!(refused.stderr.contains(expected), "{}", refused.stderr);
     }
     assert!(!root.join("made").exists(), "{}", refused.output());
+    for allowed in [
+        &["run", "read", "--", "ls", "Ledger"][..],
+        &["run", "restating"],
+    ] {
+        let run = invoke(&root, allowed);
+        assert_eq!(run.code, Some(0), "{}", run.output());
+    }
+}
+
+#[test]
+fn a_missing_routed_directory_is_created_empty_and_kept() {
+    let (_temp, root) = initialized();
+    let plan = root.join("Ledger/Plan");
+    fs::remove_dir_all(&plan).unwrap();
     let reading = invoke(&root, &["run", "read", "--", "ls", "Ledger"]);
     assert_eq!(reading.code, Some(0), "{}", reading.output());
+    assert!(!plan.exists(), "{}", reading.output());
+    let script =
+        "mkdir -p Project && echo built > Project/built && echo made > Ledger/Plan/RIG-300.md";
+    let writing = invoke(&root, &["run", "write", "--", "sh", "-c", script]);
+    assert_ne!(writing.code, Some(0), "{}", writing.output());
+    assert!(root.join("Project/built").exists(), "{}", writing.output());
+    assert_eq!(fs::read_dir(&plan).unwrap().count(), 0);
+}
+
+#[test]
+fn only_git_that_the_caller_names_writes_routed_files() {
+    let (_temp, root) = initialized();
+    commands(&root);
+    let state = root.join("Ledger/State.md");
+    let staged = fs::read_to_string(&state).unwrap();
+    git(&root, &["add", "Ledger/State.md"]);
+    fs::write(&state, "changed").unwrap();
+    let wrapped = invoke(&root, &["run", "restoring"]);
+    assert_ne!(wrapped.code, Some(0), "{}", wrapped.output());
+    assert_eq!(fs::read_to_string(&state).unwrap(), "changed");
+    let restoring = [
+        "run",
+        "write",
+        "--",
+        "git",
+        "checkout",
+        "--",
+        "Ledger/State.md",
+    ];
+    let direct = invoke(&root, &restoring);
+    assert_eq!(direct.code, Some(0), "{}", direct.output());
+    assert_eq!(fs::read_to_string(&state).unwrap(), staged);
 }
