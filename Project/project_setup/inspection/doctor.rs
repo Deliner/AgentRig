@@ -1,9 +1,8 @@
-use crate::command_runner;
+use crate::command_runner::sandbox;
 use crate::project_setup::bundle;
 use crate::project_setup::rust::Requirement;
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, PermissionsExt};
-use crate::shared::project_model::Access;
 use crate::shared::project_model::Agent;
 use crate::shared::project_model::Context;
 use anyhow::Result;
@@ -52,17 +51,10 @@ fn installed_binary(context: &Context) -> bool {
     let binary = context
         .root
         .join(context.config.paths.service_path("bin/agentrig"));
-    let installed = command_runner::tracked(
+    let installed = sandbox::tracked(
         &context.root,
         &[binary.to_string_lossy().into_owned(), "--version".into()],
-        command_runner::Sandboxing {
-            access: Access::Unconfined,
-            capture: command_runner::Capture::Collect,
-            cargo_target: None,
-            rustflags: &context.config.rust.rustflags,
-            denied: &[],
-            project: &context.root,
-        },
+        sandbox::Sandboxing::collecting_unconfined(&context.root, &context.config.rust.rustflags),
         None,
     );
     let matches = installed.is_ok_and(|output| {
@@ -120,7 +112,7 @@ fn sandbox_availability(context: &Context) -> bool {
         .values()
         .any(|command| command.access.sandboxed());
     if sandboxed {
-        let works = command_runner::sandbox_available();
+        let works = sandbox::available();
         console::stdout(format!(
             "sandbox backend: {}",
             if works { "available" } else { "UNAVAILABLE" }

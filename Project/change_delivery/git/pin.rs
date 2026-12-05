@@ -1,5 +1,5 @@
 // DECISION: D218
-use crate::command_runner;
+use crate::command_runner::catalog_commands;
 use crate::shared::atomic_files::Overlay;
 use crate::shared::console;
 use crate::shared::paths::globs;
@@ -62,7 +62,7 @@ pub(super) fn install_revision(context: &Context, revision: &str) -> Result<()> 
     let Some(installer) = context.config.git.install.as_deref() else {
         return Ok(());
     };
-    let code = command_runner::run(context, installer, &[revision.to_owned()])?;
+    let code = catalog_commands::run(context, installer, &[revision.to_owned()])?;
     ensure!(
         code == 0,
         "installing {revision} failed with exit code {code}; the pin is unchanged"

@@ -1,5 +1,4 @@
-use crate::command_runner::{Capture, Sandboxing, tracked};
-use crate::shared::project_model::Access;
+use crate::command_runner::sandbox::{Sandboxing, tracked};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::{fmt, path::Path};
@@ -119,14 +118,7 @@ impl fmt::Display for Requirement {
 fn project_rustc(root: &Path) -> Option<Version> {
     let directory = root.ancestors().find(|directory| directory.is_dir())?;
     let argv = ["rustc", "--version"].map(String::from);
-    let options = Sandboxing {
-        access: Access::Unconfined,
-        capture: Capture::Collect,
-        cargo_target: None,
-        rustflags: &[],
-        denied: &[],
-        project: root,
-    };
+    let options = Sandboxing::collecting_unconfined(root, &[]);
     let output = tracked(directory, &argv, options, None).ok()?;
     let printed = output.status.success().then_some(output.stdout)?;
     let printed = String::from_utf8(printed).ok()?;

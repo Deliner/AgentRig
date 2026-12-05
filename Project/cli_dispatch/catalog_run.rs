@@ -1,6 +1,6 @@
 use crate::shared::project_model::Context;
 use crate::{
-    command_runner,
+    command_runner::catalog_commands,
     shared::{
         console,
         diagnostics::{guidance::Guidance, rerun_command::rerun},
@@ -15,7 +15,7 @@ pub fn run_command(context: &Context, args: &[String]) -> Result<i32> {
         .ok_or_else(|| anyhow::anyhow!("run COMMAND [-- ARGS]"))?;
     let extra = forwarded(extra);
     // DECISION: D254
-    let code = command_runner::requested(context, name, extra)?;
+    let code = catalog_commands::requested(context, name, extra)?;
     let failed = code != 0;
     let check = context
         .config

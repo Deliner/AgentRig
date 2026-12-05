@@ -1,13 +1,14 @@
 // DECISION: D020
 
 use agentrig::cli_dispatch::{commands::Command, dispatch};
+use agentrig::command_runner::catalog_commands;
 use agentrig::shared::console;
 use agentrig::shared::diagnostics;
 use agentrig::shared::fs_with_context as fs;
 use agentrig::shared::project_model::{Agent, Caller};
 use agentrig::shared::shared_options::take_option;
 use agentrig::structural_lint::Location;
-use agentrig::{agent_hooks, command_runner, structural_lint};
+use agentrig::{agent_hooks, structural_lint};
 use anyhow::{Result, bail};
 use serde_json::Value;
 use std::{
@@ -137,7 +138,7 @@ fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
         let mode = structural_lint::Mode::of(command);
         return structural_lint::execute(location, &caller, args, mode);
     };
-    let launch = |argv: &[String]| command_runner::output(&rust.context, argv);
+    let launch = |argv: &[String]| catalog_commands::output(&rust.context, argv);
     let clippy = Some(structural_lint::Clippy {
         manifest: &rust.manifest,
         skills: Path::new(&rust.context.config.paths.skills),

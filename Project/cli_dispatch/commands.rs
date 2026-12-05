@@ -1,4 +1,4 @@
-use crate::command_runner::JobCommand;
+use crate::command_runner::jobs::Command as JobCommand;
 use anyhow::{Result, bail};
 
 #[derive(Clone, Copy, Eq, PartialEq)]

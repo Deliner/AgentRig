@@ -1,8 +1,9 @@
 use super::source::{Invariant, Source};
+use crate::command_runner::{catalog_commands, jobs::Capture};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::{Oracle, Runner};
-use crate::{command_runner, structural_lint};
+use crate::structural_lint;
 use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::path::{Path, PathBuf};
@@ -135,10 +136,10 @@ fn discover_group(context: &Context, group: &[&Discovery<'_>]) -> Result<()> {
         .iter()
         .map(|each| each.oracle.target.as_str())
         .collect();
-    let argv = command_runner::argv(context, first.command, &[])?;
+    let argv = catalog_commands::argv(context, first.command, &[])?;
     let argv = discovery_arguments(argv, runner, &targets);
-    let capture = command_runner::Capture::Collect;
-    let result = command_runner::execute(context, first.command, argv, capture)?;
+    let capture = Capture::Collect;
+    let result = catalog_commands::execute(context, first.command, argv, capture)?;
     let ids: Vec<&str> = group.iter().map(|each| each.id).collect();
     ensure!(
         result.status.success(),

@@ -1,14 +1,15 @@
 use super::catalog_run::run_command;
 use super::commands::{Configured, Runner};
+use crate::command_runner::{catalog_commands, jobs, tool_registry};
 use crate::shared::project_model::{Context, Mode};
-use crate::{change_delivery, command_runner, project_memory, project_setup};
+use crate::{change_delivery, project_memory, project_setup};
 use anyhow::Result;
 
 pub(super) fn run_runner(context: &Context, command: Runner, args: &[String]) -> Result<i32> {
     match command {
-        Runner::JobStart => command_runner::background(context, args),
-        Runner::JobRun => command_runner::background_run(context, args),
-        Runner::Jobs(job) => command_runner::run_job_command(&context.runtime, job, args),
+        Runner::JobStart => catalog_commands::background(context, args),
+        Runner::JobRun => catalog_commands::background_run(context, args),
+        Runner::Jobs(job) => jobs::cli(&context.runtime, job, args),
     }
 }
 
@@ -35,12 +36,12 @@ pub(super) fn configured_command(
             Ok(0)
         }
         Configured::Commands => {
-            command_runner::list_tools(context)?;
+            tool_registry::list(context)?;
             Ok(0)
         }
         Configured::Run => run_command(context, args),
         Configured::Report => {
-            command_runner::report(context)?;
+            catalog_commands::report(context)?;
             project_memory::report_checks(context)?;
             Ok(0)
         }

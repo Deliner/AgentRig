@@ -1,12 +1,9 @@
 purpose: Run catalog commands in the foreground and as tracked background jobs
-dependents: 7
 files:
-  mod.rs: Catalog arguments, foreground/background execution, the collected output of an unconfined program run with the project's Rust compiler flags, job reporting and the job, sandbox and tool functions its parts offer
-  denial.rs: The paths a run must not write, those closed to the agent for a command whose program the caller names and the shell route areas an agent's run does not declare, each created when it is a missing directory and refusing the run when it is a missing file, and the explanation of the refused areas
-  writes.rs: The paths a catalog run declares it writes, by its command's writes field or the operands of a path program
-  sandbox.rs: Run catalog commands as tracked subprocesses with the project's Rust compiler flags, read-only and project-confined ones inside the platform sandbox that also refuses launching programs outside it and writing the denied paths or, where a read-only command's directory refuses writes, directly in that environment
-  summary.rs: Print the configured outcome view of captured command output with its status and log
+  mod.rs: Declarations of the command runner parts
 directories:
-  tests: Verify configured command execution and the lifecycle of its owned jobs
+  catalog_commands: Run the configured catalog commands under their argument, access and write rules
   jobs: Track and control owned process execution, lifetime, process groups and captured output
+  sandbox: Run a program tracked and confined by the platform sandbox according to its access
+  tests: Verify configured command execution and the lifecycle of its owned jobs
   tool_registry: List registered tools with their owners and check tool placement, registration and removal records

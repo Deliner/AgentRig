@@ -15,7 +15,8 @@ mod sweep;
 #[cfg(test)]
 mod tests;
 use super::gate;
-use crate::command_runner::{self, CATALOG_ROOT, catalog_run};
+use crate::command_runner::jobs;
+use crate::command_runner::sandbox::{CATALOG_ROOT, catalog_run};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{Context, Mode};
@@ -100,16 +101,16 @@ fn execute_vcs(repository: &crate::shared::vcs::Repository<'_>, args: &[&str]) -
     let mut command = repository.command(args);
     // DECISION: D204
     command.env_remove(CATALOG_ROOT);
-    command_runner::streamed(&mut command)
+    jobs::streamed(&mut command)
 }
 
 fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {
-    let identified = command_runner::job_owner().is_some();
+    let identified = jobs::owner().is_some();
     let anonymous = !identified;
     if anonymous {
         return Ok(0);
     }
-    let result = command_runner::clean_jobs(
+    let result = jobs::clean_jobs(
         &fs::relative(&context.root, &context.config.paths.runtime)?,
         Some(feature),
     );

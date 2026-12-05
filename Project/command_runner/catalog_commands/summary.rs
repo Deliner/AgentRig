@@ -3,7 +3,7 @@ use crate::shared::project_model::{View, Views};
 use std::{path::Path, process::Output};
 
 pub fn print(name: &str, views: &Views, output: &Output, log: Option<&Path>) {
-    let code = super::jobs::exit_code(output);
+    let code = crate::command_runner::jobs::exit_code(output);
     let view = match code {
         0 => &views.success,
         _ => &views.failure,

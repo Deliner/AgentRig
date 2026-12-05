@@ -1,5 +1,5 @@
 // DECISION: D034
-use super::jobs::{Capture, Job};
+use crate::command_runner::jobs::{self, Capture, Job};
 use crate::shared::fs_with_context::canonicalize as canonical;
 use crate::shared::project_model::Access;
 use anyhow::{Context, Result, ensure};
@@ -21,6 +21,18 @@ pub struct Sandboxing<'a> {
     pub denied: &'a [PathBuf],
     // DECISION: D254
     pub project: &'a Path,
+}
+impl<'a> Sandboxing<'a> {
+    pub fn collecting_unconfined(project: &'a Path, rustflags: &'a [String]) -> Self {
+        Self {
+            access: Access::Unconfined,
+            capture: Capture::Collect,
+            cargo_target: None,
+            rustflags,
+            denied: &[],
+            project,
+        }
+    }
 }
 // DECISION: D204
 pub const CATALOG_ROOT: &str = "WORKER_CATALOG_ROOT";
@@ -143,7 +155,7 @@ fn launch(
     if let Some(target) = options.cargo_target {
         command.env("CARGO_TARGET_DIR", target);
     }
-    super::jobs::execute(&mut command, options.capture, job)
+    jobs::execute(&mut command, options.capture, job)
 }
 pub fn available() -> bool {
     let probe = tempfile::tempdir().and_then(|scratch| {

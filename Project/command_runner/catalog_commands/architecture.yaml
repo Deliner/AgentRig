@@ -1,0 +1,7 @@
+purpose: Run the configured catalog commands under their argument, access and write rules
+files:
+  mod.rs: Catalog arguments, foreground and background execution, the collected output of an unconfined program run with the project's Rust compiler flags and job reporting
+  denial.rs: The paths a run must not write, those closed to the agent for a command whose program the caller names and the shell route areas an agent's run does not declare, each created when it is a missing directory and refusing the run when it is a missing file, and the explanation of the refused areas
+  writes.rs: The paths a catalog run declares it writes, by its command's writes field or the operands of a path program
+  summary.rs: Print the configured outcome view of captured command output with its status and log
+directories: {}

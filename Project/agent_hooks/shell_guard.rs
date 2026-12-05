@@ -1,7 +1,7 @@
 // DECISION: D005
 use super::reassessment::stated_reassessment;
 use crate::change_delivery;
-use crate::command_runner;
+use crate::command_runner::catalog_commands;
 use crate::project_setup;
 use crate::shared::diagnostics::named_skills::{named_skill, proposal};
 use crate::shared::fs_with_context as fs;
@@ -151,7 +151,7 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
     let catalog = match call(argv)? {
         Call::Catalog { name, args } => {
             installing(context, name, args)?;
-            Some((name, command_runner::argv(context, name, args)?))
+            Some((name, catalog_commands::argv(context, name, args)?))
         }
         Call::Runtime { command, args } => {
             runtime_arguments(command, args)?;
@@ -314,6 +314,6 @@ fn runtime_arguments(command: &str, args: &[String]) -> Result<()> {
 fn written(context: &Context, name: &str, argv: &[String]) -> Vec<PathBuf> {
     let command = context.config.commands.get(name);
     command
-        .map(|command| command_runner::declared_writes(context, command, argv))
+        .map(|command| catalog_commands::declared_writes(context, command, argv))
         .unwrap_or_default()
 }
