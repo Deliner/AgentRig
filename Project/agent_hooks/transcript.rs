@@ -51,13 +51,24 @@ fn observation(record: &Value) -> Option<u64> {
                 .then(|| record["payload"]["info"]["last_token_usage"]["input_tokens"].as_u64())
                 .flatten()
         }
-        "assistant" => {
-            let usage = &record["message"]["usage"];
-            let input = usage["input_tokens"].as_u64()?;
-            let created = usage["cache_creation_input_tokens"].as_u64().unwrap_or(0);
-            let cached = usage["cache_read_input_tokens"].as_u64().unwrap_or(0);
-            input.checked_add(created)?.checked_add(cached)
-        }
+        "assistant" => context_size(own_request(&record["message"]["usage"])),
         _ => None,
     }
+}
+
+// DECISION: D274
+fn own_request(usage: &Value) -> &Value {
+    let requests = usage["iterations"].as_array();
+    let last = requests.and_then(|requests| {
+        let mut latest = requests.iter().rev();
+        latest.find(|request| request["type"] == "message")
+    });
+    last.unwrap_or(usage)
+}
+
+fn context_size(usage: &Value) -> Option<u64> {
+    let input = usage["input_tokens"].as_u64()?;
+    let created = usage["cache_creation_input_tokens"].as_u64().unwrap_or(0);
+    let cached = usage["cache_read_input_tokens"].as_u64().unwrap_or(0);
+    input.checked_add(created)?.checked_add(cached)
 }

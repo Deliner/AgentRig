@@ -290,6 +290,43 @@ fn a_subagent_stop_is_lifted_only_by_the_subagent() {
     passes(&root, &edit, agent);
 }
 
+fn consulted(own: u64) -> Value {
+    let request = |kind: &str, count: u64| {
+        json!({"type": kind, "input_tokens": 0, "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": count})
+    };
+    let mut record = usage(own * 2, Agent::ClaudeCode);
+    record["message"]["usage"]["iterations"] = json!([
+        request("message", own - 1),
+        request("advisor_message", own),
+        request("message", own),
+    ]);
+    record
+}
+
+// DECISION: D274
+#[test]
+fn a_consultation_is_neither_context_growth_nor_a_context_reset() {
+    let agent = Agent::ClaudeCode;
+    let (_temp, root) = session();
+    let transcript = root.join(".scratch/transcript.jsonl");
+    let reminders = root.join(".scratch/state/records/reminders");
+    read_discipline(&root, agent);
+    let edit = stopped(&root, agent, 100);
+    for record in [consulted(180), consulted(190), usage(195, agent)] {
+        append(&transcript, &format!("{record}\n"));
+        held(&root, &edit, agent);
+    }
+    state_reassessment(&root, agent);
+    passes(&root, &edit, agent);
+    assert!(saved(&reminders)["read"].is_object());
+    append(&transcript, &format!("{}\n", consulted(200)));
+    reminded(&answer(&root, &edit, agent), Some("REASSESS_CURRENT_WORK"));
+    append(&transcript, &format!("{}\n", usage(50, agent)));
+    passes(&root, &edit, agent);
+    assert!(saved(&reminders)["read"].is_null());
+}
+
 #[test]
 fn no_configured_discipline_does_not_invent_a_skill() {
     let temp = tempfile::tempdir().unwrap();
