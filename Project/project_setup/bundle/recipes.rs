@@ -48,16 +48,21 @@ fn files(groups: Vec<(&str, Vec<String>)>) -> Vec<Justfile> {
     });
     files
 }
+enum Body {
+    Invoked(String),
+    // DECISION: D263
+    Installer(String),
+}
 struct Recipe<'a> {
     name: &'a str,
-    invoked: String,
+    body: Body,
     forwards: bool,
 }
 impl Recipe<'_> {
     fn source(self, binary: &str) -> String {
         let Self {
             name,
-            invoked,
+            body,
             forwards,
         } = self;
         let (parameters, forwarded) = if forwards {
@@ -65,9 +70,17 @@ impl Recipe<'_> {
         } else {
             ("", "")
         };
-        format!(
-            "# What: invoke {invoked}; Why: use the configured native runtime.\n{name}{parameters}:\n    @{binary} {invoked} --root .{forwarded}\n"
-        )
+        let (comment, line) = match body {
+            Body::Invoked(invoked) => (
+                format!("invoke {invoked}; Why: use the configured native runtime"),
+                format!("{binary} {invoked} --root ."),
+            ),
+            Body::Installer(line) => (
+                "install the runtime; Why: work before an installed runtime exists".to_owned(),
+                line,
+            ),
+        };
+        format!("# What: {comment}.\n{name}{parameters}:\n    @{line}{forwarded}\n")
     }
 }
 fn supplied(command: &RigCommand) -> Recipe<'_> {
@@ -77,7 +90,7 @@ fn supplied(command: &RigCommand) -> Recipe<'_> {
     };
     Recipe {
         name: command.name,
-        invoked,
+        body: Body::Invoked(invoked),
         forwards: command.forwards,
     }
 }
@@ -85,10 +98,10 @@ fn supplied(command: &RigCommand) -> Recipe<'_> {
 fn project(binary: &str, config: &Config) -> Result<Vec<String>> {
     config
         .project_commands()
-        .map(|(name, command)| Ok(declared(name, command)?.source(binary)))
+        .map(|(name, command)| Ok(declared(config, name, command)?.source(binary)))
         .collect()
 }
-fn declared<'a>(name: &'a str, command: &Command) -> Result<Recipe<'a>> {
+fn declared<'a>(config: &Config, name: &'a str, command: &Command) -> Result<Recipe<'a>> {
     ensure!(
         rig_command(name).is_none(),
         "command {name} has the name of a rig command; rename it in .agentrig/commands.yaml"
@@ -97,11 +110,26 @@ fn declared<'a>(name: &'a str, command: &Command) -> Result<Recipe<'a>> {
         recipe_name(name),
         "command {name} cannot be a just recipe; name it with Latin letters, digits, - and _, starting with a letter"
     );
+    let installs = config.git.install.as_deref() == Some(name);
+    let body = if installs {
+        Body::Installer(installer(command)?)
+    } else {
+        Body::Invoked(format!("run {name}"))
+    };
     Ok(Recipe {
         name,
-        invoked: format!("run {name}"),
+        body,
         forwards: command.accepts_args.accepted(),
     })
+}
+// DECISION: D263
+fn installer(command: &Command) -> Result<String> {
+    let fixed = command.cwd == "." && !command.argv.is_empty();
+    ensure!(
+        fixed,
+        "the command that git.install names needs an argv and runs at the project root; correct it in .agentrig/commands.yaml"
+    );
+    Ok(shell_words::join(&command.argv))
 }
 fn recipe_name(name: &str) -> bool {
     let mut characters = name.chars();

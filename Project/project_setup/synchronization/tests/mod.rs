@@ -79,6 +79,20 @@ fn sync_refuses_a_command_it_cannot_give_a_recipe_and_writes_nothing() {
     }
 }
 
+// DECISION: D263
+#[test]
+fn the_installer_recipe_runs_without_an_installed_runtime() {
+    let (_temp, root) = initialized();
+    configure(&root, "commands", INSTALL);
+    edit_yaml(&root.join(".agentrig/git.yaml"), |git: &mut Mapping| {
+        git.insert("install".into(), "install-note9".into());
+    });
+    synchronized(&root);
+    fs::remove_dir_all(root.join(".agentrig/bin")).unwrap();
+    let installed = just(&root, &["install-note9"]);
+    assert_eq!(installed.stdout, "installed\n", "{}", installed.output());
+}
+
 #[test]
 fn an_unconfigured_rig_command_names_where_to_declare_it() {
     let (_temp, root) = initialized();
