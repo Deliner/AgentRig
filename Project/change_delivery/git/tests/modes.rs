@@ -7,7 +7,10 @@ use std::{fs, path::Path};
 type Edit = fn(&mut Value);
 
 const LINT: &str = ".agentrig/lint.yaml";
+const UNAPPROVED: &str = "has not approved";
+const GONE: &str = "gone/**";
 const PROJECT: &str = ".agentrig/project.yaml";
+const CHECKS: &str = ".agentrig/checks.yaml";
 const COMMANDS: &str = ".agentrig/commands.yaml";
 const KEPT: [&str; 7] = [
     "CLAUDE.md",
@@ -65,17 +68,39 @@ fn in_master_moving_or_disabling_the_lint_setting_commits_only_with_the_users_ap
     start(&root, "repointing");
     switched(&root, "master");
     fs::copy(root.join(LINT), root.join("other-lint.yaml")).unwrap();
-    let repointings: [Edit; 2] = [
-        |project| project["paths"]["lint"] = json!("other-lint.yaml"),
-        |project| project["capabilities"]["lint"] = json!(false),
+    let repointings: [fn(&Path); 2] = [
+        |root| {
+            edit_yaml(&root.join(PROJECT), |project: &mut Value| {
+                project["paths"]["lint"] = json!("other-lint.yaml");
+            });
+        },
+        |root| {
+            edit_yaml(&root.join(CHECKS), |checks: &mut Value| {
+                let all = checks.as_array_mut().unwrap();
+                all.retain(|check| check["id"] != "lint");
+            });
+            edit_yaml(&root.join(PROJECT), |project: &mut Value| {
+                project["capabilities"]["lint"] = json!(false);
+            });
+        },
     ];
     for repoint in repointings {
-        edit_yaml(&root.join(PROJECT), repoint);
+        repoint(&root);
         let refused = committed(&root, "repointed");
         assert_eq!(refused.code, Some(1), "{}", refused.output());
-        assert!(refused.stderr.contains(PROJECT), "{}", refused.stderr);
+        for named in [PROJECT, UNAPPROVED] {
+            assert!(refused.stderr.contains(named), "{}", refused.stderr);
+        }
         git(&root, &["reset", "-q", "--hard"]);
     }
+    git(&root, &["rm", "-q", "--cached", PROJECT]);
+    unhooked(&root, "unrecorded");
+    let installed = read(&root, PROJECT);
+    fs::write(root.join(PROJECT), format!("{installed}\n")).unwrap();
+    let refused = committed(&root, "recorded");
+    assert_eq!(refused.code, Some(1), "{}", refused.output());
+    assert!(refused.stderr.contains(UNAPPROVED), "{}", refused.stderr);
+    approved(&root);
 }
 
 // DECISION: D261
@@ -91,7 +116,9 @@ fn in_both_modes_lint_settings_tighten_freely_and_weaken_only_with_the_users_app
             let refused = committed(&root, "weakened");
             let output = refused.output();
             assert_eq!(refused.code, Some(1), "{mode} weakening {index}: {output}");
-            assert!(refused.stderr.contains(LINT), "{mode}: {output}");
+            for named in [LINT, UNAPPROVED] {
+                assert!(refused.stderr.contains(named), "{mode} {index}: {output}");
+            }
             git(&root, &["reset", "-q", "--hard", "trunk"]);
         }
         for (index, tighten) in tightenings().into_iter().enumerate() {
@@ -114,6 +141,10 @@ fn in_both_modes_lint_settings_tighten_freely_and_weaken_only_with_the_users_app
     }
 }
 
+fn listed(value: &mut Value) -> &mut Vec<Value> {
+    value.as_array_mut().unwrap()
+}
+
 fn rules(lint: &mut Value) -> &mut Vec<Value> {
     lint["rules"].as_array_mut().unwrap()
 }
@@ -126,8 +157,10 @@ fn rule<'a>(lint: &'a mut Value, id: &str) -> &'a mut Value {
 }
 
 fn settled(root: &Path) {
-    edit_yaml(&root.join(LINT), |lint| {
+    edit_yaml(&root.join(LINT), |lint: &mut Value| {
+        listed(&mut lint["exclude"]).push(json!(GONE));
         let size = rule(lint, "file-size");
+        listed(&mut size["exclude"]).push(json!(GONE));
         size["overrides"] = json!([
             {"include": ["docs/**"], "warning": 1000, "error": 2000},
             {"include": ["tight/**"], "warning": 5, "error": 10},
@@ -140,11 +173,12 @@ fn settled(root: &Path) {
                 "reason": "owned", "replacement": "owner", "allow": ["a/**", "b/**"]}]}}));
     });
     git(root, &["add", "."]);
-    let unhooked = ["-c", "core.hooksPath=/dev/null"];
-    git(
-        root,
-        &[&unhooked[..], &["commit", "-qm", "settled"]].concat(),
-    );
+    unhooked(root, "settled");
+}
+
+fn unhooked(root: &Path, message: &str) {
+    let silenced = ["-c", "core.hooksPath=/dev/null"];
+    git(root, &[&silenced[..], &["commit", "-qm", message]].concat());
 }
 
 fn weakenings() -> [Edit; 12] {
@@ -173,8 +207,13 @@ fn weakenings() -> [Edit; 12] {
     ]
 }
 
-fn tightenings() -> [Edit; 6] {
+fn tightenings() -> [Edit; 8] {
     [
+        |lint| listed(&mut lint["exclude"]).retain(|path| path != GONE),
+        |lint| {
+            let excluded = &mut rule(lint, "file-size")["exclude"];
+            listed(excluded).retain(|path| path != GONE);
+        },
         |lint| {
             let mut added = rule(lint, "file-size").clone();
             added["id"] = json!("added-file-size");

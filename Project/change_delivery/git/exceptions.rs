@@ -30,6 +30,7 @@ impl Added {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Contents<'a> {
     pub(super) current: &'a BTreeMap<String, Entry>,
     pub(super) committed: &'a BTreeMap<String, Entry>,

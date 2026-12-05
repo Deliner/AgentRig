@@ -144,13 +144,14 @@ fn committed(repository: &Repository<'_>) -> Result<BTreeMap<String, Entry>> {
 fn awaiting<'p>(
     context: &Context,
     repository: &Repository<'_>,
+    contents: Contents<'_>,
     staged: &'p [String],
 ) -> Result<Vec<&'p String>> {
     let mode = crate::project_config::runtime_records::mode(context)?;
     let mut waiting = Vec::new();
     for path in staged {
         let waits = context.protection.awaits_approval(Path::new(path), mode)
-            || repoints_lint(repository, path)?;
+            || repoints_lint(repository, contents, path)?;
         if waits {
             waiting.push(path);
         }
@@ -159,15 +160,14 @@ fn awaiting<'p>(
 }
 
 // DECISION: D261
-fn repoints_lint(repository: &Repository<'_>, path: &str) -> Result<bool> {
+fn repoints_lint(repository: &Repository<'_>, contents: Contents<'_>, path: &str) -> Result<bool> {
     let other = path != PROJECT;
     if other {
         return Ok(false);
     }
-    Ok(!lint_files::keeps_lint_selected(
-        repository,
-        Path::new(PROJECT),
-    )?)
+    let sides = [contents.committed, contents.current];
+    let compared = sides.iter().all(|side| side.contains_key(path));
+    Ok(!compared || !lint_files::keeps_lint_selected(repository, Path::new(PROJECT))?)
 }
 
 pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<Option<String>> {
@@ -179,7 +179,7 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<Op
         committed: &committed,
     };
     let added = exceptions::added(repository, &staged, contents)?;
-    let protected = awaiting(context, repository, &staged)?;
+    let protected = awaiting(context, repository, contents, &staged)?;
     let unchanged = protected.is_empty() && added.is_empty();
     if unchanged {
         return Ok(None);
