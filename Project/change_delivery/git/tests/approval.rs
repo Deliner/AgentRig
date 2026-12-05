@@ -7,6 +7,7 @@ use std::{fs, path::Path};
 
 const CATALOG: &str = ".agentrig/commands.yaml";
 const PROPOSAL: &str = ".cache/runtime/proposal";
+const PROJECT_RECIPES: &str = ".agentrig/just/project.just";
 const RECORD: &str = ".cache/runtime/records/approved";
 const ADDED: &str = "extra:\n  purpose: Run an approved addition\n  argv: [sh, -c, 'true']\n";
 
@@ -122,10 +123,37 @@ fn approve_applies_a_valid_proposal_and_restores_the_files_after_an_invalid_one(
     assert_ne!(inode(), before.metadata().unwrap().ino());
     assert_eq!(mode(), permissions);
     assert!(!root.join(PROPOSAL).exists());
-    synchronize(&root);
-    assert_eq!(invoke(&root, &["approve"]).code, Some(0));
+    let recipes = read(&root, PROJECT_RECIPES);
+    assert!(recipes.contains("\nextra:"), "{recipes}");
     let accepted = committed(&root, "proposed");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+}
+
+// DECISION: D265
+#[test]
+fn approve_refuses_a_proposal_the_generator_refuses_and_keeps_a_hand_edited_recipe() {
+    let (_temp, root) = installed();
+    start(&root, "renewal");
+    let original = read(&root, CATALOG);
+    let recipes = read(&root, PROJECT_RECIPES);
+    let proposed = root.join(PROPOSAL).join(CATALOG);
+    fs::create_dir_all(proposed.parent().unwrap()).unwrap();
+    let clashing = "check:\n  purpose: Take a rig name\n  argv: [sh, -c, 'true']\n";
+    fs::write(&proposed, format!("{original}{clashing}")).unwrap();
+    let refused = invoke(&root, &["approve"]);
+    assert_ne!(refused.code, Some(0), "{}", refused.output());
+    for named in ["restored", "check"] {
+        assert!(refused.stderr.contains(named), "{}", refused.stderr);
+    }
+    assert_eq!(read(&root, CATALOG), original);
+    assert_eq!(read(&root, PROJECT_RECIPES), recipes);
+    assert!(proposed.exists());
+    fs::write(&proposed, format!("{original}{ADDED}")).unwrap();
+    let edited = format!("{recipes}\n");
+    fs::write(root.join(PROJECT_RECIPES), &edited).unwrap();
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    assert_eq!(read(&root, PROJECT_RECIPES), edited);
 }
 
 fn edited(root: &Path, module: &str, edit: impl FnOnce(&mut Value)) {

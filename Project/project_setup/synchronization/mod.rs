@@ -2,4 +2,4 @@
 mod generated_files;
 #[cfg(test)]
 mod tests;
-pub use generated_files::{guard, sync};
+pub use generated_files::{guard, renewal, sync};

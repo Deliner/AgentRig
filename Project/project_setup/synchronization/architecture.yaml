@@ -1,6 +1,6 @@
 purpose: Bring the files of an installed environment up to its configuration and the rig's version
 files:
-  mod.rs: Declare the synchronization parts and offer sync and the commit guard of generated files
-  generated_files.rs: Compare every generated file with what the configuration yields, write those that differ and refuse a commit whose staged files differ
+  mod.rs: Declare the synchronization parts and offer sync, renewal on approval and the commit guard of generated files
+  generated_files.rs: Compare every generated file with what the configuration yields, write those that differ on sync or approval and refuse a commit whose staged files differ
 directories:
   tests: Verify through the CLI which files sync writes and refuses to write

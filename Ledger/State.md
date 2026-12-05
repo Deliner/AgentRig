@@ -2,23 +2,23 @@
 
 ## Focus
 
-RIG-228: rig and project commands. VAC 4: tests of the git operations `just write` refuses (AC11).
+RIG-228: rig and project commands. VAC 5: one `just approve` of a command change also renews its recipe (AC2).
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: 5b0c0d8b5590b042feb3a40c4bd6d64ea8a8ff06
+- Revision: e8409d075163e0c17442a9a53ee6073f12705e8f
 
 ## Progress
 
-- VAC 1-3 committed: rig command table and `just sync` (D262), this repository's own recipes (D263), commit
-  refusal of drifted just files (D264).
-- VAC 4: a delivery test shows the existing subcommand list and denied flags refuse every spelling of AC11.
+- VAC 1-4 committed: rig command table and `just sync` (D262), this repository's own recipes (D263), commit
+  refusal of drifted just files (D264), tests of refused git operations (AC11).
+- VAC 5: `approve` renews just files that matched the previous configuration (D265); the proposal skill says so.
 - Untracked Backlog drafts RIG-218-221, 226 and 227 are the user's unrelated work; never staged.
 
 ## Verification
 
-- `just run test -- write_commands` passed (2); `just candidate-lint` passed before the marker was removed.
+- Tests of change_delivery, project_setup::synchronization and cli_dispatch passed (73); `just candidate-lint` passed.
 
 ## Blockers
 
@@ -26,4 +26,4 @@ None.
 
 ## Next action
 
-Make one `just approve` of a command change also regenerate the just files (AC2); then AC12.
+Commit VAC 5; then AC12, the one-time approval of a forbidden git operation.

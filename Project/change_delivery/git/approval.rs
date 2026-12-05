@@ -48,7 +48,8 @@ pub(super) fn record_path(context: &Context) -> Result<PathBuf> {
     Ok(crate::project_config::runtime_records::records(context)?.join(RECORD))
 }
 
-pub fn approve(context: &Context) -> Result<i32> {
+// DECISION: D265
+pub fn approve(context: &Context, renew: fn(&Context) -> Result<()>) -> Result<i32> {
     let repository = Repository::require(&context.root, "approve")?;
     let mirror = super::proposal::mirror(context)?;
     let overlay = Overlay {
@@ -58,7 +59,8 @@ pub fn approve(context: &Context) -> Result<i32> {
     // DECISION: D218
     super::pin::install(context, &repository, &overlay)?;
     let applied = overlay.apply()?;
-    let reloaded = match crate::project_config::settings_load::load(&context.root) {
+    let loaded = crate::project_config::settings_load::load(&context.root);
+    let reloaded = match loaded.and_then(|reloaded| renew(&reloaded).map(|()| reloaded)) {
         Ok(reloaded) => reloaded,
         Err(error) => {
             applied.restore()?;

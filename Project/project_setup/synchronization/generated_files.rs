@@ -13,11 +13,29 @@ pub fn sync(context: &Context) -> Result<i32> {
     if current {
         console::stdout("the generated files match the configuration");
     }
-    for file in stale {
+    update(context, stale)?;
+    Ok(0)
+}
+// DECISION: D265
+pub fn renewal(context: &Context) -> Result<fn(&Context) -> Result<()>> {
+    let followed = stale(context, bundle::justfiles(&context.config)?)?.is_empty();
+    Ok(if followed { renew } else { keep })
+}
+fn renew(context: &Context) -> Result<()> {
+    update(
+        context,
+        stale(context, bundle::justfiles(&context.config)?)?,
+    )
+}
+fn keep(_: &Context) -> Result<()> {
+    Ok(())
+}
+fn update(context: &Context, files: Vec<Justfile>) -> Result<()> {
+    for file in files {
         write(context, &file)?;
         console::stdout(format!("updated {}", file.path));
     }
-    Ok(0)
+    Ok(())
 }
 // DECISION: D264
 pub fn guard(context: &Context, load: fn(&Path) -> Result<Context>) -> Result<i32> {

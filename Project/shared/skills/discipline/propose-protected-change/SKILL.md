@@ -47,11 +47,13 @@ lint exception wait for the user's approval in both modes.
    `! just approve` in Claude Code, or to run the same command without `!` in
    their own terminal. Never run it yourself: the hook refuses it, and only the
    user approves.
-3. The approve command applies the proposal, undoes it when the configuration
-   no longer loads, records the protected content that now differs from the
-   last commit, including the user's own edits and deletions, prints it and
-   removes the proposal. Stage and commit the approved files; a later change
-   needs a new approval.
+3. The approve command applies the proposal, renews the generated just files
+   that matched the previous configuration, so a new command needs no proposed
+   recipe, and undoes the proposal when the configuration no longer loads or
+   generates. It records the protected content that now differs from the last
+   commit, including the user's own edits and deletions, prints it and removes
+   the proposal. Stage and commit the approved files; a later change needs a new
+   approval.
 
 A deletion has no proposal: ask the user to delete the file before approving.
 To move the pin, run the `propose-pin` command with a revision that descends
