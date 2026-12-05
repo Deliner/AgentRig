@@ -1,5 +1,4 @@
 purpose: Load the lint configuration, check it or evaluate its rules and the Clippy messages into lifted findings and count their errors
-type: flat
 files:
   mod.rs: Declarations of the evaluation parts and the location, modes, analysis and error count they offer
   location.rs: Lint location and the loading of its strict configuration with external repair guidance

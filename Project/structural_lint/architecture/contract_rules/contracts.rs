@@ -22,15 +22,6 @@ impl Contracts {
         issues
     }
 
-    pub fn check_features(
-        &self,
-        root: Option<&Path>,
-        inventory: &Inventory,
-        edges: &[Dependency],
-    ) -> Vec<Issue> {
-        super::features::check(root, &self.declarations, inventory, edges)
-    }
-
     // DECISION: D079
     // DECISION: D142
     pub fn check_coupling(&self, edges: &[Dependency]) -> Vec<Issue> {

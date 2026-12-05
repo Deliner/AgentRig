@@ -1,5 +1,4 @@
 purpose: Define rule identities, metrics, parameters and architecture settings independently of language handlers
-type: flat
 dependents: 16
 files:
   mod.rs: Declare the definition modules privately and export the rule identities, descriptors and settings

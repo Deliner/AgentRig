@@ -176,7 +176,6 @@ fn architecture(skills: &str, rust: &CargoLayout) -> Value {
     rule["include"] = tree();
     rule["extensions"] = json!([".rs", ".py", ".pyi"]);
     rule["architecture"]["rust_roots"] = json!(rust.roots);
-    rule["architecture"]["feature_root"] = json!(SOURCE);
     let crates = !rust.crates.is_empty();
     if crates {
         rule["architecture"]["rust_crates"] = json!(rust.crates);

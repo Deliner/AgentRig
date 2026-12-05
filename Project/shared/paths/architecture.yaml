@@ -1,5 +1,4 @@
 purpose: Resolve existing symbolic links, normalize paths with a not-yet-created tail and match repository glob patterns
-type: flat
 dependents: 13
 files:
   mod.rs: Declarations of the symbolic-link resolution and glob pattern parts

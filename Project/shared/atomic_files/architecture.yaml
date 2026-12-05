@@ -1,5 +1,4 @@
 purpose: Read, fingerprint and atomically persist shared file artifacts for execution and verification
-type: flat
 files:
   mod.rs: Declarations of the fingerprint, atomic replacement, atomic JSON and overlay parts
   replacement.rs: Atomic replacement of a file's content after file synchronization

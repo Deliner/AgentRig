@@ -12,7 +12,7 @@ fn contracts_reject_missing_invalid_or_escaping_descriptions() {
         "purpose: Good\nunknown: value",
         "purpose: 123",
         "purpose: A\npurpose: B",
-        "purpose: A\ntype: solid",
+        "purpose: A\ntype: flat",
         "purpose: A\nzone: pure",
         "purpose: TODO",
         "purpose: Module",

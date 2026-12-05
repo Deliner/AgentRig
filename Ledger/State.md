@@ -2,22 +2,23 @@
 
 ## Focus
 
-RIG-230, first card of the authorized set RIG-230 then RIG-228. VAC: a directory contract has no `zone`; the field and
-the purity check are removed (D255).
+RIG-230, VAC 2: remove the `type` field of directory contracts and the `feature_root` setting with the type checks.
+Authorized by the user: deliver RIG-230, then RIG-228, autonomously.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: 2f66eb1f96e79d5e7a6a4d219d4f34ba590cce62
-Untracked Backlog drafts RIG-218, 219, 220, 221, 226 and 227 are the user's unrelated work: never stage them.
+Revision: 39081c2ea5c0eb7349ad4fd3b33317b0d1e4a3be
+Untracked Backlog drafts RIG-218 to RIG-221, RIG-226 and RIG-227 are unrelated user work: never staged.
 
 ## Progress
 
-Zone code, its tests, the one contract line, guide and rule description removed; D255 recorded.
+VAC 1 (zone removal, D255) is committed. VAC 2 removes `type`, `feature_root`, the feature checks and their tests,
+the init line, the `type` lines of every contract and the texts; D256 supersedes D044 and D189's feature root clause.
 
 ## Verification
 
-Commit gate of this VAC.
+Run before the commit: candidate lint, rustfmt and the commit gate.
 
 ## Blockers
 
@@ -25,6 +26,6 @@ None.
 
 ## Next action
 
-Next VACs: remove feature `type` with `feature_root`; align each parent line with the child purpose (AC2); open
-directories by their content (AC4) and the leaf dependents limit (AC3) with refactoring, then propose-pin; strict
-contract fields (AC1); lint weakening waits for approval (AC5), last because later `lint.yaml` edits would then wait.
+Commit VAC 2. Then VAC 3 (RIG-230 AC2): compare each parent line about a subdirectory with the child's purpose and
+align the contracts. Later VACs: openness from code and the leaf limit, propose-pin, the strict contract schema, the
+approval for softened lint settings.

@@ -1,5 +1,4 @@
 purpose: Classify where a Rust node sits, test-only, debug-only or async code, a directory entry file or a signature that code outside the project sets, for the exemptions and scope of every Rust detector
-type: flat
 dependents: 7
 files:
   mod.rs: Name the directory entry files, decide whether an item is a member of a trait impl and whether a literal is a numeric zero, and offer the attribute, path name, foreign signature and context classifications

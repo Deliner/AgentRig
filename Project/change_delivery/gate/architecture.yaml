@@ -1,5 +1,4 @@
 purpose: Execute configured checks against working, staged or revision inputs and record their results through project_memory check evidence
-type: flat
 files:
   mod.rs: Prepare checked snapshots, select checks and record their outcomes
   check.rs: Run one configured check by its kind and produce actionable failures

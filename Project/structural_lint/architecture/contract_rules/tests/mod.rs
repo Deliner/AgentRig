@@ -1,7 +1,6 @@
 mod contracts;
 mod coupling;
 mod cycles;
-mod features;
 
 use super::{Dependency, Issue, Relation};
 use std::{fs, path::Path};

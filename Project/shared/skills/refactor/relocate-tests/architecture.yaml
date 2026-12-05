@@ -1,5 +1,4 @@
 purpose: "Move Rust or Python test code into the tests/ directory of the code it tests while its tests keep seeing the same code"
-type: flat
 files:
   SKILL.md: "Canonical agent instructions to relocate a test file or test-only module file reported by test-placement"
 directories: {}

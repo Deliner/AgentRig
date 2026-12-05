@@ -1,5 +1,4 @@
 purpose: Define and validate project settings independently of loading recovery state or executing workflows
-type: flat
 files:
   mod.rs: Offer the schema types, the configuration files and the project-relative paths
   access.rs: Command access mode, read-only, project or unconfined, as YAML and job records name it

@@ -1,5 +1,4 @@
 purpose: Coordinate VCS feature branches, checked integration and commit guards
-type: flat
 files:
   mod.rs: Coordinate feature starts, checked branch integration and native transaction guards and offer the approval and mode functions
   integration.rs: Start feature branches and rebase and merge them onto the base after checks

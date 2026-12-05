@@ -1,5 +1,4 @@
 purpose: Interpret agent hook events and deliver command guards, coordinated skill requirements and context reminders
-type: flat
 files:
   mod.rs: Dispatch session and tool events using configured project services
   input.rs: Read optional hook state objects, event text fields and the project paths a tool event edits

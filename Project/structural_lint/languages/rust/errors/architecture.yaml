@@ -1,5 +1,4 @@
 purpose: Detect Rust code where an error disappears without a trace instead of being handled or propagated
-type: flat
 files:
   mod.rs: Dispatch error-handling nodes to the error detectors
   call_syntax.rs: Receiver of a zero-argument method call with a given name, read by the chain and process success detectors

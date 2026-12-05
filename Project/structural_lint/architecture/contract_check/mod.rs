@@ -108,8 +108,6 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
     issues.extend(contract_rules::cycles(&analyzed.edges));
     // DECISION: D121
     issues.extend(contract_rules::fan_out(&analyzed.edges, settings));
-    let features = settings.feature_root.as_deref();
-    issues.extend(contracts.check_features(features, &scope.inventory, &analyzed.edges));
     // DECISION: D079
     issues.extend(contracts.check_coupling(&analyzed.edges));
     let findings = issues
@@ -164,10 +162,6 @@ fn unused_externals(
     let Some(used) = used else {
         return Vec::new();
     };
-    let owner = settings
-        .feature_root
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("."));
     let searched = format!(
         "{count} files this rule reads under {root}",
         count = scope.files.len(),
@@ -185,7 +179,7 @@ fn unused_externals(
         .iter()
         .filter(|name| !PYTHON_SEED.contains(&name.as_str()) && !used.python.contains(*name))
         .map(|name| format!("Python dependency {name}"));
-    unused(&owner, &searched, rust.chain(python))
+    unused(Path::new("."), &searched, rust.chain(python))
 }
 
 fn unused(owner: &Path, searched: &str, dependencies: impl Iterator<Item = String>) -> Vec<Issue> {

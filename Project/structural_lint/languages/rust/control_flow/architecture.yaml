@@ -1,5 +1,4 @@
 purpose: Detect Rust control flow whose shape hides which loop it leaves, which case it handles, whether the length suffices, that a macro exits its caller, that a checked path can change before the action or that a classification repeats one written elsewhere
-type: flat
 files:
   mod.rs: Dispatch control-flow nodes, calls, array literals and macro_rules! arms to the control-flow detectors
   hidden_exit.rs: Rust macro_rules! transcriber that returns, propagates with ? or leaves the caller's loop, re-parsed as a function body, unless the macro name says it exits

@@ -1,5 +1,4 @@
 purpose: Initialize configured agent environments, keeping existing consumer file contents
-type: flat
 files:
   mod.rs: Expose initialization and choose the interactive or the declarative one
   no_overwrite_init.rs: Create a new environment after collision and generated bundle validation

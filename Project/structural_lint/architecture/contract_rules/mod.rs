@@ -1,7 +1,6 @@
 mod contracts;
 mod dependency;
 mod entries;
-mod features;
 mod graph;
 mod inventory;
 mod issue;

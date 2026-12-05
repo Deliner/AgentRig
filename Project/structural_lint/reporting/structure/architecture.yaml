@@ -1,5 +1,4 @@
 purpose: Score how clearly the names of a Rust tree show its code
-type: flat
 files:
   mod.rs: Ordered structure score report over the code and contract texts of a Rust tree
   corpus.rs: The code and contract texts of a Rust tree and their corpus of production files with code words, documentation summaries and architecture descriptions

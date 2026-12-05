@@ -1,5 +1,4 @@
 purpose: Collect maintained files and directories consistently from versioned and unversioned projects
-type: flat
 dependents: 7
 files:
   mod.rs: Declarations of the discovery parts and the inventory and discovery functions they offer

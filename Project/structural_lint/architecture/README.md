@@ -1,6 +1,6 @@
 # Directory architecture lint
 
-`directory-architecture` (opt-in in `agentrig lint` and `agentrig-lint`) checks contracts, feature types and cycles.
+`directory-architecture` (opt-in in `agentrig lint` and `agentrig-lint`) checks contracts and cycles.
 
 ## Configuration
 
@@ -15,7 +15,6 @@
   architecture:
     python_root: src
     rust_roots: [src/lib.rs]
-    feature_root: src
     external: {rust: [std, core, alloc], python: [json]}
   error_skill: .agentrig/skills/refactor-large-directory/SKILL.md
 ```
@@ -44,28 +43,11 @@ directories:
 
 A contract has `purpose`, one nonempty line, and `files` and `directories`, which register every immediate entry
 except the contract by literal name with a nonempty responsibility; stale entries, wrong kinds and unknown fields are
-errors. Optional: `type` (see Feature types); `dependents`, the most other directories using
+errors. Optional: `dependents`, the most other directories using
 its files (default 6), ignoring `tests/` and `#[cfg(test)]`/`#[test]` items; `group: true`, independent parts: the
 directory has no `entry-bypass` boundary, each subdirectory keeps its entry. Contracts stay in the project.
 
-## Feature types
-
-Subdirectories of the optional `feature_root` are features. A feature without `type` is composite: its subdirectories
-except `tests` are features too. A feature with no other subdirectories must declare `type`; `type` anywhere else is
-an error. A typed feature has exactly its type's parts plus an optional `tests`:
-
-| Type | Parts, outer to inner |
-| --- | --- |
-| flat | none |
-| layered | presentation, application, domain, infrastructure |
-| hexagonal | adapters, ports, domain |
-| onion | infrastructure, application, domain |
-| clean | frameworks, adapters, use_cases, entities |
-| custom | any subdirectories, unchecked |
-
-A file in a part may use its own part and inner parts. Files in the feature root may use any part; parts never use
-them, and nothing outside `tests` uses `tests`. Module declarations and dependencies on other features are not
-direction findings, and flat and custom features add no direction rule.
+## Cycles and fan-out
 
 Cycles use resolved edges and cite source evidence across sibling subsystems; Rust `mod child;` forms none. A file may
 use source files in at most `fan_out` (default 10) other project directories; crate roots and `__main__.py` are exempt.

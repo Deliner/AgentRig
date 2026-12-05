@@ -1,5 +1,4 @@
 purpose: Parse agentrig and agentrig-lint commands and dispatch them to the features that own them
-type: flat
 files:
   main.rs: AgentRig process entry with hook and lint command dispatch
   standalone_lint.rs: Standalone agentrig-lint process entry and exit reporting

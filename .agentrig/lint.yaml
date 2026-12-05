@@ -1189,7 +1189,6 @@ rules:
     - Project/cli_dispatch/standalone_lint.rs
     - Project/shared/testing/examples/measure.rs
     python_root: .
-    feature_root: Project
     disallowed:
     - {path: std::fs, reason: filesystem errors must name the action and the path, replacement: crate::shared::fs_with_context, allow: [Project/shared/fs_with_context/**, '**/tests/**'], methods: [canonicalize, read_dir, metadata, symlink_metadata, read_link, try_exists]}
     - {path: std::os::unix::fs, reason: filesystem errors must name the action and the path, replacement: crate::shared::fs_with_context, allow: [Project/shared/fs_with_context/**, '**/tests/**']}

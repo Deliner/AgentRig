@@ -1,5 +1,4 @@
 purpose: Track and control owned process execution, lifetime, process groups and captured output
-type: custom
 files:
   mod.rs: Offer the job functions, observe job states and run the job status commands
   background.rs: Launch and adopt persistent jobs as process group leaders

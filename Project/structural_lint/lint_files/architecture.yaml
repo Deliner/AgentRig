@@ -1,5 +1,4 @@
 purpose: Read the lint configuration at a revision and decide whether a staged one only adds rules
-type: flat
 files:
   mod.rs: Declaration of the admission of a staged lint configuration
   rules.rs: The admission of a staged lint configuration whose committed rules stay unchanged and in order

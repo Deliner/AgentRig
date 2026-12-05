@@ -1,5 +1,4 @@
 purpose: Load strict lint configuration and validate rule selection, severity and repair guidance
-type: flat
 files:
   mod.rs: Offer the configuration schema, its validation and threshold pairs, and match a path against rule extensions
   schema.rs: YAML schema of the lint configuration, its rules and their threshold overrides

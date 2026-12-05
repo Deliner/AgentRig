@@ -1,5 +1,4 @@
 purpose: Provide Git repository observation, queries, exports, hook registration and controlled commands shared by features
-type: flat
 dependents: 13
 files:
   mod.rs: Offer the repository, its settings, revision pairs, tree entries, hook generation and observation
