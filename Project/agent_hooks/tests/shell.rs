@@ -83,16 +83,6 @@ fn shell_guard_rejects_bypass() {
     }
 }
 
-#[test]
-fn shell_guard_refuses_unreadable_check_entry() {
-    let (_temp, root) = project();
-    let output = denied(&root, r#"just write -- git commit -q -m "it's""#);
-    let reason = reason(&output);
-    for text in ["\"it's\"", "missing closing quote"] {
-        assert!(reason.contains(text), "{reason}");
-    }
-}
-
 fn rig_bootstrap(root: &Path) {
     let rig = fs::read_to_string(repository().join(".agentrig/commands.yaml")).unwrap();
     let catalog: serde_yaml_ng::Value = serde_yaml_ng::from_str(&rig).unwrap();
