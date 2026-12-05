@@ -1,0 +1,70 @@
+// DECISION: D270
+use crate::shared::testing::tests::{initialized, synchronize};
+use std::{fs, os::unix::fs::symlink, path::Path};
+
+const REPAIR: &str = ".agentrig/skills/repair/SKILL.md";
+const UNROUTED: &str = ".agentrig/skills/testing-discipline";
+const OWN: &str = ".agentrig/skills/project-own/SKILL.md";
+const MOD: &str = ".agentrig/mods/self-compact/hooks/hooks.json";
+const LINK: &str = ".claude/skills";
+const PROJECT_TEXT: [&str; 2] = ["AGENTS.md", "Ledger/NorthStar.md"];
+
+fn read(root: &Path, path: &str) -> String {
+    fs::read_to_string(root.join(path)).unwrap()
+}
+
+fn overwrite(root: &Path, path: &str, text: &str) {
+    let path = root.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn extend(root: &Path, path: &str, line: &str) -> String {
+    let text = read(root, path) + line;
+    overwrite(root, path, &text);
+    text
+}
+
+#[test]
+fn sync_brings_the_rig_skills_and_mods_and_leaves_what_the_project_wrote() {
+    let (_temp, root) = initialized();
+    let added = format!("{UNROUTED}/SKILL.md");
+    let supplied = [REPAIR, &added, MOD].map(|path| (path.to_owned(), read(&root, path)));
+    extend(&root, REPAIR, "edited by the project\n");
+    overwrite(&root, MOD, "{}\n");
+    fs::remove_dir_all(root.join(UNROUTED)).unwrap();
+    overwrite(&root, OWN, "a project skill\n");
+    for path in PROJECT_TEXT {
+        overwrite(&root, path, "written by the project\n");
+    }
+    fs::remove_file(root.join(LINK)).unwrap();
+    let synced = synchronize(&root);
+    for (path, source) in supplied {
+        assert!(synced.contains(&format!("updated {path}\n")), "{synced}");
+        assert_eq!(read(&root, &path), source, "{path}");
+    }
+    assert!(synced.contains(&format!("linked {LINK}\n")), "{synced}");
+    let linked = format!("{LINK}/repair/SKILL.md");
+    assert_eq!(read(&root, &linked), read(&root, REPAIR));
+    assert_eq!(read(&root, OWN), "a project skill\n");
+    for path in PROJECT_TEXT {
+        assert_eq!(read(&root, path), "written by the project\n", "{path}");
+    }
+}
+
+#[test]
+fn sync_leaves_a_link_the_project_replaced_and_skills_it_keeps_elsewhere() {
+    let (_temp, root) = initialized();
+    fs::remove_file(root.join(LINK)).unwrap();
+    fs::create_dir_all(root.join(LINK)).unwrap();
+    fs::rename(root.join(".agentrig/skills"), root.join("sources")).unwrap();
+    symlink("../sources", root.join(".agentrig/skills")).unwrap();
+    let kept = extend(&root, REPAIR, "the project keeps this source\n");
+    let synced = synchronize(&root);
+    assert!(
+        synced.contains(".agentrig/skills is a symbolic link"),
+        "{synced}"
+    );
+    assert_eq!(read(&root, REPAIR), kept);
+    assert!(!root.join(LINK).symlink_metadata().unwrap().is_symlink());
+}

@@ -1,3 +1,4 @@
 purpose: Verify through the CLI which files sync writes and refuses to write
 files:
   mod.rs: Test declared, removed and refused commands, restored rig recipes, refused drifted commits and unconfigured rig commands
+  rig_files.rs: Test which skills, mods and agent skill links sync brings and what of the project it leaves

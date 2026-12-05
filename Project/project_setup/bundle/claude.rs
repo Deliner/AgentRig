@@ -45,12 +45,17 @@ pub(super) fn bundle(files: &mut Files, config: &Config) -> Result<()> {
     Ok(())
 }
 
+pub fn mod_files(config: &Config) -> Files {
+    let directory = config.paths.service_path("mods");
+    MODS.into_iter()
+        .map(|(path, source)| (format!("{directory}/{path}"), source.as_bytes().to_vec()))
+        .collect()
+}
+
 // DECISION: D231
 fn install_mods(files: &mut Files, config: &Config, settings: &mut Value) {
+    files.extend(mod_files(config));
     let directory = config.paths.service_path("mods");
-    for (path, source) in MODS {
-        files.insert(format!("{directory}/{path}"), source.as_bytes().to_vec());
-    }
     settings["extraKnownMarketplaces"][MARKETPLACE] =
         json!({"source": {"source": "directory", "path": directory}});
     settings["enabledPlugins"][format!("self-compact@{MARKETPLACE}")] = json!(true);

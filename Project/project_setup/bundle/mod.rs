@@ -12,9 +12,9 @@ use crate::shared::project_model::Agent;
 use crate::shared::project_model::Config;
 pub use adapters::{hooks_registered, vcs_hooks};
 use anyhow::{Result, ensure};
-pub use claude::registration as claude_registration;
-pub use contents::{Files, skill_links};
-pub use recipes::{Justfile, justfiles};
+pub use claude::{mod_files, registration as claude_registration};
+pub use contents::{Files, Links, skill_links};
+pub use recipes::justfiles;
 pub use runtime::add as runtime_add;
 pub use template::{Scaffold, options, scaffold};
 
@@ -39,8 +39,8 @@ pub fn files(scaffold: &Scaffold) -> Result<Files> {
     Ok(files)
 }
 
-fn guidance(config: &Config) -> Files {
-    let mut files: Files = skills::bodies()
+pub fn skill_files(config: &Config) -> Files {
+    skills::bodies()
         .into_iter()
         .map(|(name, source)| {
             (
@@ -48,7 +48,10 @@ fn guidance(config: &Config) -> Files {
                 source.into_bytes(),
             )
         })
-        .collect();
+        .collect()
+}
+fn guidance(config: &Config) -> Files {
+    let mut files = skill_files(config);
     files.insert(
         "AGENTS.md".into(),
         assets::instructions(config).into_bytes(),

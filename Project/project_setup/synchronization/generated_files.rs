@@ -1,5 +1,6 @@
 // DECISION: D262
-use crate::project_setup::bundle::{self, Justfile};
+use super::installed_files;
+use crate::project_setup::bundle::{self, Files};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
@@ -7,33 +8,41 @@ use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result};
 use std::path::Path;
 
+// DECISION: D270
 pub fn sync(context: &Context) -> Result<i32> {
-    let stale = stale(context, bundle::justfiles(&context.config)?)?;
-    let current = stale.is_empty();
+    let mut generated = justfiles(context)?;
+    generated.extend(installed_files::supplied(context)?);
+    let stale = stale(context, generated)?;
+    let links = installed_files::missing_links(context)?;
+    let current = stale.is_empty() && links.is_empty();
     if current {
         console::stdout("the generated files match the configuration");
     }
     update(context, stale)?;
+    installed_files::restore(context, links)?;
     Ok(0)
 }
 // DECISION: D265
 pub fn renewal(context: &Context) -> Result<fn(&Context) -> Result<()>> {
-    let followed = stale(context, bundle::justfiles(&context.config)?)?.is_empty();
+    let followed = stale(context, justfiles(context)?)?.is_empty();
     Ok(if followed { renew } else { keep })
 }
 fn renew(context: &Context) -> Result<()> {
-    update(
-        context,
-        stale(context, bundle::justfiles(&context.config)?)?,
-    )
+    update(context, stale(context, justfiles(context)?)?)
 }
 fn keep(_: &Context) -> Result<()> {
     Ok(())
 }
-fn update(context: &Context, files: Vec<Justfile>) -> Result<()> {
-    for file in files {
-        write(context, &file)?;
-        console::stdout(format!("updated {}", file.path));
+fn justfiles(context: &Context) -> Result<Files> {
+    Ok(bundle::justfiles(&context.config)?
+        .into_iter()
+        .map(|file| (file.path, file.source.into_bytes()))
+        .collect())
+}
+fn update(context: &Context, files: Files) -> Result<()> {
+    for (path, contents) in files {
+        write(context, &path, &contents)?;
+        console::stdout(format!("updated {path}"));
     }
     Ok(())
 }
@@ -41,10 +50,7 @@ fn update(context: &Context, files: Vec<Justfile>) -> Result<()> {
 pub fn guard(context: &Context, load: fn(&Path) -> Result<Context>) -> Result<i32> {
     let export = Repository::require(&context.root, "commit guard")?.export_index()?;
     let staged = load(export.path())?;
-    let drifted: Vec<String> = stale(&staged, bundle::justfiles(&staged.config)?)?
-        .into_iter()
-        .map(|file| file.path)
-        .collect();
+    let drifted: Vec<String> = stale(&staged, justfiles(&staged)?)?.into_keys().collect();
     let matching = drifted.is_empty();
     if matching {
         return Ok(0);
@@ -55,25 +61,21 @@ pub fn guard(context: &Context, load: fn(&Path) -> Result<Context>) -> Result<i3
     ));
     Ok(1)
 }
-fn stale(context: &Context, generated: Vec<Justfile>) -> Result<Vec<Justfile>> {
-    let mut stale = Vec::new();
-    for file in generated {
-        let outdated = !holds(context, &file)?;
+fn stale(context: &Context, generated: Files) -> Result<Files> {
+    let mut stale = Files::new();
+    for (path, contents) in generated {
+        let installed = fs::present(fs::read(fs::relative(&context.root, &path)?))?;
+        let outdated = installed.is_none_or(|installed| installed != contents);
         if outdated {
-            stale.push(file);
+            stale.insert(path, contents);
         }
     }
     Ok(stale)
 }
-fn holds(context: &Context, file: &Justfile) -> Result<bool> {
-    let path = fs::relative(&context.root, &file.path)?;
-    let contents = fs::present(fs::read(&path))?;
-    Ok(contents.is_some_and(|contents| contents == file.source.as_bytes()))
-}
-fn write(context: &Context, file: &Justfile) -> Result<()> {
-    let path = fs::relative(&context.root, &file.path)?;
+fn write(context: &Context, path: &str, contents: &[u8]) -> Result<()> {
+    let path = fs::relative(&context.root, path)?;
     let parent = path.parent().context("a generated file needs a parent")?;
     fs::create_dir_all(parent)?;
-    fs::write(path, &file.source)?;
+    fs::write(path, contents)?;
     Ok(())
 }

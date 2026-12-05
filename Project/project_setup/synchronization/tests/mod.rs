@@ -1,4 +1,6 @@
 // DECISION: D262
+mod rig_files;
+
 use crate::shared::testing::tests::{
     Run, configure, describe_state, edit_yaml, git, hermetic, initialized, invoke, run, synchronize,
 };
