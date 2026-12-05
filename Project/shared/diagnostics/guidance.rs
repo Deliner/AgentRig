@@ -61,7 +61,11 @@ fn repair_skill<'a>(config: &'a Value, command: &str) -> Option<&'a str> {
         .and_then(Value::as_str)
 }
 pub(super) fn configured(root: &Path) -> Option<Value> {
-    crate::shared::strict_yaml::read::<Value>(&root.join(".agentrig/project.yaml")).ok()
+    let path = root.join(".agentrig/project.yaml");
+    crate::shared::strict_yaml::read::<Value, _>(&path, |path| {
+        crate::shared::fs_with_context::read_to_string(path)
+    })
+    .ok()
 }
 fn through(root: &Path, config: Option<&Value>, agent: Option<Agent>) -> Caller {
     let skills = config

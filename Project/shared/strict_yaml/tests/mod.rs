@@ -71,13 +71,14 @@ fn file_errors_identify_source_and_do_not_read_toml_as_configuration() {
         "name='old'\nenabled=true\n[thresholds]\nfunctions=40",
     )
     .unwrap();
-    let error = strict_yaml::read::<Config>(&path).unwrap_err();
+    let read = || strict_yaml::read::<Config, _>(&path, |path| fs::read_to_string(path));
+    let error = read().unwrap_err();
     assert!(format!("{error:#}").contains("settings.yaml"));
     fs::write(
         &path,
         "name: ok\nenabled: false\nthresholds: {functions: invalid}",
     )
     .unwrap();
-    let error = format!("{:#}", strict_yaml::read::<Config>(&path).unwrap_err());
+    let error = format!("{:#}", read().unwrap_err());
     assert!(error.contains("settings.yaml") && error.contains("thresholds.functions"));
 }

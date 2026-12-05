@@ -1,5 +1,6 @@
 use super::config::Config;
 use anyhow::{Result, ensure};
+use serde::de::DeserializeOwned;
 use std::path::{Component, Path, PathBuf};
 
 // DECISION: D038
@@ -11,9 +12,13 @@ const MODULES: [&str; 7] = [
 pub fn module(section: &str) -> String {
     format!(".agentrig/{section}.yaml")
 }
+fn yaml<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    crate::shared::strict_yaml::read(path, |path| {
+        crate::shared::fs_with_context::read_to_string(path)
+    })
+}
 pub fn read(root: &Path) -> Result<Config> {
-    let mut sections: serde_json::Map<String, serde_json::Value> =
-        crate::shared::strict_yaml::read(&root.join(FILE))?;
+    let mut sections: serde_json::Map<String, serde_json::Value> = yaml(&root.join(FILE))?;
     for section in MODULES {
         let path = module(section);
         ensure!(
@@ -22,10 +27,7 @@ pub fn read(root: &Path) -> Result<Config> {
         );
         let present = root.join(&path).is_file();
         if present {
-            sections.insert(
-                section.into(),
-                crate::shared::strict_yaml::read(&root.join(&path))?,
-            );
+            sections.insert(section.into(), yaml(&root.join(&path))?);
         }
     }
     serde_path_to_error::deserialize(serde_json::Value::Object(sections)).map_err(|error| {
@@ -46,7 +48,7 @@ pub fn sources(root: &Path) -> Vec<PathBuf> {
         (FILE.to_owned(), "/paths/lint"),
         (module("hooks"), "/reminder"),
     ] {
-        let document = crate::shared::strict_yaml::read::<serde_json::Value>(&root.join(file)).ok();
+        let document = yaml::<serde_json::Value>(&root.join(file)).ok();
         let referenced = document
             .as_ref()
             .and_then(|document| document.pointer(pointer))

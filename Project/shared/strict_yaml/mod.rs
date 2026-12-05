@@ -1,18 +1,17 @@
 // DECISION: D026
 #[cfg(test)]
 mod tests;
-use crate::shared::fs_with_context as fs;
 use anyhow::{Context, Result, ensure};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_yaml_ng::Value;
 use std::path::Path;
 use yaml_rust2::scanner::{Scanner, Token, TokenType};
 
-pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    read_document(path).map(|(value, _)| value)
-}
-
-pub fn read_document<T: DeserializeOwned>(path: &Path) -> Result<(T, String)> {
+pub fn read<T, E>(path: &Path, source: impl FnOnce(&Path) -> Result<String, E>) -> Result<T>
+where
+    T: DeserializeOwned,
+    E: std::error::Error + Send + Sync + 'static,
+{
     let legacy = path
         .extension()
         .is_some_and(|extension| extension == "toml");
@@ -21,10 +20,8 @@ pub fn read_document<T: DeserializeOwned>(path: &Path) -> Result<(T, String)> {
         "YAML configuration required: explicitly migrate legacy TOML {} to YAML; no format fallback is supported",
         path.display()
     );
-    let source = fs::read_to_string(path)?;
-    let value =
-        decode(&source).with_context(|| format!("YAML configuration {}", path.display()))?;
-    Ok((value, source))
+    let source = source(path)?;
+    decode(&source).with_context(|| format!("YAML configuration {}", path.display()))
 }
 
 pub fn decode<T: DeserializeOwned>(source: &str) -> Result<T> {

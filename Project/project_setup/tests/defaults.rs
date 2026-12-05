@@ -155,7 +155,8 @@ fn shipped_rules_skip_test_files_only_where_decided() {
 fn shipped_program_language_allows_only_the_init_language() {
     for language in ["python", "rust"] {
         let (_temp, root) = initialized(language);
-        let config: Value = strict_yaml::read(&root.join(".agentrig/lint.yaml")).unwrap();
+        let path = root.join(".agentrig/lint.yaml");
+        let config: Value = strict_yaml::read(&path, |path| std::fs::read_to_string(path)).unwrap();
         let rules = config["rules"].as_array().unwrap();
         let rule = rules.iter().find(|rule| rule["id"] == "program-language");
         let allowed = &rule.unwrap()["allowed_languages"];

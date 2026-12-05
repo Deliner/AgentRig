@@ -121,7 +121,8 @@ impl Rooted<'_> {
             fs::canonicalize(&path)?.starts_with(fs::canonicalize(root)?),
             "contract escapes project root"
         );
-        let declaration: Declaration = crate::shared::strict_yaml::read(&path)?;
+        let declaration: Declaration =
+            crate::shared::strict_yaml::read(&path, |path| fs::read_to_string(path))?;
         let purpose = declaration.purpose.trim();
         ensure!(
             !purpose.is_empty() && !declaration.purpose.contains(['\n', '\r']),
