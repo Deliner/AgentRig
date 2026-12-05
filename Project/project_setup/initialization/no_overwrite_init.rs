@@ -1,4 +1,3 @@
-use crate::project_config;
 use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, OpenOptions, Permissions, PermissionsExt};
@@ -84,7 +83,7 @@ fn validate_bundle(files: &Files) -> Result<()> {
         fs::create_dir_all(parent)?;
         fs::write(path, contents)?;
     }
-    project_config::Context::load(&root)?;
+    crate::project_config::settings_load::load(&root)?;
     Ok(())
 }
 pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result<()> {
@@ -119,7 +118,7 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
     let repository = crate::shared::vcs::Repository::new(root);
     repository.register_hooks(&config.paths.service_path("hooks"))?;
     // DECISION: D213
-    let context = project_config::Context::load(root)?;
+    let context = crate::project_config::settings_load::load(root)?;
     crate::change_delivery::record_approval(&context, &repository)?;
     Ok(())
 }

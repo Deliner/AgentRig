@@ -1,11 +1,11 @@
 use crate::command_runner;
-use crate::project_config::Context;
 use crate::project_setup::bundle;
 use crate::project_setup::rust::Requirement;
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, PermissionsExt};
 use crate::shared::project_model::Access;
 use crate::shared::project_model::Agent;
+use crate::shared::project_model::Context;
 use anyhow::Result;
 use std::{env, path::Path};
 

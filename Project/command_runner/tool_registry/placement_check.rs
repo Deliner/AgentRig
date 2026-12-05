@@ -1,9 +1,9 @@
 use super::finding::{Finding, Findings};
 use super::removal_records;
 use super::tool_files::tools;
-use crate::project_config::{Context, module};
 use crate::shared::paths::globs;
 use crate::shared::project_model::Check;
+use crate::shared::project_model::{Context, module};
 use crate::shared::vcs::Repository;
 use crate::structural_lint::{Diagnostic, Level, print_diagnostics};
 use anyhow::Result;

@@ -1,10 +1,11 @@
 // DECISION: D047
 use super::input::text;
 use super::responses::{Event, context, deny};
-use crate::project_config::Context;
+use crate::project_config::shell_areas::shell_areas;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
+use crate::shared::project_model::Context;
 use crate::shared::project_model::RouteEvent;
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -33,7 +34,7 @@ pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>>
 pub fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     let mut found = Vec::new();
     for (route, settings) in configured.config.hooks.routes.iter().enumerate() {
-        let covered = |path: &&PathBuf| settings.shell_areas().any(|area| area.overlaps(path));
+        let covered = |path: &&PathBuf| shell_areas(settings).any(|area| area.overlaps(path));
         for path in paths.iter().filter(covered) {
             found.push(occurrence(route, path, "shell write"));
         }

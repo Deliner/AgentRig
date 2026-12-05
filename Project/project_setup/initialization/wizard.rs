@@ -1,4 +1,3 @@
-use crate::project_config;
 use crate::project_setup::bundle::{self, Files, Scaffold};
 use crate::project_setup::inspection;
 use crate::shared::console;
@@ -35,7 +34,7 @@ pub fn run(root: &Path) -> Result<i32> {
         super::no_overwrite_init::install(&root, &scaffold, &files)?;
         console::stdout("Installed the worker environment. Authentication remains separate.");
         super::no_overwrite_init::report_lint_errors(&root, config)?;
-        inspection::doctor(&project_config::Context::load(&root)?)
+        inspection::doctor(&crate::project_config::settings_load::load(&root)?)
     } else {
         cancelled()
     }
@@ -59,9 +58,9 @@ fn selection(root: &Path) -> Result<Option<(PathBuf, Scaffold)>> {
     };
     let root = crate::shared::fs_with_context::resolve(&std::env::current_dir()?.join(target))?;
     ensure!(
-        !root.join(project_config::FILE).exists(),
+        !root.join(crate::shared::project_model::FILE).exists(),
         "project already has {}",
-        project_config::FILE
+        crate::shared::project_model::FILE
     );
     let Some(mut scaffold) = project_config(&root)? else {
         return Ok(None);

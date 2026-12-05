@@ -2,9 +2,9 @@
 // DECISION: D022
 // DECISION: D242
 use super::{cards, check_evidence};
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use crate::shared::vcs::Repository;
 use anyhow::Result;
 use serde_json::{Value, json};

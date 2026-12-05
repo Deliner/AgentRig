@@ -2,14 +2,14 @@
 use super::integration;
 use super::pin;
 use super::state::State;
-use crate::project_config::{Context, Mode};
 use crate::shared::atomic_files::replace;
 use crate::shared::console;
+use crate::shared::project_model::{Context, Mode};
 use crate::shared::vcs::{Repository, Revisions};
 use anyhow::{Context as _, Result, ensure};
 
 pub fn switch(context: &Context, mode: Mode) -> Result<i32> {
-    context.switch_mode(mode)?;
+    crate::project_config::runtime_records::switch_mode(context, mode)?;
     console::stdout(format!(
         "The user switched to {} until the next switch.",
         mode.described()

@@ -1,10 +1,10 @@
 use super::adapters;
 use super::contents::Files;
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Agent;
 use crate::shared::project_model::Config;
+use crate::shared::project_model::Context;
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 

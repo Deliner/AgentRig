@@ -1,7 +1,7 @@
 use super::finding::{Finding, Findings};
-use crate::project_config::{Context, module};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Removed;
+use crate::shared::project_model::{Context, module};
 use crate::shared::vcs::Repository;
 use std::path::Path;
 

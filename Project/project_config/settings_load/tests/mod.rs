@@ -1,6 +1,6 @@
 mod settings;
 
-use super::Context;
+use crate::shared::project_model::Context;
 use crate::shared::testing::tests::{FAIL, GATE, REPAIR, project};
 use serde_json::{Value, json};
 use std::fs;
@@ -11,7 +11,9 @@ fn rejection(commands: &str, checks: &str) -> String {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     project(&root, commands, checks);
-    let error = Context::load(&root).err().unwrap();
+    let error = crate::project_config::settings_load::load(&root)
+        .err()
+        .unwrap();
     format!("{error:#}")
 }
 
@@ -22,7 +24,7 @@ fn reminder(settings: &Value) -> anyhow::Result<Context> {
     let hooks = format!("discipline_skill: {REPAIR}\nreminder: reminder.json\n");
     fs::write(root.join(".agentrig/hooks.yaml"), hooks).unwrap();
     fs::write(root.join("reminder.json"), settings.to_string()).unwrap();
-    Context::load(&root)
+    crate::project_config::settings_load::load(&root)
 }
 
 #[test]
@@ -78,6 +80,11 @@ fn an_installer_naming_an_unknown_command_is_rejected() {
     project(&root, FAIL, GATE);
     let git = "base: main\nprefix: feature/\ninstall: unknown\n";
     fs::write(root.join(".agentrig/git.yaml"), git).unwrap();
-    let error = format!("{:#}", Context::load(&root).err().unwrap());
+    let error = format!(
+        "{:#}",
+        crate::project_config::settings_load::load(&root)
+            .err()
+            .unwrap()
+    );
     assert!(error.contains("git.install"), "{error}");
 }

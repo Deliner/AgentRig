@@ -1,8 +1,8 @@
 use super::contents::Files;
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, Permissions, PermissionsExt};
 use crate::shared::project_model::Config;
+use crate::shared::project_model::Context;
 use anyhow::Result;
 use std::{io::Write, path::Path};
 

@@ -1,10 +1,5 @@
 // DECISION: D246
-use crate::shared::atomic_files::{load_json, save_json_creating_parent};
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
-
-pub(super) const RECORD: &str = "mode";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -24,11 +19,4 @@ impl Mode {
             }
         }
     }
-}
-
-pub(super) fn read(record: &Path) -> Result<Mode> {
-    Ok(load_json(record)?.unwrap_or(Mode::Slave))
-}
-pub(super) fn write(record: &Path, mode: Mode) -> Result<()> {
-    save_json_creating_parent(record, &mode)
 }

@@ -1,9 +1,7 @@
 purpose: Define, load and validate the project configuration that workflow features read
-dependents: 13
 files:
-  mod.rs: Canonical project root, validated configuration loading and configuration exports
-  mode.rs: The master or slave mode that the user switches, kept in the runtime state
-  protection.rs: Enforcement files that commit only with the user's approval in each mode, those of them agents never write and the directory of runtime records among these
+  mod.rs: Declarations of the configuration parts
 directories:
-  tests: Verify invalid runtime and execution settings are rejected before project operations
-  settings_schema: Read, write and validate the project settings files independently of loading recovery state or executing workflows
+  runtime_records: Keep the runtime records of the project, among them the mode that the user switches
+  settings_load: Load, write and validate the project settings files into the loaded project context
+  shell_areas: Find the path areas that a route listening to shell writes covers

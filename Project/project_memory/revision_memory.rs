@@ -1,5 +1,5 @@
 use super::format::{self, Catalog, Row};
-use crate::project_config::{Context, FILE};
+use crate::shared::project_model::{Context, FILE};
 use crate::shared::vcs::{Entry, Repository};
 use anyhow::{Context as _, Result, ensure};
 use std::{

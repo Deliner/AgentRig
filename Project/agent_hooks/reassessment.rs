@@ -3,9 +3,9 @@
 use super::input;
 use super::reminder::{self, OWED, Refresh, Schedule};
 use super::skill_requirements::Reader;
-use crate::project_config::Context;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

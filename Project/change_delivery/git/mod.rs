@@ -16,9 +16,9 @@ mod sweep;
 mod tests;
 use super::gate;
 use crate::command_runner::{self, CATALOG_ROOT, catalog_run};
-use crate::project_config::{Context, Mode};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::{Context, Mode};
 use crate::shared::vcs::{Revisions, git_context as git};
 use anyhow::{Result, ensure};
 pub use approval::{Guarded, approve, record as record_approval};
@@ -78,7 +78,7 @@ pub fn push(context: &Context) -> Result<i32> {
 
 // DECISION: D246
 pub fn propose_pin(context: &Context, reference: &str) -> Result<i32> {
-    match context.mode()? {
+    match crate::project_config::runtime_records::mode(context)? {
         Mode::Master => mode::pin(context, reference, || checked(context)),
         Mode::Slave => pin::propose(context, reference),
     }
@@ -166,7 +166,7 @@ pub fn guard_reference(root: &Path, phase: &str) -> Result<i32> {
     if no_validation_needed {
         return Ok(0);
     }
-    let context = Context::load(root)?;
+    let context = crate::project_config::settings_load::load(root)?;
     prepared_references(&context.root, &context.config.git)
 }
 fn prepared_references(root: &Path, settings: &crate::shared::project_model::Git) -> Result<i32> {

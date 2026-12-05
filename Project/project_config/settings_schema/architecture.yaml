@@ -1,7 +1,0 @@
-purpose: Read, write and validate the project settings files independently of loading recovery state or executing workflows
-files:
-  mod.rs: Offer the configuration files, their reading and the shell write areas
-  config_files.rs: Configuration file and modules, their YAML reading and writing and the repairable source files
-  validation.rs: Structural validation of paths, commands, checks, hooks and oracles and their names
-  shell_areas.rs: The path areas, each a directory or a named file, that a route listening to shell writes covers
-directories: {}

@@ -1,6 +1,6 @@
+use crate::shared::project_model::Context;
 use crate::{
     command_runner,
-    project_config::Context,
     shared::{
         console,
         diagnostics::{guidance::Guidance, rerun_command::rerun},

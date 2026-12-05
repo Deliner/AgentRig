@@ -5,6 +5,7 @@ files:
   mod.rs: Declare the command table and the dispatcher that the process entry uses
   catalog_run.rs: Run a catalog command and name the repair skill of the check its failure breaks
   commands.rs: Command names, their parse and the validation of their arguments
-  dispatch.rs: Run each parsed command through the feature that owns it, loading the project configuration when the command needs it
+  dispatch.rs: Run the commands that start from the project root, loading the configuration for the others
+  loaded_commands.rs: Run each command that works on the loaded project through the feature that owns it
 directories:
   tests: Verify that failing commands print guidance with a rerun command that reproduces the failure

@@ -6,10 +6,10 @@ mod tests;
 mod tool_files;
 pub use placement_check::{PlacementSource, run as check_placement};
 
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Command;
+use crate::shared::project_model::Context;
 use crate::structural_lint::Rooted;
 use anyhow::Result;
 use std::path::Path;

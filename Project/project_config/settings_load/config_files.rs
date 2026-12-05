@@ -1,17 +1,13 @@
-use crate::shared::project_model::Config;
+use crate::shared::project_model::{Config, FILE, module};
 use anyhow::{Result, ensure};
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
 
 // DECISION: D038
-pub const FILE: &str = ".agentrig/project.yaml";
 const MODULES: [&str; 7] = [
     "git", "commands", "checks", "hooks", "oracles", "tools", "rust",
 ];
 
-pub fn module(section: &str) -> String {
-    format!(".agentrig/{section}.yaml")
-}
 fn yaml<T: DeserializeOwned>(path: &Path) -> Result<T> {
     crate::shared::strict_yaml::read(path, |path| {
         crate::shared::fs_with_context::read_to_string(path)

@@ -1,9 +1,8 @@
-use super::config_files::{FILE, module};
 use crate::shared::{
     diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
     paths::globs,
-    project_model::{Check, CheckKind, Command, Config, Git, Hooks, VERSION},
+    project_model::{Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module},
     vcs::branch_name,
 };
 use anyhow::{Context, Result, ensure};

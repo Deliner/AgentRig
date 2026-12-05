@@ -1,7 +1,8 @@
 use super::source::{Invariant, Source};
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use crate::shared::project_model::{Oracle, Runner};
-use crate::{command_runner, project_config::Context, structural_lint};
+use crate::{command_runner, structural_lint};
 use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::path::{Path, PathBuf};

@@ -1,7 +1,7 @@
 // DECISION: D254
-use crate::project_config::Context;
 use crate::shared::fs_with_context::rooted;
 use crate::shared::project_model::Command;
+use crate::shared::project_model::Context;
 use std::path::PathBuf;
 
 // DECISION: D196

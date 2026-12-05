@@ -1,7 +1,7 @@
-use crate::project_config::Context as Project;
 use crate::shared::atomic_files::{digest, hex};
 use crate::shared::fs_with_context::{self as fs, PermissionsExt};
 use crate::shared::parallel_map::in_parallel;
+use crate::shared::project_model::Context as Project;
 use crate::shared::vcs::Repository;
 use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};

@@ -4,7 +4,6 @@ use super::input::{paths, target, text};
 use super::responses::{Event, context, deny};
 use super::shell_guard;
 use super::tools::{self, Tool};
-use crate::project_config;
 use crate::shared::{diagnostics, project_model::Agent};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -17,7 +16,7 @@ pub(super) fn respond(
     event: &Value,
     error: &anyhow::Error,
 ) -> Option<Value> {
-    let sources = project_config::sources(root);
+    let sources = crate::project_config::settings_load::sources(root);
     let editable = editable(&sources);
     let skill = diagnostics::guidance::config_skill(root, Some(agent));
     let message = message(error, &editable, skill.as_deref());
@@ -59,7 +58,7 @@ fn within(root: &Path, event: &Value, files: &[String], allowed: &[PathBuf]) -> 
 
 // DECISION: D213
 fn editable(sources: &[PathBuf]) -> Vec<PathBuf> {
-    let protected = project_config::protected_configuration();
+    let protected = crate::shared::project_model::protected_configuration();
     sources
         .iter()
         .filter(|source| !protected.iter().any(|path| *source == Path::new(path)))
@@ -72,7 +71,7 @@ fn message(error: &anyhow::Error, editable: &[PathBuf], named: Option<&str>) -> 
         .iter()
         .map(|path| path.display().to_string())
         .collect();
-    let protected = project_config::protected_configuration().join(", ");
+    let protected = crate::shared::project_model::protected_configuration().join(", ");
     let skill = named.unwrap_or(diagnostics::guidance::UNNAMED_SKILL);
     let mut message = format!(
         "AgentRig configuration error: {error:#}. Until `just config-check` passes, only edits of {editable}, `cat` of these files, {protected} and {skill}, `just skill` and `just config-check` are available. ACTION: Apply {skill}: correct the reported file directly, then run `just config-check`. Agents do not change the protected {protected}; when the error lies there, ask the user to correct it.",

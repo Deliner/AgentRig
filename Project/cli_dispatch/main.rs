@@ -7,7 +7,7 @@ use agentrig::shared::fs_with_context as fs;
 use agentrig::shared::project_model::{Agent, Caller};
 use agentrig::shared::shared_options::take_option;
 use agentrig::structural_lint::Location;
-use agentrig::{agent_hooks, command_runner, project_config, structural_lint};
+use agentrig::{agent_hooks, command_runner, structural_lint};
 use anyhow::{Result, bail};
 use serde_json::Value;
 use std::{
@@ -103,11 +103,11 @@ struct Settings {
 }
 // DECISION: D239
 struct RustProject {
-    context: project_config::Context,
+    context: agentrig::shared::project_model::Context,
     manifest: PathBuf,
 }
 impl RustProject {
-    fn of(context: project_config::Context) -> Result<Option<Self>> {
+    fn of(context: agentrig::shared::project_model::Context) -> Result<Option<Self>> {
         let configured = context.config.rust.manifest.as_deref();
         let resolve = |path| fs::relative(&context.root, path);
         let manifest = configured.map(resolve).transpose()?;
@@ -147,12 +147,12 @@ fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
     structural_lint::execute(location, &caller, args, mode)
 }
 fn settings(root: &Path, explicit: Option<String>, command: &str) -> Result<Settings> {
-    let configured = root.join(project_config::FILE).is_file();
+    let configured = root.join(agentrig::shared::project_model::FILE).is_file();
     let linted = command == "lint";
     let needed = explicit.is_none() || linted;
     let loaded = configured && needed;
     let context = loaded
-        .then(|| project_config::Context::load(root))
+        .then(|| agentrig::project_config::settings_load::load(root))
         .transpose()?;
     let lint = match (explicit, &context) {
         (Some(path), _) => root.join(path),
@@ -174,14 +174,14 @@ fn unresolved(
     let invocation: Vec<String> = std::iter::once(command.to_owned())
         .chain(args.iter().cloned())
         .collect();
-    let path = caller.root.join(project_config::FILE);
+    let path = caller.root.join(agentrig::shared::project_model::FILE);
     let location = Location {
         root: &caller.root,
         config: &path,
     };
     structural_lint::failure(location, caller, error, &invocation)
 }
-fn project_lint(context: &project_config::Context) -> Result<PathBuf> {
+fn project_lint(context: &agentrig::shared::project_model::Context) -> Result<PathBuf> {
     anyhow::ensure!(
         context.config.capabilities.lint,
         "capabilities.lint is disabled"

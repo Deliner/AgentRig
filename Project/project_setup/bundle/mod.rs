@@ -7,7 +7,6 @@ mod recipes;
 mod runtime;
 mod skills;
 mod template;
-use crate::project_config;
 use crate::project_setup::rust::Version;
 use crate::shared::project_model::Agent;
 use crate::shared::project_model::Config;
@@ -26,7 +25,7 @@ pub fn files(scaffold: &Scaffold) -> Result<Files> {
     if rust_project {
         add_rust_capabilities(&mut files)?;
     }
-    for file in project_config::files(config)? {
+    for file in crate::project_config::settings_load::files(config)? {
         files.insert(file.path, file.source.into_bytes());
     }
     for (name, source) in assets::memory()? {

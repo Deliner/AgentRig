@@ -1,9 +1,8 @@
-use super::catalog_run::run_command;
-use super::commands::{Command, Configured, Runner, validate_arguments};
+use super::commands::{Command, validate_arguments};
+use super::loaded_commands::{configured_command, run_runner};
+use crate::project_config::settings_load::load;
 use crate::{
-    agent_hooks, change_delivery, command_runner,
-    project_config::{Context, Mode},
-    project_memory, project_setup,
+    agent_hooks, change_delivery, project_setup,
     shared::{
         console,
         diagnostics::{guidance::skills_directory, named_skills},
@@ -30,10 +29,10 @@ pub fn run(root: &Path, command: Command, args: &[String]) -> Result<i32> {
             agent_hooks::stated_reassessment(forwarded(args))?;
             Ok(0)
         }
-        Command::Runner(runner) => run_runner(&Context::load(root)?, runner, args),
+        Command::Runner(runner) => run_runner(&load(root)?, runner, args),
         Command::Configured(configured) => {
             validate_arguments(configured, args)?;
-            configured_command(&Context::load(root)?, configured, args)
+            configured_command(&load(root)?, configured, args)
         }
     }
 }
@@ -46,19 +45,12 @@ fn print_skill(root: &Path, args: &[String]) -> Result<i32> {
     console::stdout(named_skills::skill_text(&skills_directory(root), name)?);
     Ok(0)
 }
-fn run_runner(context: &Context, command: Runner, args: &[String]) -> Result<i32> {
-    match command {
-        Runner::JobStart => command_runner::background(context, args),
-        Runner::JobRun => command_runner::background_run(context, args),
-        Runner::Jobs(job) => command_runner::run_job_command(&context.runtime, job, args),
-    }
-}
 fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
     let unexpected = !args.is_empty();
     if unexpected {
         bail!("guard-commit takes no arguments");
     }
-    let context = Context::load(root)?;
+    let context = load(root)?;
     // DECISION: D250
     match change_delivery::guard_commit(&context)? {
         change_delivery::Guarded::Exited(code) => Ok(code),
@@ -68,37 +60,6 @@ fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
                 "AgentRig refused this commit: {reasons}.\n\n{proposed}"
             ));
             Ok(1)
-        }
-    }
-}
-
-fn configured_command(context: &Context, command: Configured, args: &[String]) -> Result<i32> {
-    match command {
-        Configured::Doctor => project_setup::doctor(context),
-        Configured::RuntimeAdd => project_setup::runtime_add(context),
-        Configured::ConfigCheck => project_setup::config_check(context),
-        Configured::FeatureStart => change_delivery::feature_start(context, &args[0]),
-        Configured::FeatureMerge => change_delivery::feature_merge(context),
-        Configured::FeaturePush => change_delivery::feature_push(context),
-        Configured::StateReset => change_delivery::reset_state(context),
-        Configured::Approve => change_delivery::approve(context),
-        Configured::ProposePin => change_delivery::propose_pin(context, &args[0]),
-        Configured::Master => change_delivery::switch_mode(context, Mode::Master),
-        Configured::Slave => change_delivery::switch_mode(context, Mode::Slave),
-        Configured::MemoryCheck => project_memory::check(context),
-        Configured::Resume => {
-            project_memory::resume(context)?;
-            Ok(0)
-        }
-        Configured::Commands => {
-            command_runner::list_tools(context)?;
-            Ok(0)
-        }
-        Configured::Run => run_command(context, args),
-        Configured::Report => {
-            command_runner::report(context)?;
-            project_memory::report_checks(context)?;
-            Ok(0)
         }
     }
 }

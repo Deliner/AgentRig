@@ -1,6 +1,6 @@
 // DECISION: D160
 // DECISION: D161
-use crate::project_config::Context;
+use crate::shared::project_model::Context;
 use crate::shared::{
     fs_with_context as fs,
     vcs::{Entry, FileKind, Repository},
@@ -43,7 +43,7 @@ pub(super) fn reuse(root: &Path, export: TempDir, context: &mut Context) -> Resu
     *context = Context {
         runtime,
         caller,
-        ..Context::load(tree.path())?
+        ..crate::project_config::settings_load::load(tree.path())?
     };
     let same_tree = context.root == previous.tree;
     let earlier = if same_tree {

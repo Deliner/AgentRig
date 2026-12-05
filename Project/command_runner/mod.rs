@@ -18,9 +18,9 @@ pub use sandbox::{CATALOG_ROOT, Sandboxing, available as sandbox_available, cata
 pub use tool_registry::{PlacementSource, check_placement, list as list_tools};
 pub use writes::declared_writes;
 
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use crate::shared::project_model::{Access, Arguments, Command, Program};
 use anyhow::{Context as _, Result, bail, ensure};
 use denial::{Denial, Requester};

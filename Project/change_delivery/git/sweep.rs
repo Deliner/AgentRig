@@ -2,10 +2,10 @@
 use super::removal::{Removal, remove_ignored};
 use super::{approval, compaction, proposal};
 use crate::command_runner::{finished_runs, jobs_directory};
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
+use crate::shared::project_model::Context;
 use crate::shared::vcs::Repository;
 use anyhow::Result;
 use globset::GlobSet;
@@ -59,7 +59,7 @@ impl Plan {
         let jobs = jobs_directory(&runtime);
         let paths = vec![
             approval::record_path(context)?,
-            context.mode_record()?,
+            crate::project_config::runtime_records::mode_record(context)?,
             proposal::mirror(context)?,
             compaction::location(context)?,
             jobs.clone(),

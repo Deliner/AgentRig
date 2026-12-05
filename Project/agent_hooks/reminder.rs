@@ -2,9 +2,9 @@
 use super::input::{object, text};
 use super::skill_requirements::WINDOW;
 use super::transcript;
-use crate::project_config::Mode;
 use crate::shared::atomic_files::digest;
 use crate::shared::fs_with_context::{self as fs, File, OpenOptions};
+use crate::shared::project_model::Mode;
 use anyhow::{Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};

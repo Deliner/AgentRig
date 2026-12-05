@@ -1,4 +1,4 @@
-use crate::project_config::Context;
+use crate::shared::project_model::Context;
 use crate::shared::project_model::VERSION;
 use crate::shared::testing::tests::{FAIL, GATE, REPAIR, Run, invoke, project};
 use std::{
@@ -92,7 +92,12 @@ fn unknown_capability_is_named() {
     for capability in ["unknown", "review", "delegation"] {
         let addition = format!("capabilities:\n  {capability}: true\n");
         let (_temp, root) = configured(&addition, GATE);
-        let error = format!("{:#}", Context::load(&root).err().unwrap());
+        let error = format!(
+            "{:#}",
+            crate::project_config::settings_load::load(&root)
+                .err()
+                .unwrap()
+        );
         let named = error.contains(&format!("unknown field `{capability}`"));
         assert!(named, "{capability}: {error}");
     }

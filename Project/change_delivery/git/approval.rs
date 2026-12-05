@@ -1,8 +1,8 @@
 // DECISION: D213
 use super::exceptions::{self, Added, Contents, Key};
-use crate::project_config::{Context, Mode, Protection};
 use crate::shared::atomic_files::{Overlay, load_json, save_json_creating_parent};
 use crate::shared::console;
+use crate::shared::project_model::{Context, Mode, Protection};
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
 use crate::structural_lint;
 use anyhow::Result;
@@ -45,7 +45,7 @@ impl Content {
 }
 
 pub(super) fn record_path(context: &Context) -> Result<PathBuf> {
-    Ok(context.records()?.join(RECORD))
+    Ok(crate::project_config::runtime_records::records(context)?.join(RECORD))
 }
 
 pub fn approve(context: &Context) -> Result<i32> {
@@ -58,7 +58,7 @@ pub fn approve(context: &Context) -> Result<i32> {
     // DECISION: D218
     super::pin::install(context, &repository, &overlay)?;
     let applied = overlay.apply()?;
-    let reloaded = match Context::load(&context.root) {
+    let reloaded = match crate::project_config::settings_load::load(&context.root) {
         Ok(reloaded) => reloaded,
         Err(error) => {
             applied.restore()?;
@@ -160,7 +160,7 @@ pub(super) fn guard(context: &Context, repository: &Repository<'_>) -> Result<Op
         current: &index,
         committed: &committed,
     };
-    let mode = context.mode()?;
+    let mode = crate::project_config::runtime_records::mode(context)?;
     let added = awaited_exceptions(mode, repository, &staged, contents)?;
     let protected: Vec<&String> = staged
         .iter()

@@ -1,9 +1,10 @@
 // DECISION: D252
 // DECISION: D254
 use super::writes::declared_writes;
-use crate::project_config::{Area, Context, Kind};
+use crate::project_config::shell_areas::{Area, shell_areas};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{Access, Command, Route};
+use crate::shared::project_model::{Context, Kind};
 use anyhow::{Context as _, Result, bail};
 use std::path::{Path, PathBuf};
 
@@ -99,9 +100,8 @@ fn routed(context: &Context, specified: &Specified<'_>) -> Result<Vec<Routed>> {
     let declared = declared_writes(context, command, run.argv);
     let mut routed = Vec::new();
     for route in &context.config.hooks.routes {
-        let undeclared = route
-            .shell_areas()
-            .filter(|area| !declared.iter().any(|path| area.overlaps(path)));
+        let undeclared =
+            shell_areas(route).filter(|area| !declared.iter().any(|path| area.overlaps(path)));
         for area in undeclared {
             routed.push(refused(context, specified, Covered { route, area })?);
         }
@@ -139,7 +139,7 @@ fn closed(context: &Context, specified: &Specified<'_>) -> Result<Vec<PathBuf>> 
         Access::Project if chosen_by_the_caller => {}
         Access::Project | Access::ReadOnly | Access::Unconfined => return Ok(Vec::new()),
     }
-    let mode = context.mode()?;
+    let mode = crate::project_config::runtime_records::mode(context)?;
     context
         .protection
         .closed(mode)

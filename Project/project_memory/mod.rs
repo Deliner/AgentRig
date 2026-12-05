@@ -27,10 +27,10 @@ pub use check_evidence::{
 pub use format::{Catalog, reset_state, state_holds_notes, state_template, table};
 pub use resume::run as resume;
 
-use crate::project_config::Context;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
+use crate::shared::project_model::Context;
 use crate::structural_lint;
 use anyhow::{Context as _, Result, ensure};
 use format::{Row, sections, target};

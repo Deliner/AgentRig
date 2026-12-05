@@ -3,8 +3,8 @@
 // DECISION: D236
 // DECISION: D245
 use super::{cards::PLAN, format, invariant_history, revision_memory::Snapshot, source::Sources};
-use crate::project_config::Context;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result, ensure};
 use std::{

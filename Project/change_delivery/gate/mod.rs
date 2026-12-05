@@ -14,8 +14,8 @@ use revision_export::export_revision;
 // DECISION: D015
 // DECISION: D005
 // DECISION: D004
-use crate::project_config::{self, Context};
 use crate::shared::paths::globs;
+use crate::shared::project_model::Context;
 use crate::shared::project_model::{Check, CheckKind};
 use crate::structural_lint;
 use anyhow::{Result, ensure};
@@ -74,7 +74,7 @@ pub fn selected(root: &Path, options: Options<'_>) -> Result<i32> {
     let (mut snapshot, input) = prepare(root, &options)?;
     let only = options.only;
     let tree = snapshot.as_ref().map(|dir| dir.path()).unwrap_or(root);
-    let mut context = Context::load(tree)?;
+    let mut context = crate::project_config::settings_load::load(tree)?;
     context.runtime = fs::relative(root, &context.config.paths.runtime)?;
     context.caller.root = root.to_owned();
     let export = snapshot.take_if(|_| options.staged);
@@ -220,9 +220,12 @@ fn export(root: &Path) -> Result<tempfile::TempDir> {
     let repository = crate::shared::vcs::Repository::require(root, "index export")?;
     let directory = repository.export_index()?;
     ensure!(
-        directory.path().join(project_config::FILE).is_file(),
+        directory
+            .path()
+            .join(crate::shared::project_model::FILE)
+            .is_file(),
         "stage {} before checking the index",
-        project_config::FILE
+        crate::shared::project_model::FILE
     );
     Ok(directory)
 }

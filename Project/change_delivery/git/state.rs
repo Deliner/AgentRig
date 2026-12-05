@@ -1,8 +1,8 @@
 // DECISION: D191
-use crate::project_config::Context;
 use crate::project_memory::{reset_state, state_holds_notes, state_template};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
 use crate::shared::vcs::Repository;
 use anyhow::{Result, ensure};
 use std::path::PathBuf;
