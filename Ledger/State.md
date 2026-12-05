@@ -2,25 +2,23 @@
 
 ## Focus
 
-RIG-228, VAC11: `just sync` adds missing settings as new text (D272) and writes the running version as `runtime`
-(D273).
+RIG-228, VAC12: acceptance tests for the card rows that already behaved: a refused `init` of an installed project and
+configured and unconfigured `build` and `test`.
 
 ## Workspace
 
 - Branch: feature/RIG-228-rig-commands
-- Revision: 27a72eeac73f6cd57533d1e9221e08cc201222f4
+- Revision: b29fe101b4266fb2d0129fe71cec2ee25ccd0d66
 
 ## Progress
 
-AC7, AC8, AC11, AC12 and the skill, link and registration rows of AC13 and AC14 committed earlier on this branch. This
-VAC covers the new, kept and removed setting rows of AC14. Untracked Backlog drafts RIG-218–221, 226 and 227 are
-unrelated work and stay unstaged.
+The implementation of AC1–AC9 and AC11–AC14 is committed on this branch; VAC12 adds tests only. Untracked Backlog
+drafts RIG-218–221, 226 and 227 are unrelated work and stay unstaged.
 
 ## Verification
 
-`just run test -- project_setup:: cli_dispatch:: project_config::`: 93 passed. `just candidate-lint` passed.
-`just candidate sync` was not run on this repository: it would add `paths.service` and `capabilities` to
-`.agentrig/project.yaml`.
+`just run test -- project_setup::synchronization:: project_setup::initialization::tests::layout::`: 29 passed.
+`just candidate-lint` passed.
 
 ## Blockers
 
@@ -28,5 +26,5 @@ None.
 
 ## Next action
 
-Commit VAC11, then test the refused `init` of an installed project, check AC1, AC4–AC6 and AC9, write acceptance
-records, propose-pin, feature-merge.
+Commit VAC12, compare this repository's agent registrations with the generator, write acceptance records, propose-pin,
+feature-merge.

@@ -132,8 +132,35 @@ fn the_installer_recipe_runs_without_an_installed_runtime() {
 #[test]
 fn an_unconfigured_rig_command_names_where_to_declare_it() {
     let (_temp, root) = initialized();
-    let built = just(&root, &["build"]);
-    assert_ne!(built.code, Some(0), "{}", built.output());
-    let explained = "this project configures no `build` command; declare under `build` in .agentrig/commands.yaml";
-    assert!(built.stderr.contains(explained), "{}", built.output());
+    edit_yaml(
+        &root.join(".agentrig/commands.yaml"),
+        |commands: &mut Mapping| {
+            commands.remove("test");
+        },
+    );
+    edit_yaml(
+        &root.join(".agentrig/checks.yaml"),
+        |checks: &mut Vec<Mapping>| {
+            checks.retain(|check| check.get("command").is_none_or(|command| command != "test"));
+        },
+    );
+    for name in ["build", "test"] {
+        let ran = just(&root, &[name]);
+        assert_ne!(ran.code, Some(0), "{}", ran.output());
+        let explained = format!(
+            "this project configures no `{name}` command; declare under `{name}` in .agentrig/commands.yaml"
+        );
+        assert!(ran.stderr.contains(&explained), "{}", ran.output());
+    }
+}
+
+#[test]
+fn build_and_test_run_what_the_project_configures() {
+    let (_temp, root) = initialized();
+    let configured = "build:\n  purpose: Build\n  argv: [echo, built]\ntest:\n  purpose: Test\n  argv: [echo, tested]\n";
+    configure(&root, "commands", configured);
+    for (name, printed) in [("build", "built\n"), ("test", "tested\n")] {
+        let ran = just(&root, &[name]);
+        assert_eq!(ran.stdout, printed, "{}", ran.output());
+    }
 }
