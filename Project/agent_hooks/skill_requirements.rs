@@ -3,7 +3,7 @@ use super::input::text;
 use super::responses::{Event, context, deny};
 use crate::project_config::{Context, RouteEvent};
 use crate::shared::diagnostics::{Force, SkillCall, explanation};
-use crate::shared::paths::{globs, literal};
+use crate::shared::paths::globs;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -31,21 +31,12 @@ pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>>
 pub fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     let mut found = Vec::new();
     for (route, settings) in configured.config.hooks.routes.iter().enumerate() {
-        let listens = settings.events.contains(&RouteEvent::Shell);
-        for path in paths
-            .iter()
-            .filter(|path| listens && overlaps(&settings.include, path))
-        {
+        let covered = |path: &&PathBuf| settings.shell_areas().any(|area| area.overlaps(path));
+        for path in paths.iter().filter(covered) {
             found.push(occurrence(route, path, "shell write"));
         }
     }
     found
-}
-fn overlaps(include: &[String], path: &Path) -> bool {
-    include.iter().any(|pattern| {
-        let literal = literal(pattern);
-        path.starts_with(&literal) || literal.starts_with(path)
-    })
 }
 fn occurrence(route: usize, path: &Path, action: &str) -> Occurrence {
     let area = path

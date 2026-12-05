@@ -8,6 +8,7 @@ mod summary;
 #[cfg(test)]
 mod tests;
 mod tool_registry;
+mod writes;
 pub use jobs::{
     Capture, Command as JobCommand, clean_jobs, cli as run_job_command,
     directory as jobs_directory, finished as finished_runs, list as list_jobs, owner as job_owner,
@@ -15,10 +16,12 @@ pub use jobs::{
 };
 pub use sandbox::{CATALOG_ROOT, Sandboxing, available as sandbox_available, catalog_run, tracked};
 pub use tool_registry::{PlacementSource, check_placement, list as list_tools};
+pub use writes::declared_writes;
 
 use crate::project_config::{Access, Arguments, Command, Context, Program};
 use crate::shared::console;
 use anyhow::{Context as _, Result, bail, ensure};
+use denial::{Denial, Requester};
 use std::{collections::BTreeMap, path::PathBuf, process::Output};
 
 pub fn argv(context: &Context, name: &str, extra: &[String]) -> Result<Vec<String>> {
@@ -78,6 +81,13 @@ fn permitted(name: &str, programs: &BTreeMap<String, Program>, argv: &[String]) 
     Ok(())
 }
 pub fn run(context: &Context, name: &str, extra: &[String]) -> Result<i32> {
+    reported(context, name, extra, Requester::Rig)
+}
+// DECISION: D254
+pub fn requested(context: &Context, name: &str, extra: &[String]) -> Result<i32> {
+    reported(context, name, extra, Requester::Agent)
+}
+fn reported(context: &Context, name: &str, extra: &[String], requester: Requester) -> Result<i32> {
     let argv = argv(context, name, extra)?;
     let views = context.config.commands[name].output.as_ref();
     let summarized = views.is_some();
@@ -86,11 +96,21 @@ pub fn run(context: &Context, name: &str, extra: &[String]) -> Result<i32> {
     } else {
         Capture::Stream
     };
-    match logged(context, name, argv, capture) {
-        Ok((output, log)) => {
-            let code = jobs::exit_code(&output);
+    let order = Order {
+        name,
+        argv,
+        capture,
+        requester,
+    };
+    match logged(context, order) {
+        Ok(logged) => {
+            let code = jobs::exit_code(&logged.output);
             if let Some(views) = views {
-                summary::print(name, views, &output, log.as_deref());
+                summary::print(name, views, &logged.output, logged.log.as_deref());
+            }
+            // DECISION: D254
+            if let Some(explanation) = failed(code, &logged.denial) {
+                console::stderr(explanation);
             }
             Ok(code)
         }
@@ -100,13 +120,24 @@ pub fn run(context: &Context, name: &str, extra: &[String]) -> Result<i32> {
         }
     }
 }
+// DECISION: D254
+fn failed(code: i32, denial: &Denial) -> Option<String> {
+    let failed = code != 0;
+    failed.then(|| denial.explanation()).flatten()
+}
 pub fn execute(
     context: &Context,
     name: &str,
     argv: Vec<String>,
     capture: Capture,
 ) -> Result<Output> {
-    logged(context, name, argv, capture).map(|(output, _)| output)
+    let order = Order {
+        name,
+        argv,
+        capture,
+        requester: Requester::Rig,
+    };
+    logged(context, order).map(|logged| logged.output)
 }
 pub fn output(context: &Context, argv: &[String]) -> Result<Output> {
     let options = Sandboxing {
@@ -115,25 +146,41 @@ pub fn output(context: &Context, argv: &[String]) -> Result<Output> {
         cargo_target: context.cargo_target.as_deref(),
         rustflags: &context.config.rust.rustflags,
         denied: &[],
+        project: &context.root,
     };
     tracked(&context.root, argv, options, None)
 }
-fn logged(
-    context: &Context,
-    name: &str,
+struct Order<'a> {
+    name: &'a str,
     argv: Vec<String>,
     capture: Capture,
-) -> Result<(Output, Option<PathBuf>)> {
+    requester: Requester,
+}
+struct Logged {
+    output: Output,
+    log: Option<PathBuf>,
+    denial: Denial,
+}
+fn logged(context: &Context, order: Order<'_>) -> Result<Logged> {
+    let Order {
+        name,
+        argv,
+        capture,
+        requester,
+    } = order;
     let spec = &context.config.commands[name];
     let cwd = context.path(&spec.cwd)?;
     let access = access(spec, &argv);
-    let denied = denial::closed(context, name, spec, access)?;
-    let options = Sandboxing {
+    let run = denial::Run {
+        name,
+        argv: &argv,
         access,
+    };
+    let denial = denial::of(context, &run, requester)?;
+    let options = Sandboxing {
         capture,
         cargo_target: context.cargo_target.as_deref(),
-        rustflags: &context.config.rust.rustflags,
-        denied: &denied,
+        ..sandboxing(context, access, &denial)
     };
     let launch = jobs::Launch {
         command: name,
@@ -142,21 +189,49 @@ fn logged(
         access,
         lifetime: spec.lifetime,
     };
-    let mut job = match jobs::Job::create(context, &launch) {
+    let journaled = journaled(context, &launch, options)?;
+    Ok(Logged {
+        output: journaled.output,
+        log: journaled.log,
+        denial,
+    })
+}
+fn sandboxing<'a>(context: &'a Context, access: Access, denial: &'a Denial) -> Sandboxing<'a> {
+    Sandboxing {
+        access,
+        capture: Capture::Stream,
+        cargo_target: None,
+        rustflags: &context.config.rust.rustflags,
+        denied: denial.paths(),
+        project: &context.root,
+    }
+}
+struct Journaled {
+    output: Output,
+    log: Option<PathBuf>,
+}
+fn journaled(
+    context: &Context,
+    launch: &jobs::Launch<'_>,
+    options: Sandboxing<'_>,
+) -> Result<Journaled> {
+    let mut job = match jobs::Job::create(context, launch) {
         Ok(job) => job,
         // DECISION: D193
         Err(refusal) => {
-            let output = sandbox::confined(&cwd, &argv, options)?.ok_or(refusal)?;
-            return Ok((output, None));
+            let confined = sandbox::confined(launch.cwd, launch.argv, options)?;
+            let output = confined.ok_or(refusal)?;
+            return Ok(Journaled { output, log: None });
         }
     };
-    let result = tracked(&cwd, &argv, options, Some(&mut job));
+    let result = tracked(launch.cwd, launch.argv, options, Some(&mut job));
     let code = result.as_ref().map(jobs::exit_code).unwrap_or(127);
     job.finish(
         code,
         result.as_ref().err().map(|error| format!("{error:#}")),
     )?;
-    result.map(|output| (output, Some(job.directory().to_owned())))
+    let log = Some(job.directory().to_owned());
+    result.map(|output| Journaled { output, log })
 }
 pub fn report(context: &Context) -> Result<()> {
     jobs::print_report(&context.runtime)
@@ -190,26 +265,28 @@ pub fn background_run(context: &Context, args: &[String]) -> Result<i32> {
     let record = job.record();
     let (cwd, argv, access) = (record.cwd.clone(), record.argv.clone(), record.access);
     // DECISION: D252
-    let denied = context
-        .config
-        .commands
-        .get(&record.command)
-        .with_context(|| format!("unknown command {}", record.command))
-        .and_then(|spec| denial::closed(context, &record.command, spec, access));
-    let result = denied.and_then(|denied| {
-        let options = Sandboxing {
-            access,
-            capture: Capture::Stream,
-            cargo_target: None,
-            rustflags: &context.config.rust.rustflags,
-            denied: &denied,
-        };
-        tracked(&cwd, &argv, options, Some(&mut job))
+    let run = denial::Run {
+        name: &record.command.clone(),
+        argv: &argv,
+        access,
+    };
+    let result = denial::of(context, &run, Requester::Agent).and_then(|denial| {
+        let options = sandboxing(context, access, &denial);
+        let output = tracked(&cwd, &argv, options, Some(&mut job))?;
+        Ok(Finished {
+            code: jobs::exit_code(&output),
+            denial,
+        })
     });
-    let code = result.as_ref().map(jobs::exit_code).unwrap_or(127);
-    job.finish(
-        code,
-        result.as_ref().err().map(|error| format!("{error:#}")),
-    )?;
+    let code = result.as_ref().map_or(127, |finished| finished.code);
+    let explained = match &result {
+        Ok(finished) => failed(code, &finished.denial),
+        Err(error) => Some(format!("{error:#}")),
+    };
+    job.finish(code, explained)?;
     result.map(|_| code)
+}
+struct Finished {
+    code: i32,
+    denial: Denial,
 }

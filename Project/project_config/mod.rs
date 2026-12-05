@@ -6,11 +6,11 @@ mod tests;
 use crate::shared::calling_agent::{Agent, Caller};
 use anyhow::Result;
 pub use mode::Mode;
-pub use protection::{Kind, Protection, configuration as protected_configuration};
+pub use protection::{Protection, configuration as protected_configuration};
 pub use settings_schema::{
-    Access, AffectedTests, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE, Flag,
-    Git, Hooks, Key, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent, Runner, Rust,
-    Tools, VERSION, View, Views, files, module, read, relative, sources,
+    Access, AffectedTests, Area, Arguments, Capabilities, Check, CheckKind, Command, Config, FILE,
+    Flag, Git, Hooks, Key, Kind, Lifetime, Oracle, Paths, Program, Removed, Route, RouteEvent,
+    Runner, Rust, Tools, VERSION, View, Views, files, module, read, relative, sources,
 };
 use std::path::{Path, PathBuf};
 
@@ -45,6 +45,10 @@ impl Context {
     }
     pub fn path(&self, value: &str) -> Result<PathBuf> {
         relative(&self.root, value)
+    }
+    // DECISION: D254
+    pub fn rooted(&self, value: &str) -> Option<PathBuf> {
+        settings_schema::rooted(&self.root, value)
     }
     pub fn manifest(&self) -> Result<Option<PathBuf>> {
         let manifest = self.config.rust.manifest.as_deref();

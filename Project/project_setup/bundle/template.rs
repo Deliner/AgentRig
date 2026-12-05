@@ -288,6 +288,8 @@ fn command(purpose: &str, argv: Vec<String>, access: Access) -> Command {
         access,
         programs: BTreeMap::new(),
         output: None,
+        writes: Vec::new(),
+        own_sandboxes: false,
     }
 }
 fn test_views(options: &Options<'_>) -> Views {

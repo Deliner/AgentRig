@@ -281,19 +281,46 @@ fn contradictory_route_order_is_rejected_until_repaired() {
     assert_eq!(edit(&root, "README.md"), Value::Null);
 }
 
+// DECISION: D254
 #[test]
-fn read_only_catalog_commands_carry_no_shell_guidance() {
+fn a_catalog_command_that_declares_no_write_names_no_skill() {
     let (_temp, root) = project();
-    let read = json!({"command": "just run read -- git status"});
-    assert_eq!(hook(&root, "Bash", read), Value::Null);
-    let write = hook(
+    for command in [
+        "just run read -- rm Ledger/Plan/001.md",
+        "just run write -- git add x",
+        "just run write -- sh -c true",
+    ] {
+        let response = hook(&root, "Bash", json!({"command": command}));
+        assert_eq!(response, Value::Null, "{command}");
+    }
+}
+
+// DECISION: D254
+#[test]
+fn a_command_that_declares_writes_names_their_skills_before_it_runs() {
+    let (_temp, root) = project();
+    route(
         &root,
-        "Bash",
-        json!({"command": "just run write -- git add x"}),
+        "- include: [numbers/**]\n  skill: .agentrig/skills/refactor-large-directory/SKILL.md\n  events: [shell]\n  block: true\n",
     );
-    let (decision, message) = answer(&write);
-    assert_eq!(decision, "allow");
-    assert!(message.contains("for opaque shell write"), "{message}");
+    configure(
+        &root,
+        "commands",
+        "number: {purpose: Number a card, argv: ['true'], writes: [numbers/next, Ledger/Plan]}",
+    );
+    let run = json!({"command": "just run number"});
+    let first = hook(&root, "Bash", run.clone());
+    let (decision, message) = answer(&first);
+    assert_eq!(decision, "deny", "{message}");
+    let blocking = skill_block(message, "refactor-large-directory");
+    assert!(
+        blocking.contains("shell write of numbers/next"),
+        "{message}"
+    );
+    let hinted = skill_block(message, "edit-plan");
+    assert!(hinted.contains("shell write of Ledger/Plan"), "{message}");
+    read_skill(&root, "refactor-large-directory");
+    assert_eq!(hook(&root, "Bash", run), Value::Null);
 }
 
 // DECISION: D196
@@ -322,8 +349,7 @@ fn path_program_writes_name_only_the_routes_their_paths_reach() {
         let named = format!("for shell write of {path}.");
         assert!(skill_block(&tree, skill).contains(&named), "{tree}");
     }
-    let attached = write("just write -- cp --target-directory=docs x");
-    assert!(attached.contains("for opaque shell write"), "{attached}");
+    assert_eq!(write("just write -- cp --target-directory=docs x"), "");
 }
 
 #[test]
@@ -333,10 +359,10 @@ fn vac_check_entry_stops_until_state_is_read() {
     let first = hook(&root, "exec_command", json!({"cmd": commit}));
     let (decision, message) = answer(&first);
     assert_eq!(decision, "deny");
-    let state = "Required for opaque shell write; VAC check entry. Source: hooks.routes[6], hooks.routes[7].";
+    let state = "Required for VAC check entry. Source: hooks.routes[7].";
     let stated = skill_block(message, "edit-state");
     assert!(stated.contains(state), "{message}");
-    assert!(message.contains("Guidance for "), "{message}");
+    assert!(!message.contains("shell write"), "{message}");
     read_skill(&root, "edit-state");
     assert_eq!(hook(&root, "Bash", json!({"command": commit})), Value::Null);
     assert_eq!(

@@ -59,6 +59,7 @@ fn installed_binary(context: &Context) -> bool {
             cargo_target: None,
             rustflags: &context.config.rust.rustflags,
             denied: &[],
+            project: &context.root,
         },
         None,
     );

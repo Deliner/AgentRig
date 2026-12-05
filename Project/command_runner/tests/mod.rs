@@ -2,6 +2,7 @@ mod background;
 mod commands;
 mod compiler_flags;
 mod foreground;
+mod routes;
 
 use crate::shared::testing::{FAIL, Run, invoke, project, run, runtime};
 use serde_json::{Value, json};

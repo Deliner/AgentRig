@@ -119,6 +119,12 @@ pub struct Command {
     pub programs: BTreeMap<String, Program>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<Views>,
+    // DECISION: D254
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub writes: Vec<String>,
+    // DECISION: D254
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_sandboxes: bool,
 }
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

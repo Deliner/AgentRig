@@ -84,6 +84,11 @@ pub fn files(config: &Config) -> Result<Vec<ModuleFile>> {
 pub fn project_root(path: &Path) -> Result<PathBuf> {
     Ok(crate::shared::fs_with_context::canonicalize(path)?)
 }
+// DECISION: D254
+pub fn rooted(root: &Path, value: &str) -> Option<PathBuf> {
+    let resolved = crate::shared::paths::resolve(&root.join(value)).ok()?;
+    resolved.strip_prefix(root).ok().map(Path::to_owned)
+}
 pub fn relative(root: &Path, value: &str) -> Result<PathBuf> {
     let path = Path::new(value);
     ensure!(

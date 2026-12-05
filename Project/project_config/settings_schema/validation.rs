@@ -95,6 +95,10 @@ impl Config {
                 "commands.{id}: empty executable"
             );
             relative(root, &command.cwd).with_context(|| format!("commands.{id}.cwd"))?;
+            // DECISION: D254
+            for path in &command.writes {
+                relative(root, path).with_context(|| format!("commands.{id}.writes"))?;
+            }
         }
         Ok(())
     }

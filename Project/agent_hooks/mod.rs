@@ -164,21 +164,9 @@ fn shell_event(event: &Value, configured: &Context) -> Result<Option<Value>> {
     if let Some(refusal) = protected(configured, &shell.named) {
         return Ok(Some(refusal));
     }
-    let opaque = shell.catalog.as_deref().is_some_and(|name| {
-        configured
-            .config
-            .commands
-            .get(name)
-            .is_some_and(|command| !command.access.read_only())
-    });
-    let mut found = Vec::new();
-    if opaque {
-        // DECISION: D196
-        found.extend(match shell.written {
-            Some(paths) => skill_requirements::writes(configured, &paths),
-            None => skill_requirements::events(configured, RouteEvent::Shell, "opaque shell write"),
-        });
-    }
+    // DECISION: D196
+    // DECISION: D254
+    let mut found = skill_requirements::writes(configured, &shell.written);
     if shell.check {
         found.extend(skill_requirements::events(
             configured,

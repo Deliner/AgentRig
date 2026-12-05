@@ -51,28 +51,27 @@ Lint shows warnings only with `--warnings` and they never fail it; findings exit
 
 ## Configuration
 
-Configuration is strict YAML in `.agentrig/`. The required `project.yaml` holds `version: 1`, the exact `runtime`
-version, the queue `key`, `config_skill`, `paths` (sources and the locations of service files, memory, skills, lint
-settings and runtime data) and `capabilities.lint` (disabling lint requires removing lint checks). Each optional module
-holds one section as its whole content; an absent module is an empty section, and `project.yaml` cannot hold one.
+Configuration is strict YAML in `.agentrig/`; unknown fields are errors and paths cannot escape the root. The required
+`project.yaml` holds `version: 1`, the exact `runtime`, the queue `key`, `config_skill`, `paths` (sources, service
+files, memory, skills, lint settings, runtime data) and `capabilities.lint`, off only without lint checks. Each optional
+module holds one section as its whole content, never in `project.yaml`; see [lint settings](../README.md#lint).
 
 - `git.yaml`: base branch, feature prefix, optional `remote` receiving branches, `keep` globs of ignored paths to keep.
 - `commands.yaml`: per name, `purpose`, `doc`, `argv`, `cwd`, `accepts_args` (`operands` refuses words starting with
-  `-`), `access` (`read-only`, `project` writing only in the project, `unconfined`), `lifetime`, `programs`, `output`.
-  An empty `argv` runs any program, one in `programs` only with its `subcommands`, `deny` flags and own `access`;
-  with `project` it cannot write `.git` or agent-closed files. `output`: `success`, `failure` show `matching`, `tail`.
+  `-`), `access` (`read-only`, `project` writing only in the project, `unconfined`), `lifetime`, `programs`, `writes`,
+  `output` (`success`, `failure` show `matching`, `tail`). An empty `argv` runs any program, one in `programs` only with
+  its `subcommands`, `deny` flags and own `access`; with `project` it cannot write `.git` or agent-closed files. Nor can
+  an agent's run write a `shell` route's paths unless in `writes` or named by `mkdir`, `cp`, `mv`, `rm`, `touch` or
+  `chmod`; Git that the caller names as the program, or `own_sandboxes` on a command that makes sandboxes, lifts that.
 - `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `memory`, `tools`), command, `include`, `skill`, `warning`
   and [`affected`](../change_delivery/gate/README.md).
-- `tools.yaml`: `recognize` globs besides files with a shebang or executable bit, permitted `locations`, `entries`
-  started outside the catalog, and `removed` tools with `purpose`, `reason`, `path` and the `revision` holding them. The
-  `tools` check reports misplaced, unregistered or undescribed tools and stale references before merge, not on commits.
+- `tools.yaml`: `recognize` globs besides shebang or executable files, `locations`, `entries` outside the catalog and
+  `removed` tools (`purpose`, `reason`, `path`, `revision`); before merge `tools` reports misplaced or stale ones.
 - `hooks.yaml`: ordered skill routes with paths, events (`edit`, `shell`, `check`) and optional `block`, the
   reminder schedule and discipline skill. A block waits for `just skill`, a checkpoint for `just reassess TEXT`.
 - `oracles.yaml`: per invariant, check, runner (`pytest` or `cargo`) and target, for cargo the test's module path.
 - `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs; init copies `build.rustflags` there. An
   optional `manifest` names the `Cargo.toml` that lint checks with [Clippy](../README.md#lint).
-
-Unknown fields are errors naming their module; paths cannot escape the root; see [lint settings](../README.md#lint).
 
 ## Delivery and memory
 

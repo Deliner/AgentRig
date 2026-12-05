@@ -1,6 +1,6 @@
 // DECISION: D213
 use super::mode::Mode;
-use super::settings_schema::{Config, FILE, module, relative};
+use super::settings_schema::{Config, FILE, Kind, module, relative};
 use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
 
@@ -30,12 +30,6 @@ pub fn configuration() -> Vec<String> {
 }
 
 // DECISION: D252
-#[derive(Clone, Copy)]
-pub enum Kind {
-    Directory,
-    File,
-}
-
 pub struct Closed<'a> {
     pub path: &'a Path,
     pub kind: Kind,

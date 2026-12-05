@@ -109,7 +109,8 @@ fn run_command(context: &Context, args: &[String]) -> Result<i32> {
         .split_first()
         .ok_or_else(|| anyhow::anyhow!("run COMMAND [-- ARGS]"))?;
     let extra = forwarded(extra);
-    let code = command_runner::run(context, name, extra)?;
+    // DECISION: D254
+    let code = command_runner::requested(context, name, extra)?;
     let failed = code != 0;
     let check = context
         .config

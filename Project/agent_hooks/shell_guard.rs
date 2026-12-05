@@ -11,8 +11,6 @@ use anyhow::{Result, bail, ensure};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-// DECISION: D196
-const PATH_PROGRAMS: [&str; 6] = ["mkdir", "cp", "mv", "rm", "touch", "chmod"];
 // DECISION: D213
 const GIT_TREE: [&str; 4] = ["rm", "mv", "restore", "checkout"];
 // DECISION: D201
@@ -124,9 +122,8 @@ fn enters_check(argv: &[String]) -> Result<bool> {
 }
 
 pub struct Inspection {
-    pub catalog: Option<String>,
     pub check: bool,
-    pub written: Option<Vec<PathBuf>>,
+    pub written: Vec<PathBuf>,
     pub named: Vec<PathBuf>,
     pub report: Option<Report>,
 }
@@ -163,7 +160,8 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
     };
     let written = catalog
         .as_ref()
-        .and_then(|(_, command)| written(&context.root, command));
+        .map(|(name, argv)| written(context, name, argv))
+        .unwrap_or_default();
     let named = catalog
         .as_ref()
         .filter(|(name, _)| {
@@ -174,7 +172,6 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         .transpose()?
         .unwrap_or_default();
     Ok(Inspection {
-        catalog: catalog.map(|(name, _)| name.to_owned()),
         check: enters_check(argv)?,
         written,
         named,
@@ -309,42 +306,10 @@ fn runtime_arguments(command: &str, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-// DECISION: D196
-fn written(root: &Path, command: &[String]) -> Option<Vec<PathBuf>> {
-    let (program, words) = command.split_first()?;
-    let path_program = PATH_PROGRAMS.contains(&program.as_str());
-    if path_program {
-        operands(words).and_then(|operands| rooted(root, &operands))
-    } else {
-        None
-    }
-}
-fn operands(words: &[String]) -> Option<Vec<String>> {
-    let mut operands = Vec::new();
-    let mut options = true;
-    for word in words {
-        let separator = options && word == "--";
-        let option = options && word.starts_with('-');
-        if separator {
-            options = false;
-        } else if option {
-            let carries_value = word.contains(['=', '/']);
-            if carries_value {
-                return None;
-            }
-        } else {
-            operands.push(word.clone());
-        }
-    }
-    Some(operands)
-}
-fn rooted(root: &Path, operands: &[String]) -> Option<Vec<PathBuf>> {
-    let resolved: Option<Vec<PathBuf>> = operands
-        .iter()
-        .map(|operand| resolve(&root.join(operand)).ok())
-        .collect();
-    let inside = resolved?
-        .into_iter()
-        .filter_map(|path| path.strip_prefix(root).ok().map(Path::to_owned));
-    Some(inside.collect())
+// DECISION: D254
+fn written(context: &Context, name: &str, argv: &[String]) -> Vec<PathBuf> {
+    let command = context.config.commands.get(name);
+    command
+        .map(|command| command_runner::declared_writes(context, command, argv))
+        .unwrap_or_default()
 }
