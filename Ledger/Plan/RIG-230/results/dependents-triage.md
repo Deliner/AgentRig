@@ -37,9 +37,11 @@
   `project_setup/rust` перестали называть `Capture`, и у `jobs` стало 5 пользователей вместо 7. Исключения
   `allow-justification` (D107) и `variant-equality` песочницы (D156) переехали вместе с кодом.
 
-## Осталось
+- `structural_lint`, 10 → 0. Вход только объявляет части: `rule_evaluation`, 6 пользователей, и `architecture`, 6,
+  ровно предел; `targeting/file_discovery`, 5; `rule_set/capabilities`, 5; `reporting`, 3. Модель `Inventory` (D016)
+  вынесена в `targeting/inventory`: у неё 6 пользователей, и она проходит как лист, не используя ни одной папки
+  проекта. Настройки Clippy в `project_setup/rust` берут только путь манифеста, а не раскладку Cargo. Проверка языка
+  программы (D198) получила свой файл `rule_evaluation/program_languages.rs`, и `evaluation.rs` остался в пределе
+  используемых папок. Из `structural_lint/architecture.yaml` убрана строка `dependents: 10`.
 
-- `structural_lint`, 10. Фасад зависит от своих подпапок. Замысел: вход только объявляет подпапки; предел —
-  `targeting/file_discovery`, у которой уже 6 пользователей.
-
-Ни один замысел не требует изменения `.agentrig/lint.yaml`.
+Все 11 папок проходят линт кандидата. `.agentrig/lint.yaml` не менялся.

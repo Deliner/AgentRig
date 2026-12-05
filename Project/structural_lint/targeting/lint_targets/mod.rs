@@ -2,7 +2,7 @@ mod threshold_overrides;
 
 pub use threshold_overrides::{Selected, effective};
 
-use super::file_discovery::Inventory;
+use super::inventory::Inventory;
 use crate::shared::paths::globs;
 use crate::structural_lint::rule_set::lint_config::{Rule, extension_matches};
 use anyhow::Result;

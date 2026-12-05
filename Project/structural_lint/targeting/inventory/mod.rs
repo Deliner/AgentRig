@@ -20,7 +20,7 @@ impl Inventory {
             .len()
     }
 }
-pub(super) fn directories(files: &[PathBuf]) -> BTreeMap<PathBuf, BTreeSet<String>> {
+pub fn directories(files: &[PathBuf]) -> BTreeMap<PathBuf, BTreeSet<String>> {
     let mut directories: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
     for path in files {
         let mut child = path.as_path();

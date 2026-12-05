@@ -11,7 +11,7 @@ use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::rule_identities::{PYTHON_SEED, RUST_SEED, Settings};
 use crate::structural_lint::{
     rule_set::lint_config::Rule,
-    targeting::file_discovery::{self, Inventory},
+    targeting::{file_discovery, inventory::Inventory},
 };
 use anyhow::Result;
 pub use dependency_rules::{Edges, entry_bypasses, entry_uses, file_cycles};

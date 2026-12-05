@@ -3,7 +3,7 @@ use crate::command_runner::{catalog_commands, jobs::Capture};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::{Oracle, Runner};
-use crate::structural_lint;
+use crate::structural_lint::architecture;
 use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::path::{Path, PathBuf};
@@ -39,7 +39,7 @@ impl<'a> CrateModules<'a> {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => {
                 let configured = &context.config.commands[command];
-                let modules = structural_lint::cargo_modules(
+                let modules = architecture::cargo_modules(
                     &context.root,
                     self.files,
                     &configured.argv,

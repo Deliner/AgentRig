@@ -3,8 +3,9 @@ use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::{Check, CheckKind};
-use crate::structural_lint;
-use crate::structural_lint::Location;
+use crate::structural_lint::clippy::Clippy;
+use crate::structural_lint::reporting;
+use crate::structural_lint::rule_evaluation::Location;
 use anyhow::Result;
 use std::path::Path;
 
@@ -38,12 +39,12 @@ fn run_check(context: &Context, source: CheckRun<'_>, check: &Check, rerun: &str
             let resolve = |path| fs::relative(&context.root, path);
             let manifest = configured.map(resolve).transpose()?;
             let launch = |argv: &[String]| catalog_commands::output(context, argv);
-            let clippy = manifest.as_deref().map(|manifest| structural_lint::Clippy {
+            let clippy = manifest.as_deref().map(|manifest| Clippy {
                 manifest,
                 skills: Path::new(&context.config.paths.skills),
                 launch: &launch,
             });
-            structural_lint::check(location, &context.caller, rerun, clippy)
+            reporting::check(location, &context.caller, rerun, clippy)
         }
         CheckKind::Memory => {
             crate::project_memory::check_with_history(context, source.root, source.revision)

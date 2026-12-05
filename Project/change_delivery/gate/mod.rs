@@ -17,7 +17,7 @@ use revision_export::export_revision;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::{Check, CheckKind};
-use crate::structural_lint;
+use crate::structural_lint::targeting::file_discovery;
 use anyhow::{Result, ensure};
 use check::{CheckRun, Outcome};
 use std::path::{Path, PathBuf};
@@ -236,5 +236,5 @@ pub fn files(context: &Context) -> Result<Vec<PathBuf>> {
         context.config.paths.runtime.clone(),
         format!("{}/**", context.config.paths.runtime),
     ];
-    structural_lint::maintained_files(&context.root, &globs(&excludes)?)
+    file_discovery::maintained_files(&context.root, &globs(&excludes)?)
 }

@@ -1,0 +1,4 @@
+purpose: Hold the files and directory entries a lint run measures, independently of how they were discovered
+files:
+  mod.rs: Inventory of files and directories, directory entries from file paths and structural entry counting
+directories: {}

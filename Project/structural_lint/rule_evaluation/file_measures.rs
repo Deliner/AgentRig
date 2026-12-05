@@ -3,7 +3,7 @@ use crate::shared::parallel_map::in_parallel;
 use crate::structural_lint::languages::{self, Analysis, Context};
 use crate::structural_lint::rule_identities::{CONTRACT_FILENAME, Kind, Structure};
 use crate::structural_lint::rule_set::lint_config;
-use crate::structural_lint::targeting::{file_discovery, lint_targets};
+use crate::structural_lint::targeting::{inventory::Inventory, lint_targets};
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,7 +27,7 @@ pub(super) fn structural_measurements(
     root: &Path,
     rule: &lint_config::Rule,
     selected: &lint_targets::Selected<'_>,
-    inventory: &file_discovery::Inventory,
+    inventory: &Inventory,
 ) -> Result<Vec<(Option<usize>, usize)>> {
     let file = root.join(selected.path);
     let unmeasured = || anyhow::anyhow!("rule kind {} has no structural metric", rule.kind);
@@ -83,7 +83,7 @@ fn same_text(
     root: &Path,
     rule: &lint_config::Rule,
     selected: &lint_targets::Selected<'_>,
-    inventory: &file_discovery::Inventory,
+    inventory: &Inventory,
 ) -> Result<Vec<(Option<usize>, usize)>> {
     let listed = lint_targets::select(rule, inventory)?;
     let first = listed.first().map_or(selected.path, |first| first.path);

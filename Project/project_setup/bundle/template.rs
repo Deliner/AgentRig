@@ -6,7 +6,7 @@ use crate::shared::project_model::{
     Access, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Key, Paths, Program,
     Route, RouteEvent, Rust, Tools, View, Views,
 };
-use crate::structural_lint::{CargoLayout, cargo_layout};
+use crate::structural_lint::architecture::{CargoLayout, cargo_layout};
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{collections::BTreeMap, path::Path};
 pub type Options<'a> = BTreeMap<&'a str, String>;
@@ -96,7 +96,7 @@ pub fn scaffold(root: &Path, options: &Options<'_>) -> Result<Scaffold> {
             "init refused for a Rust project: {toolchain}; no files were written"
         );
         let rust = cargo_layout(root, SOURCE)?;
-        let clippy = clippy_settings(root, &rust)?;
+        let clippy = clippy_settings(root, &rust.manifest)?;
         // DECISION: D239
         let settings = Rust {
             manifest: Some(rust.manifest.clone()),

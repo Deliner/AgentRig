@@ -1,5 +1,6 @@
 // DECISION: D020
 
+use agentrig::agent_hooks;
 use agentrig::cli_dispatch::{commands::Command, dispatch};
 use agentrig::command_runner::catalog_commands;
 use agentrig::shared::console;
@@ -7,8 +8,9 @@ use agentrig::shared::diagnostics;
 use agentrig::shared::fs_with_context as fs;
 use agentrig::shared::project_model::{Agent, Caller};
 use agentrig::shared::shared_options::take_option;
-use agentrig::structural_lint::Location;
-use agentrig::{agent_hooks, structural_lint};
+use agentrig::structural_lint::clippy::Clippy;
+use agentrig::structural_lint::reporting;
+use agentrig::structural_lint::rule_evaluation::{Location, Mode};
 use anyhow::{Result, bail};
 use serde_json::Value;
 use std::{
@@ -39,8 +41,8 @@ fn run() -> Result<i32> {
         "lint" | "lint-config-check" | "lint-explain" | "lint-edges" | "lint-tree" => {
             run_lint(&root, &mut args, &command)
         }
-        "lint-rules" | "lint-rule" => structural_lint::discovery(&command, &args),
-        "lint-structure" => structural_lint::lint_structure(&args),
+        "lint-rules" | "lint-rule" => reporting::discovery(&command, &args),
+        "lint-structure" => reporting::lint_structure(&args),
         _ => bail!("unknown command {command:?}; run agentrig --help for the command table"),
     }
 }
@@ -118,7 +120,7 @@ impl RustProject {
 fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
     let explicit = take_option(args, "--config")?;
     // DECISION: D143
-    let inspection = structural_lint::inspection(command);
+    let inspection = reporting::inspection(command);
     let reported = inspection.is_none();
     // DECISION: D188
     let caller = diagnostics::guidance::caller(root, Agent::calling());
@@ -135,17 +137,17 @@ fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
         return inspect(location, args);
     }
     let Some(rust) = &settings.rust else {
-        let mode = structural_lint::Mode::of(command);
-        return structural_lint::execute(location, &caller, args, mode);
+        let mode = Mode::of(command);
+        return reporting::execute(location, &caller, args, mode);
     };
     let launch = |argv: &[String]| catalog_commands::output(&rust.context, argv);
-    let clippy = Some(structural_lint::Clippy {
+    let clippy = Some(Clippy {
         manifest: &rust.manifest,
         skills: Path::new(&rust.context.config.paths.skills),
         launch: &launch,
     });
-    let mode = structural_lint::Mode::Lint { clippy };
-    structural_lint::execute(location, &caller, args, mode)
+    let mode = Mode::Lint { clippy };
+    reporting::execute(location, &caller, args, mode)
 }
 fn settings(root: &Path, explicit: Option<String>, command: &str) -> Result<Settings> {
     let configured = root.join(agentrig::shared::project_model::FILE).is_file();
@@ -180,7 +182,7 @@ fn unresolved(
         root: &caller.root,
         config: &path,
     };
-    structural_lint::failure(location, caller, error, &invocation)
+    reporting::failure(location, caller, error, &invocation)
 }
 fn project_lint(context: &agentrig::shared::project_model::Context) -> Result<PathBuf> {
     anyhow::ensure!(

@@ -2,7 +2,7 @@ use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::languages::Analysis;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_set::lint_config::Rule;
-use crate::structural_lint::targeting::{file_discovery::Inventory, lint_targets};
+use crate::structural_lint::targeting::{inventory::Inventory, lint_targets};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -33,7 +33,7 @@ impl Config {
         self.capabilities.validate(&self.checks).context(FILE)?;
         if self.capabilities.lint {
             let config = fs::relative(root, &self.paths.lint)?;
-            let location = crate::structural_lint::Location {
+            let location = crate::structural_lint::rule_evaluation::Location {
                 root,
                 config: &config,
             };

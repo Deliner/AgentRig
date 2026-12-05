@@ -4,7 +4,7 @@ use super::{
 };
 use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
-use crate::structural_lint::targeting::file_discovery::Inventory;
+use crate::structural_lint::targeting::inventory::Inventory;
 use std::{collections::BTreeMap, path::Path};
 
 // DECISION: D062

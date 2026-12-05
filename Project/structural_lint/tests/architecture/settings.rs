@@ -1,5 +1,5 @@
 use super::{Consumer, Language, SKILL};
-use crate::structural_lint::Mode;
+use crate::structural_lint::rule_evaluation::Mode;
 
 const INVALID: [(&str, &str); 5] = [
     ("extensions: [.py]", "extensions: [.go]"),

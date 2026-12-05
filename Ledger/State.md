@@ -2,25 +2,23 @@
 
 ## Focus
 
-RIG-230, lint conformance: open the command runner into catalog commands, jobs, sandbox and tool registry,
-so no directory of it is used by more directories than the limit allows.
+RIG-230 conformance: the structural_lint facade becomes declarations only, the last of 11 over-limit directories.
 
 ## Workspace
 
 Branch: feature/RIG-230-folder-description
-Revision: 3cc76aa47cae4e883ef58a582b6aceebd389042b
-Untracked Backlog drafts are unrelated user work and stay unstaged.
+Revision: dffc4d6f325740b1ebf9ff57109c221f7af2f8d4
+Untracked Backlog drafts RIG-218 to RIG-221, RIG-226 and RIG-227 are unrelated work and stay unstaged.
 
 ## Progress
 
-`command_runner/mod.rs` only declares parts; the catalog files moved to `catalog_commands/`, the sandbox to
-`sandbox/mod.rs`; `Sandboxing::collecting_unconfined` replaces three copies of one literal; consumers,
-contracts and decision links follow. Measured users: catalog commands 5, jobs 5, sandbox 4, registry 2.
+structural_lint declares its parts only; Inventory is the leaf targeting/inventory (D016), the program-language check
+has rule_evaluation/program_languages.rs (D198), clippy settings take the manifest path and the dependents budget of
+structural_lint is removed. Consumers use the parts directly.
 
 ## Verification
 
-Candidate lint reports no finding; tests of command_runner, agent_hooks, change_delivery, project_setup,
-project_memory and cli_dispatch passed (278). Memory check passed. The commit gate is the remaining check.
+Candidate lint, config check, format check and memory check pass; 587 tests of the affected areas pass.
 
 ## Blockers
 
@@ -28,4 +26,6 @@ None.
 
 ## Next action
 
-Commit this change; then open the structural lint facade, the last directory over the limit.
+Make contract rules ignore the dependents field and apply the fixed limit 6, after removing the last budget line
+in shared/testing/architecture.yaml; then the strict architecture.yaml schema of AC1 and the lint weakening
+approval of AC5.

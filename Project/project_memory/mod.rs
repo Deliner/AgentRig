@@ -31,7 +31,7 @@ use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Context;
-use crate::structural_lint;
+use crate::structural_lint::targeting::file_discovery;
 use anyhow::{Context as _, Result, ensure};
 use format::{Row, sections, target};
 use source::{Invariant, Sources};
@@ -51,7 +51,7 @@ pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>
     let committed = history::check(context, root, revision, &mut sources)?;
     cards::check(context, &memory, &committed.planned)?;
     let applications = decisions(context, &memory, &committed.decisions, &mut sources)?;
-    let files = structural_lint::maintained_files(&context.root, &globs(&[])?)?;
+    let files = file_discovery::maintained_files(&context.root, &globs(&[])?)?;
     references(context, &files, &mut sources, &applications)?;
     exceptions::check(context, &memory, &files)?;
     invariants(context, &memory, &files, &mut sources)?;

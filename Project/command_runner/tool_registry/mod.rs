@@ -10,7 +10,7 @@ use crate::shared::console;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Command;
 use crate::shared::project_model::Context;
-use crate::structural_lint::Rooted;
+use crate::structural_lint::architecture::Rooted;
 use anyhow::Result;
 use std::path::Path;
 use tool_files::{location, tools};

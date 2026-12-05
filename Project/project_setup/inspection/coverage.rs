@@ -5,7 +5,9 @@ use crate::shared::diagnostics::{guidance::Guidance, rerun_command::rerun};
 use crate::shared::project_model::Check;
 use crate::shared::project_model::Context;
 use crate::shared::{console, fs_with_context as fs};
-use crate::structural_lint::{self, Format, Location, Mode};
+use crate::structural_lint::architecture;
+use crate::structural_lint::reporting::{self, Format};
+use crate::structural_lint::rule_evaluation::{Location, Mode};
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -58,7 +60,7 @@ struct Mapped<'a> {
 pub fn config_check(context: &Context) -> Result<i32> {
     let lint = if context.config.capabilities.lint {
         let config = fs::relative(&context.root, &context.config.paths.lint)?;
-        crate::structural_lint::run(
+        reporting::run(
             Location {
                 root: &context.root,
                 config: &config,
@@ -131,7 +133,7 @@ fn mapped<'a>(
     }
     let modules = match runner {
         Runner::Cargo => {
-            structural_lint::cargo_modules(&context.root, files, &command.argv, &command.cwd)?
+            architecture::cargo_modules(&context.root, files, &command.argv, &command.cwd)?
         }
         Runner::Pytest => Modules::new(),
     };

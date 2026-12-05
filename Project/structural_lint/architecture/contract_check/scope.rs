@@ -1,7 +1,7 @@
 use crate::shared::paths::globs;
 use crate::structural_lint::{
     rule_set::lint_config::{Rule, extension_matches},
-    targeting::{file_discovery::Inventory, lint_targets},
+    targeting::{inventory::Inventory, lint_targets},
 };
 use anyhow::{Result, ensure};
 use std::{

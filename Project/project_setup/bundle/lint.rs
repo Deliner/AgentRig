@@ -3,7 +3,9 @@
 use super::template::{CACHE, SOURCE};
 use crate::project_memory::{CARD_DIRECTORIES, GLOSSARY, NORTH_STAR, STORED_MATERIALS};
 use crate::shared::project_model::{Config, Paths};
-use crate::structural_lint::{CargoLayout, Kind, RULE_KINDS, RUST_SEED, Structure, example_rule};
+use crate::structural_lint::architecture::CargoLayout;
+use crate::structural_lint::rule_identities::{Kind, RUST_SEED, Structure};
+use crate::structural_lint::rule_set::capabilities::{RULE_KINDS, example_rule};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;

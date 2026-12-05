@@ -4,7 +4,7 @@ use crate::structural_lint::architecture::contract_rules::{
     self, Boundaries, Dependency, Issue, own_uses,
 };
 use crate::structural_lint::rule_set::lint_config::Rule;
-use crate::structural_lint::targeting::{file_discovery::Inventory, lint_targets};
+use crate::structural_lint::targeting::{inventory::Inventory, lint_targets};
 use anyhow::Result;
 use std::{
     collections::BTreeSet,

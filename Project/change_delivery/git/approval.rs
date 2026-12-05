@@ -4,7 +4,7 @@ use crate::shared::atomic_files::{Overlay, load_json, save_json_creating_parent}
 use crate::shared::console;
 use crate::shared::project_model::{Context, Mode, Protection};
 use crate::shared::vcs::{Entry, FileKind, Repository, Revisions};
-use crate::structural_lint;
+use crate::structural_lint::lint_files;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -223,7 +223,7 @@ impl Review<'_, '_> {
         let extending = protection.lint() == file && !approved;
         if extending {
             let kept = self.committed.contains_key(path) && self.index.contains_key(path);
-            return Ok(kept && structural_lint::only_adds_rules(self.repository, file)?);
+            return Ok(kept && lint_files::only_adds_rules(self.repository, file)?);
         }
         Ok(approved)
     }

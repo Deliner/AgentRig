@@ -2,7 +2,7 @@ use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, OpenOptions, Permissions, PermissionsExt};
 use crate::shared::project_model::Config;
-use crate::structural_lint::Location;
+use crate::structural_lint::rule_evaluation::{self, Location};
 use anyhow::{Result, ensure};
 use std::{io::Write, path::Path};
 
@@ -27,7 +27,7 @@ pub(super) fn report_lint_errors(root: &Path, config: &Config) -> Result<()> {
         return Ok(());
     }
     let lint = fs::relative(root, &config.paths.lint)?;
-    let errors = crate::structural_lint::error_count(Location {
+    let errors = rule_evaluation::error_count(Location {
         root,
         config: &lint,
     })?;
