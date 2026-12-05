@@ -4,18 +4,21 @@ mod claude;
 mod contents;
 mod lint;
 mod recipes;
+mod registrations;
 mod runtime;
+mod settings;
 mod skills;
 mod template;
 use crate::project_setup::rust::Version;
-use crate::shared::project_model::Agent;
 use crate::shared::project_model::Config;
 pub use adapters::{hooks_registered, vcs_hooks};
 use anyhow::{Result, ensure};
-pub use claude::registration as claude_registration;
-pub use contents::{Files, skill_links};
-pub use recipes::{Recipe, recipe};
+pub use claude::{mod_files, registration as claude_registration};
+pub use contents::{Files, Links, skill_links};
+pub use recipes::justfiles;
+pub use registrations::outdated_registrations;
 pub use runtime::add as runtime_add;
+pub use settings::outdated_settings;
 pub use template::{Scaffold, options, scaffold};
 
 pub fn files(scaffold: &Scaffold) -> Result<Files> {
@@ -39,8 +42,8 @@ pub fn files(scaffold: &Scaffold) -> Result<Files> {
     Ok(files)
 }
 
-fn guidance(config: &Config) -> Files {
-    let mut files: Files = skills::bodies()
+pub fn skill_files(config: &Config) -> Files {
+    skills::bodies()
         .into_iter()
         .map(|(name, source)| {
             (
@@ -48,7 +51,10 @@ fn guidance(config: &Config) -> Files {
                 source.into_bytes(),
             )
         })
-        .collect();
+        .collect()
+}
+fn guidance(config: &Config) -> Files {
+    let mut files = skill_files(config);
     files.insert(
         "AGENTS.md".into(),
         assets::instructions(config).into_bytes(),
@@ -88,7 +94,7 @@ fn add_runtime(files: &mut Files, config: &Config) -> Result<()> {
     // DECISION: D189
     files.insert(format!("{}/.gitignore", template::CACHE), b"*\n".to_vec());
     files.extend(runtime::files(config)?);
-    for justfile in recipes::justfiles(config) {
+    for justfile in recipes::justfiles(config)? {
         files.insert(justfile.path, justfile.source.into_bytes());
     }
     client_files(files, config)?;
@@ -107,9 +113,6 @@ fn client_files(files: &mut Files, config: &Config) -> Result<()> {
         ".codex/config.toml".into(),
         adapters::CODEX_CONFIG.as_bytes().to_vec(),
     );
-    files.insert(
-        ".codex/hooks.json".into(),
-        adapters::registration(config, Agent::Codex)?,
-    );
+    files.extend(registrations::installed_registrations(config)?);
     claude::bundle(files, config)
 }

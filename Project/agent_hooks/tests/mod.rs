@@ -1,3 +1,4 @@
+mod announced_commands;
 mod input;
 mod memory;
 mod modes;

@@ -2,10 +2,9 @@
 use super::reassessment::stated_reassessment;
 use crate::change_delivery;
 use crate::command_runner::catalog_commands;
-use crate::project_setup;
 use crate::shared::diagnostics::named_skills::{named_skill, proposal};
 use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
+use crate::shared::project_model::{Context, RigCommand, Target, rig_command};
 use crate::shared::shared_options::forwarded;
 use crate::shared::{fs_with_context::resolve, paths::literal};
 use anyhow::{Result, bail, ensure};
@@ -16,9 +15,11 @@ use std::path::{Path, PathBuf};
 const GIT_TREE: [&str; 4] = ["rm", "mv", "restore", "checkout"];
 // DECISION: D201
 const QUOTED_SUBSTITUTIONS: [&[char]; 3] = [&['\u{60}'], &['$', '('], &['$', '{', '(']];
-const LISTING: project_setup::Recipe = project_setup::Recipe {
-    command: "--list",
+const LISTING: RigCommand = RigCommand {
+    name: "--list",
+    target: Target::Runtime("--list"),
     forwards: false,
+    purpose: "List the just recipes",
 };
 
 enum Role {
@@ -247,24 +248,30 @@ fn call(argv: &[String]) -> Result<Call<'_>> {
         .and_then(|words| words.split_first())
         .ok_or_else(|| anyhow::anyhow!("name one recipe from just --list"))?;
     let listing = name == "--list";
-    let recipe = if listing {
-        Some(LISTING)
+    let rig = if listing {
+        Some(&LISTING)
     } else {
-        project_setup::recipe(name)
+        rig_command(name)
     };
-    let Some(recipe) = recipe else {
+    let Some(rig) = rig else {
         return Ok(Call::Catalog {
             name,
             args: forwarded(extra),
         });
     };
     ensure!(
-        recipe.forwards || extra.is_empty(),
+        rig.forwards || extra.is_empty(),
         "one Just recipe is required; `just {name}` takes no arguments, and Just would run a further word as another recipe"
     );
-    recipe_call(recipe.command, extra)
+    match rig.target {
+        Target::Catalog => Ok(Call::Catalog {
+            name,
+            args: forwarded(extra),
+        }),
+        Target::Runtime(command) => runtime_call(command, extra),
+    }
 }
-fn recipe_call<'a>(command: &'static str, extra: &'a [String]) -> Result<Call<'a>> {
+fn runtime_call<'a>(command: &'static str, extra: &'a [String]) -> Result<Call<'a>> {
     match command {
         "run" | "job-start" => {
             let (name, args) = extra
@@ -275,16 +282,10 @@ fn recipe_call<'a>(command: &'static str, extra: &'a [String]) -> Result<Call<'a
                 args: forwarded(args),
             })
         }
-        _ => match command.strip_prefix("run ") {
-            Some(name) => Ok(Call::Catalog {
-                name,
-                args: forwarded(extra),
-            }),
-            None => Ok(Call::Runtime {
-                command,
-                args: extra,
-            }),
-        },
+        _ => Ok(Call::Runtime {
+            command,
+            args: extra,
+        }),
     }
 }
 fn runtime_arguments(command: &str, args: &[String]) -> Result<()> {

@@ -11,23 +11,21 @@ builds both executables with `cargo build --release --locked --manifest-path Pro
 rejects collisions before writing, creates a Git repository when none exists, gives a base without commits an empty
 first commit, registers the Git hooks through `core.hooksPath` and sets `remote: origin` when that remote exists.
 Sources go in `Project`, memory in `Ledger`. Init needs `--key KEY`, the queue key of 2 to 10 uppercase Latin letters,
-and takes `--language python|rust`, `--skills`, `--service`, `--base` and `--prefix`. There is no update or rollback.
+and takes `--language python|rust`, `--skills`, `--service`, `--base` and `--prefix`; `--interactive` asks for each.
 Rust projects need a `rustc` of at least the rig's Rust, else init refuses before writing, and get `rustfmt` and
 `rust-test` checks; `manifest` in `rust.yaml` names the `Cargo.toml` lint checks with Clippy. Init prepends missing
 AgentRig thresholds to the file Clippy reads, the first `.clippy.toml` or `clippy.toml` upward from the manifest
 directory, or a new root `clippy.toml`; a different value there is a collision.
 
-`paths.service` (default `.agentrig`) holds the runtimes, Git hooks, skills and lint settings; the configuration
-modules and the recipes in `just/` always stay in `.agentrig`, and runtime data goes to `.cache/runtime`, which Git
-ignores. The root `justfile` imports these recipes, which forward to the launcher. Init registers Codex in `.codex/` and
-Claude Code in `.claude/`, each running `hook --agent NAME` to name skills through its directory.
+`paths.service` (default `.agentrig`) holds the runtimes, Git hooks, skills and lint settings; configuration modules
+and `just/` always stay in `.agentrig`, runtime data in the ignored `.cache/runtime`. The root `justfile` imports
+recipes by group, the project's in `just/project.just`; `just sync` renews them (differing ones don't commit), the
+rig's mods and skills (not through a linked skills directory), missing skill links, new settings and `runtime`.
+Init registers Codex in `.codex/`, Claude Code in `.claude/`, each running `hook --agent NAME`; sync renews those.
 
 `bin/agentrig` runs the committed runtime `bin/PLATFORM/agentrig` for `uname -sm`, such as `macos-arm64` or
 `linux-x86_64`. Without one, hooks and recipes name the platform and `agentrig runtime-add`, to run in the project root
 with an AgentRig built for it. The first merge that brings a platform to the base runs on a platform the base has.
-
-`init --interactive` asks for each option and the checks; Enter accepts defaults, and `cancel`, EOF or declining leaves
-the target untouched. It shows the configuration and files, rechecks collisions, installs and runs doctor.
 
 ## Commands
 
@@ -38,16 +36,14 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 | `init --key KEY` | Create configuration, memory, skills, runtime and adapters, keeping existing file contents. |
 | `runtime-add` | Install the launcher and this executable as this platform's runtime; converts a single binary. |
 | `config-check` / `doctor` | Check configuration and affected maps; diagnose runtime, tools, rustc, sandbox, hooks. |
-| `commands` / `run NAME -- ARGS` | List the tool registry or execute a command; arguments stay argv elements. |
+| `commands` / `run NAME -- ARGS` | List rig and project commands and tools, or execute one; arguments stay argv. |
 | `report` | Summarize command timing, latest check evidence and repeated failures. |
-| `lint` / `lint-config-check` / `lint-rules` | Analyze sources, validate lint settings, list rules. |
+| `lint` / `lint-config-check` / `lint-rules` | Lint (`--warnings`; exit 1 findings, 2 settings), check, list rules. |
 | `check [--staged \| --revision REV] [--only ID]` | Run the [gate](../change_delivery/gate/README.md). |
 | `memory-check` / `resume` | Check memory and its links; return State, Plan, Git and check freshness as JSON. |
 | `feature-start NAME` / `feature-merge` | Create or integrate a feature branch; merge keeps the branch. |
 | `jobs`, `job-start`, `job-status`, `job-logs`, `job-stop`, `job-cleanup` | Manage owned background runs. |
 | `hook --agent NAME` | Read an agent event as JSON on stdin and emit guidance or denial. |
-
-Lint shows warnings only with `--warnings` and they never fail it; findings exit 1, configuration failures exit 2.
 
 ## Configuration
 
@@ -60,9 +56,11 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
 - `commands.yaml`: per name, `purpose`, `doc`, `argv`, `cwd`, `accepts_args` (`operands` refuses words starting with
   `-`), `access` (`read-only`, `project` writing only in the project, `unconfined`), `lifetime`, `programs`, `writes`,
   `output` (`success`, `failure` show `matching`, `tail`). An empty `argv` runs any program, one in `programs` only with
-  its `subcommands`, `deny` flags and own `access`; with `project` it cannot write `.git` or agent-closed files. Nor can
-  an agent's run write a `shell` route's paths unless in `writes` or named by `mkdir`, `cp`, `mv`, `rm`, `touch` or
-  `chmod`; Git that the caller names as the program, or `own_sandboxes` on a command that makes sandboxes, lifts that.
+  its `subcommands`, `deny` flags and own `access`; with `project` it cannot write `.git` or agent-closed files. With
+  `announce: context` (at most 16) a project command joins the rig's in every context window. With
+  `writes` (project, absolute or `~/` paths) a command writes only those and `$TMPDIR`; else an agent's run writes no
+  `shell` route's paths unless `mkdir`, `cp`, `mv`, `rm`, `touch` or `chmod` names them, the caller names Git or the
+  command sets `own_sandboxes`. Rig `read`, `write`, `build` and `test` run these entries; other names are project's.
 - `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `memory`, `tools`), command, `include`, `skill`, `warning`
   and [`affected`](../change_delivery/gate/README.md).
 - `tools.yaml`: `recognize` globs besides shebang or executable files, `locations`, `entries` outside the catalog and

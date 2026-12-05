@@ -1,6 +1,7 @@
 purpose: Verify agent hook command guards, memory guidance and context reminder behavior
 files:
   mod.rs: Verify configuration recovery permissions, diagnostics and return to normal work
+  announced_commands.rs: Verify that every context window receives the rig commands and the marked project commands, and which marks configuration refuses
   input.rs: Verify that hook state files start empty unless they hold an object and that event text defaults non-strings to empty
   skill_requirements.rs: Verify blocking delivery, merged ordering, order conflicts, shell classification, path program writes and VAC check reminders
   memory.rs: Verify memory edit guidance and session recovery context

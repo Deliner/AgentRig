@@ -2,6 +2,7 @@ mod background;
 mod commands;
 mod compiler_flags;
 mod foreground;
+mod listed;
 mod routes;
 
 use crate::shared::testing::tests::{FAIL, Run, invoke, project, run, runtime};

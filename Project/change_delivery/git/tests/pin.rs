@@ -1,6 +1,6 @@
 // DECISION: D218
 use super::{PROBE_CHECK, commit, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, git, invoke, run, runtime};
+use crate::shared::testing::tests::{configure, git, invoke, run, runtime, synchronize};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -29,6 +29,7 @@ fn pinned(root: &Path, settings: &str) -> String {
     configure(root, "git", settings);
     let first = head(root);
     fs::write(root.join(PIN), format!("{first}\n")).unwrap();
+    synchronize(root);
     unhooked(root, "pin");
     first
 }

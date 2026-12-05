@@ -28,7 +28,7 @@ candidate:
   - tooling/worker/build
   accepts_args: true
   own_sandboxes: true
-lint:
+candidate-lint:
   purpose: Lint the repository with the candidate runtime
   doc: Project/README.md#lint
   argv: [tooling/worker/build, lint]

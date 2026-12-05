@@ -10,7 +10,7 @@ use tempfile::TempDir;
 const TOOL: &str = "#!/bin/sh\necho report\n";
 const CONTRACT: &str =
     "purpose: Produce project reports\nfiles:\n  report.sh: Summarize the project state\n";
-const REPORT: &str = "report:
+const SUMMARY: &str = "summary:
   purpose: Summarize the project state
   argv: [sh, tools/report.sh]
   doc: tools/README.md
@@ -24,11 +24,11 @@ const FINDINGS: [(&str, &str); 11] = [
     ("tools/report.sh", "tool is not registered"),
     (
         ".agentrig/commands.yaml",
-        "commands.report: purpose is required",
+        "commands.summary: purpose is required",
     ),
     (
         ".agentrig/commands.yaml",
-        "commands.report: tools/moved.sh does not exist",
+        "commands.summary: tools/moved.sh does not exist",
     ),
     (
         ".agentrig/tools.yaml",
@@ -71,7 +71,7 @@ fn consumer() -> (TempDir, PathBuf) {
     fs::write(root.join("tools/report.sh"), TOOL).unwrap();
     fs::write(root.join("tools/architecture.yaml"), CONTRACT).unwrap();
     fs::write(root.join("tools/README.md"), "# Reports\n").unwrap();
-    configure(&root, "commands", REPORT);
+    configure(&root, "commands", SUMMARY);
     tools(&root, |settings| append(settings, "locations", "tools/*"));
     (temp, root)
 }
@@ -131,22 +131,37 @@ fn retired(root: &Path) -> String {
     revision
 }
 
+fn grouped(lines: &[&str]) {
+    let line = |expected: &str| lines.iter().position(|line| *line == expected).unwrap();
+    let rig = line("Rig commands:");
+    let project = line("Project commands:");
+    let sync = line("  just sync");
+    let summary = line("  just summary");
+    assert!(rig < sync && sync < project, "{lines:#?}");
+    assert!(project < summary, "{lines:#?}");
+}
+
 fn capabilities(lines: &[&str]) {
-    let report = [
-        "  just run report",
+    grouped(lines);
+    let summary = [
+        "  just summary",
         "  tools/report.sh: Summarize the project state; owner tools: Produce project reports",
         "  doc: tools/README.md",
     ];
     assert_eq!(
-        following(lines, "report: Summarize the project state", 3),
-        report
+        following(lines, "summary: Summarize the project state", 3),
+        summary
     );
-    let read = [
-        "  just run read -- PROGRAM ARGS",
-        "report: Summarize the project state",
-    ];
     let heading = "read: Run any program to inspect files and Git history; it writes nothing";
-    assert_eq!(following(lines, heading, 2), read);
+    assert_eq!(
+        following(lines, heading, 1),
+        ["  just read -- PROGRAM ARGS"]
+    );
+    let unconfigured = ["  not configured; declare it in .agentrig/commands.yaml"];
+    assert_eq!(
+        following(lines, "build: Build the project", 1),
+        unconfigured
+    );
     let tests = "test: Run the project tests, optionally filtered by test path";
     let test = following(lines, tests, 2);
     assert_eq!(test[1], "  runs python3 -m pytest Project");
@@ -189,7 +204,11 @@ fn tools_check_reports_structure_before_merge() {
     fs::write(&stray, "data").unwrap();
     fs::set_permissions(&stray, fs::Permissions::from_mode(0o755)).unwrap();
     fs::write(root.join("tools/README.md"), "Run tools/report.sh\n").unwrap();
-    configure(&root, "commands", "report:\n  argv: [sh, tools/moved.sh]\n");
+    configure(
+        &root,
+        "commands",
+        "summary:\n  argv: [sh, tools/moved.sh]\n",
+    );
     tools(&root, |settings| {
         append(settings, "entries", "tools/gone/*");
         let old = removal("Report", "moved", "tools/report.sh", None);

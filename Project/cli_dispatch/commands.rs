@@ -9,6 +9,7 @@ pub enum Command {
     Check,
     Skill,
     Reassess,
+    Sync,
     Runner(Runner),
     Configured(Configured),
 }
@@ -40,6 +41,8 @@ pub enum Configured {
 const NAMES: &[(&str, Command)] = &[
     ("init", Command::Init),
     ("runtime-add", Command::Configured(Configured::RuntimeAdd)),
+    // DECISION: D262
+    ("sync", Command::Sync),
     ("guard-commit", Command::GuardCommit),
     ("guard-reference", Command::GuardReference),
     ("check", Command::Check),

@@ -47,11 +47,13 @@ lint exception wait for the user's approval in both modes.
    `! just approve` in Claude Code, or to run the same command without `!` in
    their own terminal. Never run it yourself: the hook refuses it, and only the
    user approves.
-3. The approve command applies the proposal, undoes it when the configuration
-   no longer loads, records the protected content that now differs from the
-   last commit, including the user's own edits and deletions, prints it and
-   removes the proposal. Stage and commit the approved files; a later change
-   needs a new approval.
+3. The approve command applies the proposal, renews the generated just files
+   that matched the previous configuration, so a new command needs no proposed
+   recipe, and undoes the proposal when the configuration no longer loads or
+   generates. It records the protected content that now differs from the last
+   commit, including the user's own edits and deletions, prints it and removes
+   the proposal. Stage and commit the approved files; a later change needs a new
+   approval.
 
 A deletion has no proposal: ask the user to delete the file before approving.
 To move the pin, run the `propose-pin` command with a revision that descends
@@ -76,6 +78,18 @@ removed or disabled rule or a raised threshold, and a project configuration that
 moves `paths.lint` or turns `capabilities.lint` off, waits for the user's
 approval: in slave as a proposal, in mode master as the edited file, which you
 show the user before asking for `! just approve`.
+
+## A git operation the rig refuses
+
+When the work needs a git operation that `just write` refuses, such as a reset
+or a forced push, write git's arguments, without `git`, as a JSON list to
+`<paths.runtime>/git-operation.json`, for example
+`["push", "--force-with-lease", "origin", "feature/x"]`. Tell the user the exact
+command and why, and ask them to type `! just approve`; mode master needs it
+too. The approve command prints the command, removes the file and runs it once,
+so running it again needs a new approval. It runs nothing when the file is not
+such a list, or while proposed files, a change of protected files or a new lint
+exception also wait. Remove a file the user declined.
 
 ## Lint exceptions
 

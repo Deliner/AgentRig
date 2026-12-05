@@ -216,6 +216,12 @@ pub fn initialized() -> (TempDir, PathBuf) {
     (temp, root)
 }
 
+pub fn synchronize(root: &Path) -> String {
+    let synchronized = invoke(root, &["sync"]);
+    assert_eq!(synchronized.code, Some(0), "{}", synchronized.output());
+    synchronized.stdout
+}
+
 pub fn describe_state(root: &Path, vac: &str) {
     let state = root.join("Ledger/State.md");
     let template = fs::read_to_string(&state).unwrap();

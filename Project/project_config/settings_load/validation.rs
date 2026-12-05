@@ -2,12 +2,17 @@ use crate::shared::{
     diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
     paths::globs,
-    project_model::{Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module},
+    project_model::{
+        Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module, rig_command,
+    },
     vcs::branch_name,
 };
 use anyhow::{Context, Result, ensure};
 use std::collections::HashSet;
 use std::{collections::BTreeMap, path::Path};
+
+// DECISION: D269
+const ANNOUNCED_LIMIT: usize = 16;
 
 fn validate_branches(git: &Git) -> Result<()> {
     ensure!(
@@ -112,12 +117,9 @@ impl Config {
                 "commands.{id}: empty executable"
             );
             fs::relative(root, &command.cwd).with_context(|| format!("commands.{id}.cwd"))?;
-            // DECISION: D254
-            for path in &command.writes {
-                fs::relative(root, path).with_context(|| format!("commands.{id}.writes"))?;
-            }
+            validate_writes(root, command).with_context(|| format!("commands.{id}.writes"))?;
         }
-        Ok(())
+        validate_announced(self)
     }
     fn validate_oracles(&self) -> Result<()> {
         for (id, oracle) in &self.oracles {
@@ -255,6 +257,47 @@ impl Hooks {
         }
         Ok(())
     }
+}
+// DECISION: D269
+fn validate_announced(config: &Config) -> Result<()> {
+    let mut names = Vec::new();
+    for (id, command) in config.announced_commands() {
+        ensure!(
+            rig_command(id).is_none(),
+            "commands.{id}.announce: the rig puts its own commands into every context"
+        );
+        ensure!(
+            !command.purpose.trim().is_empty(),
+            "commands.{id}.announce: a command put into every context needs a purpose"
+        );
+        names.push(id.as_str());
+    }
+    ensure!(
+        names.len() <= ANNOUNCED_LIMIT,
+        "commands: at most {ANNOUNCED_LIMIT} project commands set announce: context; marked: {}",
+        names.join(", ")
+    );
+    Ok(())
+}
+// DECISION: D254
+// DECISION: D268
+fn validate_writes(root: &Path, command: &Command) -> Result<()> {
+    let unlisted = command.writes.is_empty();
+    if unlisted {
+        return Ok(());
+    }
+    let reading = command.access.read_only();
+    let mut programs = command.programs.values();
+    let overridden = programs.any(|program| program.access.is_some());
+    let unenforceable = reading || command.own_sandboxes || overridden;
+    ensure!(
+        !unenforceable,
+        "a command with writes cannot be read-only, set own_sandboxes or give a program its own access"
+    );
+    for path in &command.writes {
+        fs::granted(root, path)?;
+    }
+    Ok(())
 }
 fn validate_reminder(root: &Path, path: &str) -> Result<()> {
     let source = fs::read_to_string(fs::relative(root, path)?).context("hooks.reminder")?;

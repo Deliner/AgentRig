@@ -110,7 +110,8 @@ fn sandbox_availability(context: &Context) -> bool {
         .config
         .commands
         .values()
-        .any(|command| command.access.sandboxed());
+        // DECISION: D268
+        .any(|command| command.access.sandboxed() || !command.writes.is_empty());
     if sandboxed {
         let works = sandbox::available();
         console::stdout(format!(

@@ -1,4 +1,4 @@
 purpose: Run a program tracked and confined by the platform sandbox according to its access
 files:
-  mod.rs: Launch programs as tracked subprocesses with the project's Rust compiler flags, read-only and project-confined ones inside the platform sandbox that also refuses launching programs outside it and writing the denied paths or, where a read-only command's directory refuses writes, directly in that environment
+  mod.rs: Launch programs as tracked subprocesses with the project's Rust compiler flags, read-only, project-confined and listed-write ones inside the platform sandbox that also refuses launching programs outside it and writing the denied paths or, where a read-only command's directory refuses writes, directly in that environment
 directories: {}

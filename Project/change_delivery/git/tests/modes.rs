@@ -1,6 +1,6 @@
 // DECISION: D246
 use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, edit_yaml, git, invoke};
+use crate::shared::testing::tests::{configure, edit_yaml, git, invoke, synchronize};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -243,6 +243,7 @@ fn in_master_protected_changes_commit_without_approval_except_the_kept_files() {
         "commands",
         "extra:\n  purpose: Run more\n  argv: [sh, -c, 'true']\n",
     );
+    synchronize(&root);
     let changed = committed(&root, "commands");
     assert_eq!(changed.code, Some(0), "{}", changed.output());
     for path in KEPT {
@@ -260,7 +261,10 @@ fn in_master_protected_changes_commit_without_approval_except_the_kept_files() {
         "commands",
         "later:\n  purpose: Run later\n  argv: [sh, -c, 'true']\n",
     );
+    synchronize(&root);
     let refused = committed(&root, "slave");
     assert_eq!(refused.code, Some(1), "{}", refused.output());
-    assert!(refused.stderr.contains(COMMANDS), "{}", refused.stderr);
+    for path in [COMMANDS, ".agentrig/just/project.just"] {
+        assert!(refused.stderr.contains(path), "{path}: {}", refused.stderr);
+    }
 }

@@ -1,5 +1,7 @@
 use super::{consumer, flow, initialize, yaml};
-use crate::shared::testing::tests::{Run, git, hermetic, invoke, launch, run, snapshot, worker};
+use crate::shared::testing::tests::{
+    Run, git, hermetic, initialized, invoke, launch, run, snapshot, worker,
+};
 use std::{collections::BTreeSet, fs, path::Path};
 
 const MODULES: [&str; 8] = [
@@ -73,6 +75,12 @@ fn init_always_keeps_memory_in_ledger_and_sources_in_project() {
     let layout = (&paths["memory"], &paths["sources"]);
     assert_eq!(layout, (&flow("Ledger"), &flow("[Project/**]")));
     assert!(root.join("Ledger/State.md").is_file());
+}
+
+#[test]
+fn init_refuses_a_project_it_already_installed_and_changes_nothing() {
+    let (_temp, root) = initialized();
+    refused(&root, &["--key", "RIG"]);
 }
 
 #[test]

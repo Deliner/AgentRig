@@ -1,11 +1,26 @@
 use super::symlinks::resolve;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use std::path::{Component, Path, PathBuf};
 
 // DECISION: D254
 pub fn rooted(root: &Path, value: &str) -> Option<PathBuf> {
     let resolved = resolve(&root.join(value)).ok()?;
     resolved.strip_prefix(root).ok().map(Path::to_owned)
+}
+
+// DECISION: D268
+pub fn granted(root: &Path, value: &str) -> Result<PathBuf> {
+    if let Some(below) = value.strip_prefix("~/") {
+        let home = std::env::home_dir().filter(|home| home.is_absolute());
+        let home = home.context("no absolute home directory")?;
+        return resolve(&home.join(below));
+    }
+    let named = Path::new(value);
+    let outside = named.is_absolute();
+    if outside {
+        return resolve(named);
+    }
+    relative(root, value)
 }
 
 pub fn relative(root: &Path, value: &str) -> Result<PathBuf> {

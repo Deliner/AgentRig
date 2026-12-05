@@ -4,4 +4,4 @@ mod loading;
 mod tests;
 mod validation;
 pub use config_files::{files, read, sources};
-pub use loading::load;
+pub use loading::{load, load_adopting};

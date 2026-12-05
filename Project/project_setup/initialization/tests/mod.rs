@@ -17,8 +17,9 @@ use tempfile::TempDir;
 
 // DECISION: D053
 // DECISION: D158
-const WORKER_LOCAL_CHECKS: [&str; 7] = [
+const WORKER_LOCAL_CHECKS: [&str; 8] = [
     "build",
+    "candidate-lint",
     "rustfmt",
     "ruff-format",
     "ruff",

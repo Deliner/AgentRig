@@ -26,7 +26,8 @@ pub(super) fn configured_command(
         Configured::FeatureMerge => change_delivery::feature_merge(context),
         Configured::FeaturePush => change_delivery::feature_push(context),
         Configured::StateReset => change_delivery::reset_state(context),
-        Configured::Approve => change_delivery::approve(context),
+        // DECISION: D265
+        Configured::Approve => change_delivery::approve(context, project_setup::renewal(context)?),
         Configured::ProposePin => change_delivery::propose_pin(context, &args[0]),
         Configured::Master => change_delivery::switch_mode(context, Mode::Master),
         Configured::Slave => change_delivery::switch_mode(context, Mode::Slave),

@@ -10,7 +10,7 @@ fn launcher(service: &str) -> String {
     shell_words::quote(&format!("{service}/bin/agentrig")).into_owned()
 }
 
-fn binary(service: &str) -> String {
+pub(super) fn binary(service: &str) -> String {
     format!("\"$root\"/{}", launcher(service))
 }
 
@@ -44,10 +44,6 @@ pub fn settings(config: &Config, agent: Agent) -> serde_json::Value {
         "SessionStart": [{"matcher": "startup|resume|clear|compact", "hooks": [handler.clone()]}],
         "PreToolUse": [{"matcher": "*", "hooks": [handler]}]
     }})
-}
-
-pub fn registration(config: &Config, agent: Agent) -> Result<Vec<u8>> {
-    Ok(serde_json::to_vec_pretty(&settings(config, agent))?)
 }
 
 pub fn hooks_registered(

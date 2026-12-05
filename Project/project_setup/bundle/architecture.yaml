@@ -6,6 +6,8 @@ files:
   assets.rs: Scaffold memory and agent instructions
   skills.rs: Ship the canonical skill bodies under their installed names
   claude.rs: Generate and inspect Claude Code client settings
+  registrations.rs: Name each agent's hook registration file and replace the rig's entries in it while keeping the project's
+  settings.rs: Add the settings a configuration module lacks and the running version to its text without rewriting it
   lint.rs: Generate supported lint rule examples for the consumer
   runtime.rs: Install the platform launcher and the runtime built for the current platform
   template.rs: Interpret scaffold options and generate project configuration

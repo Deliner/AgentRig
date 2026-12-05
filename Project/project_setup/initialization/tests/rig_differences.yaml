@@ -15,6 +15,10 @@
   - [.agentrig, hooks.yaml, protected]
   - [.agentrig, git.yaml, pin]
   - [.agentrig, git.yaml, install]
+- reason: >-
+    The rig declares project commands of its own, whose recipes sync writes into the project group.
+  at:
+  - [.agentrig, just, project.just]
 - reason: The rig keeps its skill sources in Project/shared/skills and links .agentrig/skills to them; init copies them.
   at:
   - [.agentrig, skills]
@@ -31,14 +35,10 @@
   at:
   - [.agentrig, commands.yaml, build]
   - [.agentrig, commands.yaml, candidate]
-  - [.agentrig, commands.yaml, lint]
+  - [.agentrig, commands.yaml, candidate-lint]
   - [.agentrig, commands.yaml, release]
   - [.agentrig, checks.yaml, build]
   - [.agentrig, checks.yaml, candidate-lint]
-  - [.agentrig, just, lint.just, '@.agentrig/bin/agentrig run lint --root . -- "$@"']
-  - [.agentrig, just, lint.just, '@.agentrig/bin/agentrig lint --root . "$@"']
-  - [justfile, "import '.agentrig/just/development.just'"]
-  - [.agentrig, just, development.just]
 - reason: The rig checks its Python test fixtures and the spelling of the whole repository with tools pinned in tooling.
   at:
   - [.agentrig, commands.yaml, ruff-format]

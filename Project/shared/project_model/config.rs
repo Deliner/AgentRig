@@ -114,6 +114,28 @@ pub struct Command {
     // DECISION: D254
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own_sandboxes: bool,
+    // DECISION: D269
+    #[serde(default, skip_serializing_if = "Announcement::on_request")]
+    pub announce: Announcement,
+}
+// DECISION: D269
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Announcement {
+    #[default]
+    Listing,
+    Context,
+}
+impl Announcement {
+    pub fn in_context(self) -> bool {
+        match self {
+            Self::Context => true,
+            Self::Listing => false,
+        }
+    }
+    fn on_request(&self) -> bool {
+        !self.in_context()
+    }
 }
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

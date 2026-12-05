@@ -1,12 +1,13 @@
 // DECISION: D213
 use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, edit_yaml, git, invoke};
+use crate::shared::testing::tests::{configure, edit_yaml, git, invoke, synchronize};
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::{fs, path::Path};
 
 const CATALOG: &str = ".agentrig/commands.yaml";
 const PROPOSAL: &str = ".cache/runtime/proposal";
+const PROJECT_RECIPES: &str = ".agentrig/just/project.just";
 const RECORD: &str = ".cache/runtime/records/approved";
 const ADDED: &str = "extra:\n  purpose: Run an approved addition\n  argv: [sh, -c, 'true']\n";
 
@@ -15,6 +16,7 @@ fn a_change_of_enforcement_commits_only_with_the_content_the_user_approved() {
     let (_temp, root) = installed();
     start(&root, "enforcement");
     configure(&root, "commands", ADDED);
+    synchronize(&root);
     let unapproved = committed(&root, "unapproved");
     assert_eq!(unapproved.code, Some(1), "{}", unapproved.output());
     let skill = root.join(".agentrig/skills/propose-protected-change/SKILL.md");
@@ -56,6 +58,19 @@ fn the_north_star_of_an_initialized_project_commits_only_after_the_user_approves
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
+// DECISION: D267
+fn refuses_a_waiting_operation(root: &Path, excepted: &Path) {
+    let operation = root.join(".cache/runtime/git-operation.json");
+    let kept = fs::read_to_string(excepted).unwrap();
+    fs::create_dir_all(operation.parent().unwrap()).unwrap();
+    fs::write(&operation, r#"["reset", "--hard"]"#).unwrap();
+    let refused = invoke(root, &["approve"]);
+    assert_ne!(refused.code, Some(0), "{}", refused.output());
+    assert!(refused.stderr.contains("nothing ran"), "{}", refused.stderr);
+    assert_eq!(fs::read_to_string(excepted).unwrap(), kept);
+    fs::remove_file(operation).unwrap();
+}
+
 // DECISION: D220
 #[test]
 fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
@@ -72,6 +87,7 @@ fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
     let unapproved = committed(&root, "unapproved");
     assert_eq!(unapproved.code, Some(1), "{}", unapproved.output());
     assert!(unapproved.stderr.contains(shown), "{}", unapproved.stderr);
+    refuses_a_waiting_operation(&root, &probe);
     let approved = invoke(&root, &["approve"]);
     assert_eq!(approved.code, Some(0), "{}", approved.output());
     assert!(approved.stdout.contains(shown), "{}", approved.stdout);
@@ -121,8 +137,37 @@ fn approve_applies_a_valid_proposal_and_restores_the_files_after_an_invalid_one(
     assert_ne!(inode(), before.metadata().unwrap().ino());
     assert_eq!(mode(), permissions);
     assert!(!root.join(PROPOSAL).exists());
+    let recipes = read(&root, PROJECT_RECIPES);
+    assert!(recipes.contains("\nextra:"), "{recipes}");
     let accepted = committed(&root, "proposed");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+}
+
+// DECISION: D265
+#[test]
+fn approve_refuses_a_proposal_the_generator_refuses_and_keeps_a_hand_edited_recipe() {
+    let (_temp, root) = installed();
+    start(&root, "renewal");
+    let original = read(&root, CATALOG);
+    let recipes = read(&root, PROJECT_RECIPES);
+    let proposed = root.join(PROPOSAL).join(CATALOG);
+    fs::create_dir_all(proposed.parent().unwrap()).unwrap();
+    let clashing = "check:\n  purpose: Take a rig name\n  argv: [sh, -c, 'true']\n";
+    fs::write(&proposed, format!("{original}{clashing}")).unwrap();
+    let refused = invoke(&root, &["approve"]);
+    assert_ne!(refused.code, Some(0), "{}", refused.output());
+    for named in ["restored", "check"] {
+        assert!(refused.stderr.contains(named), "{}", refused.stderr);
+    }
+    assert_eq!(read(&root, CATALOG), original);
+    assert_eq!(read(&root, PROJECT_RECIPES), recipes);
+    assert!(proposed.exists());
+    fs::write(&proposed, format!("{original}{ADDED}")).unwrap();
+    let edited = format!("{recipes}\n");
+    fs::write(root.join(PROJECT_RECIPES), &edited).unwrap();
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    assert_eq!(read(&root, PROJECT_RECIPES), edited);
 }
 
 fn edited(root: &Path, module: &str, edit: impl FnOnce(&mut Value)) {
@@ -173,6 +218,7 @@ fn a_change_of_check_settings_commits_only_with_the_users_approval() {
     });
     fs::write(root.join("differences.yaml"), "- reason: listed\n").unwrap();
     configure(&root, "hooks", "protected: [differences.yaml]\n");
+    synchronize(&root);
     git(&root, &["add", "."]);
     let unhooked = ["-c", "core.hooksPath=/dev/null"];
     git(&root, &[&unhooked[..], &["commit", "-qm", "base"]].concat());

@@ -14,4 +14,5 @@ files:
   key.rs: Queue key of the project, 2 to 10 uppercase Latin letters, checked when read or given to init
   mode.rs: The master or slave mode that the user switches and what each one means
   protection.rs: Enforcement files that commit only with the user's approval in each mode, those of them agents never write and the directory of runtime records among these
+  rig_commands.rs: The commands the rig supplies to every project, their groups, targets and purposes
 directories: {}
