@@ -11,7 +11,7 @@ mod state;
 mod sweep;
 
 use crate::shared::testing::tests::{
-    Run, commit_identity, configure, describe_state, git, git_run, invoke,
+    Run, commit_identity, configure, describe_state, git, git_run, invoke, synchronize,
 };
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
@@ -43,6 +43,7 @@ fn installed() -> (TempDir, PathBuf) {
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     configure(&root, "commands", PROBE_COMMAND);
     configure(&root, "checks", PROBE_CHECK);
+    synchronize(&root);
     git(&root, &["add", "."]);
     let unhooked = ["-c", "core.hooksPath=/dev/null"];
     git(
@@ -59,6 +60,7 @@ fn start(root: &Path, name: &str) {
 
 fn approve_commands(root: &Path, addition: &str) {
     configure(root, "commands", addition);
+    synchronize(root);
     let approved = invoke(root, &["approve"]);
     assert_eq!(approved.code, Some(0), "{}", approved.output());
 }

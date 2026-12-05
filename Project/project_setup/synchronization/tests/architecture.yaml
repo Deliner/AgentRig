@@ -1,3 +1,3 @@
 purpose: Verify through the CLI which files sync writes and refuses to write
 files:
-  mod.rs: Test declared, removed and refused commands, restored rig recipes and unconfigured rig commands
+  mod.rs: Test declared, removed and refused commands, restored rig recipes, refused drifted commits and unconfigured rig commands

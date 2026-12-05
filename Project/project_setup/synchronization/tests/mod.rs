@@ -1,6 +1,6 @@
 // DECISION: D262
 use crate::shared::testing::tests::{
-    Run, configure, edit_yaml, hermetic, initialized, invoke, run,
+    Run, configure, describe_state, edit_yaml, git, hermetic, initialized, invoke, run, synchronize,
 };
 use serde_yaml_ng::Mapping;
 use std::{fs, path::Path};
@@ -14,12 +14,6 @@ fn just(root: &Path, args: &[&str]) -> Run {
     run(hermetic("just").args(args).current_dir(root), "")
 }
 
-fn synchronized(root: &Path) -> String {
-    let synced = invoke(root, &["sync"]);
-    assert_eq!(synced.code, Some(0), "{}", synced.output());
-    synced.stdout
-}
-
 fn read(root: &Path, path: &str) -> String {
     fs::read_to_string(root.join(path)).unwrap()
 }
@@ -28,12 +22,12 @@ fn read(root: &Path, path: &str) -> String {
 fn sync_gives_a_declared_command_its_recipe_and_takes_it_back() {
     let (_temp, root) = initialized();
     assert_eq!(
-        synchronized(&root),
+        synchronize(&root),
         "the generated files match the configuration\n"
     );
     let before = read(&root, PROJECT);
     configure(&root, "commands", INSTALL);
-    assert_eq!(synchronized(&root), format!("updated {PROJECT}\n"));
+    assert_eq!(synchronize(&root), format!("updated {PROJECT}\n"));
     let installed = just(&root, &["install-note9"]);
     assert_eq!(installed.stdout, "installed\n", "{}", installed.output());
     edit_yaml(
@@ -42,7 +36,7 @@ fn sync_gives_a_declared_command_its_recipe_and_takes_it_back() {
             commands.remove("install-note9");
         },
     );
-    synchronized(&root);
+    synchronize(&root);
     assert_eq!(read(&root, PROJECT), before);
 }
 
@@ -50,11 +44,11 @@ fn sync_gives_a_declared_command_its_recipe_and_takes_it_back() {
 fn sync_restores_rig_recipes_and_leaves_project_recipes() {
     let (_temp, root) = initialized();
     configure(&root, "commands", INSTALL);
-    synchronized(&root);
+    synchronize(&root);
     let project = read(&root, PROJECT);
     let jobs = read(&root, JOBS);
     fs::remove_file(root.join(JOBS)).unwrap();
-    assert_eq!(synchronized(&root), format!("updated {JOBS}\n"));
+    assert_eq!(synchronize(&root), format!("updated {JOBS}\n"));
     assert_eq!(read(&root, JOBS), jobs);
     assert_eq!(read(&root, PROJECT), project);
 }
@@ -79,6 +73,44 @@ fn sync_refuses_a_command_it_cannot_give_a_recipe_and_writes_nothing() {
     }
 }
 
+fn guarded(root: &Path) -> Run {
+    let approved = invoke(root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    git(root, &["add", "."]);
+    invoke(root, &["guard-commit"])
+}
+
+fn refused(root: &Path, path: &str) {
+    let refused = guarded(root);
+    assert_eq!(refused.code, Some(1), "{}", refused.output());
+    let named = format!("staged {path} differs");
+    assert!(refused.stderr.contains(&named), "{}", refused.output());
+    assert!(
+        refused.stderr.contains("`just sync`"),
+        "{}",
+        refused.output()
+    );
+}
+
+// DECISION: D264
+#[test]
+fn a_commit_whose_just_files_differ_from_the_configuration_is_refused() {
+    let (_temp, root) = initialized();
+    git(&root, &["switch", "-qc", "feature/RIG-1-drift"]);
+    describe_state(&root, "A test VAC.");
+    configure(&root, "commands", INSTALL);
+    refused(&root, PROJECT);
+    synchronize(&root);
+    let accepted = guarded(&root);
+    assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+    fs::write(
+        root.join(JOBS),
+        read(&root, JOBS) + "\nby-hand:\n    @true\n",
+    )
+    .unwrap();
+    refused(&root, JOBS);
+}
+
 // DECISION: D263
 #[test]
 fn the_installer_recipe_runs_without_an_installed_runtime() {
@@ -87,7 +119,7 @@ fn the_installer_recipe_runs_without_an_installed_runtime() {
     edit_yaml(&root.join(".agentrig/git.yaml"), |git: &mut Mapping| {
         git.insert("install".into(), "install-note9".into());
     });
-    synchronized(&root);
+    synchronize(&root);
     fs::remove_dir_all(root.join(".agentrig/bin")).unwrap();
     let installed = just(&root, &["install-note9"]);
     assert_eq!(installed.stdout, "installed\n", "{}", installed.output());

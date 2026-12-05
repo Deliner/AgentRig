@@ -53,6 +53,8 @@ fn guard_commit(root: &Path, args: &[String]) -> Result<i32> {
     let context = load(root)?;
     // DECISION: D250
     match change_delivery::guard_commit(&context)? {
+        // DECISION: D264
+        change_delivery::Guarded::Exited(0) => project_setup::guard_generated(&context, load),
         change_delivery::Guarded::Exited(code) => Ok(code),
         change_delivery::Guarded::Unapproved(reasons) => {
             let proposed = named_skills::proposal(&context.protection_skill());

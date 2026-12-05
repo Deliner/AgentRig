@@ -3,7 +3,9 @@ use crate::project_setup::bundle::{self, Justfile};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
+use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result};
+use std::path::Path;
 
 pub fn sync(context: &Context) -> Result<i32> {
     let stale = stale(context, bundle::justfiles(&context.config)?)?;
@@ -16,6 +18,24 @@ pub fn sync(context: &Context) -> Result<i32> {
         console::stdout(format!("updated {}", file.path));
     }
     Ok(0)
+}
+// DECISION: D264
+pub fn guard(context: &Context, load: fn(&Path) -> Result<Context>) -> Result<i32> {
+    let export = Repository::require(&context.root, "commit guard")?.export_index()?;
+    let staged = load(export.path())?;
+    let drifted: Vec<String> = stale(&staged, bundle::justfiles(&staged.config)?)?
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    let matching = drifted.is_empty();
+    if matching {
+        return Ok(0);
+    }
+    let paths = drifted.join(", ");
+    console::stderr(format!(
+        "AgentRig refused this commit: staged {paths} differs from what the staged configuration generates; run `just sync` and stage the result"
+    ));
+    Ok(1)
 }
 fn stale(context: &Context, generated: Vec<Justfile>) -> Result<Vec<Justfile>> {
     let mut stale = Vec::new();

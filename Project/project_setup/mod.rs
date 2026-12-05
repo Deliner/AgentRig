@@ -8,4 +8,4 @@ mod tests;
 pub use bundle::runtime_add;
 pub use initialization::init;
 pub use inspection::{config_check, doctor};
-pub use synchronization::sync;
+pub use synchronization::{guard as guard_generated, sync};

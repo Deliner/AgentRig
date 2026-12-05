@@ -1,6 +1,6 @@
 // DECISION: D213
 use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, edit_yaml, git, invoke};
+use crate::shared::testing::tests::{configure, edit_yaml, git, invoke, synchronize};
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::{fs, path::Path};
@@ -15,6 +15,7 @@ fn a_change_of_enforcement_commits_only_with_the_content_the_user_approved() {
     let (_temp, root) = installed();
     start(&root, "enforcement");
     configure(&root, "commands", ADDED);
+    synchronize(&root);
     let unapproved = committed(&root, "unapproved");
     assert_eq!(unapproved.code, Some(1), "{}", unapproved.output());
     let skill = root.join(".agentrig/skills/propose-protected-change/SKILL.md");
@@ -121,6 +122,8 @@ fn approve_applies_a_valid_proposal_and_restores_the_files_after_an_invalid_one(
     assert_ne!(inode(), before.metadata().unwrap().ino());
     assert_eq!(mode(), permissions);
     assert!(!root.join(PROPOSAL).exists());
+    synchronize(&root);
+    assert_eq!(invoke(&root, &["approve"]).code, Some(0));
     let accepted = committed(&root, "proposed");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
@@ -173,6 +176,7 @@ fn a_change_of_check_settings_commits_only_with_the_users_approval() {
     });
     fs::write(root.join("differences.yaml"), "- reason: listed\n").unwrap();
     configure(&root, "hooks", "protected: [differences.yaml]\n");
+    synchronize(&root);
     git(&root, &["add", "."]);
     let unhooked = ["-c", "core.hooksPath=/dev/null"];
     git(&root, &[&unhooked[..], &["commit", "-qm", "base"]].concat());
