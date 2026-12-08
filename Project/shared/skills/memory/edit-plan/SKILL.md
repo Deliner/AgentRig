@@ -25,7 +25,7 @@ execute a selected set authorizes all ready cards without repeated permission.
 Interruption or context reset does not cancel unfinished authorized work.
 
 A card enters Plan ready: without Open and with at least one scenario for each
-criterion, under it or in its scenarios.md; the memory check refuses an unready
+criterion, under it or in its scenarios.md; the ledger check refuses an unready
 card when it enters. Before the move, start a new subagent and give it only the
 card with its scenarios.md, the North Star and the glossary of the memory
 directory, with this task, kept verbatim:
@@ -75,6 +75,6 @@ configured prefix followed by KEY-N-name; the session start names it. An empty
 Plan is valid.
 
 Never reuse or renumber a card. Update relative links into a moved card and
-current application links; run `just check --only memory` after a move. Use
+current application links; run `just check --only ledger` after a move. Use
 edit-backlog for out-of-scope ideas, save only agreed drafts and resume
 authorized work. Use execute-plan-feature for verification and integration.

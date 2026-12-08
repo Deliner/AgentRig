@@ -45,21 +45,6 @@ impl Guidance<'_> {
     }
 }
 pub const UNNAMED_SKILL: &str = "the repair skill named by config_skill in .agentrig/project.yaml, by default .agentrig/skills/repair/SKILL.md";
-fn repair_skill<'a>(config: &'a Value, command: &str) -> Option<&'a str> {
-    let memory = command == "memory-check";
-    let check_skill = config
-        .get("checks")
-        .and_then(Value::as_array)
-        .and_then(|checks| {
-            checks
-                .iter()
-                .find(|check| memory && check.get("kind").and_then(Value::as_str) == Some("memory"))
-        })
-        .and_then(|check| check.get("skill"));
-    check_skill
-        .or_else(|| config.get("config_skill"))
-        .and_then(Value::as_str)
-}
 pub(super) fn configured(root: &Path) -> Option<Value> {
     let path = root.join(".agentrig/project.yaml");
     crate::shared::strict_yaml::read::<Value, _>(&path, |path| {
@@ -94,16 +79,11 @@ pub fn skills_directory(root: &Path) -> PathBuf {
         &configured
     })
 }
-pub(super) fn repair(
-    root: &Path,
-    config: &Value,
-    command: &str,
-    agent: Option<Agent>,
-) -> Option<String> {
-    let skill = repair_skill(config, command)?;
+pub(super) fn repair(root: &Path, config: &Value, agent: Option<Agent>) -> Option<String> {
+    let skill = config.get("config_skill").and_then(Value::as_str)?;
     Some(through(root, Some(config), agent).skill(skill))
 }
 // DECISION: D188
 pub fn config_skill(root: &Path, agent: Option<Agent>) -> Option<String> {
-    repair(root, &configured(root)?, "config-check", agent)
+    repair(root, &configured(root)?, agent)
 }

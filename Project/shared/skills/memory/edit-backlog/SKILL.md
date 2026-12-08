@@ -152,7 +152,7 @@ as KEY-N.md, or as the directory KEY-N/ holding KEY-N.md and only assets/,
 results/ and scenarios.md, with the first line `# KEY-N — title`. N is one above
 the highest number in Backlog/, Plan/ and Archive/; never renumber other cards.
 Save the approved body with only necessary identity/navigation metadata. Use
-the existing memory check and report failed saves.
+the existing ledger check and report failed saves.
 Ordinary editing needs no just write. Do not copy secrets or transcripts.
 
 Backlog order is not priority or authorization. Existing saved ideas are not

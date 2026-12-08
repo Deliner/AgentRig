@@ -83,7 +83,7 @@ I001:
   target: tests::doubles
 ```
 
-Run `just check --only memory` to validate the link and discover the exact test target. Run `just check` to execute
+Run `just check --only ledger` to validate the link and discover the exact test target. Run `just check` to execute
 the test. Discovery alone does not verify the predicate.
 
 `cargo run --example measure -- --worker ABSOLUTE_AGENTRIG > REPORT.md` measures first and repeated process latency

@@ -9,8 +9,8 @@
 - id: lint
   kind: lint
   skill: .agentrig/skills/repair/SKILL.md
-- id: memory
-  kind: memory
+- id: ledger
+  kind: ledger
   skill: .agentrig/skills/repair/SKILL.md
 - id: tools
   kind: tools

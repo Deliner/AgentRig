@@ -408,7 +408,7 @@ fn checks(options: &Options<'_>, skill_root: &str) -> Vec<Check> {
     };
     let mut checks = vec![
         check("lint", CheckKind::Lint, skill("repair")),
-        check("memory", CheckKind::Memory, skill("repair")),
+        check("ledger", CheckKind::Ledger, skill("repair")),
         check("tools", CheckKind::Tools, skill("develop-tools")),
     ];
     let rust_project = options["language"] == "rust";

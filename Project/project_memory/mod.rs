@@ -42,9 +42,6 @@ use std::{
 
 type Applications = HashMap<String, HashSet<PathBuf>>;
 
-pub fn check(context: &Context) -> Result<i32> {
-    check_with_history(context, &context.root, None)
-}
 pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>) -> Result<i32> {
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let mut sources = Sources::default();

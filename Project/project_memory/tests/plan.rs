@@ -1,10 +1,9 @@
 // DECISION: D012
 // DECISION: D242
-use super::consumer::{accepts, card, consumer, rejects};
+use super::consumer::{LEDGER as CHECK, accepts, card, consumer, rejects};
 
 type Card = (&'static str, &'static str);
 
-const CHECK: &[&str] = &["memory-check"];
 const CONTRACT: [(&[Card], Option<&str>); 9] = [
     (&[], None),
     (&[("notes/Plan/RIG-1.md", "")], None),

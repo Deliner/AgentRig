@@ -164,7 +164,7 @@ fn diagnostics_distinguish_missing_corrupt_unknown_and_invalid_configuration() {
         ),
         (
             "checks.yaml",
-            Some("- id: x\n  kind: memory\n  skill: none.md\n"),
+            Some("- id: x\n  kind: ledger\n  skill: none.md\n"),
             ".agentrig/checks.yaml: checks.x.skill",
         ),
         (

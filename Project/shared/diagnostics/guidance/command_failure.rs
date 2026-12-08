@@ -10,7 +10,7 @@ pub fn failure(error: &anyhow::Error) -> String {
         rerun,
     } = invocation();
     let skill = configured(&root)
-        .and_then(|config| repair(&root, &config, &command, Agent::calling()))
+        .and_then(|config| repair(&root, &config, Agent::calling()))
         .unwrap_or_else(|| UNNAMED_SKILL.to_owned());
     Guidance {
         level: "ERROR",

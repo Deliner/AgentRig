@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 pub enum CheckKind {
     Command,
     Lint,
-    Memory,
+    // DECISION: D278
+    Ledger,
     Tools,
 }
 #[derive(Deserialize, Serialize)]

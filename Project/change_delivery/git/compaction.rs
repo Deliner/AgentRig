@@ -8,6 +8,7 @@ const RECORD: &str = "compaction";
 // DECISION: D277
 const INSTRUCTION: &str = concat!(
     include_str!("compaction.txt"),
+    " ",
     include_str!("../../shared/mods/self-compact/summary-rule.txt")
 );
 

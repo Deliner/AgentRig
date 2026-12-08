@@ -46,7 +46,7 @@ fn run_check(context: &Context, source: CheckRun<'_>, check: &Check, rerun: &str
             });
             reporting::check(location, &context.caller, rerun, clippy)
         }
-        CheckKind::Memory => {
+        CheckKind::Ledger => {
             crate::project_memory::check_with_history(context, source.root, source.revision)
         }
         CheckKind::Tools => {

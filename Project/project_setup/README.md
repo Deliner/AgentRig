@@ -40,7 +40,7 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 | `report` | Summarize command timing, latest check evidence and repeated failures. |
 | `lint` / `lint-config-check` / `lint-rules` | Lint (`--warnings`; exit 1 findings, 2 settings), check, list rules. |
 | `check [--staged \| --revision REV] [--only ID]` | Run the [gate](../change_delivery/gate/README.md). |
-| `memory-check` / `resume` | Check memory and its links; return State, Plan, Git and check freshness as JSON. |
+| `resume` | Return State, Plan, Git and check freshness as JSON. |
 | `feature-start NAME` / `feature-merge` | Create or integrate a feature branch; merge keeps the branch. |
 | `jobs`, `job-start`, `job-status`, `job-logs`, `job-stop`, `job-cleanup` | Manage owned background runs. |
 | `hook --agent NAME` | Read an agent event as JSON on stdin and emit guidance or denial. |
@@ -61,7 +61,7 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
   `writes` (project, absolute or `~/` paths) a command writes only those and `$TMPDIR`; else an agent's run writes no
   `shell` route's paths unless `mkdir`, `cp`, `mv`, `rm`, `touch` or `chmod` names them, the caller names Git or the
   command sets `own_sandboxes`. Rig `read`, `write`, `build` and `test` run these entries; other names are project's.
-- `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `memory`, `tools`), command, `include`, `skill`, `warning`
+- `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `ledger`, `tools`), command, `include`, `skill`, `warning`
   and [`affected`](../change_delivery/gate/README.md).
 - `tools.yaml`: `recognize` globs besides shebang or executable files, `locations`, `entries` outside the catalog and
   `removed` tools (`purpose`, `reason`, `path`, `revision`); before merge `tools` reports misplaced or stale ones.

@@ -172,7 +172,7 @@ fn skip_reason(
     let applies = included(check, files)?.next().is_some();
     let merge_check = match check.kind {
         CheckKind::Tools => true,
-        CheckKind::Command | CheckKind::Lint | CheckKind::Memory => false,
+        CheckKind::Command | CheckKind::Lint | CheckKind::Ledger => false,
     };
     let commit_of_merge_check = options.staged && merge_check;
     Ok(match (applies, commit_of_merge_check) {

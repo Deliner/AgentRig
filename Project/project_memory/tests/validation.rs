@@ -5,7 +5,7 @@
 // DECISION: D007
 // DECISION: D002
 use super::consumer::{
-    accepts, append, committed, consumer, decision, detail, edit, record, rejects,
+    LEDGER, accepts, append, committed, consumer, decision, detail, edit, record, rejects,
 };
 use crate::shared::testing::tests::{commit_identity, git, invoke, repository, snapshot};
 use serde_json::Value;
@@ -31,7 +31,7 @@ fn a_new_decision_has_three_sections_while_a_committed_one_keeps_the_prior_five(
     let source = "// DECISION: D001\nfn example() {}";
     fs::write(root.join("src/lib.rs"), source).unwrap();
     fs::write(root.join("notes/Decisions/001.md"), detail("D001", &PRIOR)).unwrap();
-    rejects(&root, &["memory-check"], &layout("001"));
+    rejects(&root, LEDGER, &layout("001"));
     git(&root, &["init", "-q"]);
     commit_identity(&root);
     git(&root, &["add", "."]);
@@ -42,7 +42,7 @@ fn a_new_decision_has_three_sections_while_a_committed_one_keeps_the_prior_five(
     let second = root.join("notes/Decisions/002.md");
     fs::write(&second, detail("D002", &PRIOR)).unwrap();
     git(&root, &["add", "."]);
-    rejects(&root, &["memory-check"], &layout("002"));
+    rejects(&root, LEDGER, &layout("002"));
     rejects(&root, &["check", "--staged"], &layout("002"));
     fs::write(&second, detail("D002", &CURRENT)).unwrap();
     git(&root, &["add", "."]);
@@ -75,11 +75,11 @@ fn rust_decision_markers_are_comments() {
     record(&root, "src/lib.rs");
     let source = root.join("src/lib.rs");
     fs::write(&source, "const TEXT: &str = \"// DECISION: D001\";").unwrap();
-    rejects(&root, &["memory-check"], "marker absent");
+    rejects(&root, LEDGER, "marker absent");
     fs::write(&source, "// DECISION: D001\nfn example() {}").unwrap();
     accepts(&root);
     fs::remove_file(&source).unwrap();
-    rejects(&root, &["memory-check"], "missing or escaping memory link");
+    rejects(&root, LEDGER, "missing or escaping memory link");
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn malformed_linked_sources_fail_at_the_first_link() {
         fs::write(root.join(name), "fn broken( {\n").unwrap();
     }
     let first = format!("malformed source {}", root.join("src/zeta.rs").display());
-    rejects(&root, &["memory-check"], &first);
+    rejects(&root, LEDGER, &first);
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn source_references_name_recorded_entries() {
     for (kind, identifier) in [("DECISION", "D404"), ("INVARIANT", "I404")] {
         fs::write(&source, format!("# {kind}: {identifier}\nvalue = 1\n")).unwrap();
         let diagnostic = format!("src/lib.py: {identifier} is not a recorded");
-        rejects(&root, &["memory-check"], &diagnostic);
+        rejects(&root, LEDGER, &diagnostic);
     }
     fs::write(&source, "value = 1\n").unwrap();
     fs::write(root.join("src/lib.cpython-313.pyc"), b"\xf3\r\r\n").unwrap();
@@ -125,7 +125,7 @@ fn a_decision_marker_counts_only_in_a_file_its_decision_links() {
     .unwrap();
     let lifted = "fn read() -> u8 {\n    // DECISION: D001\n    \"1\".parse().unwrap()\n}\n";
     fs::write(root.join("src/other.rs"), lifted).unwrap();
-    rejects(&root, &["memory-check"], "D001 in src/other.rs");
+    rejects(&root, LEDGER, "D001 in src/other.rs");
     let linked = "[code](../src/lib.rs), [parse](../src/other.rs)";
     edit(
         &root.join("notes/Decisions.md"),
@@ -145,7 +145,7 @@ fn a_decision_lists_each_exception_and_each_listed_exception_exists() {
         "fn read() -> u8 {\n    // DECISION: D001 panic-path\n    \"1\".parse().unwrap()\n}\n";
     fs::write(&source, excepted).unwrap();
     let unlisted = "remove the exception: D001 panic-path in src/lib.rs";
-    rejects(&root, &["memory-check"], unlisted);
+    rejects(&root, LEDGER, unlisted);
     let listed = "[exception panic-path](../src/lib.rs)";
     edit(
         &root.join("notes/Decisions.md"),
@@ -155,7 +155,7 @@ fn a_decision_lists_each_exception_and_each_listed_exception_exists() {
     accepts(&root);
     fs::write(&source, "// DECISION: D001\nfn read() -> u8 {\n    1\n}\n").unwrap();
     let absent = "restore the exception: D001 panic-path in src/lib.rs";
-    rejects(&root, &["memory-check"], absent);
+    rejects(&root, LEDGER, absent);
 }
 
 // DECISION: D219
@@ -170,7 +170,7 @@ fn an_exception_counts_in_a_trailing_comment_and_not_in_a_string() {
     let trailing = "// DECISION: D001\nfn read() -> u8 {\n    \"1\".parse().unwrap() // DECISION: D001 panic-path\n}\n";
     fs::write(&source, trailing).unwrap();
     let unlisted = "remove the exception: D001 panic-path in src/lib.rs";
-    rejects(&root, &["memory-check"], unlisted);
+    rejects(&root, LEDGER, unlisted);
 }
 
 // INVARIANT: I003
@@ -182,7 +182,7 @@ fn committed_decisions_checked_against_staged_memory() {
     let listed = fs::read_to_string(&index).unwrap();
     fs::write(&index, listed.replace("| Choice |", "| Changed |")).unwrap();
     let identity = "committed decision identity cannot change";
-    rejects(&root, &["memory-check"], identity);
+    rejects(&root, LEDGER, identity);
     fs::rename(root.join("src/lib.rs"), root.join("src/moved.rs")).unwrap();
     fs::write(&index, listed.replace("src/lib.rs", "src/moved.rs")).unwrap();
     accepts(&root);
@@ -196,11 +196,7 @@ fn committed_decisions_checked_against_staged_memory() {
     let staged = "committed decision detail cannot change";
     rejects(&root, &["check", "--staged"], staged);
     fs::write(&index, listed.replace(&decision("src/lib.rs"), "")).unwrap();
-    rejects(
-        &root,
-        &["memory-check"],
-        "committed decision cannot be removed",
-    );
+    rejects(&root, LEDGER, "committed decision cannot be removed");
 }
 
 // INVARIANT: I001
@@ -212,7 +208,7 @@ fn decision_source_markers() {
         record(&root, &name);
         let source = root.join(&name);
         fs::write(&source, code).unwrap();
-        rejects(&root, &["memory-check"], "marker absent");
+        rejects(&root, LEDGER, "marker absent");
         fs::write(&source, format!("{marker} DECISION: D001\n{code}")).unwrap();
         accepts(&root);
     }
@@ -226,7 +222,7 @@ fn repository_layout_and_detail_contract() {
     let (_temp, root) = consumer();
     let detail = root.join("notes/Decisions/001.md");
     fs::write(&detail, "# Unindexed").unwrap();
-    rejects(&root, &["memory-check"], "unindexed detail");
+    rejects(&root, LEDGER, "unindexed detail");
     fs::remove_file(&detail).unwrap();
     accepts(&root);
 }
@@ -258,8 +254,7 @@ fn committed_decisions_are_preserved_in_worktree_and_gate() {
     for (path, content, diagnostic) in changes {
         let original = fs::read_to_string(path).unwrap();
         fs::write(path, content).unwrap();
-        rejects(&root, &["memory-check"], diagnostic);
-        rejects(&root, &["check", "--only", "memory"], diagnostic);
+        rejects(&root, LEDGER, diagnostic);
         fs::write(path, original).unwrap();
         accepts(&root);
     }
@@ -281,5 +276,5 @@ fn committed_decisions_follow_a_relocated_memory() {
         "| Changed |",
     );
     let identity = "committed decision identity cannot change";
-    rejects(&root, &["memory-check"], identity);
+    rejects(&root, LEDGER, identity);
 }

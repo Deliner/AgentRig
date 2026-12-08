@@ -1,4 +1,5 @@
 // DECISION: D238
+use super::consumer::LEDGER;
 use crate::shared::testing::tests::{
     Run, commit_identity, configure, git, invoke, python_path, run, runtime,
 };
@@ -105,15 +106,12 @@ fn write(root: &Path, runner: &Runner, tests: &str) {
     crate::shared::testing::tests::write(root, runner.file, tests);
 }
 
-fn memory_check(root: &Path) -> Run {
-    run(
-        runtime(root, &["memory-check"]).env("PATH", python_path()),
-        "",
-    )
+fn ledger_check(root: &Path) -> Run {
+    run(runtime(root, LEDGER).env("PATH", python_path()), "")
 }
 
 fn rejected(root: &Path, expected: &str) {
-    let checked = memory_check(root);
+    let checked = ledger_check(root);
     assert_eq!(checked.code, Some(2), "{expected}: {}", checked.output());
     assert!(
         checked.stderr.contains(expected),
@@ -127,7 +125,7 @@ fn rejected(root: &Path, expected: &str) {
 fn invariant_oracle_must_name_a_discovered_test_carrying_its_marker() {
     for runner in [&PYTEST, &CARGO] {
         let (_temp, root) = project(runner, runner.valid);
-        let checked = memory_check(&root);
+        let checked = ledger_check(&root);
         assert_eq!(checked.code, Some(0), "{}", checked.output());
         let unmarked = runner.valid.replace(runner.marker, "");
         for misbound in runner.misbound {
@@ -163,11 +161,11 @@ fn fork(root: &Path) {
 fn an_edit_outside_the_linked_test_since_the_fork_keeps_the_invariant() {
     let (_temp, root) = project(&PYTEST, PYTEST.valid);
     fork(&root);
-    let unchanged = memory_check(&root);
+    let unchanged = ledger_check(&root);
     assert_eq!(unchanged.code, Some(0), "{}", unchanged.output());
     let other = format!("{}\ndef test_other():\n    pass\n", PYTEST.valid);
     write(&root, &PYTEST, &other);
-    let edited = memory_check(&root);
+    let edited = ledger_check(&root);
     assert_eq!(edited.code, Some(0), "{}", edited.output());
 }
 
@@ -199,7 +197,7 @@ fn an_invariant_change_since_the_fork_needs_a_new_decision_that_names_it() {
     let sections = sections.map(|heading| format!("## {heading}\n\nText.\n"));
     let decision = format!("# D001\n\n{}", sections.join("\n"));
     fs::write(root.join("Ledger/Decisions/001.md"), decision).unwrap();
-    let checked = memory_check(&root);
+    let checked = ledger_check(&root);
     assert_eq!(checked.code, Some(0), "{}", checked.output());
 }
 
@@ -218,7 +216,7 @@ fn pytest_oracle_rejects_a_repeated_name_and_accepts_parametrized_markers() {
     ] {
         let tests = parametrized.replace(PYTEST.marker, &marked);
         write(&root, &PYTEST, &format!("import pytest\n{tests}"));
-        let checked = memory_check(&root);
+        let checked = ledger_check(&root);
         assert_eq!(checked.code, Some(0), "{tests}: {}", checked.output());
     }
 }

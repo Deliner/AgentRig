@@ -158,7 +158,7 @@ fn interactive_selects_layout_and_checks() {
     let root = temp.path().canonicalize().unwrap();
     let mut answers = answered();
     answers[2] = "wizard rig";
-    answers[7] = "lint,memory";
+    answers[7] = "lint,ledger";
     answers[8] = "yes";
     let result = interactive(&root, &root, &answers);
     assert_eq!(result.code, Some(0), "{}", result.output());
@@ -172,7 +172,9 @@ fn interactive_selects_layout_and_checks() {
     assert_eq!(text(&paths["memory"]), "Ledger");
     let checks = yaml(&root.join(".agentrig/checks.yaml"));
     let selected = names(&checks, |check| text(&check["id"]));
-    assert_eq!(selected, BTreeSet::from(["lint".into(), "memory".into()]));
+    assert_eq!(selected, BTreeSet::from(["lint".into(), "ledger".into()]));
+    let kinds = names(&checks, |check| text(&check["kind"]));
+    assert_eq!(kinds, selected);
     assert!(root.join(".claude/settings.json").is_file());
     assert!(!root.join(".mcp.json").exists());
     installed(&root.join("wizard rig/bin/agentrig"), &root);

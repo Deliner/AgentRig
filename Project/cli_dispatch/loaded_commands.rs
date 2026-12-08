@@ -31,7 +31,6 @@ pub(super) fn configured_command(
         Configured::ProposePin => change_delivery::propose_pin(context, &args[0]),
         Configured::Master => change_delivery::switch_mode(context, Mode::Master),
         Configured::Slave => change_delivery::switch_mode(context, Mode::Slave),
-        Configured::MemoryCheck => project_memory::check(context),
         Configured::Resume => {
             project_memory::resume(context)?;
             Ok(0)
