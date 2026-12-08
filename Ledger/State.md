@@ -2,26 +2,25 @@
 
 ## Focus
 
-RIG-107: a misspelled or renamed grammar node or field name stops the gate (D279). Selected set: RIG-107, RIG-229,
-RIG-214, RIG-218, in that order.
+RIG-107 is delivered; pin its runtime. Selected set after it: RIG-229, RIG-214, RIG-218, in that order.
 
 ## Workspace
 
 Branch: feature/RIG-107-grammar-names
-Revision: 91934a8
+Revision: 0f04d30
 
 ## Progress
 
-Names are checked types made by `node!` and `field!`; the card is archived with its acceptance in this VAC.
+`just propose-pin HEAD` installed and pinned 0f04d30.
 
 ## Verification
 
-`just test` and `just lint` passed; temporary typos and a dropped grammar name were refused with their places.
+The branch gate of `propose-pin` passed on 0f04d30.
 
 ## Blockers
 
-The commit waits for the user's `! just approve` of `.agentrig/lint.yaml`: two crate roots and three external names.
+None.
 
 ## Next action
 
-After approval: commit, `just propose-pin HEAD`, commit the pin, `just feature-merge`, then RIG-229.
+`just feature-merge`, then RIG-229.
