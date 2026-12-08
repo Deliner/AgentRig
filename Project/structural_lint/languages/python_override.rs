@@ -2,6 +2,7 @@ use crate::shared::source_parsers;
 use crate::structural_lint::source_reading::{
     Code, Imported, Project, PythonImport, Source, descendants, text,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D229
@@ -11,14 +12,14 @@ const CHAIN_DEPTH: usize = 8;
 pub fn foreign_override(method: Node<'_>, source: Code<'_>, project: &dyn Project) -> bool {
     let Some(decorated) = method
         .parent()
-        .filter(|parent| parent.kind() == "decorated_definition")
+        .filter(|parent| parent.node_name() == node!(python "decorated_definition"))
     else {
         return false;
     };
     let Some(class) = owning_class(decorated) else {
         return false;
     };
-    let Some(name) = method.child_by_field_name("name") else {
+    let Some(name) = method.field(field!(python "name")) else {
         return false;
     };
     let file = File {
@@ -27,7 +28,7 @@ pub fn foreign_override(method: Node<'_>, source: Code<'_>, project: &dyn Projec
     };
     let marked = decorated
         .named_children(&mut decorated.walk())
-        .filter(|child| child.kind() == "decorator")
+        .filter(|child| child.node_name() == node!(python "decorator"))
         .any(|decorator| file.marks_override(decorator));
     let chain = Chain {
         project,
@@ -39,11 +40,11 @@ fn owning_class(decorated: Node<'_>) -> Option<Node<'_>> {
     let class = decorated
         .parent()?
         .parent()
-        .filter(|class| class.kind() == "class_definition")?;
+        .filter(|class| class.node_name() == node!(python "class_definition"))?;
     let holder = class.parent()?;
-    let wrapped = holder.kind() == "decorated_definition";
+    let wrapped = holder.node_name() == node!(python "decorated_definition");
     let outer = if wrapped { holder.parent()? } else { holder };
-    (outer.kind() == "module").then_some(class)
+    (outer.node_name() == node!(python "module")).then_some(class)
 }
 fn module_root(node: Node<'_>) -> Node<'_> {
     let mut root = node;
@@ -53,19 +54,19 @@ fn module_root(node: Node<'_>) -> Node<'_> {
     root
 }
 fn declares(class: Node<'_>, method: &str, code: Code<'_>) -> bool {
-    let Some(body) = class.child_by_field_name("body") else {
+    let Some(body) = class.field(field!(python "body")) else {
         return false;
     };
     body.named_children(&mut body.walk()).any(|item| {
-        let decorated = item.kind() == "decorated_definition";
+        let decorated = item.node_name() == node!(python "decorated_definition");
         let definition = if decorated {
-            item.child_by_field_name("definition")
+            item.field(field!(python "definition"))
         } else {
             Some(item)
         };
         definition
-            .filter(|definition| definition.kind() == "function_definition")
-            .and_then(|function| function.child_by_field_name("name"))
+            .filter(|definition| definition.node_name() == node!(python "function_definition"))
+            .and_then(|function| function.field(field!(python "name")))
             .is_some_and(|name| text(name, code) == method)
     })
 }
@@ -79,8 +80,10 @@ fn module_nodes(module: Node<'_>) -> Vec<Node<'_>> {
     while let Some(node) = pending.pop() {
         for child in node.named_children(&mut node.walk()) {
             let transparent = !matches!(
-                child.kind(),
-                "function_definition" | "class_definition" | "decorated_definition"
+                child.node_name(),
+                node!(python "function_definition")
+                    | node!(python "class_definition")
+                    | node!(python "decorated_definition")
             );
             if transparent {
                 pending.push(child);
@@ -167,37 +170,43 @@ impl<'t> File<'t, '_> {
     fn star_import(self) -> bool {
         module_nodes(self.module)
             .iter()
-            .any(|node| node.kind() == "wildcard_import")
+            .any(|node| node.node_name() == node!(python "wildcard_import"))
     }
     fn bound(self, node: Node<'t>, name: &str) -> Option<Bound<'t>> {
         let named = |field| {
-            node.child_by_field_name(field)
+            node.field(field)
                 .is_some_and(|written| text(written, self.code) == name)
         };
-        match node.kind() {
-            "import_statement" => self.imported_module(node, name),
-            "import_from_statement" => self.imported_name(node, name),
-            "decorated_definition" => self.bound(node.child_by_field_name("definition")?, name),
-            "class_definition" => named("name").then_some(Bound::Class(node)),
-            "function_definition" => named("name").then_some(Bound::Other),
-            "assignment" => self.assigned(node, name).then_some(Bound::Other),
+        match node.node_name() {
+            node!(python "import_statement") => self.imported_module(node, name),
+            node!(python "import_from_statement") => self.imported_name(node, name),
+            node!(python "decorated_definition") => {
+                self.bound(node.field(field!(python "definition"))?, name)
+            }
+            node!(python "class_definition") => {
+                named(field!(python "name")).then_some(Bound::Class(node))
+            }
+            node!(python "function_definition") => {
+                named(field!(python "name")).then_some(Bound::Other)
+            }
+            node!(python "assignment") => self.assigned(node, name).then_some(Bound::Other),
             _ => None,
         }
     }
     fn assigned(self, assignment: Node<'_>, name: &str) -> bool {
-        assignment.child_by_field_name("left").is_some_and(|left| {
-            descendants(left)
-                .iter()
-                .any(|part| part.kind() == "identifier" && text(*part, self.code) == name)
+        assignment.field(field!(python "left")).is_some_and(|left| {
+            descendants(left).iter().any(|part| {
+                part.node_name() == node!(python "identifier") && text(*part, self.code) == name
+            })
         })
     }
     fn entry(self, item: Node<'_>) -> Option<Entry> {
-        match item.kind() {
-            "aliased_import" => Some(Entry {
-                path: text(item.child_by_field_name("name")?, self.code).to_owned(),
-                alias: Some(text(item.child_by_field_name("alias")?, self.code).to_owned()),
+        match item.node_name() {
+            node!(python "aliased_import") => Some(Entry {
+                path: text(item.field(field!(python "name"))?, self.code).to_owned(),
+                alias: Some(text(item.field(field!(python "alias"))?, self.code).to_owned()),
             }),
-            "dotted_name" => Some(Entry {
+            node!(python "dotted_name") => Some(Entry {
                 path: text(item, self.code).to_owned(),
                 alias: None,
             }),
@@ -205,7 +214,8 @@ impl<'t> File<'t, '_> {
         }
     }
     fn imported_module(self, node: Node<'_>, name: &str) -> Option<Bound<'t>> {
-        node.children_by_field_name("name", &mut node.walk())
+        node.fields(field!(python "name"))
+            .into_iter()
             .filter_map(|item| self.entry(item))
             .find_map(|entry| {
                 let module = match &entry.alias {
@@ -217,8 +227,9 @@ impl<'t> File<'t, '_> {
             })
     }
     fn imported_name(self, node: Node<'_>, name: &str) -> Option<Bound<'t>> {
-        let module = text(node.child_by_field_name("module_name")?, self.code);
-        node.children_by_field_name("name", &mut node.walk())
+        let module = text(node.field(field!(python "module_name"))?, self.code);
+        node.fields(field!(python "name"))
+            .into_iter()
             .filter_map(|item| self.entry(item))
             .find_map(|entry| {
                 let bound = entry.alias.as_deref().unwrap_or(&entry.path);
@@ -244,21 +255,21 @@ struct Chain<'p> {
 }
 impl Chain<'_> {
     fn bases_foreign(&self, file: File<'_, '_>, class: Node<'_>, depth: usize) -> bool {
-        let Some(list) = class.child_by_field_name("superclasses") else {
+        let Some(list) = class.field(field!(python "superclasses")) else {
             return true;
         };
         list.named_children(&mut list.walk())
-            .filter(|base| !base.is_extra() && base.kind() != "keyword_argument")
+            .filter(|base| !base.is_extra() && base.node_name() != node!(python "keyword_argument"))
             .all(|base| self.base_foreign(file, base, depth))
     }
     fn base_foreign(&self, file: File<'_, '_>, base: Node<'_>, depth: usize) -> bool {
-        match base.kind() {
-            "identifier" => {
+        match base.node_name() {
+            node!(python "identifier") => {
                 self.named_foreign(file, text(base, file.code), Unbound::Builtin, depth)
             }
-            "attribute" => self.attribute_foreign(file, base, depth),
-            "subscript" => base
-                .child_by_field_name("value")
+            node!(python "attribute") => self.attribute_foreign(file, base, depth),
+            node!(python "subscript") => base
+                .field(field!(python "value"))
                 .is_some_and(|value| self.base_foreign(file, value, depth)),
             _ => false,
         }

@@ -1,0 +1,12 @@
+[package]
+name = "grammar-names"
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+tree-sitter = "0.26"
+name-macros = { path = "macros" }

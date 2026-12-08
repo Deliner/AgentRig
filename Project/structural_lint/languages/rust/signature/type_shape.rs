@@ -3,38 +3,39 @@ use crate::structural_lint::rule_identities::{Kind, Signature};
 use crate::structural_lint::source_reading::{
     Code, extern_member, in_test_context, text, trait_impl_member, type_name,
 };
+use grammar_names::{FieldName, NodeName, Syntax, field, node};
 use tree_sitter::Node;
 
 const SCALARS: &[&str] = &[
     "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32",
     "f64", "char",
 ];
-const CLIPPY_LOOKS_THROUGH: &[&str] = &[
-    "generic_type",
-    "type_arguments",
-    "reference_type",
-    "pointer_type",
-    "array_type",
-    "tuple_type",
-    "scoped_type_identifier",
-    "bracketed_type",
-    "qualified_type",
-    "parameter",
-    "parameters",
+const CLIPPY_LOOKS_THROUGH: &[NodeName] = &[
+    node!(rust "generic_type"),
+    node!(rust "type_arguments"),
+    node!(rust "reference_type"),
+    node!(rust "pointer_type"),
+    node!(rust "array_type"),
+    node!(rust "tuple_type"),
+    node!(rust "scoped_type_identifier"),
+    node!(rust "bracketed_type"),
+    node!(rust "qualified_type"),
+    node!(rust "parameter"),
+    node!(rust "parameters"),
 ];
 
 // DECISION: D156
 pub(super) fn alias(item: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let generic = item.child_by_field_name("type_parameters").is_some();
+    let generic = item.field(field!(rust "type_parameters")).is_some();
     let Some(aliased) = (!generic)
-        .then(|| item.child_by_field_name("type"))
+        .then(|| item.field(field!(rust "type")))
         .flatten()
     else {
         return;
     };
-    let primitive = match aliased.kind() {
-        "primitive_type" => SCALARS.contains(&text(aliased, source)),
-        "type_identifier" => text(aliased, source) == "String",
+    let primitive = match aliased.node_name() {
+        node!(rust "primitive_type") => SCALARS.contains(&text(aliased, source)),
+        node!(rust "type_identifier") => text(aliased, source) == "String",
         _ => false,
     };
     let allowed = !primitive || in_test_context(item, source);
@@ -51,7 +52,8 @@ pub(super) fn option(generic: Node<'_>, source: Code<'_>, output: &mut Vec<Measu
     let Some(argument) = option_argument(generic, source) else {
         return;
     };
-    let flag = argument.kind() == "primitive_type" && text(argument, source) == "bool";
+    let flag =
+        argument.node_name() == node!(rust "primitive_type") && text(argument, source) == "bool";
     let reported_elsewhere = clippy_checks(generic) || trait_sets_signature(generic);
     let nested = option_argument(argument, source).is_some()
         && !reported_elsewhere
@@ -66,7 +68,7 @@ pub(super) fn option(generic: Node<'_>, source: Code<'_>, output: &mut Vec<Measu
 fn option_argument<'a>(node: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
     let optional = type_name(node, source) == Some("Option");
     optional
-        .then(|| node.child_by_field_name("type_arguments"))
+        .then(|| node.field(field!(rust "type_arguments")))
         .flatten()
         .and_then(single_argument)
 }
@@ -78,10 +80,15 @@ fn option_argument_of_parent<'a>(node: Node<'a>, source: Code<'_>) -> Option<Nod
 fn clippy_checks(generic: Node<'_>) -> bool {
     let mut node = generic;
     while let Some(parent) = node.parent() {
-        match parent.kind() {
+        match parent.node_name() {
             kind if CLIPPY_LOOKS_THROUGH.contains(&kind) => node = parent,
-            "field_declaration" | "ordered_field_declaration_list" => return true,
-            "function_item" | "function_signature_item" | "const_item" | "static_item" => {
+            node!(rust "field_declaration") | node!(rust "ordered_field_declaration_list") => {
+                return true;
+            }
+            node!(rust "function_item")
+            | node!(rust "function_signature_item")
+            | node!(rust "const_item")
+            | node!(rust "static_item") => {
                 return checked_member(parent);
             }
             _ => return false,
@@ -96,21 +103,23 @@ fn checked_member(item: Node<'_>) -> bool {
 fn trait_sets_signature(generic: Node<'_>) -> bool {
     let mut node = generic;
     while let Some(parent) = node.parent() {
-        let Some(fields) = signature_fields(parent.kind()) else {
+        let Some(fields) = signature_fields(parent.node_name()) else {
             node = parent;
             continue;
         };
         let declared = fields
             .iter()
-            .any(|field| parent.child_by_field_name(field) == Some(node));
+            .any(|field| parent.field(*field) == Some(node));
         return declared && trait_impl_member(parent);
     }
     false
 }
-fn signature_fields(kind: &str) -> Option<&'static [&'static str]> {
+fn signature_fields(kind: NodeName) -> Option<&'static [FieldName]> {
     match kind {
-        "function_item" => Some(&["parameters", "return_type"]),
-        "const_item" => Some(&["type"]),
+        node!(rust "function_item") => {
+            Some(&[field!(rust "parameters"), field!(rust "return_type")])
+        }
+        node!(rust "const_item") => Some(&[field!(rust "type")]),
         _ => None,
     }
 }
@@ -119,7 +128,7 @@ fn push(node: Node<'_>, source: Code<'_>, kind: Signature, output: &mut Vec<Meas
         kind: Kind::Signature(kind),
         line: node.start_position().row + 1,
         symbol: node
-            .child_by_field_name("name")
+            .field(field!(rust "name"))
             .map_or_else(|| text(node, source), |name| text(name, source))
             .into(),
         actual: 1,
@@ -129,7 +138,7 @@ fn single_argument(arguments: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = arguments.walk();
     let types: Vec<_> = arguments
         .named_children(&mut cursor)
-        .filter(|argument| !argument.is_extra() && argument.kind() != "lifetime")
+        .filter(|argument| !argument.is_extra() && argument.node_name() != node!(rust "lifetime"))
         .collect();
     let [argument] = types.as_slice() else {
         return None;

@@ -1,0 +1,69 @@
+use std::path::{Path, PathBuf};
+
+const UNCHECKED: [&str; 8] = [
+    ".kind()",
+    "Node::kind",
+    "child_by_field_name",
+    "kind_id",
+    "grammar_name(",
+    "field_name_for",
+    "NodeName(",
+    "FieldName(",
+];
+const OWNERS: [&str; 3] = [
+    "shared/source_parsers/grammar_names",
+    "shared/source_parsers/tree-sitter-rust",
+    "shared/source_parsers/tests",
+];
+const IO_ERROR_KINDS: [&str; 4] = [
+    "command_runner/sandbox/mod.rs",
+    "command_runner/jobs/streams.rs",
+    "shared/fs_with_context/path_errors.rs",
+    "shared/fs_with_context/tests/mod.rs",
+];
+
+// DECISION: D279
+#[test]
+fn node_and_field_names_are_read_only_through_the_checked_types() {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = Vec::new();
+    for file in sources(project) {
+        let relative = file.strip_prefix(project).unwrap().to_str().unwrap();
+        let io_errors = IO_ERROR_KINDS.contains(&relative);
+        let text = std::fs::read_to_string(&file).unwrap();
+        for (index, line) in text.lines().enumerate() {
+            let around = UNCHECKED
+                .iter()
+                .filter(|form| !(io_errors && **form == ".kind()"))
+                .any(|form| line.contains(form));
+            if around {
+                found.push(format!("{relative}:{}: {}", index + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "read node and field names with node_name(), field() and fields(), written with node! and field!: {found:#?}"
+    );
+}
+
+fn sources(directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        let skipped = path.ends_with("target") || OWNERS.iter().any(|owner| path.ends_with(owner));
+        if skipped {
+            continue;
+        }
+        let nested = path.is_dir();
+        if nested {
+            found.extend(sources(&path));
+            continue;
+        }
+        let rust = path.extension().is_some_and(|extension| extension == "rs");
+        if rust {
+            found.push(path);
+        }
+    }
+    found
+}

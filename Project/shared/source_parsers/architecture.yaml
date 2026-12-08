@@ -4,4 +4,6 @@ files:
   decision_markers.rs: The exact decision and invariant reference format and the lint exceptions that name a rule
   parsing.rs: Grammar selection by extension and parsing
   secrets.rs: Recognition of hardcoded credential tokens and private keys in literals
-directories: {}
+directories:
+  tests: Refuse code that reads node or field names around the grammar-checked types
+  grammar_names: Give syntax tree node and field names types that only a grammar-checked spelling constructs

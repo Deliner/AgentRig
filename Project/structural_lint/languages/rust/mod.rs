@@ -19,6 +19,7 @@ use crate::structural_lint::rule_identities::{Kind, Measurement, Reference, Stru
 use crate::structural_lint::source_reading::{
     Code, Project, foreign_signature, in_debug_only_context, in_test_context, text,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 // DECISION: D017
 // DECISION: D037
@@ -32,32 +33,48 @@ pub fn inspect(node: Node<'_>, source: Code<'_>, context: Context<'_>, analysis:
     naming::inspect(node, source, output);
     test_code::inspect(node, source, output);
     std_forms::inspect(node, source, output);
-    match node.kind() {
-        "line_comment" | "block_comment" => comment(node, source, output),
-        "string_literal" | "raw_string_literal" => literal(node, source, output),
-        "unsafe_block" | "impl_item" | "trait_item" | "token_tree" | "token_repetition" => {
+    by_name(node, source, context.project, output);
+}
+fn by_name(node: Node<'_>, source: Code<'_>, project: &dyn Project, output: &mut Vec<Measurement>) {
+    match node.node_name() {
+        node!(rust "line_comment") | node!(rust "block_comment") => comment(node, source, output),
+        node!(rust "string_literal") | node!(rust "raw_string_literal") => {
+            literal(node, source, output)
+        }
+        node!(rust "unsafe_block")
+        | node!(rust "impl_item")
+        | node!(rust "trait_item")
+        | node!(rust "token_tree")
+        | node!(rust "token_repetition") => {
             unsafe_site::inspect(node, source, output);
             panic_surface::definition_tokens(node, source, output);
         }
-        "attribute_item" | "inner_attribute_item" => suppression::attribute(node, source, output),
-        "static_item" => unsafe_site::inspect(node, source, output),
-        "macro_invocation" => {
-            debug_macro(node, source, output);
-            assertion_macro(node, source, output);
-            panic_surface::panic_macro(node, source, output);
-            macro_body(node, source, output);
+        node!(rust "attribute_item") | node!(rust "inner_attribute_item") => {
+            suppression::attribute(node, source, output)
         }
-        "call_expression" => call(node, source, output),
-        "scoped_identifier" => super_reach::inspect(node, source, output),
-        "use_wildcard" => wildcard_use(node, source, output),
-        "if_expression" => conditional(node, output),
-        "binary_expression" | "let_chain" => boolean_expression(node, output),
-        "function_item" | "function_signature_item" | "closure_expression" => {
-            declaration(node, source, context.project, output);
+        node!(rust "static_item") => unsafe_site::inspect(node, source, output),
+        node!(rust "macro_invocation") => invocation(node, source, output),
+        node!(rust "call_expression") => call(node, source, output),
+        node!(rust "scoped_identifier") => super_reach::inspect(node, source, output),
+        node!(rust "use_wildcard") => wildcard_use(node, source, output),
+        node!(rust "if_expression") => conditional(node, output),
+        node!(rust "binary_expression") | node!(rust "let_chain") => {
+            boolean_expression(node, output)
+        }
+        node!(rust "function_item")
+        | node!(rust "function_signature_item")
+        | node!(rust "closure_expression") => {
+            declaration(node, source, project, output);
             unsafe_site::inspect(node, source, output);
         }
         _ => {}
     }
+}
+fn invocation(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+    debug_macro(node, source, output);
+    assertion_macro(node, source, output);
+    panic_surface::panic_macro(node, source, output);
+    macro_body(node, source, output);
 }
 // DECISION: D122
 fn literal(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
@@ -82,10 +99,10 @@ fn call(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     shell_command::inspect(node, source, output);
 }
 fn conditional(node: Node<'_>, output: &mut Vec<Measurement>) {
-    let Some(test) = node.child_by_field_name("condition") else {
+    let Some(test) = node.field(field!(rust "condition")) else {
         return;
     };
-    let binding = test.kind() == "let_condition";
+    let binding = test.node_name() == node!(rust "let_condition");
     if binding {
         return;
     }
@@ -97,7 +114,7 @@ fn declaration(
     project: &dyn Project,
     output: &mut Vec<Measurement>,
 ) {
-    let Some(parameters) = node.child_by_field_name("parameters") else {
+    let Some(parameters) = node.field(field!(rust "parameters")) else {
         return;
     };
     let mut cursor = parameters.walk();
@@ -105,11 +122,14 @@ fn declaration(
         .named_children(&mut cursor)
         .filter(|parameter| {
             let excluded = matches!(
-                parameter.kind(),
-                "self_parameter" | "attribute_item" | "line_comment" | "block_comment"
+                parameter.node_name(),
+                node!(rust "self_parameter")
+                    | node!(rust "attribute_item")
+                    | node!(rust "line_comment")
+                    | node!(rust "block_comment")
             ) || parameter
-                .child_by_field_name("pattern")
-                .is_some_and(|pattern| pattern.kind() == "self");
+                .field(field!(rust "pattern"))
+                .is_some_and(|pattern| pattern.node_name() == node!(rust "self"));
             !excluded
         })
         .count();
@@ -125,7 +145,7 @@ fn declaration(
 }
 // DECISION: D081
 fn debug_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(path) = node.child_by_field_name("macro") else {
+    let Some(path) = node.field(field!(rust "macro")) else {
         return;
     };
     let debug = text(path, source) == "dbg";
@@ -141,7 +161,7 @@ fn debug_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) 
 // DECISION: D084
 // DECISION: D115
 fn assertion_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(path) = node.child_by_field_name("macro") else {
+    let Some(path) = node.field(field!(rust "macro")) else {
         return;
     };
     let name = text(path, source);
@@ -182,7 +202,7 @@ fn fragment_measurements(node: Node<'_>, source: Code<'_>) -> Vec<Measurement> {
     let mut cursor = node.walk();
     let Some(tree) = node
         .children(&mut cursor)
-        .find(|child| child.kind() == "token_tree")
+        .find(|child| child.node_name() == node!(rust "token_tree"))
     else {
         return Vec::new();
     };
@@ -210,13 +230,13 @@ fn fragment_measurements(node: Node<'_>, source: Code<'_>) -> Vec<Measurement> {
     scoped
 }
 fn scan_fragment(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    match node.kind() {
-        "call_expression" => {
+    match node.node_name() {
+        node!(rust "call_expression") => {
             panic_surface::panic_call(node, source, output);
             std_forms::call(node, source, output);
             ownership::call(node, source, output);
         }
-        "macro_invocation" => panic_surface::panic_macro(node, source, output),
+        node!(rust "macro_invocation") => panic_surface::panic_macro(node, source, output),
         _ => {}
     }
     let mut cursor = node.walk();
@@ -239,37 +259,43 @@ fn wildcard_use(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>)
 }
 // DECISION: D063
 fn branch(node: Node<'_>) -> Branch {
-    match node.kind() {
-        "function_item" | "function_signature_item" | "closure_expression" => Branch::Boundary,
-        "if_expression" | "match_expression" => Branch::Decision,
+    match node.node_name() {
+        node!(rust "function_item")
+        | node!(rust "function_signature_item")
+        | node!(rust "closure_expression") => Branch::Boundary,
+        node!(rust "if_expression") | node!(rust "match_expression") => Branch::Decision,
         _ => Branch::Plain,
     }
 }
 // DECISION: D062
 fn flag(parameter: Node<'_>, source: Code<'_>) -> bool {
     parameter
-        .child_by_field_name("type")
+        .field(field!(rust "type"))
         .is_some_and(|annotation| {
-            annotation.kind() == "primitive_type" && text(annotation, source) == "bool"
+            annotation.node_name() == node!(rust "primitive_type")
+                && text(annotation, source) == "bool"
         })
 }
 // DECISION: D061
 fn classify(node: Node<'_>) -> Nest {
-    match node.kind() {
-        "function_item" | "function_signature_item" | "closure_expression" => Nest::Boundary,
-        "if_expression" => {
+    match node.node_name() {
+        node!(rust "function_item")
+        | node!(rust "function_signature_item")
+        | node!(rust "closure_expression") => Nest::Boundary,
+        node!(rust "if_expression") => {
             let continuation = node
                 .parent()
-                .is_some_and(|parent| parent.kind() == "else_clause");
+                .is_some_and(|parent| parent.node_name() == node!(rust "else_clause"));
             if continuation {
                 Nest::Plain
             } else {
                 Nest::Increment
             }
         }
-        "match_expression" | "while_expression" | "loop_expression" | "for_expression" => {
-            Nest::Increment
-        }
+        node!(rust "match_expression")
+        | node!(rust "while_expression")
+        | node!(rust "loop_expression")
+        | node!(rust "for_expression") => Nest::Increment,
         _ => Nest::Plain,
     }
 }

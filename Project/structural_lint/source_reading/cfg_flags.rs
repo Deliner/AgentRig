@@ -1,5 +1,6 @@
 use super::attributes::attribute_path;
 use super::code::{Code, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn cfg_marker(node: Node<'_>, source: Code<'_>, flag: &str) -> bool {
@@ -14,12 +15,12 @@ pub fn cfg_excludes(node: Node<'_>, source: Code<'_>, flag: &str) -> bool {
 }
 fn cfg_arguments<'a>(node: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
     let path = attribute_path(node)?;
-    let cfg = path.kind() == "identifier" && text(path, source) == "cfg";
+    let cfg = path.node_name() == node!(rust "identifier") && text(path, source) == "cfg";
     let other = !cfg;
     if other {
         return None;
     }
-    path.parent()?.child_by_field_name("arguments")
+    path.parent()?.field(field!(rust "arguments"))
 }
 pub(super) fn cfg_requires(arguments: Node<'_>, source: Code<'_>, flag: &str) -> bool {
     predicate_groups(arguments)
@@ -31,9 +32,9 @@ fn predicate_groups<'a>(tree: Node<'a>) -> Vec<Vec<Node<'a>>> {
     let mut current = Vec::new();
     let mut cursor = tree.walk();
     for child in tree.children(&mut cursor) {
-        match child.kind() {
-            "(" | ")" => {}
-            "," => groups.push(std::mem::take(&mut current)),
+        match child.node_name() {
+            node!(rust "(") | node!(rust ")") => {}
+            node!(rust ",") => groups.push(std::mem::take(&mut current)),
             _ => current.push(child),
         }
     }
@@ -44,7 +45,7 @@ fn predicate_groups<'a>(tree: Node<'a>) -> Vec<Vec<Node<'a>>> {
     groups
 }
 fn group_requires(group: &[Node<'_>], source: Code<'_>, flag: &str) -> bool {
-    let assignment = group.iter().any(|node| node.kind() == "=");
+    let assignment = group.iter().any(|node| node.node_name() == node!(rust "="));
     if assignment {
         return false;
     }
@@ -52,7 +53,10 @@ fn group_requires(group: &[Node<'_>], source: Code<'_>, flag: &str) -> bool {
         return false;
     };
     let name = text(*head, source);
-    let Some(inner) = rest.iter().find(|node| node.kind() == "token_tree") else {
+    let Some(inner) = rest
+        .iter()
+        .find(|node| node.node_name() == node!(rust "token_tree"))
+    else {
         return name == flag;
     };
     match name {
@@ -100,6 +104,8 @@ fn combinator<'a, 's>(
     source: Code<'s>,
 ) -> Option<(&'s str, Vec<Vec<Node<'a>>>)> {
     let (head, rest) = group.split_first()?;
-    let inner = rest.iter().find(|node| node.kind() == "token_tree")?;
+    let inner = rest
+        .iter()
+        .find(|node| node.node_name() == node!(rust "token_tree"))?;
     Some((text(*head, source), predicate_groups(*inner)))
 }

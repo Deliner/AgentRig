@@ -3,15 +3,16 @@ use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::source_reading::{
     Code, attributed, in_test_context, test_marker, text,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D145
 // DECISION: D223
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(name) = node.child_by_field_name("name") else {
+    let Some(name) = node.field(field!(rust "name")) else {
         return;
     };
-    let inline = node.child_by_field_name("body").is_some();
+    let inline = node.field(field!(rust "body")).is_some();
     if inline {
         return;
     }
@@ -38,21 +39,21 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
 }
 fn ancestors<'a>(node: Node<'a>, source: Code<'a>) -> impl Iterator<Item = &'a str> {
     std::iter::successors(node.parent(), Node::parent)
-        .filter(|parent| parent.kind() == "mod_item")
-        .filter_map(|parent| parent.child_by_field_name("name"))
+        .filter(|parent| parent.node_name() == node!(rust "mod_item"))
+        .filter_map(|parent| parent.field(field!(rust "name")))
         .map(move |name| text(name, source))
 }
 fn declared_path<'a>(node: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .take_while(|item| item.is_extra() || item.kind() == "attribute_item")
+        .take_while(|item| item.is_extra() || item.node_name() == node!(rust "attribute_item"))
         .filter_map(|item| item.named_child(0))
-        .filter(|attribute| attribute.kind() == "attribute")
+        .filter(|attribute| attribute.node_name() == node!(rust "attribute"))
         .find(|attribute| {
             attribute
                 .named_child(0)
                 .is_some_and(|path| text(path, source) == "path")
         })
-        .and_then(|attribute| attribute.child_by_field_name("value"))
+        .and_then(|attribute| attribute.field(field!(rust "value")))
         .and_then(|value| value.named_child(0))
         .map(|content| text(content, source))
 }

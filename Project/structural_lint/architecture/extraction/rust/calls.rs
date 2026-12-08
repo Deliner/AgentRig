@@ -1,18 +1,19 @@
 // DECISION: D125
 use super::path_syntax::compact;
 use crate::structural_lint::architecture::extraction::references::{PropagatedCall, Source};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn inspect(source: &mut Source<'_>, call: Node<'_>) {
     let method = call
-        .child_by_field_name("function")
-        .filter(|function| function.kind() == "field_expression")
-        .and_then(|function| function.child_by_field_name("field"));
+        .field(field!(rust "function"))
+        .filter(|function| function.node_name() == node!(rust "field_expression"))
+        .and_then(|function| function.field(field!(rust "field")));
     let Some(method) = method else {
         return;
     };
     let bare = call
-        .child_by_field_name("arguments")
+        .field(field!(rust "arguments"))
         .is_some_and(|arguments| arguments.named_child_count() == 0);
     let propagated = bare && propagates(source, call);
     if propagated {
@@ -24,7 +25,8 @@ pub(super) fn token(source: &mut Source<'_>, tokens: &[Node<'_>], index: usize) 
     let Some([dot, method, arguments, rest @ ..]) = tokens.get(index..) else {
         return;
     };
-    let called = dot.kind() == "." && method.kind() == "identifier";
+    let called =
+        dot.node_name() == node!(rust ".") && method.node_name() == node!(rust "identifier");
     let bare = called && compact(source.text(*arguments)) == "()";
     let propagated = bare && token_propagates(source, rest);
     if propagated {
@@ -41,10 +43,12 @@ fn push(source: &mut Source<'_>, method: Node<'_>) {
 }
 
 fn token_propagates(source: &Source<'_>, rest: &[Node<'_>]) -> bool {
-    let tried = rest.first().is_some_and(|token| token.kind() == "?");
+    let tried = rest
+        .first()
+        .is_some_and(|token| token.node_name() == node!(rust "?"));
     let converted = match rest {
         [dot, converter, arguments, ..] => {
-            let mapped = dot.kind() == "." && source.text(*converter) == "map_err";
+            let mapped = dot.node_name() == node!(rust ".") && source.text(*converter) == "map_err";
             mapped && compact(source.text(*arguments)) == "(Into::into)"
         }
         _ => false,
@@ -56,19 +60,19 @@ fn propagates(source: &Source<'_>, call: Node<'_>) -> bool {
     let Some(parent) = call.parent() else {
         return false;
     };
-    let tried = parent.kind() == "try_expression";
+    let tried = parent.node_name() == node!(rust "try_expression");
     if tried {
         return true;
     }
-    let receiver =
-        parent.kind() == "field_expression" && parent.child_by_field_name("value") == Some(call);
+    let receiver = parent.node_name() == node!(rust "field_expression")
+        && parent.field(field!(rust "value")) == Some(call);
     let converter = parent
-        .child_by_field_name("field")
+        .field(field!(rust "field"))
         .is_some_and(|field| source.text(field) == "map_err");
     let arguments = parent
         .parent()
-        .filter(|outer| receiver && converter && outer.kind() == "call_expression")
-        .and_then(|outer| outer.child_by_field_name("arguments"));
+        .filter(|outer| receiver && converter && outer.node_name() == node!(rust "call_expression"))
+        .and_then(|outer| outer.field(field!(rust "arguments")));
     arguments.is_some_and(|arguments| {
         let mut cursor = arguments.walk();
         let values: Vec<_> = arguments.named_children(&mut cursor).collect();

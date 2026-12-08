@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Ownership};
 use crate::structural_lint::source_reading::{Code, descendants, in_test_context, text, type_name};
+use grammar_names::{Syntax, field, node};
 use std::collections::BTreeMap;
 use tree_sitter::Node;
 
@@ -25,12 +26,12 @@ pub(super) fn inspect(root: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     let implementations: Vec<_> = nodes
         .iter()
         .copied()
-        .filter(|node| node.kind() == "impl_item")
+        .filter(|node| node.node_name() == node!(rust "impl_item"))
         .collect();
     let file = File {
         definitions: nodes
             .iter()
-            .filter(|node| node.kind() == "struct_item")
+            .filter(|node| node.node_name() == node!(rust "struct_item"))
             .filter_map(|node| define(*node, source))
             .collect(),
         targets: implementations
@@ -75,51 +76,51 @@ impl File<'_> {
     }
 }
 fn define<'a>(definition: Node<'_>, source: Code<'a>) -> Option<(&'a str, Definition<'a>)> {
-    let name = text(definition.child_by_field_name("name")?, source);
+    let name = text(definition.field(field!(rust "name"))?, source);
     let parameters = definition
-        .child_by_field_name("type_parameters")
+        .field(field!(rust "type_parameters"))
         .map(|list| {
             let mut cursor = list.walk();
             list.named_children(&mut cursor)
-                .filter_map(|parameter| parameter.child_by_field_name("name"))
+                .filter_map(|parameter| parameter.field(field!(rust "name")))
                 .map(|name| text(name, source))
                 .collect()
         })
         .unwrap_or_default();
-    let fields = definition.child_by_field_name("body").map_or(0, |body| {
+    let fields = definition.field(field!(rust "body")).map_or(0, |body| {
         let mut cursor = body.walk();
-        let ordered = body.kind() == "ordered_field_declaration_list";
+        let ordered = body.node_name() == node!(rust "ordered_field_declaration_list");
         if ordered {
-            return body.children_by_field_name("type", &mut cursor).count();
+            return body.fields(field!(rust "type")).len();
         }
         body.named_children(&mut cursor)
-            .filter(|field| field.kind() == "field_declaration")
+            .filter(|field| field.node_name() == node!(rust "field_declaration"))
             .count()
     });
     Some((name, Definition { parameters, fields }))
 }
 fn contract<'a>(implementation: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    type_name(implementation.child_by_field_name("trait")?, source)
+    type_name(implementation.field(field!(rust "trait"))?, source)
 }
 fn owner<'a>(implementation: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    type_name(implementation.child_by_field_name("type")?, source)
+    type_name(implementation.field(field!(rust "type"))?, source)
 }
 fn target<'a>(implementation: Node<'_>, source: Code<'a>) -> Option<(&'a str, &'a str)> {
-    let body = implementation.child_by_field_name("body")?;
+    let body = implementation.field(field!(rust "body"))?;
     let mut cursor = body.walk();
     let alias = body.named_children(&mut cursor).find(|item| {
-        item.kind() == "type_item"
+        item.node_name() == node!(rust "type_item")
             && item
-                .child_by_field_name("name")
+                .field(field!(rust "name"))
                 .is_some_and(|name| text(name, source) == "Target")
     })?;
-    let inner = text(alias.child_by_field_name("type")?, source);
+    let inner = text(alias.field(field!(rust "type"))?, source);
     Some((owner(implementation, source)?, inner))
 }
 fn converts_raw(implementation: Node<'_>, source: Code<'_>) -> bool {
     let Some(arguments) = implementation
-        .child_by_field_name("trait")
-        .and_then(|path| path.child_by_field_name("type_arguments"))
+        .field(field!(rust "trait"))
+        .and_then(|path| path.field(field!(rust "type_arguments")))
     else {
         return false;
     };
@@ -128,11 +129,11 @@ fn converts_raw(implementation: Node<'_>, source: Code<'_>) -> bool {
     let [argument] = types.as_slice() else {
         return false;
     };
-    match argument.kind() {
-        "primitive_type" => RAW.contains(&text(*argument, source)),
-        "type_identifier" => text(*argument, source) == "String",
-        "reference_type" => argument
-            .child_by_field_name("type")
+    match argument.node_name() {
+        node!(rust "primitive_type") => RAW.contains(&text(*argument, source)),
+        node!(rust "type_identifier") => text(*argument, source) == "String",
+        node!(rust "reference_type") => argument
+            .field(field!(rust "type"))
             .is_some_and(|inner| text(inner, source) == "str"),
         _ => false,
     }

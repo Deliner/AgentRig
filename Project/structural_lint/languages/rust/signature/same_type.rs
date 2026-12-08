@@ -1,24 +1,25 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Signature};
 use crate::structural_lint::source_reading::{Code, in_test_context, text, trait_impl_member};
+use grammar_names::{Syntax, field, node};
 use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 // DECISION: D156
 pub(super) fn parameters(function: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(parameters) = function.child_by_field_name("parameters") else {
+    let Some(parameters) = function.field(field!(rust "parameters")) else {
         return;
     };
     let mut cursor = parameters.walk();
     let types: Vec<_> = parameters
         .named_children(&mut cursor)
-        .filter(|parameter| parameter.kind() == "parameter")
+        .filter(|parameter| parameter.node_name() == node!(rust "parameter"))
         .filter(|parameter| {
             parameter
-                .child_by_field_name("pattern")
-                .is_none_or(|pattern| pattern.kind() != "self")
+                .field(field!(rust "pattern"))
+                .is_none_or(|pattern| pattern.node_name() != node!(rust "self"))
         })
-        .filter_map(|parameter| parameter.child_by_field_name("type"))
+        .filter_map(|parameter| parameter.field(field!(rust "type")))
         .collect();
     let exempt = trait_impl_member(function) || !repeated(&types, source);
     if exempt {
@@ -30,13 +31,12 @@ pub(super) fn parameters(function: Node<'_>, source: Code<'_>, output: &mut Vec<
 // DECISION: D166
 pub(super) fn positions(item: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(body) = item
-        .child_by_field_name("body")
-        .filter(|body| body.kind() == "ordered_field_declaration_list")
+        .field(field!(rust "body"))
+        .filter(|body| body.node_name() == node!(rust "ordered_field_declaration_list"))
     else {
         return;
     };
-    let mut cursor = body.walk();
-    let types: Vec<_> = body.children_by_field_name("type", &mut cursor).collect();
+    let types = body.fields(field!(rust "type"));
     let duplicated = repeated(&types, source);
     if duplicated {
         report(item, source, Signature::SameTypePositions, output);
@@ -58,7 +58,7 @@ fn report(item: Node<'_>, source: Code<'_>, kind: Signature, output: &mut Vec<Me
         kind: Kind::Signature(kind),
         line: item.start_position().row + 1,
         symbol: item
-            .child_by_field_name("name")
+            .field(field!(rust "name"))
             .map_or("", |name| text(name, source))
             .into(),
         actual: 1,

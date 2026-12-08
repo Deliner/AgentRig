@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Signature};
 use crate::structural_lint::source_reading::{Code, descendants, in_test_context, text, type_name};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 const MIRRORS: &[&str] = &["PartialEq", "Hash", "PartialOrd", "Ord", "Clone"];
@@ -8,14 +9,14 @@ const MIRRORS: &[&str] = &["PartialEq", "Hash", "PartialOrd", "Ord", "Clone"];
 // DECISION: D156
 pub(super) fn inspect(implementation: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let contract = implementation
-        .child_by_field_name("trait")
+        .field(field!(rust "trait"))
         .and_then(|path| type_name(path, source))
         .filter(|name| MIRRORS.contains(name));
     let owner = implementation
-        .child_by_field_name("type")
+        .field(field!(rust "type"))
         .and_then(|path| type_name(path, source));
     let (Some(contract), Some(owner), Some(body)) =
-        (contract, owner, implementation.child_by_field_name("body"))
+        (contract, owner, implementation.field(field!(rust "body")))
     else {
         return;
     };
@@ -35,17 +36,19 @@ pub(super) fn inspect(implementation: Node<'_>, source: Code<'_>, output: &mut V
     });
 }
 fn self_field(node: Node<'_>) -> bool {
-    node.kind() == "field_expression"
+    node.node_name() == node!(rust "field_expression")
         && node
-            .child_by_field_name("value")
-            .is_some_and(|value| value.kind() == "self")
+            .field(field!(rust "value"))
+            .is_some_and(|value| value.node_name() == node!(rust "self"))
 }
 fn exhaustive(node: Node<'_>, owner: &str, source: Code<'_>) -> bool {
-    let (path, list) = match node.kind() {
-        "struct_pattern" | "tuple_struct_pattern" => (node.child_by_field_name("type"), Some(node)),
-        "struct_expression" => (
-            node.child_by_field_name("name"),
-            node.child_by_field_name("body"),
+    let (path, list) = match node.node_name() {
+        node!(rust "struct_pattern") | node!(rust "tuple_struct_pattern") => {
+            (node.field(field!(rust "type")), Some(node))
+        }
+        node!(rust "struct_expression") => (
+            node.field(field!(rust "name")),
+            node.field(field!(rust "body")),
         ),
         _ => (None, None),
     };
@@ -55,8 +58,9 @@ fn exhaustive(node: Node<'_>, owner: &str, source: Code<'_>) -> bool {
     let name = text(path, source);
     let mut cursor = list.walk();
     let open = list.named_children(&mut cursor).any(|child| {
-        let kind = child.kind();
-        kind == "remaining_field_pattern" || kind == "base_field_initializer"
+        let kind = child.node_name();
+        kind == node!(rust "remaining_field_pattern")
+            || kind == node!(rust "base_field_initializer")
     });
     let named = name == "Self" || name == owner;
     named && !open

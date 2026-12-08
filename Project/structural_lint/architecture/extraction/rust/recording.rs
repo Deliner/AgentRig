@@ -4,6 +4,7 @@ use crate::structural_lint::architecture::extraction::references::{
     Reference, RustImport, Source, Target,
 };
 use crate::structural_lint::source_reading;
+use grammar_names::{Syntax, node};
 use tree_sitter::Node;
 
 pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
@@ -36,7 +37,7 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
     let node = leaf.node;
     let mut declaration = node;
     while let Some(parent) = declaration.parent() {
-        let use_item = declaration.kind() == "use_declaration";
+        let use_item = declaration.node_name() == node!(rust "use_declaration");
         if use_item {
             break;
         }

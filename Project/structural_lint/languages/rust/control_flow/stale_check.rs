@@ -3,6 +3,7 @@ use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{
     Code, descendants, in_test_context, last_segment, text,
 };
+use grammar_names::{NodeName, Syntax, field, node};
 use tree_sitter::Node;
 
 const CHECKS: [&str; 3] = ["exists", "is_file", "is_dir"];
@@ -14,13 +15,16 @@ const FAILURES: [&str; 6] = [
     "todo",
     "unimplemented",
 ];
-const EXITS: [&str; 3] = [
-    "return_expression",
-    "continue_expression",
-    "break_expression",
+const EXITS: [NodeName; 3] = [
+    node!(rust "return_expression"),
+    node!(rust "continue_expression"),
+    node!(rust "break_expression"),
 ];
 const ADAPTERS: [&str; 3] = ["context", "with_context", "map_err"];
-const BOUNDARIES: [&str; 2] = ["closure_expression", "function_item"];
+const BOUNDARIES: [NodeName; 2] = [
+    node!(rust "closure_expression"),
+    node!(rust "function_item"),
+];
 
 struct Check<'tree, 'text> {
     call: Node<'tree>,
@@ -56,11 +60,11 @@ pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
 }
 fn checked<'tree, 'text>(call: Node<'tree>, source: Code<'text>) -> Option<Check<'tree, 'text>> {
     let access = call
-        .child_by_field_name("function")
-        .filter(|function| function.kind() == "field_expression")?;
-    let name = text(access.child_by_field_name("field")?, source);
-    let empty = call.child_by_field_name("arguments")?.named_child_count() == 0;
-    let receiver = stripped(access.child_by_field_name("value")?, source);
+        .field(field!(rust "function"))
+        .filter(|function| function.node_name() == node!(rust "field_expression"))?;
+    let name = text(access.field(field!(rust "field"))?, source);
+    let empty = call.field(field!(rust "arguments"))?.named_child_count() == 0;
+    let receiver = stripped(access.field(field!(rust "value"))?, source);
     let checking = empty && CHECKS.contains(&name);
     let scope = checking.then(|| enclosing_function(call)).flatten()?;
     Some(Check {
@@ -72,8 +76,8 @@ fn checked<'tree, 'text>(call: Node<'tree>, source: Code<'text>) -> Option<Check
 }
 fn governing<'a>(check: &Check<'a, '_>, source: Code<'_>) -> Option<Guard<'a>> {
     let (branch, flipped) = tested(check, source)?;
-    let body = branch.child_by_field_name("consequence");
-    let other = branch.child_by_field_name("alternative");
+    let body = branch.field(field!(rust "consequence"));
+    let other = branch.field(field!(rust "alternative"));
     let (absent, present) = if flipped {
         (body, other)
     } else {
@@ -88,23 +92,23 @@ fn governing<'a>(check: &Check<'a, '_>, source: Code<'_>) -> Option<Guard<'a>> {
 fn tested<'a>(check: &Check<'a, '_>, source: Code<'_>) -> Option<(Node<'a>, bool)> {
     let holder = container(check)?;
     let flipped = negated(check.call);
-    let direct = holder.kind() == "if_expression";
+    let direct = holder.node_name() == node!(rust "if_expression");
     if direct {
         return Some((holder, flipped));
     }
     let name = holder
-        .child_by_field_name("pattern")
-        .filter(|pattern| pattern.kind() == "identifier")?;
+        .field(field!(rust "pattern"))
+        .filter(|pattern| pattern.node_name() == node!(rust "identifier"))?;
     let (branch, mention) = first_mention(check, holder, text(name, source), source)?;
     Some((branch, flipped != negated(mention)))
 }
 fn container<'a>(check: &Check<'a, '_>) -> Option<Node<'a>> {
     let mut current = check.call;
     while let Some(parent) = current.parent().filter(|parent| *parent != check.scope) {
-        let tested = parent.kind() == "if_expression"
-            && parent.child_by_field_name("condition") == Some(current);
-        let bound = parent.kind() == "let_declaration"
-            && parent.child_by_field_name("value") == Some(current);
+        let tested = parent.node_name() == node!(rust "if_expression")
+            && parent.field(field!(rust "condition")) == Some(current);
+        let bound = parent.node_name() == node!(rust "let_declaration")
+            && parent.field(field!(rust "value")) == Some(current);
         let held = tested || bound;
         if held {
             return Some(parent);
@@ -121,13 +125,18 @@ fn first_mention<'a>(
 ) -> Option<(Node<'a>, Node<'a>)> {
     descendants(check.scope)
         .into_iter()
-        .filter(|node| node.kind() == "if_expression" && node.start_byte() >= binding.end_byte())
+        .filter(|node| {
+            node.node_name() == node!(rust "if_expression")
+                && node.start_byte() >= binding.end_byte()
+        })
         .filter(|node| enclosing_function(*node) == Some(check.scope))
         .filter_map(|branch| {
-            let condition = branch.child_by_field_name("condition")?;
+            let condition = branch.field(field!(rust "condition"))?;
             let mention = descendants(condition)
                 .into_iter()
-                .filter(|part| part.kind() == "identifier" && text(*part, source) == name)
+                .filter(|part| {
+                    part.node_name() == node!(rust "identifier") && text(*part, source) == name
+                })
                 .min_by_key(Node::start_byte)?;
             Some((branch, mention))
         })
@@ -135,26 +144,30 @@ fn first_mention<'a>(
 }
 fn negated(node: Node<'_>) -> bool {
     std::iter::successors(node.parent(), |parent| parent.parent())
-        .take_while(|parent| parent.kind() == "parenthesized_expression" || negation(*parent))
+        .take_while(|parent| {
+            parent.node_name() == node!(rust "parenthesized_expression") || negation(*parent)
+        })
         .filter(|parent| negation(*parent))
         .fold(false, |flipped, _| !flipped)
 }
 fn negation(node: Node<'_>) -> bool {
-    node.kind() == "unary_expression"
-        && node.child(0).is_some_and(|operator| operator.kind() == "!")
+    node.node_name() == node!(rust "unary_expression")
+        && node
+            .child(0)
+            .is_some_and(|operator| operator.node_name() == node!(rust "!"))
 }
 fn normal(absent: Option<Node<'_>>, source: Code<'_>) -> bool {
     absent.is_none_or(|branch| own(branch).into_iter().all(|node| !failing(node, source)))
 }
 fn failing(node: Node<'_>, source: Code<'_>) -> bool {
-    match node.kind() {
-        "try_expression" => true,
-        "macro_invocation" => node
-            .child_by_field_name("macro")
+    match node.node_name() {
+        node!(rust "try_expression") => true,
+        node!(rust "macro_invocation") => node
+            .field(field!(rust "macro"))
             .is_some_and(|name| FAILURES.contains(&last_segment(name, source))),
-        "call_expression" => {
+        node!(rust "call_expression") => {
             let erroneous = node
-                .child_by_field_name("function")
+                .field(field!(rust "function"))
                 .is_some_and(|function| last_segment(function, source) == "Err");
             erroneous || filesystem(node, source)
         }
@@ -165,7 +178,8 @@ fn acted(check: &Check<'_, '_>, guard: &Guard<'_>, source: Code<'_>) -> bool {
     descendants(check.scope)
         .into_iter()
         .filter(|node| {
-            node.kind() == "call_expression" && node.start_byte() >= check.call.end_byte()
+            node.node_name() == node!(rust "call_expression")
+                && node.start_byte() >= check.call.end_byte()
         })
         .filter(|node| enclosing_function(*node) == Some(check.scope))
         .filter(|node| reached(*node, guard))
@@ -179,11 +193,15 @@ fn reached(action: Node<'_>, guard: &Guard<'_>) -> bool {
     present || after
 }
 fn skips(absent: Option<Node<'_>>) -> bool {
-    absent.is_some_and(|branch| own(branch).iter().any(|node| EXITS.contains(&node.kind())))
+    absent.is_some_and(|branch| {
+        own(branch)
+            .iter()
+            .any(|node| EXITS.contains(&node.node_name()))
+    })
 }
 fn acts_on(call: Node<'_>, path: &str, source: Code<'_>) -> bool {
     let matched = call
-        .child_by_field_name("arguments")
+        .field(field!(rust "arguments"))
         .is_some_and(|arguments| {
             named_children(arguments)
                 .into_iter()
@@ -193,8 +211,8 @@ fn acts_on(call: Node<'_>, path: &str, source: Code<'_>) -> bool {
 }
 fn filesystem(call: Node<'_>, source: Code<'_>) -> bool {
     let function = call
-        .child_by_field_name("function")
-        .filter(|function| function.kind() == "scoped_identifier");
+        .field(field!(rust "function"))
+        .filter(|function| function.node_name() == node!(rust "scoped_identifier"));
     let Some(function) = function else {
         return false;
     };
@@ -211,19 +229,21 @@ fn propagated(value: Node<'_>, source: Code<'_>) -> bool {
     let Some(parent) = value.parent() else {
         return false;
     };
-    match parent.kind() {
-        "try_expression" => true,
-        "await_expression" => propagated(parent, source),
-        "field_expression" => adapted(parent, source).is_some_and(|call| propagated(call, source)),
+    match parent.node_name() {
+        node!(rust "try_expression") => true,
+        node!(rust "await_expression") => propagated(parent, source),
+        node!(rust "field_expression") => {
+            adapted(parent, source).is_some_and(|call| propagated(call, source))
+        }
         _ => false,
     }
 }
 fn adapted<'a>(access: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    let field = access.child_by_field_name("field")?;
+    let field = access.field(field!(rust "field"))?;
     let adapter = ADAPTERS.contains(&text(field, source));
     access
         .parent()
-        .filter(|call| adapter && call.kind() == "call_expression")
+        .filter(|call| adapter && call.node_name() == node!(rust "call_expression"))
 }
 fn stripped<'a>(node: Node<'a>, source: Code<'_>) -> Node<'a> {
     let mut current = node;
@@ -233,17 +253,15 @@ fn stripped<'a>(node: Node<'a>, source: Code<'_>) -> Node<'a> {
     current
 }
 fn wrapped<'a>(node: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    match node.kind() {
-        "reference_expression" => node.child_by_field_name("value"),
-        "call_expression" => {
+    match node.node_name() {
+        node!(rust "reference_expression") => node.field(field!(rust "value")),
+        node!(rust "call_expression") => {
             let access = node
-                .child_by_field_name("function")
-                .filter(|function| function.kind() == "field_expression")?;
-            let empty = node.child_by_field_name("arguments")?.named_child_count() == 0;
-            let viewed = empty && text(access.child_by_field_name("field")?, source) == "as_path";
-            viewed
-                .then(|| access.child_by_field_name("value"))
-                .flatten()
+                .field(field!(rust "function"))
+                .filter(|function| function.node_name() == node!(rust "field_expression"))?;
+            let empty = node.field(field!(rust "arguments"))?.named_child_count() == 0;
+            let viewed = empty && text(access.field(field!(rust "field"))?, source) == "as_path";
+            viewed.then(|| access.field(field!(rust "value"))).flatten()
         }
         _ => None,
     }
@@ -254,7 +272,7 @@ fn own(node: Node<'_>) -> Vec<Node<'_>> {
     while let Some(current) = pending.pop() {
         let inner = named_children(current)
             .into_iter()
-            .filter(|child| !BOUNDARIES.contains(&child.kind()));
+            .filter(|child| !BOUNDARIES.contains(&child.node_name()));
         pending.extend(inner);
         found.push(current);
     }
@@ -266,5 +284,5 @@ fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
 }
 fn enclosing_function(node: Node<'_>) -> Option<Node<'_>> {
     std::iter::successors(node.parent(), |ancestor| ancestor.parent())
-        .find(|ancestor| ancestor.kind() == "function_item")
+        .find(|ancestor| ancestor.node_name() == node!(rust "function_item"))
 }

@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{Code, last_segment, text};
+use grammar_names::{Syntax, field, node};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
@@ -20,18 +21,18 @@ pub(super) fn inspect(expression: Node<'_>, source: Code<'_>, output: &mut Vec<M
     });
 }
 fn classification(expression: Node<'_>, source: Code<'_>) -> Option<String> {
-    let block = expression.child_by_field_name("body")?;
+    let block = expression.field(field!(rust "body"))?;
     let mut cursor = block.walk();
     let mut sides: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for arm in block
         .named_children(&mut cursor)
-        .filter(|arm| arm.kind() == "match_arm")
+        .filter(|arm| arm.node_name() == node!(rust "match_arm"))
     {
-        let pattern = arm.child_by_field_name("pattern")?;
-        let unguarded = pattern.child_by_field_name("condition").is_none();
+        let pattern = arm.field(field!(rust "pattern"))?;
+        let unguarded = pattern.field(field!(rust "condition")).is_none();
         let value = arm
-            .child_by_field_name("value")
-            .filter(|value| unguarded && value.kind() == "boolean_literal")?;
+            .field(field!(rust "value"))
+            .filter(|value| unguarded && value.node_name() == node!(rust "boolean_literal"))?;
         let paths = variants(pattern.named_child(0)?, source)?;
         sides.entry(text(value, source)).or_default().extend(paths);
     }
@@ -49,13 +50,13 @@ fn classification(expression: Node<'_>, source: Code<'_>) -> Option<String> {
     })
 }
 fn variants(pattern: Node<'_>, source: Code<'_>) -> Option<Vec<String>> {
-    match pattern.kind() {
-        "scoped_identifier" => {
-            let owner = last_segment(pattern.child_by_field_name("path")?, source);
-            let name = text(pattern.child_by_field_name("name")?, source);
+    match pattern.node_name() {
+        node!(rust "scoped_identifier") => {
+            let owner = last_segment(pattern.field(field!(rust "path"))?, source);
+            let name = text(pattern.field(field!(rust "name"))?, source);
             Some(vec![format!("{owner}::{name}")])
         }
-        "or_pattern" => {
+        node!(rust "or_pattern") => {
             let mut cursor = pattern.walk();
             let alternatives: Option<Vec<_>> = pattern
                 .named_children(&mut cursor)

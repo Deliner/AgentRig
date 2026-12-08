@@ -1,18 +1,19 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{NodeName, Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D089
 // DECISION: D168
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(field) = node
-        .child_by_field_name("function")
-        .and_then(|function| function.child_by_field_name("field"))
+        .field(field!(rust "function"))
+        .and_then(|function| function.field(field!(rust "field")))
     else {
         return;
     };
-    let method = field.kind() == "field_identifier";
+    let method = field.node_name() == node!(rust "field_identifier");
     let name = text(field, source);
     let eager = method && matches!(name, "unwrap_or" | "ok_or" | "map_or" | "or");
     let unrelated = !eager;
@@ -34,8 +35,16 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
         actual: 1,
     });
 }
+const LITERALS: [NodeName; 6] = [
+    node!(rust "string_literal"),
+    node!(rust "raw_string_literal"),
+    node!(rust "char_literal"),
+    node!(rust "boolean_literal"),
+    node!(rust "integer_literal"),
+    node!(rust "float_literal"),
+];
 fn evaluated(call: Node<'_>) -> bool {
-    let Some(arguments) = call.child_by_field_name("arguments") else {
+    let Some(arguments) = call.field(field!(rust "arguments")) else {
         return false;
     };
     let mut cursor = arguments.walk();
@@ -48,11 +57,11 @@ fn evaluated(call: Node<'_>) -> bool {
     propagates(first) || divides(first)
 }
 fn propagates(node: Node<'_>) -> bool {
-    let shortcut = node.kind() == "try_expression";
+    let shortcut = node.node_name() == node!(rust "try_expression");
     if shortcut {
         return true;
     }
-    let deferred = node.kind() == "closure_expression";
+    let deferred = node.node_name() == node!(rust "closure_expression");
     if deferred {
         return false;
     }
@@ -60,19 +69,19 @@ fn propagates(node: Node<'_>) -> bool {
     node.named_children(&mut cursor).any(propagates)
 }
 fn divides(node: Node<'_>) -> bool {
-    let binary = node.kind() == "binary_expression";
+    let binary = node.node_name() == node!(rust "binary_expression");
     let operator = node
-        .child_by_field_name("operator")
-        .map(|operator| operator.kind());
+        .field(field!(rust "operator"))
+        .map(|operator| operator.node_name());
     let divisor = node
-        .child_by_field_name("right")
-        .map(|divisor| divisor.kind());
-    let literal = divisor.is_some_and(|kind| kind.ends_with("_literal"));
-    let unchecked = binary && operator == Some("/") && !literal;
+        .field(field!(rust "right"))
+        .map(|divisor| divisor.node_name());
+    let literal = divisor.is_some_and(|kind| LITERALS.contains(&kind));
+    let unchecked = binary && operator == Some(node!(rust "/")) && !literal;
     if unchecked {
         return true;
     }
-    let deferred = node.kind() == "closure_expression";
+    let deferred = node.node_name() == node!(rust "closure_expression");
     if deferred {
         return false;
     }

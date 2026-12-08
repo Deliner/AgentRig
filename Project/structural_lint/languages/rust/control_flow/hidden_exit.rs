@@ -2,10 +2,11 @@ use crate::structural_lint::languages::neutral_metrics::reparse;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{NodeName, Syntax, field, node};
 use std::path::Path;
 use tree_sitter::Node;
 
-type Exit = (&'static str, &'static str);
+type Exit = (NodeName, &'static str);
 
 const EXIT_WORDS: [&str; 11] = [
     "bail",
@@ -20,17 +21,28 @@ const EXIT_WORDS: [&str; 11] = [
     "fail",
     "propagate",
 ];
-const BOUNDARIES: [&str; 3] = ["closure_expression", "function_item", "async_block"];
-const LOOPS: [&str; 3] = ["loop_expression", "while_expression", "for_expression"];
-const FUNCTION_EXITS: [Exit; 2] = [("return_expression", "return"), ("try_expression", "?")];
+const BOUNDARIES: [NodeName; 3] = [
+    node!(rust "closure_expression"),
+    node!(rust "function_item"),
+    node!(rust "async_block"),
+];
+const LOOPS: [NodeName; 3] = [
+    node!(rust "loop_expression"),
+    node!(rust "while_expression"),
+    node!(rust "for_expression"),
+];
+const FUNCTION_EXITS: [Exit; 2] = [
+    (node!(rust "return_expression"), "return"),
+    (node!(rust "try_expression"), "?"),
+];
 const LOOP_EXITS: [Exit; 2] = [
-    ("break_expression", "break"),
-    ("continue_expression", "continue"),
+    (node!(rust "break_expression"), "break"),
+    (node!(rust "continue_expression"), "continue"),
 ];
 
 // DECISION: D171
 pub(super) fn inspect(rule: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(transcriber) = rule.child_by_field_name("right") else {
+    let Some(transcriber) = rule.field(field!(rust "right")) else {
         return;
     };
     let skipped = in_test_context(rule, source) || exit_named(rule, source);
@@ -47,7 +59,7 @@ pub(super) fn inspect(rule: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     let Some(block) = parsed
         .root_node()
         .named_child(0)
-        .and_then(|probe| probe.child_by_field_name("body"))
+        .and_then(|probe| probe.field(field!(rust "body")))
     else {
         return;
     };
@@ -64,7 +76,7 @@ pub(super) fn inspect(rule: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
 }
 fn exit_named(rule: Node<'_>, source: Code<'_>) -> bool {
     rule.parent()
-        .and_then(|definition| definition.child_by_field_name("name"))
+        .and_then(|definition| definition.field(field!(rust "name")))
         .is_some_and(|name| {
             text(name, source)
                 .split('_')
@@ -72,7 +84,7 @@ fn exit_named(rule: Node<'_>, source: Code<'_>) -> bool {
         })
 }
 fn collect<'a>(node: Node<'a>, leaving: &[Exit], exits: &mut Vec<(Node<'a>, &'static str)>) {
-    let kind = node.kind();
+    let kind = node.node_name();
     let exit = FUNCTION_EXITS
         .iter()
         .chain(leaving)
@@ -84,7 +96,7 @@ fn collect<'a>(node: Node<'a>, leaving: &[Exit], exits: &mut Vec<(Node<'a>, &'st
     let inner = if looping { &[] } else { leaving };
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
-        let bounded = BOUNDARIES.contains(&child.kind());
+        let bounded = BOUNDARIES.contains(&child.node_name());
         if bounded {
             continue;
         }
@@ -108,11 +120,11 @@ fn blanked(transcriber: Node<'_>, source: Code<'_>) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 fn markers(node: Node<'_>, spans: &mut Vec<(usize, usize)>) {
-    let variable = node.kind() == "metavariable";
+    let variable = node.node_name() == node!(rust "metavariable");
     if variable {
         spans.push((node.start_byte(), node.start_byte() + 1));
     }
-    let repeated = node.kind() == "token_repetition";
+    let repeated = node.node_name() == node!(rust "token_repetition");
     if repeated {
         repetition(node, spans);
     }
@@ -124,7 +136,9 @@ fn markers(node: Node<'_>, spans: &mut Vec<(usize, usize)>) {
 fn repetition(node: Node<'_>, spans: &mut Vec<(usize, usize)>) {
     let mut cursor = node.walk();
     let children: Vec<_> = node.children(&mut cursor).collect();
-    let close = children.iter().position(|child| child.kind() == ")");
+    let close = children
+        .iter()
+        .position(|child| child.node_name() == node!(rust ")"));
     for (index, child) in children.iter().enumerate() {
         let opening = index < 2;
         let closing = close.is_some_and(|close| index >= close);

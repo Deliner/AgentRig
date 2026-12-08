@@ -1,0 +1,15 @@
+[package]
+name = "name-macros"
+version = "0.3.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "lib.rs"
+proc-macro = true
+
+[dependencies]
+tree-sitter = "0.26"
+tree-sitter-rust = { path = "../../tree-sitter-rust" }
+tree-sitter-python = "0.25"
+tree-sitter-bash = "0.25.1"

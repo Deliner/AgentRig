@@ -2,6 +2,7 @@ use crate::structural_lint::languages::neutral_metrics::reparse;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Ownership};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{NodeName, Syntax, field, node};
 use std::path::Path;
 use tree_sitter::Node;
 
@@ -28,7 +29,7 @@ pub(super) fn macro_items(node: Node<'_>, source: Code<'_>, output: &mut Vec<Mea
     let mut cursor = node.walk();
     let Some(tree) = node
         .children(&mut cursor)
-        .find(|child| child.kind() == "token_tree")
+        .find(|child| child.node_name() == node!(rust "token_tree"))
     else {
         return;
     };
@@ -46,13 +47,13 @@ pub(super) fn macro_items(node: Node<'_>, source: Code<'_>, output: &mut Vec<Mea
     let mut cursor = root.walk();
     for item in root
         .children(&mut cursor)
-        .filter(|child| child.kind() == "static_item")
+        .filter(|child| child.node_name() == node!(rust "static_item"))
     {
         body.report(item, output);
     }
 }
 fn declares_items(node: Node<'_>, source: Code<'_>) -> bool {
-    let Some(path) = node.child_by_field_name("macro") else {
+    let Some(path) = node.field(field!(rust "macro")) else {
         return false;
     };
     let name = text(path, source).rsplit("::").next().unwrap_or_default();
@@ -89,11 +90,11 @@ impl Body<'_> {
     }
 }
 fn measure(item: Node<'_>, source: Code<'_>) -> Option<Measurement> {
-    let mutable = has_child(item, "mutable_specifier");
+    let mutable = has_child(item, node!(rust "mutable_specifier"));
     if mutable {
         return None;
     }
-    let annotation = item.child_by_field_name("type")?;
+    let annotation = item.field(field!(rust "type"))?;
     let scope = Scope {
         root: root(item),
         source,
@@ -101,13 +102,14 @@ fn measure(item: Node<'_>, source: Code<'_>) -> Option<Measurement> {
     let mut names = Vec::new();
     scope.names(annotation, 0, &mut names);
     let locked = names.iter().any(|name| LOCKS.contains(name));
-    let exposed = has_child(item, "visibility_modifier") && names.iter().any(|name| cell(name));
+    let exposed =
+        has_child(item, node!(rust "visibility_modifier")) && names.iter().any(|name| cell(name));
     let owned = !(locked || exposed);
     if owned {
         return None;
     }
     let symbol = item
-        .child_by_field_name("name")
+        .field(field!(rust "name"))
         .map(|name| text(name, source))
         .unwrap_or("static");
     Some(Measurement {
@@ -120,9 +122,10 @@ fn measure(item: Node<'_>, source: Code<'_>) -> Option<Measurement> {
 fn cell(name: &str) -> bool {
     LOCKS.contains(&name) || CELLS.contains(&name) || name.starts_with("Atomic")
 }
-fn has_child(item: Node<'_>, kind: &str) -> bool {
+fn has_child(item: Node<'_>, kind: NodeName) -> bool {
     let mut cursor = item.walk();
-    item.children(&mut cursor).any(|child| child.kind() == kind)
+    item.children(&mut cursor)
+        .any(|child| child.node_name() == kind)
 }
 fn root(node: Node<'_>) -> Node<'_> {
     let mut current = node;
@@ -141,7 +144,7 @@ impl<'a> Scope<'a> {
         while let Some(node) = pending.pop() {
             let mut cursor = node.walk();
             pending.extend(node.named_children(&mut cursor));
-            let plain = node.kind() != "type_identifier";
+            let plain = node.node_name() != node!(rust "type_identifier");
             if plain {
                 continue;
             }
@@ -162,11 +165,11 @@ impl<'a> Scope<'a> {
         self.root
             .children(&mut cursor)
             .find(|node| {
-                node.kind() == "type_item"
+                node.node_name() == node!(rust "type_item")
                     && node
-                        .child_by_field_name("name")
+                        .field(field!(rust "name"))
                         .is_some_and(|declared| text(declared, self.source) == name)
             })
-            .and_then(|node| node.child_by_field_name("type"))
+            .and_then(|node| node.field(field!(rust "type")))
     }
 }

@@ -2,25 +2,26 @@ use super::call_syntax::method_receiver;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, in_test_context, text, values};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D097
 // DECISION: D165
 // DECISION: D207
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(function) = node.child_by_field_name("function") else {
+    let Some(function) = node.field(field!(rust "function")) else {
         return;
     };
     let Some(field) = function
-        .child_by_field_name("field")
-        .filter(|field| field.kind() == "field_identifier")
+        .field(field!(rust "field"))
+        .filter(|field| field.node_name() == node!(rust "field_identifier"))
     else {
         return;
     };
-    let Some(receiver) = function.child_by_field_name("value") else {
+    let Some(receiver) = function.field(field!(rust "value")) else {
         return;
     };
-    let Some(arguments) = node.child_by_field_name("arguments") else {
+    let Some(arguments) = node.field(field!(rust "arguments")) else {
         return;
     };
     let name = text(field, source);
@@ -59,45 +60,47 @@ fn result_ok(argument: Node<'_>, source: Code<'_>) -> bool {
     ok_path(argument, source) || ok_receiver(argument, source).is_some()
 }
 fn ok_path(argument: Node<'_>, source: Code<'_>) -> bool {
-    argument.kind() == "scoped_identifier" && text(argument, source) == "Result::ok"
+    argument.node_name() == node!(rust "scoped_identifier")
+        && text(argument, source) == "Result::ok"
 }
 fn ok_receiver<'a>(argument: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    let closure = argument.kind() == "closure_expression";
+    let closure = argument.node_name() == node!(rust "closure_expression");
     let parameters = closure
-        .then(|| argument.child_by_field_name("parameters"))
+        .then(|| argument.field(field!(rust "parameters")))
         .flatten()?;
     let body = argument
-        .child_by_field_name("body")
+        .field(field!(rust "body"))
         .filter(|_| parameters.named_child_count() == 1)?;
     let empty = body
-        .child_by_field_name("arguments")
+        .field(field!(rust "arguments"))
         .is_some_and(|arguments| arguments.named_child_count() == 0);
     let function = body
-        .child_by_field_name("function")
-        .filter(|_| body.kind() == "call_expression" && empty)?;
+        .field(field!(rust "function"))
+        .filter(|_| body.node_name() == node!(rust "call_expression") && empty)?;
     let ok = function
-        .child_by_field_name("field")
+        .field(field!(rust "field"))
         .is_some_and(|field| text(field, source) == "ok");
-    ok.then(|| function.child_by_field_name("value")).flatten()
+    ok.then(|| function.field(field!(rust "value"))).flatten()
 }
 fn lines_call(receiver: Node<'_>, source: Code<'_>) -> bool {
-    receiver.kind() == "call_expression"
+    receiver.node_name() == node!(rust "call_expression")
         && receiver
-            .child_by_field_name("function")
+            .field(field!(rust "function"))
             .is_some_and(|function| {
-                function.kind() == "field_expression"
+                function.node_name() == node!(rust "field_expression")
                     && callee_name(function, source) == Some("lines")
             })
 }
 fn plain_ok(argument: Node<'_>, source: Code<'_>) -> bool {
     let parameter = argument
-        .child_by_field_name("parameters")
+        .field(field!(rust "parameters"))
         .and_then(|parameters| parameters.named_child(0));
     let itself =
         ok_receiver(argument, source)
             .zip(parameter)
             .is_some_and(|(receiver, parameter)| {
-                receiver.kind() == "identifier" && text(receiver, source) == text(parameter, source)
+                receiver.node_name() == node!(rust "identifier")
+                    && text(receiver, source) == text(parameter, source)
             });
     ok_path(argument, source) || itself
 }
@@ -106,37 +109,37 @@ fn read_dir_rooted(receiver: Node<'_>, source: Code<'_>) -> bool {
     while let Some(inner) = unwrapped(current, source) {
         current = inner;
     }
-    let call = current.kind() == "call_expression";
+    let call = current.node_name() == node!(rust "call_expression");
     call && current
-        .child_by_field_name("function")
+        .field(field!(rust "function"))
         .is_some_and(|function| callee_name(function, source) == Some("read_dir"))
 }
 fn unwrapped<'a>(node: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    let propagated = node.kind() == "try_expression";
+    let propagated = node.node_name() == node!(rust "try_expression");
     if propagated {
         return node.named_child(0);
     }
-    let call = node.kind() == "call_expression";
+    let call = node.node_name() == node!(rust "call_expression");
     let other = !call;
     if other {
         return None;
     }
-    let function = node.child_by_field_name("function")?;
-    let adapter =
-        function.kind() == "field_expression" && callee_name(function, source) == Some("into_iter");
+    let function = node.field(field!(rust "function"))?;
+    let adapter = function.node_name() == node!(rust "field_expression")
+        && callee_name(function, source) == Some("into_iter");
     if adapter {
-        return function.child_by_field_name("value");
+        return function.field(field!(rust "value"));
     }
     None
 }
 fn callee_name<'a>(function: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    match function.kind() {
-        "identifier" => Some(text(function, source)),
-        "scoped_identifier" => function
-            .child_by_field_name("name")
+    match function.node_name() {
+        node!(rust "identifier") => Some(text(function, source)),
+        node!(rust "scoped_identifier") => function
+            .field(field!(rust "name"))
             .map(|name| text(name, source)),
-        "field_expression" => function
-            .child_by_field_name("field")
+        node!(rust "field_expression") => function
+            .field(field!(rust "field"))
             .map(|field| text(field, source)),
         _ => None,
     }

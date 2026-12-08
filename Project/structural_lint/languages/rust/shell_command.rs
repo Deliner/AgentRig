@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, in_test_context, last_segment, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 const SHELLS: &[&str] = &[
@@ -41,18 +42,18 @@ pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     });
 }
 fn shell_name(call: Node<'_>, source: Code<'_>) -> Option<String> {
-    let function = call.child_by_field_name("function")?;
-    let scoped = function.kind() == "scoped_identifier";
+    let function = call.field(field!(rust "function"))?;
+    let scoped = function.node_name() == node!(rust "scoped_identifier");
     let constructor = scoped && last_segment(function, source) == "new";
     let command = function
-        .child_by_field_name("path")
+        .field(field!(rust "path"))
         .is_some_and(|path| last_segment(path, source) == "Command");
     let spawning = constructor && command;
     let other = !spawning;
     if other {
         return None;
     }
-    let arguments = expressions(call.child_by_field_name("arguments")?);
+    let arguments = expressions(call.field(field!(rust "arguments"))?);
     let value = literal_value(*arguments.first()?, source)?;
     let file = value.rsplit(['/', '\\']).next()?.to_ascii_lowercase();
     let name = file.trim_suffix(".exe");
@@ -63,19 +64,19 @@ fn chained_arguments<'a>(call: Node<'a>, source: Code<'_>) -> Vec<Node<'a>> {
     let mut receiver = call;
     while let Some(access) = receiver
         .parent()
-        .filter(|access| access.kind() == "field_expression")
+        .filter(|access| access.node_name() == node!(rust "field_expression"))
     {
         let Some(chained) = access
             .parent()
-            .filter(|parent| parent.kind() == "call_expression")
+            .filter(|parent| parent.node_name() == node!(rust "call_expression"))
         else {
             break;
         };
         let name = access
-            .child_by_field_name("field")
+            .field(field!(rust "field"))
             .map_or("", |field| text(field, source));
         let arguments = chained
-            .child_by_field_name("arguments")
+            .field(field!(rust "arguments"))
             .map_or_else(Vec::new, expressions);
         let listed = match name {
             "arg" => arguments,
@@ -95,7 +96,7 @@ fn listed_array<'a>(arguments: &[Node<'a>]) -> Vec<Node<'a>> {
     arguments
         .first()
         .map(|argument| unreferenced(*argument))
-        .filter(|array| array.kind() == "array_expression")
+        .filter(|array| array.node_name() == node!(rust "array_expression"))
         .map_or_else(Vec::new, expressions)
 }
 fn command_flag(argument: Node<'_>, source: Code<'_>) -> bool {
@@ -110,8 +111,14 @@ fn command_flag(argument: Node<'_>, source: Code<'_>) -> bool {
 }
 fn data(argument: Node<'_>, source: Code<'_>) -> bool {
     let value = unreferenced(argument);
-    let literal = matches!(value.kind(), "string_literal" | "raw_string_literal");
-    let named = matches!(value.kind(), "identifier" | "scoped_identifier");
+    let literal = matches!(
+        value.node_name(),
+        node!(rust "string_literal") | node!(rust "raw_string_literal")
+    );
+    let named = matches!(
+        value.node_name(),
+        node!(rust "identifier") | node!(rust "scoped_identifier")
+    );
     let constant = named && constant_name(last_segment(value, source));
     let fixed = literal || constant;
     !fixed
@@ -124,8 +131,8 @@ fn constant_name(name: &str) -> bool {
             .all(|letter| matches!(letter, 'A'..='Z' | '0'..='9' | '_'))
 }
 fn unreferenced(node: Node<'_>) -> Node<'_> {
-    let referenced = node.kind() == "reference_expression";
-    match node.child_by_field_name("value") {
+    let referenced = node.node_name() == node!(rust "reference_expression");
+    match node.field(field!(rust "value")) {
         Some(value) if referenced => unreferenced(value),
         _ => node,
     }
@@ -133,11 +140,14 @@ fn unreferenced(node: Node<'_>) -> Node<'_> {
 fn expressions(list: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = list.walk();
     list.named_children(&mut cursor)
-        .filter(|child| !child.kind().ends_with("comment"))
+        .filter(|child| !child.is_extra())
         .collect()
 }
 fn literal_value(node: Node<'_>, source: Code<'_>) -> Option<String> {
-    let literal = matches!(node.kind(), "string_literal" | "raw_string_literal");
+    let literal = matches!(
+        node.node_name(),
+        node!(rust "string_literal") | node!(rust "raw_string_literal")
+    );
     let other = !literal;
     if other {
         return None;
@@ -145,8 +155,8 @@ fn literal_value(node: Node<'_>, source: Code<'_>) -> Option<String> {
     let mut cursor = node.walk();
     let value: String = node
         .named_children(&mut cursor)
-        .map(|part| match part.kind() {
-            "escape_sequence" => escaped(text(part, source)),
+        .map(|part| match part.node_name() {
+            node!(rust "escape_sequence") => escaped(text(part, source)),
             _ => text(part, source),
         })
         .collect();

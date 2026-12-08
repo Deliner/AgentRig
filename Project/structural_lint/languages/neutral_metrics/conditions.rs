@@ -1,26 +1,32 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
+use grammar_names::{NodeName, Syntax, field, node};
 use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 fn named_value(node: Node<'_>) -> bool {
-    match node.kind() {
-        "identifier" | "self" => true,
-        "parenthesized_expression" => {
+    match node.node_name() {
+        node!(rust python "identifier") | node!(rust "self") => true,
+        node!(rust python "parenthesized_expression") => {
             let mut cursor = node.walk();
             node.named_children(&mut cursor)
                 .find(|child| !child.is_extra())
                 .is_some_and(named_value)
         }
-        "attribute" => node.child_by_field_name("object").is_some_and(named_value),
-        "field_expression" => {
-            let named_field = node
-                .child_by_field_name("field")
-                .is_some_and(|field| field.kind() == "field_identifier");
-            named_field && node.child_by_field_name("value").is_some_and(named_value)
+        node!(rust python "attribute") => {
+            node.field(field!(python "object")).is_some_and(named_value)
         }
-        "scoped_identifier" => node.child_by_field_name("path").is_some_and(named_value),
-        "crate" | "super" => true,
+        node!(rust "field_expression") => {
+            let named_field = node
+                .field(field!(rust "field"))
+                .is_some_and(|field| field.node_name() == node!(rust "field_identifier"));
+            named_field
+                && node
+                    .field(field!(rust python "value"))
+                    .is_some_and(named_value)
+        }
+        node!(rust "scoped_identifier") => node.field(field!(rust "path")).is_some_and(named_value),
+        node!(rust "crate") | node!(rust "super") => true,
         _ => false,
     }
 }
@@ -58,13 +64,13 @@ pub fn mixed_junction(node: Node<'_>) -> Option<usize> {
     let mixed = measured && found.len() > 1;
     mixed.then_some(node.start_position().row + 1)
 }
-fn junctions<'a>(node: Node<'a>, found: &mut BTreeSet<&'static str>) {
+fn junctions<'a>(node: Node<'a>, found: &mut BTreeSet<NodeName>) {
     let inner = ungrouped(node);
-    let operator = match inner.kind() {
-        "let_chain" => Some("&&"),
+    let operator = match inner.node_name() {
+        node!(rust "let_chain") => Some(node!(rust "&&")),
         _ => inner
-            .child_by_field_name("operator")
-            .map(|operator| operator.kind())
+            .field(field!(rust python "operator"))
+            .map(|operator| operator.node_name())
             .filter(|_| connective(inner)),
     };
     let Some(operator) = operator else {
@@ -78,25 +84,28 @@ fn junctions<'a>(node: Node<'a>, found: &mut BTreeSet<&'static str>) {
     }
 }
 fn connective(node: Node<'_>) -> bool {
-    match node.kind() {
-        "boolean_operator" | "let_chain" => true,
-        "binary_expression" => node
-            .child_by_field_name("operator")
-            .is_some_and(|operator| matches!(operator.kind(), "&&" | "||")),
+    match node.node_name() {
+        node!(python "boolean_operator") | node!(rust "let_chain") => true,
+        node!(rust "binary_expression") => {
+            node.field(field!(rust python "operator"))
+                .is_some_and(|operator| {
+                    matches!(operator.node_name(), node!(rust "&&") | node!(rust "||"))
+                })
+        }
         _ => false,
     }
 }
 fn enclosing(node: Node<'_>) -> Option<Node<'_>> {
     let mut parent = node.parent()?;
-    while parent.kind() == "parenthesized_expression" {
+    while parent.node_name() == node!(rust python "parenthesized_expression") {
         parent = parent.parent()?;
     }
     Some(parent)
 }
 fn operands(node: Node<'_>) -> usize {
     let inner = ungrouped(node);
-    match inner.kind() {
-        "let_condition" => 0,
+    match inner.node_name() {
+        node!(rust "let_condition") => 0,
         _ if connective(inner) => {
             let mut cursor = inner.walk();
             inner
@@ -109,7 +118,7 @@ fn operands(node: Node<'_>) -> usize {
     }
 }
 fn ungrouped(node: Node<'_>) -> Node<'_> {
-    let grouped = node.kind() == "parenthesized_expression";
+    let grouped = node.node_name() == node!(rust python "parenthesized_expression");
     let mut cursor = node.walk();
     let inner = node
         .named_children(&mut cursor)

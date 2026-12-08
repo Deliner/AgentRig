@@ -3,6 +3,7 @@ use crate::structural_lint::rule_identities::{Kind, Signature};
 use crate::structural_lint::source_reading::{
     Code, in_test_context, last_segment, text, type_name,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 const CONVERSIONS: [&str; 6] = ["parse", "into", "try_into", "sum", "product", "collect"];
@@ -17,12 +18,12 @@ const TRAIT_MODULES: [&str; 4] = ["std::convert", "core::convert", "std::str", "
 
 // DECISION: D171
 pub(super) fn inspect(binding: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let typed = binding.child_by_field_name("type").is_some();
+    let typed = binding.field(field!(rust "type")).is_some();
     let plain = binding
-        .child_by_field_name("pattern")
-        .is_some_and(|pattern| pattern.kind() == "identifier");
+        .field(field!(rust "pattern"))
+        .is_some_and(|pattern| pattern.node_name() == node!(rust "identifier"));
     let value = (plain && !typed)
-        .then(|| binding.child_by_field_name("value"))
+        .then(|| binding.field(field!(rust "value")))
         .flatten();
     let Some(call) = value.map(unwrapped) else {
         return;
@@ -58,12 +59,12 @@ pub(super) fn trait_path(path: Node<'_>, source: Code<'_>, output: &mut Vec<Meas
     });
 }
 fn trait_call(path: Node<'_>, source: Code<'_>) -> Option<String> {
-    let owner = path.child_by_field_name("path")?;
-    let method = text(path.child_by_field_name("name")?, source);
-    let module = owner.child_by_field_name("path");
-    let anchored = match owner.kind() {
-        "identifier" => true,
-        "scoped_identifier" => {
+    let owner = path.field(field!(rust "path"))?;
+    let method = text(path.field(field!(rust "name"))?, source);
+    let module = owner.field(field!(rust "path"));
+    let anchored = match owner.node_name() {
+        node!(rust "identifier") => true,
+        node!(rust "scoped_identifier") => {
             module.is_some_and(|module| TRAIT_MODULES.contains(&text(module, source)))
         }
         _ => false,
@@ -75,47 +76,47 @@ fn trait_call(path: Node<'_>, source: Code<'_>) -> Option<String> {
 fn bound(path: Node<'_>, symbol: &str) -> bool {
     let Some(binding) = std::iter::successors(Some(path), |node| node.parent())
         .zip(std::iter::successors(path.parent(), |node| node.parent()))
-        .find(|(_, parent)| parent.kind() == "let_declaration")
-        .filter(|(child, parent)| parent.child_by_field_name("value") == Some(*child))
+        .find(|(_, parent)| parent.node_name() == node!(rust "let_declaration"))
+        .filter(|(child, parent)| parent.field(field!(rust "value")) == Some(*child))
         .map(|(_, parent)| parent)
     else {
         return false;
     };
-    let typed = binding.child_by_field_name("type").is_some();
+    let typed = binding.field(field!(rust "type")).is_some();
     let plain = binding
-        .child_by_field_name("pattern")
-        .is_some_and(|pattern| pattern.kind() == "identifier");
+        .field(field!(rust "pattern"))
+        .is_some_and(|pattern| pattern.node_name() == node!(rust "identifier"));
     let converted = binding
-        .child_by_field_name("value")
+        .field(field!(rust "value"))
         .map(unwrapped)
-        .filter(|call| call.kind() == "call_expression")
-        .and_then(|call| call.child_by_field_name("function"))
+        .filter(|call| call.node_name() == node!(rust "call_expression"))
+        .and_then(|call| call.field(field!(rust "function")))
         == Some(path);
     let owned = plain && converted && symbol == "From::from";
     typed || owned
 }
 fn unwrapped(node: Node<'_>) -> Node<'_> {
-    let propagated = node.kind() == "try_expression";
+    let propagated = node.node_name() == node!(rust "try_expression");
     match node.named_child(0) {
         Some(inner) if propagated => unwrapped(inner),
         _ => node,
     }
 }
 fn conversion<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    let invoked = call.kind() == "call_expression";
+    let invoked = call.node_name() == node!(rust "call_expression");
     let function = invoked
-        .then(|| call.child_by_field_name("function"))
+        .then(|| call.field(field!(rust "function")))
         .flatten()?;
-    let empty = call.child_by_field_name("arguments")?.named_child_count() == 0;
-    match function.kind() {
-        "field_expression" => {
-            let name = text(function.child_by_field_name("field")?, source);
+    let empty = call.field(field!(rust "arguments"))?.named_child_count() == 0;
+    match function.node_name() {
+        node!(rust "field_expression") => {
+            let name = text(function.field(field!(rust "field"))?, source);
             let converting = empty && CONVERSIONS.contains(&name);
             converting.then_some(name)
         }
-        "scoped_identifier" => {
-            let owner = last_segment(function.child_by_field_name("path")?, source);
-            let name = text(function.child_by_field_name("name")?, source);
+        node!(rust "scoped_identifier") => {
+            let owner = last_segment(function.field(field!(rust "path"))?, source);
+            let name = text(function.field(field!(rust "name"))?, source);
             let defaulted = empty && owner == "Default" && name == "default";
             let converted = owner == "From" && name == "from";
             let generic = defaulted || converted;
@@ -126,79 +127,89 @@ fn conversion<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {
 }
 fn declared(call: Node<'_>, source: Code<'_>) -> bool {
     let receiver = call
-        .child_by_field_name("function")
-        .filter(|function| function.kind() == "field_expression")
+        .field(field!(rust "function"))
+        .filter(|function| function.node_name() == node!(rust "field_expression"))
         .filter(|access| {
             access
-                .child_by_field_name("field")
+                .field(field!(rust "field"))
                 .is_some_and(|field| text(field, source) == "into")
         })
-        .and_then(|access| access.child_by_field_name("value"))
-        .filter(|value| value.kind() == "identifier");
+        .and_then(|access| access.field(field!(rust "value")))
+        .filter(|value| value.node_name() == node!(rust "identifier"));
     let function = std::iter::successors(call.parent(), |node| node.parent())
-        .find(|node| node.kind() == "function_item");
+        .find(|node| node.node_name() == node!(rust "function_item"));
     let (Some(receiver), Some(function)) = (receiver, function) else {
         return false;
     };
     let Some(declared) = parameter_type(function, text(receiver, source), source) else {
         return false;
     };
-    let generic = declared.kind() == "type_identifier";
+    let generic = declared.node_name() == node!(rust "type_identifier");
     if generic {
         return generic_bound(function, text(declared, source), source);
     }
     opaque(declared) && into_bound(declared, source)
 }
 fn opaque(declared: Node<'_>) -> bool {
-    match declared.kind() {
-        "abstract_type" => true,
-        "bounded_type" => declared.named_child(0).is_some_and(opaque),
+    match declared.node_name() {
+        node!(rust "abstract_type") => true,
+        node!(rust "bounded_type") => declared.named_child(0).is_some_and(opaque),
         _ => false,
     }
 }
 fn parameter_type<'a>(function: Node<'a>, name: &str, source: Code<'_>) -> Option<Node<'a>> {
     let parameter = function
-        .child_by_field_name("parameters")
+        .field(field!(rust "parameters"))
         .map(named_children)?
         .into_iter()
-        .filter(|parameter| parameter.kind() == "parameter")
+        .filter(|parameter| parameter.node_name() == node!(rust "parameter"))
         .find(|parameter| {
             parameter
-                .child_by_field_name("pattern")
+                .field(field!(rust "pattern"))
                 .is_some_and(|pattern| {
-                    pattern.kind() == "identifier" && text(pattern, source) == name
+                    pattern.node_name() == node!(rust "identifier") && text(pattern, source) == name
                 })
         })?;
-    parameter.child_by_field_name("type")
+    parameter.field(field!(rust "type"))
 }
 fn generic_bound(function: Node<'_>, name: &str, source: Code<'_>) -> bool {
-    let owner = std::iter::successors(function.parent(), |node| node.parent())
-        .find(|node| matches!(node.kind(), "impl_item" | "trait_item"));
+    let owner = std::iter::successors(function.parent(), |node| node.parent()).find(|node| {
+        matches!(
+            node.node_name(),
+            node!(rust "impl_item") | node!(rust "trait_item")
+        )
+    });
     [Some(function), owner]
         .into_iter()
         .flatten()
         .flat_map(named_children)
-        .filter(|part| matches!(part.kind(), "type_parameters" | "where_clause"))
+        .filter(|part| {
+            matches!(
+                part.node_name(),
+                node!(rust "type_parameters") | node!(rust "where_clause")
+            )
+        })
         .flat_map(named_children)
         .any(|item| constrains(item, name, source))
 }
 fn constrains(item: Node<'_>, name: &str, source: Code<'_>) -> bool {
     let subject = item
-        .child_by_field_name("name")
-        .or_else(|| item.child_by_field_name("left"));
+        .field(field!(rust "name"))
+        .or_else(|| item.field(field!(rust "left")));
     let named = subject.is_some_and(|subject| {
-        subject.kind() == "type_identifier" && text(subject, source) == name
+        subject.node_name() == node!(rust "type_identifier") && text(subject, source) == name
     });
     named
         && item
-            .child_by_field_name("bounds")
+            .field(field!(rust "bounds"))
             .is_some_and(|bounds| into_bound(bounds, source))
 }
 fn into_bound(bound: Node<'_>, source: Code<'_>) -> bool {
-    let named = bound.kind() == "generic_type" && type_name(bound, source) == Some("Into");
+    let named =
+        bound.node_name() == node!(rust "generic_type") && type_name(bound, source) == Some("Into");
     let joined = matches!(
-        bound.kind(),
-        "abstract_type" | "bounded_type" | "trait_bounds"
+        bound.node_name(),
+        node!(rust "abstract_type") | node!(rust "bounded_type") | node!(rust "trait_bounds")
     ) && named_children(bound)
         .into_iter()
         .any(|part| into_bound(part, source));

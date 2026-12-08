@@ -1,12 +1,13 @@
 use super::path_syntax::{compact, scope, string_literal};
 use super::recording::record;
 use crate::structural_lint::architecture::extraction::references::{RustMacro, Source, Target};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
     let Some(attribute) = node
         .named_children(&mut node.walk())
-        .find(|child| child.kind() == "attribute")
+        .find(|child| child.node_name() == node!(rust "attribute"))
     else {
         return;
     };
@@ -19,7 +20,7 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
         "serde" => serialization(source, attribute),
         "cfg" => {
             let unsupported = !attribute
-                .child_by_field_name("arguments")
+                .field(field!(rust "arguments"))
                 .is_some_and(|args| super::conditions::supported(&compact(source.text(args))));
             if unsupported {
                 source.unsupported(node, "Rust conditional expansion is not analyzed");
@@ -35,7 +36,7 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
 fn macro_attribute(source: &mut Source<'_>, node: Node<'_>) {
     let path = node
         .named_children(&mut node.walk())
-        .find(|child| child.kind() == "attribute")
+        .find(|child| child.node_name() == node!(rust "attribute"))
         .and_then(|attribute| attribute_path(source, attribute))
         .unwrap_or_default();
     let builtin = matches!(
@@ -74,7 +75,7 @@ fn attribute_path(source: &Source<'_>, attribute: Node<'_>) -> Option<String> {
     let path = compact(source.text(attribute.named_child(0)?));
     let unsafe_wrapper = path == "unsafe";
     if unsafe_wrapper {
-        let arguments = attribute.child_by_field_name("arguments")?;
+        let arguments = attribute.field(field!(rust "arguments"))?;
         let inner = arguments.named_child(0)?;
         return Some(compact(source.text(inner)));
     }
@@ -84,17 +85,19 @@ fn attribute_path(source: &Source<'_>, attribute: Node<'_>) -> Option<String> {
 fn validate_module_path(source: &mut Source<'_>, attribute: Node<'_>) {
     let node = attribute.parent().unwrap_or(attribute);
     let mut next = node.next_named_sibling();
-    while next.is_some_and(|item| item.is_extra() || item.kind() == "attribute_item") {
+    while next
+        .is_some_and(|item| item.is_extra() || item.node_name() == node!(rust "attribute_item"))
+    {
         next = next.and_then(|item| item.next_named_sibling());
     }
     let supported = node
         .parent()
-        .is_some_and(|parent| parent.kind() == "source_file")
+        .is_some_and(|parent| parent.node_name() == node!(rust "source_file"))
         && next.is_some_and(|item| {
-            item.kind() == "mod_item" && item.child_by_field_name("body").is_none()
+            item.node_name() == node!(rust "mod_item") && item.field(field!(rust "body")).is_none()
         })
         && attribute
-            .child_by_field_name("value")
+            .field(field!(rust "value"))
             .and_then(|value| string_literal(source, value))
             .is_some();
     let unsupported = !supported;
@@ -110,7 +113,8 @@ pub(super) fn module_path(source: &mut Source<'_>, node: Node<'_>) -> Option<Str
     let mut previous = node.prev_named_sibling();
     let mut result = None;
     while let Some(item) = previous {
-        let end_of_attributes = !item.is_extra() && item.kind() != "attribute_item";
+        let end_of_attributes =
+            !item.is_extra() && item.node_name() != node!(rust "attribute_item");
         if end_of_attributes {
             break;
         }
@@ -124,7 +128,7 @@ pub(super) fn module_path(source: &mut Source<'_>, node: Node<'_>) -> Option<Str
                     source.unsupported(item, "duplicate Rust module path attributes are ambiguous");
                 }
                 result = attribute
-                    .child_by_field_name("value")
+                    .field(field!(rust "value"))
                     .and_then(|value| string_literal(source, value));
             }
         }
@@ -134,7 +138,7 @@ pub(super) fn module_path(source: &mut Source<'_>, node: Node<'_>) -> Option<Str
 }
 
 fn groups(attribute: Node<'_>) -> Vec<Vec<Node<'_>>> {
-    let Some(arguments) = attribute.child_by_field_name("arguments") else {
+    let Some(arguments) = attribute.field(field!(rust "arguments")) else {
         return Vec::new();
     };
     let mut groups = vec![Vec::new()];
@@ -142,9 +146,9 @@ fn groups(attribute: Node<'_>) -> Vec<Vec<Node<'_>>> {
         .children(&mut arguments.walk())
         .filter(|child| !child.is_extra())
     {
-        match child.kind() {
-            "(" | ")" => {}
-            "," => groups.push(Vec::new()),
+        match child.node_name() {
+            node!(rust "(") | node!(rust ")") => {}
+            node!(rust ",") => groups.push(Vec::new()),
             _ => {
                 if let Some(group) = groups.last_mut() {
                     group.push(child);
@@ -209,7 +213,7 @@ fn serde_value(source: &Source<'_>, group: &[Node<'_>]) -> Option<(String, bool)
     let [key, equals, value] = group else {
         return None;
     };
-    let invalid = equals.kind() != "=";
+    let invalid = equals.node_name() != node!(rust "=");
     if invalid {
         return None;
     }

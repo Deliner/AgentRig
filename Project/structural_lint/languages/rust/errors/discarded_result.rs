@@ -1,18 +1,19 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D090
 // DECISION: D099
 // DECISION: D114
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let binding = node.kind() == "let_declaration";
+    let binding = node.node_name() == node!(rust "let_declaration");
     let symbol = if binding {
         let wildcard = node
-            .child_by_field_name("pattern")
-            .is_some_and(|pattern| pattern.kind() == "_");
-        node.child_by_field_name("value")
+            .field(field!(rust "pattern"))
+            .is_some_and(|pattern| pattern.node_name() == node!(rust "_"));
+        node.field(field!(rust "value"))
             .filter(|value| wildcard && spawned(*value, source))
             .map(|_| "spawn")
     } else {
@@ -39,26 +40,26 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     });
 }
 fn discarded_method<'a>(inner: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    let propagated = inner.kind() == "try_expression";
+    let propagated = inner.node_name() == node!(rust "try_expression");
     let call = if propagated {
         inner.named_child(0)?
     } else {
         inner
     };
-    let other = call.kind() != "call_expression";
+    let other = call.node_name() != node!(rust "call_expression");
     if other {
         return None;
     }
     let field = call
-        .child_by_field_name("function")?
-        .child_by_field_name("field")?;
-    let unnamed = field.kind() != "field_identifier";
+        .field(field!(rust "function"))?
+        .field(field!(rust "field"))?;
+    let unnamed = field.node_name() != node!(rust "field_identifier");
     if unnamed {
         return None;
     }
     let name = text(field, source);
     let dropped = if propagated {
-        let nullary = call.child_by_field_name("arguments")?.named_child_count() == 0;
+        let nullary = call.field(field!(rust "arguments"))?.named_child_count() == 0;
         ["status", "output"].contains(&name) && nullary
     } else {
         ["ok", "err", "map", "and_then", "map_or", "map_or_else"].contains(&name)
@@ -69,7 +70,7 @@ fn discarded_method<'a>(inner: Node<'_>, source: Code<'a>) -> Option<&'a str> {
 fn spawned(value: Node<'_>, source: Code<'_>) -> bool {
     let mut current = value;
     loop {
-        let propagated = current.kind() == "try_expression";
+        let propagated = current.node_name() == node!(rust "try_expression");
         if propagated {
             let Some(inner) = current.named_child(0) else {
                 return false;
@@ -78,23 +79,23 @@ fn spawned(value: Node<'_>, source: Code<'_>) -> bool {
             continue;
         }
         let Some(function) = current
-            .child_by_field_name("function")
-            .filter(|_| current.kind() == "call_expression")
+            .field(field!(rust "function"))
+            .filter(|_| current.node_name() == node!(rust "call_expression"))
         else {
             return false;
         };
-        let name = match function.kind() {
-            "identifier" => text(function, source),
-            "scoped_identifier" | "field_expression" => function
-                .child_by_field_name("name")
-                .or_else(|| function.child_by_field_name("field"))
+        let name = match function.node_name() {
+            node!(rust "identifier") => text(function, source),
+            node!(rust "scoped_identifier") | node!(rust "field_expression") => function
+                .field(field!(rust "name"))
+                .or_else(|| function.field(field!(rust "field")))
                 .map_or("", |name| text(name, source)),
             _ => "",
         };
-        let unwrapped =
-            matches!(name, "unwrap" | "expect") && function.kind() == "field_expression";
+        let unwrapped = matches!(name, "unwrap" | "expect")
+            && function.node_name() == node!(rust "field_expression");
         let Some(receiver) = unwrapped
-            .then(|| function.child_by_field_name("value"))
+            .then(|| function.field(field!(rust "value")))
             .flatten()
         else {
             return name == "spawn";

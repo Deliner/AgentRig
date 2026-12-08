@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Ownership, Pair};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D156
@@ -46,20 +47,21 @@ fn escapes(statement: Node<'_>, rest: &[Node<'_>], pair: &Pair, source: Code<'_>
     between.iter().any(|node| exits(*node))
 }
 fn called<'a>(node: Node<'_>, method: &str, source: Code<'a>) -> Option<&'a str> {
-    let closure = node.kind() == "closure_expression";
+    let closure = node.node_name() == node!(rust "closure_expression");
     if closure {
         return None;
     }
-    let field = node.child_by_field_name("function").filter(|function| {
-        node.kind() == "call_expression" && function.kind() == "field_expression"
+    let field = node.field(field!(rust "function")).filter(|function| {
+        node.node_name() == node!(rust "call_expression")
+            && function.node_name() == node!(rust "field_expression")
     });
     let receiver = field
         .filter(|function| {
             function
-                .child_by_field_name("field")
+                .field(field!(rust "field"))
                 .is_some_and(|name| text(name, source) == method)
         })
-        .and_then(|function| function.child_by_field_name("value"));
+        .and_then(|function| function.field(field!(rust "value")));
     if let Some(receiver) = receiver {
         return Some(text(receiver, source));
     }
@@ -70,9 +72,12 @@ fn called<'a>(node: Node<'_>, method: &str, source: Code<'a>) -> Option<&'a str>
         .find_map(|child| called(child, method, source))
 }
 fn exits(node: Node<'_>) -> bool {
-    match node.kind() {
-        "closure_expression" | "function_item" => false,
-        "try_expression" | "return_expression" | "break_expression" | "continue_expression" => true,
+    match node.node_name() {
+        node!(rust "closure_expression") | node!(rust "function_item") => false,
+        node!(rust "try_expression")
+        | node!(rust "return_expression")
+        | node!(rust "break_expression")
+        | node!(rust "continue_expression") => true,
         _ => {
             let mut cursor = node.walk();
             let children: Vec<_> = node.named_children(&mut cursor).collect();

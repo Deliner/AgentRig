@@ -5,6 +5,7 @@ mod record;
 use crate::structural_lint::rule_identities::{Kind, Measurement, Reference, Signature, Structure};
 use crate::structural_lint::source_reading::{Code, text};
 pub use conditions::{boolean_expression, condition, mixed_junction};
+use grammar_names::{Syntax, field};
 pub use nesting::{Branch, Nest, branching, nesting};
 pub use record::{Analysis, Context};
 use std::path::Path;
@@ -42,7 +43,7 @@ pub fn credential(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement
     }
 }
 fn function_name<'a>(node: Node<'_>, source: Code<'a>) -> &'a str {
-    node.child_by_field_name("name")
+    node.field(field!(rust python "name"))
         .map(|name| text(name, source))
         .unwrap_or("<anonymous>")
 }
@@ -60,7 +61,7 @@ pub fn parameter_count(
     });
 }
 pub fn function_lines(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let has_body = node.child_by_field_name("body").is_some();
+    let has_body = node.field(field!(rust python "body")).is_some();
     if has_body {
         output.push(Measurement {
             kind: Kind::Structure(Structure::FunctionLines),
@@ -80,7 +81,7 @@ pub fn boolean_parameters(
     flag: fn(Node<'_>, Code<'_>) -> bool,
     output: &mut Vec<Measurement>,
 ) {
-    let Some(parameters) = node.child_by_field_name("parameters") else {
+    let Some(parameters) = node.field(field!(rust python "parameters")) else {
         return;
     };
     let mut cursor = parameters.walk();

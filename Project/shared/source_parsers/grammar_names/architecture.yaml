@@ -1,0 +1,6 @@
+purpose: Give syntax tree node and field names types that only a grammar-checked spelling constructs
+files:
+  Cargo.toml: The crate of the name types and its grammar and macro dependencies
+  lib.rs: The node and field name types, the accessors that read them from a syntax node and the checking macros
+directories:
+  macros: Refuse at compile time a node or field name that the named grammar does not have

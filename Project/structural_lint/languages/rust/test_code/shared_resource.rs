@@ -3,6 +3,7 @@ use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{
     Code, in_test_context, last_segment, text, zero_literal,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D181
@@ -21,17 +22,17 @@ pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
 }
 fn fixed_bind(call: Node<'_>, source: Code<'_>) -> bool {
     let Some(function) = call
-        .child_by_field_name("function")
-        .filter(|function| function.kind() == "scoped_identifier")
+        .field(field!(rust "function"))
+        .filter(|function| function.node_name() == node!(rust "scoped_identifier"))
     else {
         return false;
     };
     let owner = function
-        .child_by_field_name("path")
+        .field(field!(rust "path"))
         .map(|path| last_segment(path, source));
     let socket = matches!(owner, Some("TcpListener" | "UdpSocket"));
     let bound = socket && last_segment(function, source) == "bind";
-    let address = call.child_by_field_name("arguments").and_then(|arguments| {
+    let address = call.field(field!(rust "arguments")).and_then(|arguments| {
         arguments
             .named_children(&mut arguments.walk())
             .find(|argument| !argument.is_extra())
@@ -39,16 +40,18 @@ fn fixed_bind(call: Node<'_>, source: Code<'_>) -> bool {
     bound && address.is_some_and(|address| fixed_port(address, source))
 }
 fn fixed_port(address: Node<'_>, source: Code<'_>) -> bool {
-    match address.kind() {
-        "string_literal" | "raw_string_literal" => address
+    match address.node_name() {
+        node!(rust "string_literal") | node!(rust "raw_string_literal") => address
             .named_child(0)
             .and_then(|content| text(content, source).rsplit_once(':'))
             .is_some_and(|(_, port)| port.parse::<u16>().is_ok_and(|port| port != 0)),
-        "tuple_expression" => address
+        node!(rust "tuple_expression") => address
             .named_children(&mut address.walk())
             .filter(|part| !part.is_extra())
             .nth(1)
-            .is_some_and(|port| port.kind() == "integer_literal" && !zero_literal(port, source)),
+            .is_some_and(|port| {
+                port.node_name() == node!(rust "integer_literal") && !zero_literal(port, source)
+            }),
         _ => false,
     }
 }

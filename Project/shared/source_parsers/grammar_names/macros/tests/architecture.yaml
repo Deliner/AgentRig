@@ -1,0 +1,4 @@
+purpose: Pin which node and field names each grammar accepts
+files:
+  mod.rs: Refusals of misspelled and foreign names and acceptance of known ones
+directories: {}

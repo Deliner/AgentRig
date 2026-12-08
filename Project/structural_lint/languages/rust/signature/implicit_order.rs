@@ -1,22 +1,23 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Signature};
 use crate::structural_lint::source_reading::{Code, derives, in_test_context, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D155
 pub(super) fn inspect(definition: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(body) = definition.child_by_field_name("body") else {
+    let Some(body) = definition.field(field!(rust "body")) else {
         return;
     };
     let mut cursor = body.walk();
     let variants: Vec<_> = body
         .named_children(&mut cursor)
-        .filter(|child| child.kind() == "enum_variant")
+        .filter(|child| child.node_name() == node!(rust "enum_variant"))
         .collect();
     let implicit = variants.len() > 1
         && variants
             .iter()
-            .any(|variant| variant.child_by_field_name("value").is_none());
+            .any(|variant| variant.field(field!(rust "value")).is_none());
     let ordered = implicit && derives(definition, source, &["PartialOrd", "Ord"]);
     let exempt = !ordered || in_test_context(definition, source);
     if exempt {
@@ -26,7 +27,7 @@ pub(super) fn inspect(definition: Node<'_>, source: Code<'_>, output: &mut Vec<M
         kind: Kind::Signature(Signature::ImplicitOrder),
         line: definition.start_position().row + 1,
         symbol: definition
-            .child_by_field_name("name")
+            .field(field!(rust "name"))
             .map_or("", |name| text(name, source))
             .into(),
         actual: 1,
