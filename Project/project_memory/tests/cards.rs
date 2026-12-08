@@ -1,4 +1,4 @@
-// DECISION: D242
+// DECISION: D282
 use super::consumer::{LEDGER as CHECK, accepts, append, card, committed, consumer, edit, rejects};
 use crate::shared::testing::tests::{git, invoke, write};
 use std::{
@@ -179,12 +179,15 @@ fn a_card_with_open_questions_does_not_enter_the_plan() {
 }
 
 #[test]
-fn a_criterion_without_a_scenario_keeps_its_card_out_of_the_plan() {
+fn a_criterion_without_a_scenario_keeps_its_card_in_the_drafts() {
     let (_temp, root) = consumer();
-    untested_criterion(&root, "notes/Backlog/RIG-1.md");
+    untested_criterion(&root, "notes/Drafts/RIG-1.md");
     accepts(&root);
-    untested_criterion(&root, "notes/Plan/RIG-2.md");
-    rejects(&root, CHECK, "notes/Plan/RIG-2.md: AC2 has no scenario");
+    for place in ["notes/Backlog/RIG-2.md", "notes/Plan/RIG-2.md"] {
+        untested_criterion(&root, place);
+        rejects(&root, CHECK, &format!("{place}: AC2 has no scenario"));
+        fs::remove_file(root.join(place)).unwrap();
+    }
 }
 
 #[test]
@@ -198,7 +201,7 @@ fn the_scenarios_of_a_criterion_may_lie_in_its_scenarios_file() {
 #[test]
 fn readiness_is_checked_when_a_card_enters_the_plan() {
     let (_temp, root) = committed();
-    let waiting = card(&root, "notes/Backlog/RIG-1.md", "");
+    let waiting = card(&root, "notes/Drafts/RIG-1.md", "");
     let planned = card(&root, "notes/Plan/RIG-2.md", "");
     git(&root, &["add", "."]);
     git(&root, &["commit", "-qm", "cards"]);

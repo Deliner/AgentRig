@@ -8,6 +8,7 @@ use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::HookEvent;
+use crate::shared::project_model::Route;
 use crate::shared::project_model::RouteEvent;
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -18,6 +19,7 @@ pub struct Occurrence {
     route: usize,
     area: String,
     reason: String,
+    enforcement: Enforcement,
 }
 pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>> {
     let mut found = Vec::new();
@@ -28,7 +30,8 @@ pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>>
             .iter()
             .filter(|path| listens && include.is_match(path))
         {
-            found.push(occurrence(route, path, "edit"));
+            let enforcement = Enforcement::of(settings);
+            found.push(occurrence(route, path, "edit", enforcement));
         }
     }
     Ok(found)
@@ -39,12 +42,21 @@ pub fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     for (route, settings) in configured.config.hooks.routes.iter().enumerate() {
         let covered = |path: &&PathBuf| shell_areas(settings).any(|area| area.overlaps(path));
         for path in paths.iter().filter(covered) {
-            found.push(occurrence(route, path, "shell write"));
+            let enforcement = Enforcement::of(settings);
+            found.push(occurrence(route, path, "shell write", enforcement));
         }
     }
     found
 }
-fn occurrence(route: usize, path: &Path, action: &str) -> Occurrence {
+// DECISION: D196
+pub fn queued(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
+    let mut found = writes(configured, paths);
+    for occurrence in &mut found {
+        occurrence.enforcement = Enforcement::Required;
+    }
+    found
+}
+fn occurrence(route: usize, path: &Path, action: &str, enforcement: Enforcement) -> Occurrence {
     let area = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -53,16 +65,18 @@ fn occurrence(route: usize, path: &Path, action: &str) -> Occurrence {
         route,
         area: area.display().to_string(),
         reason: format!("{action} of {}", path.display()),
+        enforcement,
     }
 }
 pub fn events(configured: &Context, event: RouteEvent, reason: &str) -> Vec<Occurrence> {
     let routes = configured.config.hooks.routes.iter().enumerate();
     routes
         .filter(|(_, settings)| settings.events.contains(&event))
-        .map(|(route, _)| Occurrence {
+        .map(|(route, settings)| Occurrence {
             route,
             area: reason.into(),
             reason: reason.into(),
+            enforcement: Enforcement::of(settings),
         })
         .collect()
 }
@@ -115,7 +129,7 @@ pub fn pending(
             continue;
         }
         let key = json!([route.skill, occurrence.area]);
-        let repeated = !route.block && hinted.contains(&key);
+        let repeated = !occurrence.enforcement.stops() && hinted.contains(&key);
         if repeated {
             continue;
         }
@@ -157,7 +171,7 @@ fn demanded<'a>(configured: &Context, found: &'a mut [Occurrence]) -> Demanded<'
     let mut stopped = Vec::new();
     for group in found.chunk_by(same_skill) {
         // DECISION: D213
-        let required = group.iter().any(|item| routes[item.route].block);
+        let required = group.iter().any(|item| item.enforcement.stops());
         let enforcement = if required {
             stopped.extend(group.iter().map(|item| item.reason.as_str()));
             Enforcement::Required
@@ -171,9 +185,8 @@ fn demanded<'a>(configured: &Context, found: &'a mut [Occurrence]) -> Demanded<'
     Demanded { calls, stopped }
 }
 impl Answer {
-    pub fn blocks(&self, configured: &Context) -> bool {
-        let routes = &configured.config.hooks.routes;
-        let routed = self.found.iter().any(|item| routes[item.route].block);
+    pub fn blocks(&self) -> bool {
+        let routed = self.found.iter().any(|item| item.enforcement.stops());
         let marked = !self.unread.is_empty();
         self.discipline.is_some() || routed || marked
     }
@@ -217,6 +230,19 @@ enum Enforcement {
     Guidance,
 }
 impl Enforcement {
+    fn of(route: &Route) -> Self {
+        if route.block {
+            Self::Required
+        } else {
+            Self::Guidance
+        }
+    }
+    fn stops(self) -> bool {
+        match self {
+            Self::Required => true,
+            Self::Guidance => false,
+        }
+    }
     fn label(self) -> &'static str {
         match self {
             Self::Required => "Required",

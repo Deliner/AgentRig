@@ -30,6 +30,7 @@ pub enum Configured {
     Resume,
     Decision,
     Invariant,
+    Ledger,
     FeatureStart,
     FeatureMerge,
     FeaturePush,
@@ -59,6 +60,7 @@ const NAMES: &[(&str, Command)] = &[
     ("invariant", Command::Configured(Configured::Invariant)),
     // DECISION: D251
     ("reassess", Command::Reassess),
+    ("ledger", Command::Configured(Configured::Ledger)),
     (
         "feature-start",
         Command::Configured(Configured::FeatureStart),
@@ -128,7 +130,7 @@ pub(super) fn validate_arguments(command: Configured, args: &[String]) -> Result
         Configured::ProposePin => (args.len() != 1).then(|| "propose-pin REVISION".to_owned()),
         Configured::Decision => (args.len() != 1).then(|| "decision DNNN".to_owned()),
         Configured::Invariant => (args.len() != 1).then(|| "invariant INNN".to_owned()),
-        Configured::Run => None,
+        Configured::Run | Configured::Ledger => None,
     };
     if let Some(usage) = usage {
         bail!(usage);

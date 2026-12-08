@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D282
+Next: D283
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -93,7 +93,6 @@ Next: D282
 | D238 | A cargo oracle is bound to its file by a module walk shared with the configuration check | алгоритм | корректность |
 | D239 | The Clippy profile is one list inside the runtime, run by lint itself | структура | корректность |
 | D240 | Each Clippy profile entry names its own repair skill | структура | корректность |
-| D242 | A card's state is the directory it lies in; no index lists cards | хранение | простота |
 | D246 | The user's mode is an uncommitted runtime record, slave when absent | хранение | корректность |
 | D247 | A skill counts as read when the hook passes the skill command, not from the transcript | исполнение | корректность |
 | D248 | One builder in shared diagnostics words every demand to read a skill | структура | простота |
@@ -116,3 +115,4 @@ Next: D282
 | D279 | Grammar names are types built only by compile-time checked macros | модель данных | корректность |
 | D280 | The rig is the only registered agent hook and runs project hooks after its own checks | исполнение | безопасность |
 | D281 | Keep the registry as the current state and tie it to code only by marks | хранение | цена для агента |
+| D282 | A card's state is the directory it lies in; no index lists cards | хранение | простота |

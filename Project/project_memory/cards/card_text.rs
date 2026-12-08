@@ -1,5 +1,5 @@
-use super::documents::{number, sections_of};
-use anyhow::{Context as _, Result, ensure};
+use crate::project_memory::documents::{number, sections_of};
+use anyhow::{Context as _, Result, bail, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -22,12 +22,19 @@ const KINDS: [&str; 2] = ["requirement", "reference"];
 
 pub(super) struct Layout<'a> {
     file: &'a Path,
-    criteria: BTreeMap<u32, usize>,
-    open: bool,
+    criteria: BTreeMap<u32, Criterion>,
+    open: Option<usize>,
     materials: BTreeSet<&'a str>,
+    listed: usize,
+    ruled: usize,
+}
+struct Criterion {
+    scenarios: usize,
+    line: usize,
 }
 struct Block<'a> {
     heading: &'a str,
+    line: usize,
     lines: Vec<&'a str>,
 }
 
@@ -38,15 +45,18 @@ pub(super) fn parse<'a>(text: &'a str, file: &'a Path) -> Result<Layout<'a>> {
     let lines: Vec<&str> = text.lines().collect();
     let sections = blocks(&lines, SECTION);
     ordered(&sections, file)?;
-    let body = |name: &str| {
-        let section = sections.iter().find(|section| section.heading == name);
-        section.map_or(&[][..], |section| section.lines.as_slice())
-    };
+    complete(&sections, file)?;
+    let find = |name: &str| sections.iter().find(|section| section.heading == name);
+    let body = |name: &str| find(name).map_or(&[][..], |section| section.lines.as_slice());
+    let place = |name: &str| find(name).map(|section| section.line);
+    let ruled = place(CRITERIA).unwrap_or(1);
     Ok(Layout {
         file,
-        criteria: criteria(body(CRITERIA), file)?,
-        open: sections.iter().any(|section| section.heading == OPEN),
+        criteria: criteria(body(CRITERIA), ruled, file)?,
+        open: place(OPEN),
         materials: body(MATERIALS).iter().copied().filter_map(entry).collect(),
+        listed: place(MATERIALS).unwrap_or(1),
+        ruled,
     })
 }
 pub(super) fn moved(text: &str) -> BTreeMap<u32, usize> {
@@ -67,24 +77,31 @@ impl Layout<'_> {
             let forms = KINDS.map(|kind| format!("{ITEM}{asset}{KIND}{kind}"));
             ensure!(
                 named,
-                "{file}: {MATERIALS} names no {asset}; list it as {}",
-                forms.join(" or ")
+                "{file}: {MATERIALS} names no {asset}; list it as {} (line {})",
+                forms.join(" or "),
+                self.listed
             );
         }
         Ok(())
     }
     pub(super) fn ready(&self, moved: &BTreeMap<u32, usize>, shelf: &str) -> Result<()> {
         let file = self.file.display();
+        if let Some(line) = self.open {
+            bail!("{file}: a card enters {shelf}/ only without the section {OPEN} (line {line})");
+        }
+        let ruled = !self.criteria.is_empty();
         ensure!(
-            !self.open,
-            "{file}: a card enters {shelf}/ only without the section {OPEN}"
+            ruled,
+            "{file}: a card enters {shelf}/ only with a criterion headed {CRITERION}{LABEL}1. followed by its rule (line {})",
+            self.ruled
         );
-        for (criterion, under) in &self.criteria {
-            let scenarios = under + moved.get(criterion).copied().unwrap_or_default();
+        for (criterion, stated) in &self.criteria {
+            let scenarios = stated.scenarios + moved.get(criterion).copied().unwrap_or_default();
             ensure!(
                 scenarios > 0,
-                "{file}: {LABEL}{criterion} has no scenario; a card enters {shelf}/ only with a {} row under each criterion or under {SECTION}{LABEL}{criterion} in its {SCENARIOS}",
-                SCENARIO.join(", ")
+                "{file}: {LABEL}{criterion} has no scenario; a card enters {shelf}/ only with a {} row under each criterion or under {SECTION}{LABEL}{criterion} in its {SCENARIOS} (line {})",
+                SCENARIO.join(", "),
+                stated.line
             );
         }
         Ok(())
@@ -92,11 +109,12 @@ impl Layout<'_> {
 }
 fn blocks<'a>(lines: &[&'a str], prefix: &str) -> Vec<Block<'a>> {
     let mut blocks: Vec<Block<'a>> = Vec::new();
-    for &line in lines {
+    for (index, &line) in lines.iter().enumerate() {
         if let Some(heading) = line.strip_prefix(prefix) {
             let heading = heading.trim();
             blocks.push(Block {
                 heading,
+                line: index.saturating_add(1),
                 lines: Vec::new(),
             });
         } else if let Some(block) = blocks.last_mut() {
@@ -114,22 +132,37 @@ fn ordered(sections: &[Block<'_>], file: &Path) -> Result<()> {
         let position = known
             .iter()
             .position(|known| *known == name)
-            .with_context(|| format!("{file}: {name} is no card section; {}", order()))?;
+            .with_context(|| {
+                let line = section.line;
+                format!(
+                    "{file}: {name} is no card section; {} (line {line})",
+                    order()
+                )
+            })?;
         let follows = last.is_none_or(|previous| position > previous);
         ensure!(
             follows,
-            "{file}: the section {name} comes twice or out of order; {}",
-            order()
+            "{file}: the section {name} comes twice or out of order; {} (line {})",
+            order(),
+            section.line
         );
         let filled = section.lines.iter().any(|line| !line.trim().is_empty());
-        ensure!(filled, "{file}: the section {name} is empty");
+        ensure!(
+            filled,
+            "{file}: the section {name} is empty (line {})",
+            section.line
+        );
         last = Some(position);
     }
+    Ok(())
+}
+fn complete(sections: &[Block<'_>], file: &Path) -> Result<()> {
+    let file = file.display();
     for required in REQUIRED {
         let present = sections.iter().any(|section| section.heading == required);
         ensure!(
             present,
-            "{file}: a card needs the section {required}; {}",
+            "{file}: a card needs the section {required}; {} (line 1)",
             order()
         );
     }
@@ -142,20 +175,25 @@ fn order() -> String {
         "a card has the sections {required}, then {optional} when it needs them, each once and in this order"
     )
 }
-fn criteria(lines: &[&str], file: &Path) -> Result<BTreeMap<u32, usize>> {
+fn criteria(lines: &[&str], section: usize, file: &Path) -> Result<BTreeMap<u32, Criterion>> {
     let file = file.display();
     let mut criteria = BTreeMap::new();
     for block in blocks(lines, CRITERION) {
         let heading = block.heading;
+        let line = section.saturating_add(block.line);
         let numbered = criterion(heading).with_context(|| {
             format!(
-                "{file}: {CRITERION}{heading} is no criterion; a criterion is headed {CRITERION}{LABEL}1. followed by its rule"
+                "{file}: {CRITERION}{heading} is no criterion; a criterion is headed {CRITERION}{LABEL}1. followed by its rule (line {line})"
             )
         })?;
-        let first = criteria.insert(numbered, scenarios(&block.lines)).is_none();
+        let stated = Criterion {
+            scenarios: scenarios(&block.lines),
+            line,
+        };
+        let first = criteria.insert(numbered, stated).is_none();
         ensure!(
             first,
-            "{file}: {LABEL}{numbered} heads two criteria; each criterion of a card has its own number"
+            "{file}: {LABEL}{numbered} heads two criteria; each criterion of a card has its own number (line {line})"
         );
     }
     Ok(criteria)

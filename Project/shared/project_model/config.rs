@@ -21,7 +21,7 @@ pub fn module(section: &str) -> String {
 pub struct Config {
     pub version: u32,
     pub runtime: String,
-    // DECISION: D242
+    // DECISION: D282
     pub key: Key,
     pub config_skill: String,
     pub paths: Paths,

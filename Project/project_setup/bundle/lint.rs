@@ -48,7 +48,7 @@ fn tree() -> Value {
 fn example(kind: Kind, paths: &Paths) -> Value {
     let mut rule = example_rule(kind, &paths.skills, &["**".into()]);
     match kind {
-        // DECISION: D242
+        // DECISION: D282
         Kind::Structure(Structure::NonblankLines) => {
             let stored = STORED_MATERIALS.map(|name| format!("{}/**/{name}/**", paths.memory));
             let indexes = MEMORY_REGISTRIES.map(|name| format!("{}/{name}.md", paths.memory));
@@ -63,7 +63,7 @@ fn example(kind: Kind, paths: &Paths) -> Value {
             rule["exclude"] = json!(exclude);
             rule["extensions"] = json!(FILE_EXTENSIONS);
         }
-        // DECISION: D242
+        // DECISION: D282
         Kind::Structure(Structure::DirectoryEntries) => {
             let registries = MEMORY_REGISTRIES.into_iter().chain(CARD_DIRECTORIES);
             let exclude: Vec<String> = registries

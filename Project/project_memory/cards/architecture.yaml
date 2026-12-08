@@ -1,0 +1,8 @@
+purpose: Keep the cards of Drafts, Backlog, Plan and Archive, check them and find the card of a branch
+files:
+  mod.rs: Offer the card check, the card of a branch, the sections and the cards they hold
+  branch.rs: Find the card whose number the current branch carries
+  card_text.rs: Read the sections, numbered criteria, scenario tables and listed materials of a card text and its scenarios.md, recognize the prior sections and refuse a card unready to enter Backlog or Plan
+  shelf.rs: Name the sections and read the cards they hold, their files and the cards each one is ordered after
+  validation.rs: Check that each card is named by the queue key and its number, holds only its materials, keeps its heading, its sections and the list of its assets, is ready in Backlog and on entering Plan while the archive keeps the prior sections, and is ordered after existing cards without a cycle
+directories: {}

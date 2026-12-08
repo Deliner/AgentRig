@@ -7,8 +7,10 @@ use std::{
 };
 
 const TEXTS: [&str; 3] = ["AGENTS.md", "README.md", "SKILL.md"];
-const NAMED_RECIPES: [&str; 1] = ["just write"];
-const EXAMPLES: [(&str, &str); 14] = [
+const NAMED_RECIPES: [&str; 3] = ["just write", "just ledger", "just ledger new"];
+const EXAMPLES: [(&str, &str); 16] = [
+    ("KEY-N", "RIG-1"),
+    ("KEY-N...", "RIG-1"),
     ("...", "x"),
     ("ARGS", "x"),
     ("FILTER", "x"),

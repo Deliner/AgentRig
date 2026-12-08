@@ -11,7 +11,7 @@ mod record;
 mod revision_memory;
 mod source;
 
-pub use catalog::{Catalog, NEXT};
+pub use catalog::{Catalog, NEXT, next_decision};
 pub use consistency::check;
 pub use history::{Candidate, check as check_history};
 pub use lookup::lookup;

@@ -108,7 +108,7 @@ fn resume_observes_linked_git_worktree() {
     assert_eq!(snapshot(&linked), before);
 }
 
-// DECISION: D242
+// DECISION: D282
 #[test]
 fn resume_names_the_card_whose_number_the_branch_carries() {
     let (_temp, root) = checked_repository();

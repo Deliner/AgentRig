@@ -12,5 +12,6 @@ files:
   modes.rs: Verify the files agents may change in each mode, an unreadable mode and the mode named at session start and after a switch
   protected.rs: Verify that edits and just write operands reaching enforcement files are refused alike, git staging and proposals stay allowed and an unresolvable word refuses
   tools.rs: Verify that every tool call is checked as a shell command or file edit, passes as passive or is refused by name
+  queue_commands.rs: Verify that a ledger command waits for the skill of each section it changes
   reminders.rs: Verify Codex and Claude token accounting, reminder scheduling, checkpoint reassessment and storage recovery
 directories: {}

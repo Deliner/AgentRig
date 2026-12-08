@@ -1,9 +1,9 @@
 ---
 name: edit-backlog
 description: >
-  Draft and agree feature cards in chat, then save the approved version in
-  Backlog. Use when capturing an idea, clarifying requirements, revising an
-  existing card or preparing features for autonomous Plan execution.
+  Keep ideas as drafts, grow them into agreed feature cards and keep those in
+  Backlog. Use when capturing an idea, clarifying requirements, revising or
+  deleting a card or preparing features for autonomous Plan execution.
 ---
 
 # Preserve intent from proposal to acceptance
@@ -13,25 +13,34 @@ storage and execution. More detail is useful only when it removes ambiguity
 without adding behavior. Apply proactively to concrete out-of-scope ideas and
 when asked to prepare or revise a feature.
 
-Read the cards in Backlog and Plan to avoid duplicates and preserve context. Distinguish current evidence, historical observations and
+A card goes one way: Drafts/, where a thought waits unfinished, then Backlog/,
+where an agreed card waits for resources, then Plan/. `just ledger cards` lists
+them and `just ledger card KEY-N` shows one; read them to avoid duplicates and
+preserve context. Distinguish current evidence, historical observations and
 hypotheses. Do not investigate merely to fill a card or revive a rejected idea
 without new evidence or instruction.
 
-## Agree before saving
+## Save and change on the user's word
 
-Show the complete current card in the user's language. After revision, explain
-the substantive difference in behavior and consequence. Keep drafts in chat
-until the user explicitly approves saving the shown version. Praise, discussion,
-silence and elapsed time are not approval; a save instruction for the shown
-version is sufficient without a special phrase or second confirmation. Both
-modes need this agreement, as do a change of a saved card, the closing of its
-open question and its move to Plan.
+In both modes a card is saved, changed, cleared of an open question, moved or
+deleted only on the user's word; propose in chat every change the user did not
+ask for. Praise, discussion, silence and elapsed time are not that word. Offer
+unrelated ideas without stopping authorized work, then continue the task.
 
-Do not save an unapproved draft in State or another file. Do not reinterpret an
-approved contract during saving or reopen unchanged agreement for authorized
-mechanical link, identity or evidence updates. Future ideas may stay brief;
-elaborate those selected for discussion or upcoming execution. Offer unrelated
-ideas without stopping authorized work to seek agreement, then continue the task.
+- Draft: `just ledger new "title"` creates it, and any text may follow the
+  heading. Edit it as the user says, without agreement on its full text and
+  without a blind reading. Future ideas may stay brief.
+- Backlog and Plan: show the complete changed card in the user's language with
+  the substantive difference in behavior and consequence, repeat the blind
+  reading below and save after the user confirms. A question that cannot be
+  closed now sends the card to Drafts/ first, `just ledger draft KEY-N`, from
+  Plan/ after `just ledger defer KEY-N`, and is written there.
+- Archive: a delivered card changes only in the links a move rewrites.
+- Delete: `just ledger delete KEY-N`, only when the user asks; it refuses a card
+  that an After line or a link still names.
+
+Do not reinterpret an approved contract during saving or reopen unchanged
+agreement for authorized mechanical link, identity or evidence updates.
 
 ## Draft the report
 
@@ -131,7 +140,7 @@ following sections.
 
 Выведи только законченный рапорт на языке пользователя. Не более 1000 слов во всём итоговом сообщении, включая заголовки и таблицы; счёт по пробельным символам. Реализацию не начинай, файлы не изменяй.
 
-## Save the same contract
+## Keep the same contract
 
 Below its heading and an optional After line, the shown card has the sections
 Goal, Criteria and Out of scope, each present and not empty, then Constraints,
@@ -143,21 +152,34 @@ scenarios.md under `## ACn` headings while each rule stays in the card.
 Materials lists every file under assets/ as `- assets/NAME — requirement`
 (follow exactly) or `- assets/NAME — reference` (a guide). The card holds no
 history, result or course of work; a decision lives in the decision registry
-and the card names its number. Preserve criterion IDs. A Backlog card may stay
-unfinished, with Open or a criterion without a scenario; edit-plan describes
-when it may enter Plan.
+and the card names its number. Preserve criterion IDs.
 
-Read paths.memory and key in .agentrig/project.yaml. Save the card in Backlog/
-as KEY-N.md, or as the directory KEY-N/ holding KEY-N.md and only assets/,
-results/ and scenarios.md, with the first line `# KEY-N — title`. N is one above
-the highest number in Backlog/, Plan/ and Archive/; never renumber other cards.
-Save the approved body with only necessary identity/navigation metadata. Use
-the existing ledger check and report failed saves.
-Ordinary editing needs no just write. Do not copy secrets or transcripts.
+Read paths.memory and key in .agentrig/project.yaml. A card is KEY-N.md, or the
+directory KEY-N/ holding KEY-N.md and only assets/, results/ and scenarios.md,
+with the first line `# KEY-N — title`; `just ledger new` gives the number, which
+never changes. A draft needs no more. A card of Backlog/ or Plan/ is ready: no
+Open, and a scenario for each of at least one criterion, under it or in its
+scenarios.md. Write the approved body into the draft with only necessary
+identity and navigation metadata. Ordinary editing needs no just write. Do not
+copy secrets or transcripts.
 
-Backlog order is not priority or authorization. Existing saved ideas are not
-automatically agreed for delivery. Agreement remains a conversational workflow,
-not a new registry or proof of machine-verified understanding.
+## Read blind before Backlog
+
+Before `just ledger accept KEY-N`, start a new subagent and give it only the
+card with its scenarios.md, the North Star and the glossary of the memory
+directory, with this task, kept verbatim:
+
+> Перескажи своими словами, что изменится в продукте после этой карточки и чего она не делает. Затем перечисли каждое место, где тебе пришлось догадываться: слово без толкования, поведение, которое карточка не называет, сценарий с двумя прочтениями, противоречие между частями. Для каждого места приведи цитату и оба прочтения. Ничего не исправляй и не предлагай. Отвечай на языке карточки.
+
+Show the user its answer in full and wait. In both modes the card enters
+Backlog only after the user confirms the entry on that text, and the user
+decides what the answer changes in it; if the card's text changes after the
+reading, repeat the reading. The rig does not check that the reading took place.
+`accept` refuses an unready card and reports the ledger check.
+
+Backlog order is not priority or authorization. Agreement remains a
+conversational workflow, not a new registry or proof of machine-verified
+understanding.
 
 ## Execute and verify the agreed result
 
@@ -166,10 +188,11 @@ agreed behavior and acceptance, resolved behavior-changing questions, and the
 user's selection of execution and order. Use edit-plan and execute-plan-feature.
 One instruction authorizes the selected set without repeated per-card permission.
 
-Selection moves the agreed card unchanged to Plan, so its contract and
-criterion IDs stay one text. Use Git history to identify the agreed version.
-Neither a saved file nor a move proves agreement; do not adjust acceptance to
-fit the implementation.
+`just ledger select KEY-N...` moves the agreed cards unchanged to Plan, all or
+none, so each contract and its criterion IDs stay one text; selection needs no
+new reading and no new confirmation of the text. Use Git history to identify
+the agreed version. Neither a saved file nor a move proves agreement; do not
+adjust acceptance to fit the implementation.
 
 Provide the executor or verifier with that version, implementation/artifacts and
 means to exercise its scenarios. Delegate or review only under existing
@@ -181,8 +204,8 @@ review of criteria outside the review's actual scope.
 
 Keep work required by current acceptance in the task. Only the user defers
 execution. Then record progress, blocker, branch and resumption condition in
-the card's results/, move it back to Backlog and reconcile the After lines that
-name it; this record keeps the card's contract and needs no new agreement.
+the card's results/, run `just ledger defer KEY-N` and reconcile the After lines
+it names; this record keeps the card's contract and needs no new agreement.
 A blocker alone keeps the card in Plan; interruption alone is not deferral.
 Preserve source context and delivery links; on completion edit-plan moves the
-card to Archive, and links into it follow the move.
+card to Archive.

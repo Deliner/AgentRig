@@ -8,6 +8,7 @@ files:
   validation.rs: Validate markers, references, layout, kept decision history and read-only resume
   plan.rs: Validate the order that After lines give cards and the numbers that tell cards apart
   cards.rs: Validate card names, card directories, card sections, criteria, scenarios and materials, entry into Plan, the queue key, the prior sections in the archive and the registries kept from before cards
+  queue.rs: Move, list, create and delete cards through the ledger commands and refuse those that may not move
   state.rs: Validate required recovery sections and tolerate reconcilable recorded Git facts
   glossary.rs: Accept a headed glossary of distinct words and name the line of a malformed entry, a missing header or a repeated word
 directories: {}

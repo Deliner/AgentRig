@@ -121,7 +121,7 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
     crate::change_delivery::record_approval(&context, &repository)?;
     Ok(())
 }
-// DECISION: D242
+// DECISION: D282
 fn create_directories(root: &Path, config: &Config) -> Result<()> {
     fs::create_dir_all(fs::relative(root, &config.paths.runtime)?)?;
     let memory = fs::relative(root, &config.paths.memory)?;

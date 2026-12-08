@@ -130,6 +130,7 @@ fn nested_words(word: &str) -> Vec<String> {
 pub struct Inspection {
     pub check: bool,
     pub written: Vec<PathBuf>,
+    pub queued: Vec<PathBuf>,
     pub named: Vec<PathBuf>,
     pub report: Option<Report>,
 }
@@ -154,6 +155,7 @@ enum Call<'a> {
 // DECISION: D201
 pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
     let mut reported = None;
+    let mut queued = Vec::new();
     let catalog = match call(argv)? {
         Call::Catalog { name, args } => {
             installing(context, name, args)?;
@@ -162,6 +164,7 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
         Call::Runtime { command, args } => {
             runtime_arguments(command, args)?;
             reported = report(context, command, args)?;
+            queued = queue_writes(context, command, args)?;
             None
         }
     };
@@ -181,6 +184,7 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
     Ok(Inspection {
         check: enters_check(argv),
         written,
+        queued,
         named,
         report: reported,
     })
@@ -194,6 +198,15 @@ fn report(context: &Context, command: &str, args: &[String]) -> Result<Option<Re
         "reassess" => Ok(Some(Report::Reassessment)),
         _ => Ok(None),
     }
+}
+// DECISION: D196
+fn queue_writes(context: &Context, command: &str, args: &[String]) -> Result<Vec<PathBuf>> {
+    let unqueued = command != "ledger";
+    if unqueued {
+        return Ok(Vec::new());
+    }
+    let request = project_memory::Request::parse(&context.config.key, forwarded(args))?;
+    project_memory::queue_writes(context, &request)
 }
 // DECISION: D247
 fn read_skill(context: &Context, args: &[String]) -> Result<Option<PathBuf>> {

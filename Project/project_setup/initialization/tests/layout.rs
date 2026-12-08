@@ -96,7 +96,7 @@ fn declared(base: &Path, root: &Path, args: &[&str]) -> Run {
     run(command.current_dir(base), "")
 }
 
-// DECISION: D242
+// DECISION: D282
 #[test]
 fn init_creates_a_missing_root_only_when_it_accepts_the_key() {
     let (_temp, base) = consumer();
@@ -116,13 +116,13 @@ fn init_creates_a_missing_root_only_when_it_accepts_the_key() {
     assert!(root.join(".agentrig/project.yaml").is_file());
 }
 
-// DECISION: D242
+// DECISION: D282
 #[test]
 fn init_creates_backlog_plan_and_archive_without_card_indexes() {
     let (_temp, root) = consumer();
     assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
     let memory = root.join("Ledger");
-    for directory in ["Backlog", "Plan", "Archive"] {
+    for directory in ["Drafts", "Backlog", "Plan", "Archive"] {
         assert!(memory.join(directory).is_dir(), "{directory}");
     }
     for index in ["Backlog.md", "Plan.md"] {

@@ -1,4 +1,4 @@
-purpose: Agree feature meaning and acceptance before saving Backlog cards
+purpose: Keep drafts and agree feature meaning and acceptance before a card enters Backlog
 files:
   SKILL.md: Canonical chat agreement, scoped requirements and acceptance handoff guidance
 directories: {}
