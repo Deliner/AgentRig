@@ -2,24 +2,25 @@
 
 ## Focus
 
-Not recorded.
+At the user's word, record the draft card RIG-232 (one test runner with run history) in Backlog and merge it.
 
 ## Workspace
 
-Not recorded.
+Branch: feature/ledger-test-runner-card
+Revision: 5fe872e
 
 ## Progress
 
-Not recorded.
+Ledger/Backlog/RIG-232.md is saved as an unfinished draft. No Plan card is being executed.
 
 ## Verification
 
-Not recorded.
+Left to the commit gate and feature-merge.
 
 ## Blockers
 
-Not recorded.
+None.
 
 ## Next action
 
-Not recorded.
+Commit, run feature-merge, then wait for the user.
