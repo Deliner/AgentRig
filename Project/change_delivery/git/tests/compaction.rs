@@ -1,4 +1,5 @@
 // DECISION: D230
+// DECISION: D277
 use super::{commit, installed, start};
 use crate::shared::testing::tests::{invoke, run, runtime};
 use serde_json::{Value, json};
@@ -48,6 +49,15 @@ fn a_merge_refuses_every_tool_but_compaction_until_the_context_is_renewed() {
         let instruction = merged(&root, &format!("product-{index}"));
         assert!(instruction.contains("/compact"), "{instruction}");
         assert!(instruction.contains(COMPACT), "{instruction}");
+        for asked in [
+            "never rules",
+            "the next step",
+            "\"user:\"",
+            "\"agent:\"",
+            "Drop superseded",
+        ] {
+            assert!(instruction.contains(asked), "{asked}: {instruction}");
+        }
         for tool in ["Read", "Write", "Bash", "mcp__other__tool"] {
             assert_eq!(refusal(&root, tool), instruction, "{tool}");
         }
