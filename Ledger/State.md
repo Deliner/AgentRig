@@ -2,25 +2,24 @@
 
 ## Focus
 
-RIG-227: pin the delivered runtime before integration.
+Not recorded.
 
 ## Workspace
 
-Branch: feature/RIG-227-ledger-check
-Revision: d4f23e7
+Not recorded.
 
 ## Progress
 
-d4f23e7 is pinned. The card is archived.
+Not recorded.
 
 ## Verification
 
-propose-pin ran the branch gate on d4f23e7: 715 tests passed.
+Not recorded.
 
 ## Blockers
 
-None.
+Not recorded.
 
 ## Next action
 
-`just feature-merge`, then compact and start RIG-107.
+Not recorded.
