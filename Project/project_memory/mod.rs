@@ -29,6 +29,7 @@ use crate::shared::paths::globs;
 use crate::shared::project_model::Context;
 use crate::structural_lint::targeting::file_discovery;
 use anyhow::Result;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const ASSETS: &str = "Assets";
@@ -36,6 +37,11 @@ const ASSETS: &str = "Assets";
 pub fn shown(context: &Context, catalog: Catalog, id: &str) -> Result<String> {
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     registry::lookup(&memory, catalog, id)
+}
+
+pub fn live_numbers(context: &Context) -> Result<BTreeSet<String>> {
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
+    Ok(registry::Numbers::read(&memory)?.live())
 }
 
 // DECISION: D216

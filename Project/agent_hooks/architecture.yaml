@@ -1,6 +1,8 @@
 purpose: Interpret agent hook events and deliver command guards, coordinated skill requirements and context reminders
 files:
   mod.rs: Dispatch session and tool events using configured project services
+  marked_code.rs: Find the decisions and invariants whose marked code a call changes and word the demand to read them
+  rewritten.rs: Compute the content a file edit or patch leaves
   input.rs: Read optional hook state objects, event text fields and the project paths a tool event edits
   responses.rs: Word the hook answers, the context added to an event and the denial of a tool call
   project_hooks.rs: Run the hooks the project declares for an event, in order, within their shared time limit

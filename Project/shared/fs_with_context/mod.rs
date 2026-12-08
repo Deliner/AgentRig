@@ -15,7 +15,7 @@ use std::{
 };
 
 pub use contained::{granted, relative, rooted};
-pub use path_errors::{Error, Result, present};
+pub use path_errors::{Error, Result, file, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;
 pub use symlinks::{canonicalize, read_link, resolve, symlink_metadata};

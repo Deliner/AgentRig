@@ -7,11 +7,13 @@
 // DECISION: D019
 // DECISION: D047
 pub mod input;
+mod marked_code;
 mod project_hooks;
 mod reassessment;
 mod recovery;
 mod reminder;
 mod responses;
+mod rewritten;
 mod shell_guard;
 mod skill_requirements;
 #[cfg(test)]
@@ -20,6 +22,7 @@ mod tools;
 mod transcript;
 
 use self::input::{paths, target, text};
+use self::marked_code::Mark;
 use self::responses::context;
 use self::shell_guard::Report;
 use self::skill_requirements::Answer;
@@ -37,6 +40,7 @@ use anyhow::{Result, bail};
 pub use reassessment::stated_reassessment;
 pub use responses::deny;
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 // DECISION: D230
@@ -182,11 +186,8 @@ fn told_mode(configured: &Context, message: &mut String) -> Option<Mode> {
     }
 }
 fn tracked(event: &Value, configured: &Context, mode: Option<Mode>) -> Option<String> {
-    let hooks = &configured.config.hooks;
-    let stateful = hooks.reminder.is_some() || !hooks.routes.is_empty();
-    let started = stateful
-        .then(|| reminder::start_at(event, &state_directory(configured)?, mode))
-        .transpose();
+    let started = state_directory(configured)
+        .and_then(|directory| reminder::start_at(event, &directory, mode));
     let error = started.err()?;
     console::stderr(format!("session reminder state: {error}"));
     Some(state_failure(configured, &error))
@@ -224,8 +225,15 @@ fn shell_event(received: Received<'_>, configured: &Context) -> Result<Option<Va
             "VAC check entry",
         ));
     }
+    // DECISION: D281
+    let touched = [shell.written, shell.named].concat();
+    let marked = match marked_code::written(configured, &touched) {
+        Ok(marked) => marked,
+        Err(error) => return Ok(Some(deny(&marks_failure(&error)))),
+    };
     let demand = Demand {
         found,
+        marked,
         report: shell.report,
         reminding: Reminding::Suppressed,
     };
@@ -240,8 +248,14 @@ fn edit_event(root: &Path, received: Received<'_>, configured: &Context) -> Resu
     if let Some(refusal) = protected(configured, &paths) {
         return Ok(Some(refusal));
     }
+    // DECISION: D281
+    let marked = match marked_code::edited(configured, event) {
+        Ok(marked) => marked,
+        Err(error) => return Ok(Some(deny(&marks_failure(&error)))),
+    };
     let demand = Demand {
         found: skill_requirements::edits(configured, &paths)?,
+        marked,
         report: None,
         reminding: Reminding::Active,
     };
@@ -284,6 +298,7 @@ fn shown(path: &Path) -> String {
 }
 struct Demand {
     found: Vec<skill_requirements::Occurrence>,
+    marked: BTreeSet<Mark>,
     report: Option<Report>,
     reminding: Reminding,
 }
@@ -312,6 +327,7 @@ fn consulted(
 ) -> Result<(Answer, Option<reminder::Session>)> {
     let Demand {
         found,
+        marked,
         report,
         reminding,
     } = demand;
@@ -328,6 +344,7 @@ fn consulted(
             }
             answer.found =
                 skill_requirements::pending(session.state_mut(), reader, configured, found)?;
+            answer.unread = skill_requirements::unread(session.state_mut(), reader, marked);
             (answer, Some(session))
         }
         Err(error) => {
@@ -335,6 +352,7 @@ fn consulted(
             let answer = Answer {
                 discipline: None,
                 found,
+                unread: marked,
                 notes: vec![state_failure(configured, &error)],
             };
             (answer, None)
@@ -355,6 +373,11 @@ fn reported(
             skill_requirements::record(state, reader, skill);
             reassessment::refreshed(event, configured, state, skill)
         }
+        Report::Record(id) => {
+            let reader = skill_requirements::Reader::of(event);
+            skill_requirements::record(state, reader, Path::new(id));
+            Ok(())
+        }
         Report::Reassessment => reassessment::reassessed(event, state),
     };
     moved.err().map(|error| state_failure(configured, &error))
@@ -369,6 +392,7 @@ fn remind(event: &Value, configured: &Context, state: &mut Value, reminding: Rem
     let mut answer = Answer {
         discipline: None,
         found: Vec::new(),
+        unread: BTreeSet::new(),
         notes: Vec::new(),
     };
     match due {
@@ -395,6 +419,11 @@ fn switched(configured: &Context, state: &mut Value) -> Option<String> {
     }
     Some(format!("AgentRig is now in {}.", mode.described()))
 }
+fn marks_failure(error: &anyhow::Error) -> String {
+    format!(
+        "AgentRig refused this call: it could not tell which decisions mark what it changes: {error:#}."
+    )
+}
 fn mode_failure(error: &anyhow::Error) -> String {
     format!(
         "AgentRig could not read the mode the user switched: {error:#}. It refuses calls that change protected files; ask the user to switch the mode again with `just master` or `just slave`."
@@ -406,7 +435,7 @@ fn state_directory(configured: &Context) -> Result<PathBuf> {
 }
 fn state_failure(configured: &Context, error: &anyhow::Error) -> String {
     format!(
-        "Hook session state unavailable: {error}. Ask the user to repair the state storage under {} or the hook transcript_path. Until then a call that needs a required skill stops every time, because no skill reading can be recorded; calls without one proceed.",
+        "Hook session state unavailable: {error}. Ask the user to repair the state storage under {} or the hook transcript_path. Until then a call that needs a required skill or record stops every time, because no reading can be recorded; calls without one proceed.",
         configured
             .root
             .join(&configured.config.paths.runtime)

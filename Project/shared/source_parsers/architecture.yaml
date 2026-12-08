@@ -3,6 +3,7 @@ files:
   mod.rs: Offer parsing, decision and exception markers and secret recognition
   comments.rs: The comments of parsed sources and of configuration files read by lines, and the grammar a shell script without extension takes
   decision_markers.rs: The exact decision and invariant reference format and the lint exceptions that name a rule
+  marked_regions.rs: The text of the definition or file that each decision or invariant mark covers
   parsing.rs: Grammar selection by extension and parsing
   secrets.rs: Recognition of hardcoded credential tokens and private keys in literals
 directories:

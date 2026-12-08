@@ -15,4 +15,4 @@ pub use catalog::{Catalog, NEXT};
 pub use consistency::check;
 pub use history::{Candidate, check as check_history};
 pub use lookup::lookup;
-pub use mentions::Searched;
+pub use mentions::{Numbers, Searched};

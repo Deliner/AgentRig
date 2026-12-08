@@ -2,20 +2,21 @@
 
 ## Focus
 
-RIG-214, first VAC: the registry checks of live decisions and invariants and the record lookup commands.
+RIG-214: the hooks stop a change of marked code until its decision or invariant is read (AC7, AC8).
 
 ## Workspace
 
 Branch: feature/RIG-214-live-decisions
-Revision: 7144960f341f66956ef92768e76810524c5dfe29
+Revision: d415480
 
 ## Progress
 
-New registry format, checks, `decision` and `invariant` commands, skills and `init` templates written (D281).
+The registry rules and lookup commands are committed. Marked regions, the content an edit leaves and the read records
+per context window are implemented.
 
 ## Verification
 
-`just test` and `just lint` passed on this content before the last two registry edits.
+just test and just lint pass; agent_hooks::tests::marks covers AC7 and AC8.
 
 ## Blockers
 
@@ -23,4 +24,4 @@ None.
 
 ## Next action
 
-Stop edits of marked code until its record is read, then migrate the rig's registry with the pin (RIG-214).
+Pin the runtime and migrate the rig registry to the new format in one commit.
