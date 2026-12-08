@@ -2,20 +2,20 @@
 
 ## Focus
 
-RIG-227: one Ledger check named `ledger`; `memory-check` and the kind `memory` are removed (D278).
+Fix the merge requirement text: a space between "Summary rule:" and the rule (defect of RIG-226).
 
 ## Workspace
 
 Branch: feature/RIG-227-ledger-check
-Revision: 888db78
+Revision: fce56ac
 
 ## Progress
 
-Implementation, D278 and the archived card with its acceptance are in this commit.
+RIG-227 is committed and archived; this commit adds the space.
 
 ## Verification
 
-`just test`: 715 passed. `just check --only ledger`: PASS; `--only memory`: unknown check.
+The commit gate runs on this commit. The push of fce56ac failed on the network.
 
 ## Blockers
 
@@ -23,4 +23,4 @@ None.
 
 ## Next action
 
-Add the missing space after "Summary rule:" in the merge requirement, propose-pin HEAD, commit the pin, merge.
+propose-pin HEAD, commit the pin, `just feature-merge`.
