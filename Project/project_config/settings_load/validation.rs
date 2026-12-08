@@ -225,6 +225,7 @@ impl Hooks {
             validate_named_skill(skills, &route.skill).context("hooks.routes.skill")?;
         }
         self.validate_order()?;
+        self.validate_project_names()?;
         if let Some(path) = &self.discipline_skill {
             validate_named_skill(skills, path).context("hooks.discipline_skill")?;
         }
@@ -234,6 +235,18 @@ impl Hooks {
                 "hooks.reminder requires hooks.discipline_skill"
             );
             validate_reminder(root, path)?;
+        }
+        Ok(())
+    }
+    // DECISION: D280
+    fn validate_project_names(&self) -> Result<()> {
+        let mut names = HashSet::new();
+        for hook in &self.project {
+            let name = hook.name();
+            ensure!(
+                names.insert(name),
+                "hooks.project: two project hooks are named {name}"
+            );
         }
         Ok(())
     }

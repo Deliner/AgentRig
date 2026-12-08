@@ -153,6 +153,7 @@ fn config(options: &Options<'_>, rust: &CargoLayout, settings: Rust) -> Result<C
             reminder: Some(format!("{discipline}/context-reminder.json")),
             discipline_skill: Some(format!("{discipline}/SKILL.md")),
             protected: vec![format!("{MEMORY}/{NORTH_STAR}.md")],
+            project: Vec::new(),
         },
         oracles: BTreeMap::new(),
         tools: tools(service),

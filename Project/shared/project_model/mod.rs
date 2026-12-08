@@ -4,10 +4,10 @@ mod calling_agent;
 mod capabilities;
 mod checks;
 mod config;
-mod config_names;
 mod context;
 mod flag;
 mod git_settings;
+mod hooks;
 mod key;
 mod mode;
 mod protection;
@@ -18,17 +18,17 @@ pub use calling_agent::{Agent, Caller};
 pub use capabilities::Capabilities;
 pub use checks::{AffectedTests, Check, CheckKind};
 pub use config::{
-    Announcement, Command, Config, Hooks, Lifetime, Oracle, Paths, Program, Removed, Route,
-    RouteEvent, Runner, Rust, Tools, VERSION, View, Views,
+    Announcement, Command, Config, FILE, Lifetime, Oracle, Paths, Program, Removed, Runner, Rust,
+    Tools, VERSION, View, Views, module,
 };
-pub use config_names::{FILE, module};
 pub use context::Context;
 pub use flag::Flag;
+pub use hooks::{HookEvent, Hooks, ProjectHook, Route, RouteEvent};
 // DECISION: D005
 pub use git_settings::Git;
 pub use key::Key;
 pub use mode::Mode;
 pub use protection::{
-    Kind, Protection, RECORDS, configuration as protected_configuration, kept_values,
+    Kind, Named, Protection, RECORDS, configuration as protected_configuration, kept_values,
 };
 pub use rig_commands::{RIG_GROUPS, RigCommand, RigGroup, Target, rig_command};

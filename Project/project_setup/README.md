@@ -37,12 +37,9 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 | `runtime-add` | Install the launcher and this executable as this platform's runtime; converts a single binary. |
 | `config-check` / `doctor` | Check configuration and affected maps; diagnose runtime, tools, rustc, sandbox, hooks. |
 | `commands` / `run NAME -- ARGS` | List rig and project commands and tools, or execute one; arguments stay argv. |
-| `report` | Summarize command timing, latest check evidence and repeated failures. |
 | `lint` / `lint-config-check` / `lint-rules` | Lint (`--warnings`; exit 1 findings, 2 settings), check, list rules. |
 | `check [--staged \| --revision REV] [--only ID]` | Run the [gate](../change_delivery/gate/README.md). |
-| `resume` | Return State, Plan, Git and check freshness as JSON. |
 | `feature-start NAME` / `feature-merge` | Create or integrate a feature branch; merge keeps the branch. |
-| `jobs`, `job-start`, `job-status`, `job-logs`, `job-stop`, `job-cleanup` | Manage owned background runs. |
 | `hook --agent NAME` | Read an agent event as JSON on stdin and emit guidance or denial. |
 
 ## Configuration
@@ -65,8 +62,11 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
   and [`affected`](../change_delivery/gate/README.md).
 - `tools.yaml`: `recognize` globs besides shebang or executable files, `locations`, `entries` outside the catalog and
   `removed` tools (`purpose`, `reason`, `path`, `revision`); before merge `tools` reports misplaced or stale ones.
-- `hooks.yaml`: ordered skill routes with paths, events (`edit`, `shell`, `check`) and optional `block`, the
-  reminder schedule and discipline skill. A block waits for `just skill`, a checkpoint for `just reassess TEXT`.
+- `hooks.yaml`: ordered skill routes with paths, events (`edit`, `shell`, `check`) and optional `block`, the reminder
+  schedule and discipline skill. A block waits for `just skill`, a checkpoint for `just reassess TEXT`. `project` lists
+  own hooks (`name`, `event` `PreToolUse` or `SessionStart`, `argv`), run in order with the event on stdin and
+  `AGENTRIG_AGENT` set: after the rig allows a call, a failure or 10 seconds for all refuses it, output deciding
+  nothing; a session start receives their output. Files `argv` names are protected.
 - `oracles.yaml`: per invariant, check, runner (`pytest` or `cargo`) and target, for cargo the test's module path.
 - `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs; init copies `build.rustflags` there. An
   optional `manifest` names the `Cargo.toml` that lint checks with [Clippy](../README.md#lint).

@@ -3,6 +3,7 @@ mod input;
 mod memory;
 mod modes;
 mod named_commands;
+mod project_hooks;
 mod protected;
 mod reminders;
 mod shell;
@@ -36,7 +37,7 @@ fn pre_tool(cwd: &Path, tool: &str, input: Value) -> Value {
 }
 
 fn respond(root: &Path, event: &Value) -> Value {
-    dispatch(root, event, Agent::Codex)
+    dispatch(root, &event.to_string(), Agent::Codex)
         .unwrap()
         .unwrap_or(Value::Null)
 }

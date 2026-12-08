@@ -6,11 +6,11 @@ files:
   calling_agent.rs: The agents, their skill directories and variables, and the caller showing a configured skill as an absolute path
   capabilities.rs: Enabled capability declarations and their check consistency
   checks.rs: Configured checks, their kinds and the tests each set of changed paths affects
-  config.rs: Strict project schema of paths, commands, hooks, oracles, tools and Rust flags with the rig version
-  config_names.rs: The configuration file and the name of each module file beside it
+  config.rs: Strict project schema of paths, commands, oracles, tools and Rust flags, its file names and the rig version
   context.rs: The loaded project with its root, settings, runtime directory, caller and protection
   flag.rs: Program flags a catalog denies, parsed once, and every spelling the program reads as each flag
   git_settings.rs: The base branch, feature prefix, remote, pin, installer and kept ignored paths
+  hooks.rs: The hooks module with its skill routes, reminder, protected files and project hooks, each checked when read
   key.rs: Queue key of the project, 2 to 10 uppercase Latin letters, checked when read or given to init
   mode.rs: The master or slave mode that the user switches and what each one means
   protection.rs: Enforcement files that commit only with the user's approval in each mode, those of them agents never write and the directory of runtime records among these

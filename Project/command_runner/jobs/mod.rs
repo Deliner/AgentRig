@@ -1,5 +1,6 @@
 use crate::shared::console;
 mod background;
+mod bounded;
 mod cleanup;
 mod group;
 mod job;
@@ -11,6 +12,7 @@ mod report;
 mod stop;
 mod storage;
 mod streams;
+pub use bounded::{Bounded, Ended, Invocation, bounded};
 pub use cleanup::run as clean_jobs;
 pub use job::{Job, Launch, owner};
 pub use process::{Capture, execute, exit_code, streamed};

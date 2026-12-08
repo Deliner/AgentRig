@@ -1,11 +1,12 @@
 // DECISION: D047
 use super::input::text;
-use super::responses::{Event, context, deny};
+use super::responses::{context, deny};
 use crate::project_config::shell_areas::shell_areas;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Context;
+use crate::shared::project_model::HookEvent;
 use crate::shared::project_model::RouteEvent;
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -160,6 +161,10 @@ fn demanded<'a>(configured: &Context, found: &'a mut [Occurrence]) -> Demanded<'
     Demanded { calls, stopped }
 }
 impl Answer {
+    pub fn blocks(&self, configured: &Context) -> bool {
+        let routes = &configured.config.hooks.routes;
+        self.discipline.is_some() || self.found.iter().any(|item| routes[item.route].block)
+    }
     pub fn output(mut self, configured: &Context, tool: &str) -> Option<Value> {
         let Demanded { calls, stopped } = demanded(configured, &mut self.found);
         let routed = !stopped.is_empty();
@@ -183,7 +188,7 @@ impl Answer {
         Some(if blocking {
             deny(&message)
         } else {
-            context(Event::PreToolUse, &message)
+            context(HookEvent::PreToolUse, &message)
         })
     }
 }

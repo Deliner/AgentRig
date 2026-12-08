@@ -35,7 +35,9 @@ fn skill(agent: Agent, name: &str) -> String {
 }
 
 fn answer(root: &Path, event: &Value, agent: Agent) -> Value {
-    dispatch(root, event, agent).unwrap().unwrap_or(Value::Null)
+    dispatch(root, &event.to_string(), agent)
+        .unwrap()
+        .unwrap_or(Value::Null)
 }
 
 fn session() -> (TempDir, PathBuf) {
