@@ -2,25 +2,23 @@
 
 ## Focus
 
-RIG-218: drafts, backlog and plan kept by `just ledger`. VAC: the commands, the Drafts section, the readiness of
-Backlog, the skill stops and D282 for the four card sections.
+RIG-218: close the card. VAC: pin the runtime with `ledger`, add its recipe, move the 13 old Backlog cards to Drafts,
+record acceptance and archive the card.
 
 ## Workspace
 
 Branch: feature/RIG-218-ledger-commands
-Revision: e9a5cf9
+Revision: 063e47d
 
 ## Progress
 
-Code, tests, skills, READMEs and installed instructions are written. The user approved CLAUDE.md, AGENTS.md and the
-`Ledger/Drafts` exclusion in `.agentrig/lint.yaml` with `! just approve`. The installed runtime cannot generate the
-`ledger` recipe, so `just sync` adds it after the pin.
+The runtime at 063e47d is pinned and installed. `just sync` added the recipe, the temporary rig difference is gone,
+the cards are moved and RIG-218 is in Archive with its acceptance.
 
 ## Verification
 
-`just check --staged` passed whole, 739 tests included, before CLAUDE.md and AGENTS.md change. A trial
-`just candidate ledger draft` of the 13 old Backlog cards passed the ledger check. The installed runtime does not
-know Drafts, so the cards move in the commit after the pin.
+The branch gate passed at 063e47d, 739 tests included; `just ledger archive RIG-218` showed PASS of the ledger check.
+This commit's content is checked by its own gate.
 
 ## Blockers
 
@@ -28,5 +26,4 @@ None.
 
 ## Next action
 
-Commit, `just propose-pin HEAD`, `just sync`, `just ledger draft` for the 13 old Backlog cards, record
-`results/acceptance.md`, `just ledger archive RIG-218`, commit with the pin, `just feature-merge`.
+Commit, then `just feature-merge` and the final report.
