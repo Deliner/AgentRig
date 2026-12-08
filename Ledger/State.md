@@ -2,24 +2,25 @@
 
 ## Focus
 
-Not recorded.
+RIG-227, first VAC: the runtime accepts the check kind `ledger`, so the rig can switch its checks.yaml after a pin.
 
 ## Workspace
 
-Not recorded.
+Branch: feature/RIG-227-ledger-check
+Revision: af5b4f3
 
 ## Progress
 
-Not recorded.
+The alias is added. The rest of RIG-227 lies in the stash `RIG-227-ledger`.
 
 ## Verification
 
-Not recorded.
+The commit gate runs on this commit.
 
 ## Blockers
 
-Not recorded.
+None.
 
 ## Next action
 
-Not recorded.
+propose-pin HEAD, commit the pin, `git stash pop`, set `kind: ledger` in .agentrig/checks.yaml and finish RIG-227.

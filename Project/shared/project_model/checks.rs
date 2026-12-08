@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub enum CheckKind {
     Command,
     Lint,
+    #[serde(alias = "ledger")]
     Memory,
     Tools,
 }
