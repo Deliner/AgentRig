@@ -2,20 +2,20 @@
 
 ## Focus
 
-Fix the merge requirement text: a space between "Summary rule:" and the rule (defect of RIG-226).
+RIG-227: pin the delivered runtime before integration.
 
 ## Workspace
 
 Branch: feature/RIG-227-ledger-check
-Revision: fce56ac
+Revision: d4f23e7
 
 ## Progress
 
-RIG-227 is committed and archived; this commit adds the space.
+d4f23e7 is pinned. The card is archived.
 
 ## Verification
 
-The commit gate runs on this commit. The push of fce56ac failed on the network.
+propose-pin ran the branch gate on d4f23e7: 715 tests passed.
 
 ## Blockers
 
@@ -23,4 +23,4 @@ None.
 
 ## Next action
 
-propose-pin HEAD, commit the pin, `just feature-merge`.
+`just feature-merge`, then compact and start RIG-107.
