@@ -2,20 +2,20 @@
 
 ## Focus
 
-RIG-227, first VAC: the runtime accepts the check kind `ledger`, so the rig can switch its checks.yaml after a pin.
+RIG-227: pin the runtime that accepts the check kind `ledger`.
 
 ## Workspace
 
 Branch: feature/RIG-227-ledger-check
-Revision: af5b4f3
+Revision: 114820f
 
 ## Progress
 
-The alias is added. The rest of RIG-227 lies in the stash `RIG-227-ledger`.
+114820f is pinned. The rest of RIG-227 lies in the stash `RIG-227-ledger`.
 
 ## Verification
 
-The commit gate runs on this commit.
+propose-pin ran the gate on 114820f and installed it.
 
 ## Blockers
 
@@ -23,4 +23,4 @@ None.
 
 ## Next action
 
-propose-pin HEAD, commit the pin, `git stash pop`, set `kind: ledger` in .agentrig/checks.yaml and finish RIG-227.
+`git stash pop`, set `kind: ledger` in .agentrig/checks.yaml, drop the old alias and finish RIG-227.
