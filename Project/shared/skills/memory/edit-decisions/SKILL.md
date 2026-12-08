@@ -38,7 +38,8 @@ same commit. Only a line that names a cancelled number may be rewritten.
 `Decisions.md` holds a line `Next: DNNN` and the table
 `| ID | Решение | Область | Мотив |`: the number, one phrase, and the area and
 motive of the record. It names no files. A new decision takes the number of the
-Next line, which then moves past it; numbers are never issued again.
+Next line, which then moves past it; numbers are never issued again. `just ledger
+decision-number` prints that number.
 
 ## Marks in code
 

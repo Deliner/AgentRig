@@ -25,7 +25,7 @@ names, with leaf support in Project/shared; tooling holds the development launch
 verification configuration, and repository memory is Ledger (D042); project settings live in .agentrig/ modules.
 
 Start only work the user assigned; a selected set stays assigned across resets. Both modes keep the same standards, and
-in both a card is saved, changed, cleared of an open question or moved to Plan only on the user's word. Mode slave asks
+in both a card is saved, changed, cleared of an open question, moved or deleted only on the user's word. Mode slave asks
 the user for every decision, agreement and approval that instructions and skills require. Mode master lifts only the
 wait for approval and questions on technical choices within an agreed card: decide those by the standards, report in
 chat, and leave undone a change that still waits for the user's `! just approve`, naming it in the report.
@@ -55,8 +55,8 @@ edit-* skill. Skills keep one copy in Project/shared/skills, which Codex reads v
 .claude/skills. Hook routes in .agentrig/hooks.yaml name skills, and a blocking route stops a matching edit, command
 or check until `just skill NAME` has printed its skill in the current context window (D047, D247).
 
-Use edit-backlog to draft new ideas and requirement changes in chat; save the shown version only after explicit user
-agreement. New product outcomes pass through Backlog, which has no priority, to Plan, which holds only selected work.
+A card goes by `just ledger` from Drafts, an unfinished thought, to Backlog, once edit-backlog has agreed it and had it
+read blind, then to Plan. New product outcomes pass through Backlog, which has no priority; Plan holds selected work.
 A selected set runs autonomously without repeated questions between cards; completed work rotates into Archive/.
 
 State describes only the current VAC, with its verification and next action, and each feature commit carries it; the

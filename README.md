@@ -39,8 +39,9 @@ catalog commands with `just run NAME -- ARGS`.
 - [Feature delivery skill](Project/shared/skills/execute-plan-feature/SKILL.md): VACs, evolving the plan,
   blockers and branch handoffs.
 
-Work explicitly selected for execution now and its acceptance live in `Ledger/Plan/`; future ideas and hypotheses
-are retained without priority in `Ledger/Backlog/`. `Ledger/Archive/` retains completed outcome cards;
+A card goes from `Ledger/Drafts/`, where a thought waits unfinished, through `Ledger/Backlog/`, which holds agreed
+cards without priority, to `Ledger/Plan/`, the work selected for execution now; `just ledger` lists, moves and deletes
+them. `Ledger/Archive/` retains completed outcome cards;
 [State](Ledger/State.md) records the current task and next action. Compare State with Git before following it.
 [Decisions](Ledger/Decisions.md) links current owners and preserves historical rationale;
 [Invariants](Ledger/Invariants.md) links executable behavior checks. Detailed historical decisions are evidence, not a

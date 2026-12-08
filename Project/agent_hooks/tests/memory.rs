@@ -267,7 +267,7 @@ fn only_a_compacted_context_hears_that_its_summary_is_no_source_of_rules() {
     }
 }
 
-// DECISION: D242
+// DECISION: D282
 #[test]
 fn the_session_start_names_the_card_of_the_branch_or_else_the_plan() {
     let (_temp, root) = project();

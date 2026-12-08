@@ -1,7 +1,7 @@
 // DECISION: D016
 // DECISION: D013
 mod briefing;
-mod card_text;
+mod card_queue;
 mod cards;
 mod check_evidence;
 mod documents;
@@ -12,6 +12,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 pub use briefing::{GLOSSARY, NORTH_STAR, briefing};
+pub use card_queue::{Ledger, Request, run as queue, writes as queue_writes};
 pub use cards::{ARCHIVE, BACKLOG, CARD_DIRECTORIES, PLAN, STORED_MATERIALS, active_card};
 pub use check_evidence::{
     Attempt, Input, native_index, report as report_checks, resume as observed_checks,

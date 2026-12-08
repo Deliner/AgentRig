@@ -186,7 +186,7 @@ fn tracked(event: &Value, configured: &Context, mode: Option<Mode>) -> Option<St
     console::stderr(format!("session reminder state: {error}"));
     Some(state_failure(configured, &error))
 }
-// DECISION: D242
+// DECISION: D282
 fn resumed(configured: &Context, memory: &Path) -> PathBuf {
     let plan = memory.join(project_memory::PLAN);
     match project_memory::active_card(configured) {
@@ -212,6 +212,7 @@ fn shell_event(received: Received<'_>, configured: &Context) -> Result<Option<Va
     // DECISION: D196
     // DECISION: D254
     let mut found = skill_requirements::writes(configured, &shell.written);
+    found.extend(skill_requirements::queued(configured, &shell.queued));
     if shell.check {
         found.extend(skill_requirements::events(
             configured,
@@ -302,7 +303,7 @@ fn respond(received: Received<'_>, configured: &Context, demand: Demand) -> Resu
     let event = received.event;
     let (mut answer, session) = consulted(event, configured, demand)?;
     // DECISION: D280
-    let cleared = !answer.blocks(configured);
+    let cleared = !answer.blocks();
     if let Some(refusal) = cleared.then(|| vetoed(configured, received)).flatten() {
         return Ok(Some(refusal));
     }

@@ -22,7 +22,7 @@ pub struct RigGroup {
     pub commands: &'static [RigCommand],
 }
 
-pub const RIG_GROUPS: [RigGroup; 6] = [
+pub const RIG_GROUPS: [RigGroup; 7] = [
     RigGroup {
         name: "commands",
         commands: &COMMANDS,
@@ -34,6 +34,10 @@ pub const RIG_GROUPS: [RigGroup; 6] = [
     RigGroup {
         name: "delivery",
         commands: &DELIVERY,
+    },
+    RigGroup {
+        name: "ledger",
+        commands: &LEDGER,
     },
     // DECISION: D246
     RigGroup {
@@ -196,6 +200,13 @@ const DELIVERY: [RigCommand; 5] = [
         purpose: "Approve proposed changes; only the user runs it",
     },
 ];
+
+const LEDGER: [RigCommand; 1] = [RigCommand {
+    name: "ledger",
+    target: Target::Runtime("ledger"),
+    forwards: true,
+    purpose: "List, show, create, move and delete cards and give the next decision number",
+}];
 
 const MODE: [RigCommand; 2] = [
     RigCommand {

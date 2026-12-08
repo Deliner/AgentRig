@@ -6,6 +6,7 @@ mod modes;
 mod named_commands;
 mod project_hooks;
 mod protected;
+mod queue_commands;
 mod reminders;
 mod shell;
 mod skill_requirements;

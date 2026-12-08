@@ -91,6 +91,11 @@ pub fn index(memory: &Path, catalog: Catalog) -> Result<Index> {
     Ok(Index { rows, next })
 }
 
+pub fn next_decision(memory: &Path) -> Result<String> {
+    let catalog = Catalog::Decisions;
+    Ok(catalog.id(index(memory, catalog)?.next))
+}
+
 fn table(source: &str, path: &Path, catalog: Catalog) -> Result<Vec<Row>> {
     let expected = catalog.columns();
     let columns = expected.len();

@@ -52,7 +52,7 @@ rules:
   - .agentrig/lint.yaml
   # a Plan card asset is a stored artifact read as one file.
   - Ledger/Assets/**
-  # DECISION: D242 -- the assets and results of a card are stored artifacts read as files.
+  # DECISION: D282 -- the assets and results of a card are stored artifacts read as files.
   - Ledger/**/assets/**
   - Ledger/**/results/**
   # a memory index grows by one row per record and is read as one table.
@@ -186,7 +186,8 @@ rules:
   exclude:
   - Ledger/Decisions
   - Ledger/Invariants
-  # DECISION: D242 -- a card lies in one of three flat directories of cards.
+  # DECISION: D282 -- a card lies in a flat directory of cards.
+  - Ledger/Drafts
   - Ledger/Backlog
   - Ledger/Plan
   - Ledger/Archive

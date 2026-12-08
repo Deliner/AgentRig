@@ -1,0 +1,12 @@
+purpose: List, show, create, move and delete cards, planning every file a command changes before it runs
+files:
+  mod.rs: Offer the parsed request, its run and the paths it would write
+  request.rs: Parse the ledger subcommands and name the section each move leaves and enters
+  open_queue.rs: The cards of the configured memory as one command sees them
+  planning.rs: Plan the files a request writes, moves and removes without judging whether it may run
+  refusal.rs: Refuse an unready, misplaced, still referenced or untitled card before anything changes
+  change.rs: A planned change and its application to the working tree
+  links.rs: Find the Markdown links that reach a card and rewrite those a move would break, leaving registry records and standards files as they are
+  numbering.rs: Give a card number above every card held or ever committed
+  report.rs: Word what a command shows
+  run.rs: Refuse, plan, report and apply one request, and name the paths it would write

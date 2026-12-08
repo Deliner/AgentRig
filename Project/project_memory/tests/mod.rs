@@ -4,6 +4,7 @@ mod glossary;
 mod history;
 mod oracles;
 mod plan;
+mod queue;
 mod resume;
 mod state;
 mod validation;

@@ -210,7 +210,7 @@ fn shipped_file_size_skips_package_manager_lock_files() {
     }
 }
 
-// DECISION: D242
+// DECISION: D282
 #[test]
 fn shipped_file_size_skips_the_memory_indexes_and_card_materials_but_not_the_records() {
     let (_temp, root) = initialized("rust");

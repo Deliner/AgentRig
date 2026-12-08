@@ -1,0 +1,133 @@
+// DECISION: D282
+use super::card_text::{self, Layout, SCENARIOS};
+use super::shelf::{ASSETS, CARD_DIRECTORIES, Card, STORED_MATERIALS, Shelf, held, parse};
+use crate::shared::fs_with_context as fs;
+use crate::shared::project_model::Context;
+use crate::shared::project_model::Key;
+use anyhow::{Result, ensure};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
+
+pub fn check(context: &Context, memory: &Path, planned: &BTreeSet<String>) -> Result<()> {
+    let key = &context.config.key;
+    let planned: BTreeSet<u32> = planned
+        .iter()
+        .filter_map(|name| parse(key, name.trim_suffix(".md")))
+        .collect();
+    let cards = held(context, memory)?;
+    let mut order = BTreeMap::new();
+    for (number, card) in &cards {
+        let text = titled(card, key)?;
+        laid_out(card, key, &text, &planned)?;
+        let after = card.prerequisites(key, &text)?;
+        for (prior, line) in &after {
+            ensure!(
+                cards.contains_key(prior),
+                "{}: After names {key}-{prior}, which is no card in {} (line {line})",
+                card.shown.display(),
+                CARD_DIRECTORIES.join(", ")
+            );
+        }
+        order.insert(*number, after.into_keys().collect());
+    }
+    acyclic(key, &order)
+}
+fn titled(card: &Card, key: &Key) -> Result<String> {
+    if card.directory {
+        materials(card, &card.file_name(key))?;
+    }
+    let text = card.read(key)?;
+    let heading = format!("# {key}-{} — ", card.number);
+    let titled = text
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix(&heading))
+        .is_some_and(|title| !title.trim().is_empty());
+    ensure!(
+        titled,
+        "{}: the first line of a card is \"{heading}\" followed by its title (line 1)",
+        card.shown.display()
+    );
+    Ok(text)
+}
+fn laid_out(card: &Card, key: &Key, text: &str, planned: &BTreeSet<u32>) -> Result<()> {
+    let file = card.shown_file(key);
+    match card.shelf {
+        Shelf::Drafts => {}
+        Shelf::Backlog => ready(card, key, text, Shelf::Backlog)?,
+        Shelf::Plan => {
+            let entering = !planned.contains(&card.number);
+            if entering {
+                ready(card, key, text, Shelf::Plan)?;
+            } else {
+                current(card, text, &file)?;
+            }
+        }
+        Shelf::Archive => {
+            let prior_sections = card_text::prior(text, &file);
+            if prior_sections {
+                return Ok(());
+            }
+            current(card, text, &file)?;
+        }
+    }
+    Ok(())
+}
+pub fn ready(card: &Card, key: &Key, text: &str, entered: Shelf) -> Result<()> {
+    let file = card.shown_file(key);
+    let layout = current(card, text, &file)?;
+    let scenarios = if card.directory {
+        fs::present(fs::read_to_string(card.entry.join(SCENARIOS)))?
+    } else {
+        None
+    };
+    let moved = scenarios
+        .as_deref()
+        .map(card_text::moved)
+        .unwrap_or_default();
+    layout.ready(&moved, entered.directory())
+}
+fn current<'a>(card: &Card, text: &'a str, file: &'a Path) -> Result<Layout<'a>> {
+    let layout = card_text::parse(text, file)?;
+    layout.names(&card.files(ASSETS)?)?;
+    Ok(layout)
+}
+fn materials(card: &Card, name: &str) -> Result<()> {
+    for entry in fs::read_dir(&card.entry)? {
+        let found = entry?.file_name();
+        let stored = STORED_MATERIALS.iter().any(|material| found == *material);
+        let held = found == name || found == SCENARIOS || stored;
+        ensure!(
+            held,
+            "{}: a card directory holds only {name}, assets/, results/ and scenarios.md",
+            card.shown.join(found).display()
+        );
+    }
+    Ok(())
+}
+fn acyclic(key: &Key, order: &BTreeMap<u32, BTreeSet<u32>>) -> Result<()> {
+    let mut done = BTreeSet::new();
+    while done.len() < order.len() {
+        let before = done.len();
+        for (number, after) in order {
+            let ready = after.iter().all(|prior| done.contains(prior));
+            if ready {
+                done.insert(*number);
+            }
+        }
+        let progressed = done.len() > before;
+        ensure!(
+            progressed,
+            "After forms a cycle that leaves {} waiting",
+            waiting(key, order, &done)
+        );
+    }
+    Ok(())
+}
+fn waiting(key: &Key, order: &BTreeMap<u32, BTreeSet<u32>>, done: &BTreeSet<u32>) -> String {
+    let waiting = order.keys().filter(|number| !done.contains(*number));
+    let names: Vec<String> = waiting.map(|number| format!("{key}-{number}")).collect();
+    names.join(", ")
+}

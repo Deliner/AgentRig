@@ -79,6 +79,6 @@ failures on the next merge. No other catalog command changes the base. Pre-commi
 `guard-commit`, refusing the empty State template on a feature unless only State changes. Post-commit resets State.
 With `remote`, merge pushes the base, and merge and post-commit push the feature with `--force-with-lease`.
 
-Memory holds Plan, Backlog, Decisions, Invariants and State. Decision links to Rust, Python or shell owners need a
-`DECISION: DNNN` comment; committed decisions are immutable and superseded by new ones. Invariants link a test with
-`INVARIANT: INNN` and a configured oracle. `resume` compares State's Branch and Revision with Git, never writing State.
+Memory holds cards, which `ledger` moves, Decisions, Invariants and State. A decision is marked `DECISION: DNNN` in
+code and is never rewritten, only cancelled. Invariants link a test with `INVARIANT: INNN` and a configured oracle.
+`resume` compares State's Branch and Revision with Git, never writing State.
