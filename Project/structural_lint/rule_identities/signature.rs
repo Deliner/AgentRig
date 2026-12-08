@@ -60,7 +60,6 @@ const PARAMETERCOUNT: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D062
 // DECISION: D229
 const BOOLEANPARAMETER: Descriptor = Descriptor {
     default_id: "boolean-parameter",
@@ -74,8 +73,6 @@ const BOOLEANPARAMETER: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D088
-// DECISION: D101
 // DECISION: D229
 const TUPLEASRECORD: Descriptor = Descriptor {
     default_id: "tuple-as-record",
@@ -89,7 +86,6 @@ const TUPLEASRECORD: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D119
 const ORDEQMISMATCH: Descriptor = Descriptor {
     default_id: "ord-eq-mismatch",
     exclude: TEST_CODE,
@@ -102,7 +98,6 @@ const ORDEQMISMATCH: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D130
 const SECRETDEBUG: Descriptor = Descriptor {
     default_id: "secret-debug",
     exclude: TEST_CODE,
@@ -115,8 +110,6 @@ const SECRETDEBUG: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D131
-// DECISION: D135
 const UNCHECKEDDESERIALIZE: Descriptor = Descriptor {
     default_id: "unchecked-deserialize",
     exclude: TEST_CODE,
@@ -129,7 +122,6 @@ const UNCHECKEDDESERIALIZE: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D155
 const IMPLICITORDER: Descriptor = Descriptor {
     default_id: "implicit-order",
     exclude: TEST_CODE,
@@ -195,9 +187,6 @@ const PARTIALIMPL: Descriptor = Descriptor {
     accepts_exception: true,
 };
 // DECISION: D156
-// DECISION: D162
-// DECISION: D163
-// DECISION: D164
 const AMBIGUOUSOPTION: Descriptor = Descriptor {
     default_id: "ambiguous-option",
     exclude: TEST_CODE,
@@ -223,7 +212,6 @@ const CONSTANTDEFAULT: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D166
 const POSITIONALFLAG: Descriptor = Descriptor {
     default_id: "positional-flag",
     exclude: TEST_CODE,
@@ -236,7 +224,6 @@ const POSITIONALFLAG: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D171
 const UNTYPEDCONVERSION: Descriptor = Descriptor {
     default_id: "untyped-conversion",
     exclude: TEST_CODE,
@@ -249,7 +236,6 @@ const UNTYPEDCONVERSION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D181
 const TRAITPATHCALL: Descriptor = Descriptor {
     default_id: "trait-path-call",
     exclude: TEST_CODE,

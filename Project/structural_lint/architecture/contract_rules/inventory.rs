@@ -7,7 +7,6 @@ use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use crate::structural_lint::targeting::inventory::Inventory;
 use std::{collections::BTreeMap, path::Path};
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 enum Entries {
     Files,

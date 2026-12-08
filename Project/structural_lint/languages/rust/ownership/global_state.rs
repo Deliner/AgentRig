@@ -6,7 +6,6 @@ use grammar_names::{NodeName, Syntax, field, node};
 use std::path::Path;
 use tree_sitter::Node;
 
-// DECISION: D096
 const LOCKS: &[&str] = &["Mutex", "RwLock", "DashMap", "DashSet"];
 const CELLS: &[&str] = &["RefCell", "Cell", "UnsafeCell"];
 const ALIAS_DEPTH: usize = 3;

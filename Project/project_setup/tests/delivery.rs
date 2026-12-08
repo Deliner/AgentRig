@@ -33,6 +33,7 @@ struct Layout {
     target: &'static str,
     test: &'static str,
     function: &'static str,
+    mark: &'static str,
 }
 
 const PYTHON: Layout = Layout {
@@ -50,6 +51,7 @@ const PYTHON: Layout = Layout {
     target: "Project/tests/test_sample.py::test_doubles",
     test: "tests/test_sample.py",
     function: "test_doubles",
+    mark: "# INVARIANT: I001\n",
 };
 
 const RUST: Layout = Layout {
@@ -67,6 +69,7 @@ const RUST: Layout = Layout {
     target: "tests::doubles",
     test: "tests/mod.rs",
     function: "doubles",
+    mark: "// INVARIANT: I001\n",
 };
 
 fn consumer(program: impl AsRef<OsStr>, root: &Path, args: &[&str]) -> Run {
@@ -94,6 +97,9 @@ fn bind(root: &Path, layout: &Layout) {
         layout.check, layout.runner, layout.target
     );
     configure(root, "oracles", &oracle);
+    let test = root.join(SOURCE).join(layout.test);
+    let unmarked = fs::read_to_string(&test).unwrap();
+    fs::write(&test, format!("{}{unmarked}", layout.mark)).unwrap();
     let memory = root.join(MEMORY);
     fs::create_dir(memory.join("Invariants")).unwrap();
     let index = memory.join("Invariants.md");
@@ -133,7 +139,6 @@ fn install(layout: &Layout) -> (TempDir, PathBuf) {
         ],
     );
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
-    // DECISION: D194
     just(&root, &["feature-start", "bootstrap"]);
     let bootstrap = format!("{prefix}bootstrap");
     assert_eq!(git(&root, &["branch", "--show-current"]), bootstrap);

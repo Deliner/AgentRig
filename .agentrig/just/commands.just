@@ -26,6 +26,14 @@ test *args:
 skill *args:
     @.agentrig/bin/agentrig skill --root . "$@"
 
+# What: invoke decision; Why: use the configured native runtime.
+decision *args:
+    @.agentrig/bin/agentrig decision --root . "$@"
+
+# What: invoke invariant; Why: use the configured native runtime.
+invariant *args:
+    @.agentrig/bin/agentrig invariant --root . "$@"
+
 # What: invoke reassess; Why: use the configured native runtime.
 reassess *args:
     @.agentrig/bin/agentrig reassess --root . "$@"

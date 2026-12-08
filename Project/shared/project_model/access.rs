@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-// DECISION: D062
 // DECISION: D154
 // DECISION: D203
 #[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]

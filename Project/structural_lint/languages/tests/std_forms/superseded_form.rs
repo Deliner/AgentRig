@@ -15,7 +15,6 @@ fn superseded(source: &str) -> Vec<(usize, String)> {
     found
 }
 
-// DECISION: D177
 #[test]
 fn rust_names_the_current_form_of_each_superseded_form_in_product_and_test_code() {
     let source =
@@ -75,7 +74,6 @@ fn rust_accepts_current_forms_other_fallbacks_ranges_and_targets() {
     assert_eq!(superseded(source), []);
 }
 
-// DECISION: D178
 #[test]
 fn rust_names_vec_from_fn_for_an_index_collect_returned_as_a_vec() {
     let source = "fn labels(count: usize) -> Vec<String> {

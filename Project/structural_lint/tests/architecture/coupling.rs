@@ -77,7 +77,6 @@ fn measured(consumer: &Consumer, directory: &str) -> Value {
     serde_json::from_str(&edges(consumer, &[directory, "--json"])).unwrap()
 }
 
-// DECISION: D079
 // DECISION: D142
 #[test]
 fn dependents_limit_names_each_dependent_with_an_edge() {
@@ -92,7 +91,6 @@ fn dependents_limit_names_each_dependent_with_an_edge() {
     );
 }
 
-// DECISION: D143
 #[test]
 fn edges_command_lists_the_edges_the_limit_counts() {
     let consumer = shared_hub();
@@ -194,7 +192,6 @@ fn widely_used(entry: &str, users: usize) -> Consumer {
     consumer
 }
 
-// DECISION: D259
 #[test]
 fn a_directory_that_depends_on_no_other_has_no_dependents_limit() {
     let own = "pub mod leaf;\npub fn value() -> i32 { 3 }\n";
@@ -206,7 +203,6 @@ fn a_directory_that_depends_on_no_other_has_no_dependents_limit() {
     }
 }
 
-// DECISION: D259
 #[test]
 fn a_directory_that_depends_on_another_is_limited_to_six_dependents() {
     let elsewhere = "pub mod leaf;\npub fn value() -> i32 { crate::base::value() }\n";
@@ -223,7 +219,6 @@ fn a_directory_that_depends_on_another_is_limited_to_six_dependents() {
     }
 }
 
-// DECISION: D121
 #[test]
 fn fan_out_default_budget_flags_files_above_ten_directories() {
     python_hub(10, "api.py").passes();
@@ -234,13 +229,11 @@ fn fan_out_default_budget_flags_files_above_ten_directories() {
     );
 }
 
-// DECISION: D121
 #[test]
 fn fan_out_exempts_python_main_entry_point() {
     python_hub(11, "__main__.py").passes();
 }
 
-// DECISION: D121
 #[test]
 fn fan_out_setting_flags_wide_files_but_not_crate_roots() {
     let over = "file uses 2 other project directories (budget 1): src/b, src/c";

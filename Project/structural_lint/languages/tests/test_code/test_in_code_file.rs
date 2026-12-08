@@ -13,7 +13,6 @@ fn test_code_in(path: &str, source: &str) -> Vec<String> {
         .collect()
 }
 
-// DECISION: D224
 #[test]
 fn only_a_bodiless_test_module_in_a_directory_entry_is_accepted() {
     let cases = [
@@ -39,7 +38,6 @@ fn only_a_bodiless_test_module_in_a_directory_entry_is_accepted() {
     }
 }
 
-// DECISION: D224
 #[test]
 fn each_outermost_test_item_is_reported_once() {
     let cases = [
@@ -64,7 +62,6 @@ fn each_outermost_test_item_is_reported_once() {
     }
 }
 
-// DECISION: D224
 #[test]
 fn code_compiled_outside_tests_or_steered_at_run_time_is_not_test_code() {
     let sources = [

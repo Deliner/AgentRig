@@ -93,7 +93,6 @@ pub fn metadata(path: impl AsRef<Path>) -> Result<Metadata> {
     at("inspect", path.as_ref(), std::fs::metadata(&path))
 }
 
-// DECISION: D125
 pub fn file_metadata(file: &File, path: impl AsRef<Path>) -> Result<Metadata> {
     at("inspect", path.as_ref(), file.metadata())
 }

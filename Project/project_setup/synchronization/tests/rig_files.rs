@@ -1,4 +1,3 @@
-// DECISION: D270
 use crate::shared::testing::tests::{initialized, synchronize};
 use std::{fs, os::unix::fs::symlink, path::Path};
 

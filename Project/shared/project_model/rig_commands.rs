@@ -22,7 +22,6 @@ pub struct RigGroup {
     pub commands: &'static [RigCommand],
 }
 
-// DECISION: D212
 pub const RIG_GROUPS: [RigGroup; 6] = [
     RigGroup {
         name: "commands",
@@ -64,7 +63,6 @@ impl Config {
             .iter()
             .filter(|(name, _)| !configures_rig(name))
     }
-    // DECISION: D269
     pub fn announced_commands(&self) -> impl Iterator<Item = (&String, &Command)> {
         self.commands
             .iter()

@@ -7,7 +7,6 @@ const DEBUG_ASSERTION: Kind = Kind::Reference(Reference::DebugAssertion);
 const PANIC_PATH: Kind = Kind::Reference(Reference::PanicPath);
 const UNWIND: Kind = Kind::Reference(Reference::UnwindJustification);
 
-// DECISION: D115
 fn findings(kind: Kind, source: &str) -> Vec<(usize, String)> {
     let analysis = analyze(Path::new("source.rs"), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -135,7 +134,6 @@ fn rust_flags_panic_paths_beside_primitive_named_macros_and_lifetimes_first_afte
     assert_eq!(found, [(4, "unwrap".to_string())]);
 }
 
-// DECISION: D147
 #[test]
 fn rust_clippy_allow_on_an_enclosing_item_covers_its_panics() {
     let source = "#[allow(clippy::expect_used)]

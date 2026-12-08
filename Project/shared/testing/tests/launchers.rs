@@ -152,7 +152,6 @@ fn stable_runtime_survives_a_candidate_build_failure() {
     assert_eq!(fs::read(&binary).unwrap(), before);
 }
 
-// DECISION: D197
 // DECISION: D218
 #[test]
 fn bootstrap_installs_a_revision_without_pinning_it() {

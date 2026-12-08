@@ -38,7 +38,6 @@ nested:
     );
 }
 
-// DECISION: D183
 #[test]
 fn yaml_flags_force_warn_rustflags_items() {
     let source = "rustflags:

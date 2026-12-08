@@ -42,7 +42,6 @@ pub fn condition(test: Node<'_>, output: &mut Vec<Measurement>) {
         });
     }
 }
-// DECISION: D120
 pub fn boolean_expression(node: Node<'_>, output: &mut Vec<Measurement>) {
     let nested = enclosing(node).is_some_and(connective);
     let measured = connective(node) && !nested;

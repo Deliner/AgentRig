@@ -178,7 +178,6 @@ fn a_route_without_block_hints_until_its_skill_is_read() {
     assert_eq!(edit(&root, "Ledger/Backlog/RIG-9.md"), Value::Null);
 }
 
-// DECISION: D186
 // DECISION: D188
 #[test]
 fn each_agent_is_sent_to_the_skill_through_its_own_directory() {

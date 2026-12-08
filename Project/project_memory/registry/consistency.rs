@@ -1,4 +1,3 @@
-// DECISION: D002
 use super::catalog::{self, Catalog, Row};
 use super::mentions::{Numbers, Searched, refuse_cancelled};
 use super::source::{Invariant, Sources};

@@ -193,7 +193,6 @@ pub fn earlier(source: &str, catalog: Catalog) -> Earlier {
     }
 }
 
-// DECISION: D219
 pub fn exception_links(section: &str) -> Vec<Link> {
     section
         .split("[exception ")

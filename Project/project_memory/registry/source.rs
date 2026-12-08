@@ -1,4 +1,3 @@
-// DECISION: D002
 use crate::shared::fs_with_context as fs;
 use crate::shared::parallel_map::in_parallel;
 use crate::shared::source_parsers;

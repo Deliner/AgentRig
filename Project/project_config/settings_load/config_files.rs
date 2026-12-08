@@ -39,7 +39,6 @@ pub fn path_settings(root: &Path) -> Result<Paths> {
     let mut document: serde_json::Value = yaml(&root.join(FILE))?;
     Ok(serde_json::from_value(document["paths"].take())?)
 }
-// DECISION: D045
 pub fn sources(root: &Path) -> Vec<PathBuf> {
     let mut sources: Vec<PathBuf> = std::iter::once(FILE.to_owned())
         .chain(MODULES.map(module))

@@ -1,4 +1,3 @@
-// DECISION: D236
 use super::catalog::Row;
 use super::mentions::mentioned;
 use crate::project_memory::documents::sections_of;

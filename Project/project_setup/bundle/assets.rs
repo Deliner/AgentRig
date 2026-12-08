@@ -24,10 +24,6 @@ pub fn memory() -> anyhow::Result<BTreeMap<&'static str, String>> {
     Ok(files)
 }
 
-// DECISION: D031
-// DECISION: D032
-// DECISION: D054
-// DECISION: D110
 // DECISION: D191
 // DECISION: D195
 pub fn instructions(config: &crate::shared::project_model::Config) -> String {

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # DECISION: D015
-# DECISION: D041
 # DECISION: D160
 # DECISION: D173
 set -euo pipefail

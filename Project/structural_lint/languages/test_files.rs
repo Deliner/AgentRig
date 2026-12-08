@@ -2,16 +2,13 @@ use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use std::path::Path;
 
-// DECISION: D223
 pub(super) fn rust(name: &str) -> bool {
     name == "tests.rs"
 }
-// DECISION: D223
 pub(super) fn python(name: &str) -> bool {
     name.strip_suffix(".py")
         .is_some_and(|stem| stem.starts_with("test_") || stem.ends_with("_test"))
 }
-// DECISION: D223
 pub(super) fn misplaced(path: &Path, test_file: Option<fn(&str) -> bool>) -> Vec<Measurement> {
     let name = path
         .file_name()

@@ -1,4 +1,3 @@
-// DECISION: D219
 use super::catalog::{self, Catalog, exception_links};
 use super::record::{self, Record};
 use crate::project_memory::documents::target;

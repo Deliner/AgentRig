@@ -40,7 +40,6 @@ const LOOP_EXITS: [Exit; 2] = [
     (node!(rust "continue_expression"), "continue"),
 ];
 
-// DECISION: D171
 pub(super) fn inspect(rule: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(transcriber) = rule.field(field!(rust "right")) else {
         return;

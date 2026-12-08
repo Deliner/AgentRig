@@ -1,9 +1,4 @@
 // DECISION: D020
-// DECISION: D012
-// DECISION: D009
-// DECISION: D008
-// DECISION: D007
-// DECISION: D002
 use super::consumer::{LEDGER, accepts, append, committed, consumer, edit, mark, record, rejects};
 use crate::shared::testing::tests::{RECORD, git, invoke, listed, repository, snapshot};
 use serde_json::Value;
@@ -17,7 +12,6 @@ const EXAMPLES: [(&str, &str, &str); 3] = [
 const UNMARKED: &str = "a decision is marked in code";
 const REWRITTEN: &str = "a committed choice or rule is not rewritten";
 
-// DECISION: D236
 #[test]
 fn a_record_is_refused_without_its_sections_or_with_an_unknown_area() {
     let (_temp, root) = consumer();
@@ -78,7 +72,6 @@ fn resume_reports_a_stale_snapshot_without_writing() {
     assert_eq!(snapshot(&root), before);
 }
 
-// DECISION: D216
 #[test]
 fn rust_decision_markers_are_comments() {
     let (_temp, root) = consumer();
@@ -115,7 +108,6 @@ fn source_references_name_recorded_entries() {
     accepts(&root);
 }
 
-// DECISION: D219
 #[test]
 fn a_decision_lists_each_exception_and_each_listed_exception_exists() {
     let (_temp, root) = consumer();
@@ -134,7 +126,6 @@ fn a_decision_lists_each_exception_and_each_listed_exception_exists() {
     rejects(&root, LEDGER, absent);
 }
 
-// DECISION: D219
 #[test]
 fn an_exception_counts_in_a_trailing_comment_and_not_in_a_string() {
     let (_temp, root) = consumer();
@@ -166,7 +157,7 @@ fn a_cancelled_number_stays_only_in_cards_and_test_data() {
     rejects(&root, LEDGER, "D001 at notes/Glossary.md:3");
 }
 
-// INVARIANT: I003
+// INVARIANT: I025
 #[test]
 fn committed_decisions_checked_against_staged_memory() {
     let (_temp, root) = committed();
@@ -192,7 +183,7 @@ fn committed_decisions_checked_against_staged_memory() {
     accepts(&root);
 }
 
-// INVARIANT: I001
+// INVARIANT: I024
 #[test]
 fn decision_source_markers() {
     for (suffix, code, marker) in EXAMPLES {

@@ -17,8 +17,6 @@ fn placements(source: &str) -> Vec<String> {
     placements_in("parent.rs", source)
 }
 
-// DECISION: D145
-// DECISION: D223
 #[test]
 fn rust_flags_test_only_file_modules_outside_tests_directories() {
     let cases = [
@@ -59,7 +57,6 @@ fn rust_flags_test_only_file_modules_outside_tests_directories() {
     }
 }
 
-// DECISION: D223
 #[test]
 fn test_files_outside_tests_directories_are_flagged_at_their_first_line() {
     let cases = [

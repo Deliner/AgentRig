@@ -2,7 +2,6 @@ use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Ownership};
 use std::path::Path;
 
-// DECISION: D102
 fn deletion_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);

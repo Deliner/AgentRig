@@ -211,7 +211,6 @@ impl Answer {
         })
     }
 }
-// DECISION: D062
 #[derive(Clone, Copy)]
 enum Enforcement {
     Required,

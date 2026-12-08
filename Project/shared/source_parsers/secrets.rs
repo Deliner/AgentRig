@@ -1,4 +1,3 @@
-// DECISION: D067
 struct Token {
     name: &'static str,
     prefix: &'static str,

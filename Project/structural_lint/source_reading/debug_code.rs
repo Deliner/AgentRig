@@ -4,7 +4,6 @@ use super::code::{Code, text};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D115
 pub fn in_debug_only_context(node: Node<'_>, source: Code<'_>) -> bool {
     let mut current = node;
     loop {

@@ -21,7 +21,6 @@ pub struct Sandboxing<'a> {
     pub denied: &'a [PathBuf],
     // DECISION: D254
     pub project: &'a Path,
-    // DECISION: D268
     pub listed: &'a [PathBuf],
 }
 impl<'a> Sandboxing<'a> {
@@ -58,10 +57,8 @@ enum Confinement<'a> {
         project: &'a Path,
         denied: &'a [PathBuf],
     },
-    // DECISION: D268
     Listed(Listed<'a>),
 }
-// DECISION: D268
 struct Listed<'a> {
     writable: Vec<PathBuf>,
     network: Network,
@@ -73,7 +70,6 @@ enum Network {
     Cut,
     Open,
 }
-// DECISION: D268
 fn listed<'a>(options: Sandboxing<'a>) -> Result<Confinement<'a>> {
     let mut writable = options.listed.to_vec();
     if let Some(target) = options.cargo_target {
@@ -225,7 +221,6 @@ fn sandbox(
 ) -> Result<Command> {
     let mut command = Command::new("bwrap");
     match confinement {
-        // DECISION: D268
         Confinement::Listed(listed) => bind_listed(&mut command, scratch, listed)?,
         Confinement::Reading => isolate(&mut command, root),
         Confinement::Writing { denied } => {
@@ -268,7 +263,6 @@ fn isolate(command: &mut Command, root: &Path) {
     }
 }
 
-// DECISION: D268
 #[cfg(target_os = "linux")]
 fn bind_listed(command: &mut Command, scratch: &TempDir, listed: &Listed<'_>) -> Result<()> {
     let project = canonical(listed.project)?;
@@ -322,7 +316,6 @@ fn sandbox(
             let refused = refusal(&project, denied) + &immovable(&project);
             format!("(version 1)(allow default)(deny appleevent-send)(deny lsopen){refused}")
         }
-        // DECISION: D268
         Confinement::Listed(listed) => listing(&subpath(&scratch), listed)?,
     };
     let mut command = Command::new("/usr/bin/sandbox-exec");
@@ -350,7 +343,6 @@ fn writing_only(writable: &str) -> String {
     )
 }
 
-// DECISION: D268
 #[cfg(target_os = "macos")]
 fn listing(scratch: &str, listed: &Listed<'_>) -> Result<String> {
     let paths = listed.writable.iter();

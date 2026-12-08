@@ -8,7 +8,6 @@ pub fn rooted(root: &Path, value: &str) -> Option<PathBuf> {
     resolved.strip_prefix(root).ok().map(Path::to_owned)
 }
 
-// DECISION: D268
 pub fn granted(root: &Path, value: &str) -> Result<PathBuf> {
     if let Some(below) = value.strip_prefix("~/") {
         let home = std::env::home_dir().filter(|home| home.is_absolute());

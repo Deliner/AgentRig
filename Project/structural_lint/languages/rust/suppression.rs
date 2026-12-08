@@ -4,8 +4,6 @@ use crate::structural_lint::source_reading::{Code, attributed, text};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D074
-// DECISION: D080
 // DECISION: D098
 const SUPPRESSIONS: &[&str] = &["allow", "expect", "ignore"];
 
@@ -24,7 +22,6 @@ pub(super) fn attribute(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measu
         actual: 1,
     });
 }
-// DECISION: D147
 pub(super) fn clippy_allowed(node: Node<'_>, source: Code<'_>, symbol: &str) -> bool {
     let Some(lint) = clippy_lint(symbol) else {
         return false;

@@ -30,7 +30,6 @@ pub fn contains_directory(rule: &Rule, path: &Path, inventory: &Inventory) -> Re
     Ok(Scope::new(rule, inventory)?.directories.contains(path))
 }
 
-// DECISION: D143
 pub fn edges(
     directory: Rooted<'_>,
     rule: &Rule,
@@ -54,7 +53,6 @@ struct Measured<'r> {
     open: BTreeSet<PathBuf>,
 }
 
-// DECISION: D143
 fn measure<'r>(root: &Path, rule: &'r Rule, inventory: &Inventory) -> Result<Option<Measured<'r>>> {
     let scope = Scope::new(rule, inventory)?;
     let empty = scope.directories.is_empty();
@@ -118,9 +116,7 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
     issues.extend(analyzed.issues);
     issues.extend(unused_externals(settings, &scope, analyzed.used.as_ref()));
     issues.extend(contract_rules::cycles(&analyzed.edges));
-    // DECISION: D121
     issues.extend(contract_rules::fan_out(&analyzed.edges, settings));
-    // DECISION: D079
     issues.extend(contracts.check_coupling(&analyzed.edges));
     let findings = issues
         .into_iter()
@@ -164,7 +160,6 @@ fn dependencies(
     })
 }
 
-// DECISION: D076
 // DECISION: D141
 fn unused_externals(
     settings: &Settings,

@@ -40,7 +40,6 @@ pub struct Declaring<'a> {
 }
 
 impl Declaring<'_> {
-    // DECISION: D258
     pub fn open_directories(&self) -> Result<BTreeSet<PathBuf>> {
         let mut open = BTreeSet::new();
         let tables = self.sources.iter().filter(|source| table(source));
@@ -54,7 +53,6 @@ impl Declaring<'_> {
         Ok(open)
     }
 
-    // DECISION: D258
     fn holds_other_code(&self, directory: &Path) -> Result<bool> {
         let beside = self.files.iter().filter(|file| {
             let inside = file.parent() == Some(directory);
@@ -77,8 +75,6 @@ fn table(file: &Path) -> bool {
     file.file_name().is_some_and(|name| name == TABLE)
 }
 
-// DECISION: D228
-// DECISION: D258
 pub struct Boundaries<'a> {
     open: &'a BTreeSet<PathBuf>,
     entries: BTreeMap<&'a Path, Vec<&'a Path>>,
@@ -95,7 +91,6 @@ impl<'a> Boundaries<'a> {
         Self { open, entries }
     }
 
-    // DECISION: D228
     pub fn bypasses(&self, dependencies: &[Dependency], selected: &BTreeSet<&Path>) -> Vec<Issue> {
         let mut issues = Vec::new();
         for edge in dependencies {
@@ -112,7 +107,6 @@ impl<'a> Boundaries<'a> {
         issues
     }
 
-    // DECISION: D228
     fn crossed(&self, edge: &Dependency) -> Option<PathBuf> {
         let source = edge.source.parent()?;
         let target = edge.target.as_path();
@@ -155,7 +149,6 @@ impl<'a> Boundaries<'a> {
     }
 }
 
-// DECISION: D228
 fn module(file: &Path) -> bool {
     let extension = file.extension().and_then(|extension| extension.to_str());
     matches!(extension, Some("rs" | "py" | "pyi"))

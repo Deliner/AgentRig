@@ -92,7 +92,6 @@ pub(super) fn ancestor(root: &Path, revisions: Revisions<'_>) -> Result<bool> {
     Ok(status.success())
 }
 
-// DECISION: D215
 pub(super) fn fork(root: &Path, revisions: Revisions<'_>) -> Result<Option<String>> {
     let Revisions {
         from: base,

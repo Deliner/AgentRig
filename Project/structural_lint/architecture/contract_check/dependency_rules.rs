@@ -12,8 +12,6 @@ use std::{
 };
 
 // DECISION: D225
-// DECISION: D228
-// DECISION: D258
 #[derive(Default)]
 pub struct Edges {
     dependencies: Vec<Dependency>,
@@ -43,7 +41,6 @@ pub fn entry_uses(rule: &Rule, edges: &Edges, inventory: &Inventory) -> Result<V
     findings(rule, own_uses(&edges.dependencies, &directories))
 }
 
-// DECISION: D228
 pub fn entry_bypasses(
     rule: &Rule,
     edges: &Edges,

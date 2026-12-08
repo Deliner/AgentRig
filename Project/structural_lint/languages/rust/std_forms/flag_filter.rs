@@ -5,7 +5,6 @@ use crate::structural_lint::source_reading::Code;
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D208
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let computed =
         method(node, source).is_some_and(|(name, receiver)| name == "filter" && calls(receiver));

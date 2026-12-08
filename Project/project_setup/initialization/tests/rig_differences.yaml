@@ -127,9 +127,3 @@
   - [.agentrig, lint.yaml, rules, file-size, exclude, 'Ledger/Assets/**']
   - [.agentrig, lint.yaml, rules, directory-size, exclude, Ledger/Archive/Plan]
   - [.agentrig, lint.yaml, rules, directory-size, exclude, Ledger/Archive/Backlog]
-- reason: The recipes of the record lookup commands reach the rig with the pin of the runtime that has them.
-  at:
-  - [.agentrig, just, commands.just, "decision *args:"]
-  - [.agentrig, just, commands.just, "@.agentrig/bin/agentrig decision --root . \"$@\""]
-  - [.agentrig, just, commands.just, "invariant *args:"]
-  - [.agentrig, just, commands.just, "@.agentrig/bin/agentrig invariant --root . \"$@\""]

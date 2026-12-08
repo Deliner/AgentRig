@@ -6,7 +6,6 @@ use tree_sitter::Node;
 
 const LOCKS: &[&str] = &["Mutex", "RwLock"];
 
-// DECISION: D155
 pub(super) fn declared(generic: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(lock) = generic
         .field(field!(rust "type"))

@@ -6,7 +6,6 @@ use tree_sitter::Node;
 
 const ERROR_ARMS: &[&str] = &["Err(_)", "Err(..)"];
 
-// DECISION: D097
 pub(super) fn match_arm(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let swallowed = node
         .field(field!(rust "pattern"))

@@ -88,7 +88,6 @@ fn native_lint_thresholds_and_skills() {
     threshold(6, Some("error"), 1);
 }
 
-// DECISION: D049
 #[test]
 fn warnings_are_shown_only_on_request() {
     let (_temp, root) = consumer(CONFIG);

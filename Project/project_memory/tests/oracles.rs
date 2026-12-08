@@ -169,7 +169,6 @@ fn an_edit_outside_the_linked_test_since_the_fork_keeps_the_invariant() {
     assert_eq!(edited.code, Some(0), "{}", edited.output());
 }
 
-// DECISION: D215
 #[test]
 fn a_committed_rule_is_not_rewritten_while_its_test_may_change() {
     let (_temp, root) = project(&PYTEST, PYTEST.valid);

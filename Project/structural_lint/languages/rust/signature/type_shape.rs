@@ -45,9 +45,6 @@ pub(super) fn alias(item: Node<'_>, source: Code<'_>, output: &mut Vec<Measureme
     push(item, source, Signature::PrimitiveAlias, output);
 }
 // DECISION: D156
-// DECISION: D162
-// DECISION: D163
-// DECISION: D164
 pub(super) fn option(generic: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(argument) = option_argument(generic, source) else {
         return;
@@ -76,7 +73,6 @@ fn option_argument_of_parent<'a>(node: Node<'a>, source: Code<'_>) -> Option<Nod
     let outer = node.parent()?.parent()?;
     option_argument(outer, source).filter(|argument| *argument == node)
 }
-// DECISION: D163
 fn clippy_checks(generic: Node<'_>) -> bool {
     let mut node = generic;
     while let Some(parent) = node.parent() {
@@ -99,7 +95,6 @@ fn clippy_checks(generic: Node<'_>) -> bool {
 fn checked_member(item: Node<'_>) -> bool {
     !(trait_impl_member(item) || extern_member(item))
 }
-// DECISION: D164
 fn trait_sets_signature(generic: Node<'_>) -> bool {
     let mut node = generic;
     while let Some(parent) = node.parent() {

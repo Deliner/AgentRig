@@ -1,9 +1,5 @@
-// DECISION: D019
 // DECISION: D016
 // DECISION: D013
-// DECISION: D009
-// DECISION: D008
-// DECISION: D002
 mod briefing;
 mod card_text;
 mod cards;
@@ -44,7 +40,6 @@ pub fn live_numbers(context: &Context) -> Result<BTreeSet<String>> {
     Ok(registry::Numbers::read(&memory)?.live())
 }
 
-// DECISION: D216
 pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>) -> Result<i32> {
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let candidate = registry::Candidate { root, revision };

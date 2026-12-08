@@ -4,7 +4,6 @@ use crate::structural_lint::rule_identities::{Kind, Signature};
 const UNTYPED: Kind = Kind::Signature(Signature::UntypedConversion);
 const TRAIT_PATH: Kind = Kind::Signature(Signature::TraitPathCall);
 
-// DECISION: D171
 #[test]
 fn rust_flags_untyped_lets_over_a_generic_conversion() {
     let source = "fn run(text: &str, items: &[u32]) -> Result<(), Error> {

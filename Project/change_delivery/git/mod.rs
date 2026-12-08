@@ -1,5 +1,3 @@
-// DECISION: D010
-// DECISION: D019
 // DECISION: D035
 mod approval;
 mod compaction;

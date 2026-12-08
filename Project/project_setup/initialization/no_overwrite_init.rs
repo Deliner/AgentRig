@@ -20,7 +20,6 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<i32> {
     report_lint_errors(root, &scaffold.config)?;
     Ok(0)
 }
-// DECISION: D235
 pub(super) fn report_lint_errors(root: &Path, config: &Config) -> Result<()> {
     let disabled = !config.capabilities.lint;
     if disabled {

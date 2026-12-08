@@ -1,5 +1,3 @@
-// DECISION: D021
-// DECISION: D036
 use super::template::{CACHE, SOURCE};
 use crate::project_memory::{CARD_DIRECTORIES, GLOSSARY, NORTH_STAR, STORED_MATERIALS};
 use crate::shared::project_model::{Config, Paths};
@@ -50,8 +48,6 @@ fn tree() -> Value {
 fn example(kind: Kind, paths: &Paths) -> Value {
     let mut rule = example_rule(kind, &paths.skills, &["**".into()]);
     match kind {
-        // DECISION: D116
-        // DECISION: D237
         // DECISION: D242
         Kind::Structure(Structure::NonblankLines) => {
             let stored = STORED_MATERIALS.map(|name| format!("{}/**/{name}/**", paths.memory));
@@ -87,7 +83,6 @@ fn example(kind: Kind, paths: &Paths) -> Value {
 
 // DECISION: D195
 // DECISION: D227
-// DECISION: D228
 fn cataloged(kind: Kind) -> bool {
     match kind {
         Kind::Structure(
@@ -151,7 +146,6 @@ fn markdown(paths: &Paths) -> Vec<Value> {
     rules
 }
 
-// DECISION: D192
 fn bounded(paths: &Paths) -> Vec<Value> {
     let documents = [
         ("state", "State", 100, "edit-state"),

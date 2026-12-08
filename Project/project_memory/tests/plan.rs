@@ -1,4 +1,3 @@
-// DECISION: D012
 // DECISION: D242
 use super::consumer::{LEDGER as CHECK, accepts, card, consumer, rejects};
 

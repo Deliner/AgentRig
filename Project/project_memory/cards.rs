@@ -1,7 +1,4 @@
-// DECISION: D012
-// DECISION: D031
 // DECISION: D242
-// DECISION: D245
 use super::card_text::{self, Layout, SCENARIOS};
 use super::documents::number;
 use crate::shared::fs_with_context as fs;
@@ -305,7 +302,6 @@ fn suggested(name: &str) -> String {
     let number: Option<u32> = digits.parse().ok();
     number.map_or_else(|| "NNN".into(), |number| number.to_string())
 }
-// DECISION: D127
 fn acyclic(key: &Key, order: &BTreeMap<u32, BTreeSet<u32>>) -> Result<()> {
     let mut done = BTreeSet::new();
     while done.len() < order.len() {

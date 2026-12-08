@@ -23,7 +23,6 @@ const SECRET_NAMES: &[&str] = &[
     "cvv",
 ];
 
-// DECISION: D130
 pub(super) fn secret_debug(definition: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let exempt = in_test_context(definition, source) || !derives(definition, source, &["Debug"]);
     if exempt {
@@ -58,7 +57,6 @@ pub(super) fn secret_debug(definition: Node<'_>, source: Code<'_>, output: &mut 
         }
     }
 }
-// DECISION: D131
 pub(super) fn unchecked_deserialize(
     root: Node<'_>,
     source: Code<'_>,

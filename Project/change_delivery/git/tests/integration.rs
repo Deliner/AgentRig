@@ -1,5 +1,3 @@
-// DECISION: D010
-// DECISION: D012
 use super::{MARK, STATE, approve_commands, commit, installed, merge, read, start};
 use crate::shared::testing::tests::{
     RECORD, decide, describe_state, git, git_run, invoke, run, runtime,
@@ -179,7 +177,6 @@ fn refused_switch_to_base_keeps_the_feature_tree() {
     assert_eq!(read(&root, hook), generated);
 }
 
-// DECISION: D215
 #[test]
 fn a_decision_changed_earlier_on_the_branch_is_refused_at_merge_and_at_the_next_commit() {
     let (_temp, root) = installed();

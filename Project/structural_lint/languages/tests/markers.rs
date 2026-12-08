@@ -3,7 +3,6 @@ use super::DETACHED;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use std::path::Path;
 
-// DECISION: D074
 fn disabled_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -52,7 +51,6 @@ def test_four(value):
     assert_eq!(disabled_findings("source.py", source), [3, 7]);
 }
 
-// DECISION: D080
 fn allow_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -110,7 +108,6 @@ fn skipped() {}
     assert_eq!(disabled_findings("source.rs", source), [14, 17]);
 }
 
-// DECISION: D081
 fn debug_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -124,7 +121,6 @@ fn debug_findings(path: &str, source: &str) -> Vec<usize> {
     lines
 }
 
-// DECISION: D082
 fn panic_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -218,7 +214,6 @@ fn rust_flags_dbg_macro_invocations() {
     assert_eq!(debug_findings("source.rs", source), [2, 6]);
 }
 
-// DECISION: D084
 fn assertion_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -253,7 +248,6 @@ mod tests {
     assert_eq!(assertion_findings("source.rs", source), [2, 3, 4]);
 }
 
-// DECISION: D085
 fn wildcard_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);

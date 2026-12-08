@@ -10,8 +10,6 @@ use crate::structural_lint::architecture::{CargoLayout, cargo_layout};
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{collections::BTreeMap, path::Path};
 pub type Options<'a> = BTreeMap<&'a str, String>;
-// DECISION: D040
-// DECISION: D187
 pub(super) const SOURCE: &str = "Project";
 const MEMORY: &str = "Ledger";
 // DECISION: D189
@@ -331,7 +329,6 @@ fn test_command(options: &Options<'_>, rust: &CargoLayout) -> Vec<String> {
         ]
     }
 }
-// DECISION: D110
 fn routes(options: &Options<'_>) -> Vec<Route> {
     let skill_root = &options["skills"];
     let mut routes = vec![Route {
@@ -347,7 +344,6 @@ fn routes(options: &Options<'_>) -> Vec<Route> {
         events: vec![RouteEvent::Check],
         block: true,
     });
-    // DECISION: D186
     routes.push(Route {
         include: memory_files("Decisions"),
         skill: format!("{skill_root}/norm-or-choice/SKILL.md"),

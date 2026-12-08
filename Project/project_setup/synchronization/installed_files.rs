@@ -1,4 +1,3 @@
-// DECISION: D270
 use crate::project_setup::bundle::{self, Files, Links};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;

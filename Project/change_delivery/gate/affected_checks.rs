@@ -9,7 +9,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 pub enum Index {
     Staged,

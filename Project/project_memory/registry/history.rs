@@ -1,5 +1,3 @@
-// DECISION: D245
-// DECISION: D215
 use super::catalog::{self, Catalog, Earlier, Entry, NEXT, Row};
 use super::mentions::{Numbers, mentioned};
 use super::record;

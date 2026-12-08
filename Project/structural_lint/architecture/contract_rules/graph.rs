@@ -74,7 +74,6 @@ fn add_edge<'a>(graph: &mut Adjacency<'a>, edge: &'a Dependency) {
     }
 }
 
-// DECISION: D079
 // DECISION: D142
 // DECISION: D146
 pub(super) fn directory_edges(
@@ -90,7 +89,6 @@ pub(super) fn directory_edges(
 }
 
 // DECISION: D142
-// DECISION: D259
 pub(super) fn couplings(dependencies: &[Dependency]) -> Couplings<'_> {
     let mut couplings = Couplings::default();
     for (source, target, edge) in directory_edges(dependencies) {
@@ -110,7 +108,6 @@ pub(super) struct Couplings<'a> {
 
 type Directed<'a> = BTreeMap<&'a Path, BTreeMap<&'a Path, &'a Dependency>>;
 
-// DECISION: D143
 pub fn neighbours(dependencies: &[Dependency], directory: &Path) -> Neighbours {
     let mut neighbours = Neighbours::default();
     for (source, target, edge) in directory_edges(dependencies) {
@@ -134,7 +131,6 @@ pub fn neighbours(dependencies: &[Dependency], directory: &Path) -> Neighbours {
     neighbours
 }
 
-// DECISION: D143
 #[derive(Default)]
 pub struct Neighbours {
     pub incoming: BTreeMap<PathBuf, Vec<String>>,
@@ -151,10 +147,8 @@ pub(super) fn evidence(edge: &Dependency) -> String {
     )
 }
 
-// DECISION: D121
 const FAN_OUT: usize = 10;
 
-// DECISION: D121
 pub fn fan_out(dependencies: &[Dependency], settings: &Settings) -> Vec<Issue> {
     let budget = settings.fan_out.unwrap_or(FAN_OUT);
     let mut used: BTreeMap<&Path, BTreeSet<&Path>> = BTreeMap::new();
@@ -189,7 +183,6 @@ pub fn fan_out(dependencies: &[Dependency], settings: &Settings) -> Vec<Issue> {
         .collect()
 }
 
-// DECISION: D121
 fn entry_point(file: &Path, settings: &Settings) -> bool {
     let python_main = file.file_name().is_some_and(|name| name == "__main__.py");
     python_main || settings.rust_roots.iter().any(|root| root == file)

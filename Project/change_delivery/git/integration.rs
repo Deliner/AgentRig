@@ -1,4 +1,3 @@
-// DECISION: D010
 use super::state::State;
 use crate::command_runner::jobs;
 use crate::command_runner::sandbox::CATALOG_ROOT;
@@ -14,7 +13,6 @@ pub(super) fn execute_vcs(repository: &Repository<'_>, args: &[&str]) -> Result<
     jobs::streamed(&mut command)
 }
 
-// DECISION: D194
 pub(super) fn start(repository: &Repository, settings: &Git, name: &str) -> Result<String> {
     ensure!(
         !name.is_empty() && !name.starts_with('-'),

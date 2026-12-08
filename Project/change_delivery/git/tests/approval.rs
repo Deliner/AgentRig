@@ -64,7 +64,6 @@ fn the_north_star_of_an_initialized_project_commits_only_after_the_user_approves
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
-// DECISION: D267
 fn refuses_a_waiting_operation(root: &Path, excepted: &Path) {
     let operation = root.join(".cache/runtime/git-operation.json");
     let kept = fs::read_to_string(excepted).unwrap();
@@ -149,7 +148,6 @@ fn approve_applies_a_valid_proposal_and_restores_the_files_after_an_invalid_one(
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
-// DECISION: D265
 #[test]
 fn approve_refuses_a_proposal_the_generator_refuses_and_keeps_a_hand_edited_recipe() {
     let (_temp, root) = installed();
@@ -212,7 +210,6 @@ fn weakenings() -> [(&'static str, fn(&Path)); 6] {
     ]
 }
 
-// DECISION: D214
 #[test]
 fn a_change_of_check_settings_commits_only_with_the_users_approval() {
     let (_temp, root) = installed();
@@ -247,7 +244,6 @@ fn a_change_of_check_settings_commits_only_with_the_users_approval() {
 
 const BASELINE: &str = ".agentrig/lint-baseline.yaml";
 
-// DECISION: D235
 #[test]
 fn a_leftover_lint_baseline_needs_no_approval_and_accepts_no_error() {
     let (_temp, root) = installed();

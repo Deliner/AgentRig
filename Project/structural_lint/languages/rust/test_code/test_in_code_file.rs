@@ -4,7 +4,6 @@ use crate::structural_lint::source_reading::{Code, ENTRY_FILES, attributed, test
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D224
 pub(super) fn inspect(attribute: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let first = test_marker(attribute, source) && !attributed(attribute, source, test_marker);
     let Some(item) = first.then(|| decorated(attribute)).flatten() else {

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # DECISION: D027
-# DECISION: D041
 # DECISION: D173
-# DECISION: D197
 # DECISION: D218
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"

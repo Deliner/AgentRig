@@ -2,7 +2,6 @@ use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use std::path::Path;
 
-// DECISION: D090
 fn discarded_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -35,7 +34,6 @@ mod tests {
     assert_eq!(discarded_findings("source.rs", source), [2]);
 }
 
-// DECISION: D099
 #[test]
 fn rust_flags_propagated_status_and_output_statements_that_drop_the_outcome() {
     let source = "fn run() -> io::Result<()> {
@@ -61,7 +59,6 @@ mod tests {
     assert_eq!(discarded_findings("source.rs", source), [2, 3]);
 }
 
-// DECISION: D114
 #[test]
 fn rust_flags_discarded_option_combinator_and_err_statements() {
     let source = "fn run(value: Option<u8>) -> Option<u8> {
@@ -87,7 +84,6 @@ mod tests {
     assert_eq!(discarded_findings("source.rs", source), [2, 3, 4, 5, 6]);
 }
 
-// DECISION: D155
 #[test]
 fn rust_flags_dropped_spawn_handles_of_threads_tasks_and_children() {
     let source = "fn run() -> io::Result<()> {

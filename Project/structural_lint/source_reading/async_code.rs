@@ -1,7 +1,6 @@
 use grammar_names::{Syntax, node};
 use tree_sitter::Node;
 
-// DECISION: D118
 pub fn scope_boundary(node: Node<'_>) -> bool {
     matches!(
         node.node_name(),

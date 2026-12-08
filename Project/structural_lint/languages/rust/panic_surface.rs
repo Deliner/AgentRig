@@ -8,8 +8,6 @@ use tree_sitter::Node;
 const UNWRAPPING: [&str; 4] = ["unwrap", "expect", "unwrap_err", "expect_err"];
 const PANIC_MACROS: [&str; 4] = ["panic", "todo", "unimplemented", "unreachable"];
 
-// DECISION: D082
-// DECISION: D115
 pub(super) fn panic_call(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(function) = node.field(field!(rust "function")) else {
         return;
@@ -90,7 +88,6 @@ fn report_panic(node: Node<'_>, source: Code<'_>, symbol: &str, output: &mut Vec
         actual: 1,
     });
 }
-// DECISION: D115
 pub(super) fn catch(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(function) = node.field(field!(rust "function")) else {
         return;

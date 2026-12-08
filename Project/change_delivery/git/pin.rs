@@ -57,7 +57,6 @@ pub(super) fn install(
     install_revision(context, &revision)
 }
 
-// DECISION: D226
 pub(super) fn install_revision(context: &Context, revision: &str) -> Result<()> {
     let Some(installer) = context.config.git.install.as_deref() else {
         return Ok(());
@@ -89,7 +88,6 @@ pub(super) fn descending(
     Ok(pinned.to_owned())
 }
 
-// DECISION: D226
 pub(super) fn sources(
     context: &Context,
     repository: &Repository<'_>,
@@ -103,7 +101,6 @@ pub(super) fn sources(
         .collect())
 }
 
-// DECISION: D226
 pub(super) fn listed(sources: &[String]) -> String {
     let unchanged = sources.is_empty();
     if unchanged {

@@ -137,7 +137,6 @@ fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
         .collect();
     let mut index = 0;
     while let Some(node) = children.get(index).copied() {
-        // DECISION: D125
         super::calls::token(source, &children, index);
         let declaration = matches!(node.node_name(), node!(rust "use") | node!(rust "mod"));
         if declaration {

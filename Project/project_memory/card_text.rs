@@ -1,4 +1,3 @@
-// DECISION: D245
 use super::documents::{number, sections_of};
 use anyhow::{Context as _, Result, ensure};
 use std::{

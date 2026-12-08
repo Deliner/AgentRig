@@ -162,7 +162,6 @@ fn interactive_selects_layout_and_checks() {
     answers[8] = "yes";
     let result = interactive(&root, &root, &answers);
     assert_eq!(result.code, Some(0), "{}", result.output());
-    // DECISION: D187
     for unasked in ["Source directory", "Memory directory"] {
         assert!(!result.stdout.contains(unasked), "{}", result.stdout);
     }

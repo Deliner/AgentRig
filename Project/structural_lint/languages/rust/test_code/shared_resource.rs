@@ -6,7 +6,6 @@ use crate::structural_lint::source_reading::{
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D181
 pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let product = !in_test_context(call, source);
     let skipped = product || !fixed_bind(call, source);

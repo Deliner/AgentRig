@@ -1,7 +1,4 @@
-// DECISION: D249
 // DECISION: D251
-// DECISION: D019
-// DECISION: D006
 use super::{initialized, respond};
 use crate::agent_hooks::dispatch;
 use crate::shared::project_model::Agent;
@@ -168,7 +165,6 @@ fn follow_schedule(root: &Path, edit: &Value, agent: Agent) {
     );
 }
 
-// DECISION: D243
 // DECISION: D253
 // INVARIANT: I007
 #[test]

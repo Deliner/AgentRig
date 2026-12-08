@@ -83,7 +83,6 @@ impl Config {
 }
 // DECISION: D225
 // DECISION: D227
-// DECISION: D228
 fn measured_dependencies(rules: &[Rule]) -> Result<()> {
     let enabled = |kind: Structure| {
         let kind = capabilities::Kind::Structure(kind);

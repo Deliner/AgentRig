@@ -23,7 +23,6 @@ impl Contracts {
         issues
     }
 
-    // DECISION: D257
     pub fn check_descriptions(&self) -> Vec<Issue> {
         let declarations = self.declarations.iter();
         declarations
@@ -53,9 +52,7 @@ impl Contracts {
             .collect()
     }
 
-    // DECISION: D079
     // DECISION: D142
-    // DECISION: D259
     pub fn check_coupling(&self, edges: &[Dependency]) -> Vec<Issue> {
         let couplings = super::graph::couplings(edges);
         let directories = self.declarations.keys();
@@ -93,11 +90,8 @@ pub struct Loaded {
     pub issues: Vec<Issue>,
 }
 
-// DECISION: D079
-// DECISION: D260
 const DEPENDENTS: usize = 6;
 
-// DECISION: D259
 fn overused(directory: &Path, couplings: &Couplings<'_>) -> Option<Issue> {
     let uses = couplings.uses.get(directory)?;
     let users = couplings.users.get(directory)?;

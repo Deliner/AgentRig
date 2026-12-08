@@ -30,7 +30,6 @@ pub fn comment(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) 
         });
     }
 }
-// DECISION: D067
 pub fn credential(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let found = crate::shared::source_parsers::secret(text(node, source));
     if let Some(name) = found {
@@ -74,7 +73,6 @@ pub fn function_lines(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
         });
     }
 }
-// DECISION: D062
 pub fn boolean_parameters(
     node: Node<'_>,
     source: Code<'_>,

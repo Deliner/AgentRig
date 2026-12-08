@@ -21,7 +21,6 @@ pub(super) fn run_operation(
     let Some(proposed) = fs::present(fs::read(&path))? else {
         return Ok(None);
     };
-    // DECISION: D267
     let waiting = overlay.pending()? || !alone()?;
     ensure!(
         !waiting,

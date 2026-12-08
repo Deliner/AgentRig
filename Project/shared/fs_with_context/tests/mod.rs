@@ -36,7 +36,6 @@ fn errors_name_the_action_and_path_and_keep_the_kind() {
     assert_eq!(error.to_string(), format!("write {}", link.display()));
 }
 
-// DECISION: D125
 #[test]
 fn existence_and_handle_metadata_name_the_path() {
     let directory = tempfile::tempdir().unwrap();

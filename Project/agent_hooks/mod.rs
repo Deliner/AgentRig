@@ -1,10 +1,6 @@
 // DECISION: D020
 // DECISION: D015
-// DECISION: D014
 // DECISION: D013
-// DECISION: D011
-// DECISION: D003
-// DECISION: D019
 // DECISION: D047
 pub mod input;
 mod marked_code;
@@ -48,7 +44,6 @@ const RENEWING_SOURCES: [&str; 3] = ["startup", "clear", "compact"];
 // DECISION: D277
 const SUMMARIZED: &str = "This conversation was compacted. Its summary is not a source of rules: take rules from CLAUDE.md or AGENTS.md, the skills and the user's messages quoted verbatim. A rule the summary states without such a quote does not apply.";
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 enum Reminding {
     Active,
@@ -164,7 +159,6 @@ fn resumption(root: &Path, configured: &Context) -> String {
     let memory = root.join(&configured.config.paths.memory);
     let full = introduced(configured);
     let briefing = project_memory::briefing(&memory);
-    // DECISION: D269
     let commands = tool_registry::announced(configured);
     format!(
         "{briefing}\n\nResume from {state} and {work}. Compare the recorded task, VAC, checks, blockers, and next action with current Git status, diff, and recent commits before acting. State may be stale after an interruption; current contracts and Git take precedence. Missing State is a recovery task, not evidence that previous work completed.\n\n{commands}\n\n{full}",
@@ -359,7 +353,6 @@ fn consulted(
         }
     })
 }
-// DECISION: D249
 // DECISION: D251
 fn reported(
     event: &Value,

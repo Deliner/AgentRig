@@ -1,5 +1,4 @@
 #!/bin/sh
-# DECISION: D010
 # DECISION: D015
 set -eu
 exec .agentrig/bin/agentrig guard-reference "$1"

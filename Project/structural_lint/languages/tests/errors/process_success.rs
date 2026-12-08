@@ -1,6 +1,5 @@
 use super::silent_findings;
 
-// DECISION: D126
 #[test]
 fn rust_flags_success_verdicts_of_process_statuses_without_code() {
     let source = "fn ancestor(root: &Path) -> Result<bool> {
@@ -36,7 +35,6 @@ fn chained(root: &Path) -> Result<bool> {
     );
 }
 
-// DECISION: D126
 #[test]
 fn rust_keeps_success_checks_that_read_the_code_or_answer_no_verdict() {
     let source = "fn coded(root: &Path) -> Result<bool> {
@@ -60,7 +58,6 @@ fn guarded(root: &Path) -> Result<()> {
     assert!(silent_findings("source.rs", source).is_empty());
 }
 
-// DECISION: D126
 #[test]
 fn rust_keeps_unlaunched_argued_deferred_and_test_success_checks() {
     let source = "fn unlaunched(flag: &Flag) -> Result<bool> {

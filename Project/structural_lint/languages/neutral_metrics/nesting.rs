@@ -4,7 +4,6 @@ use crate::structural_lint::source_reading::{Code, text};
 use grammar_names::{Syntax, field};
 use tree_sitter::Node;
 
-// DECISION: D061
 pub enum Nest {
     Increment,
     Boundary,
@@ -46,7 +45,6 @@ fn descend(node: Node<'_>, classify: fn(Node<'_>) -> Nest, depth: usize, max: &m
         }
     }
 }
-// DECISION: D063
 pub enum Branch {
     Boundary,
     Decision,

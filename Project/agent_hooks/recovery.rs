@@ -1,5 +1,3 @@
-// DECISION: D045
-// DECISION: D046
 use super::input::{paths, target, text};
 use super::responses::{context, deny};
 use super::shell_guard;

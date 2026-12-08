@@ -1,5 +1,3 @@
-// DECISION: D124
-// DECISION: D138
 use crate::shared::testing::tests::{REPAIR, invoke, project, write};
 
 type Group = (&'static [&'static str], &'static [&'static str]);

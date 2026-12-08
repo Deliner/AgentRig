@@ -257,7 +257,6 @@ fn named(root: &Path, command: &[String]) -> Result<Vec<PathBuf>> {
     }
     Ok(named)
 }
-// DECISION: D197
 fn call(argv: &[String]) -> Result<Call<'_>> {
     let (name, extra) = argv
         .get(1..)

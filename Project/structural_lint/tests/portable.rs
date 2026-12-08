@@ -65,7 +65,6 @@ fn standalone_matches_worker_without_installing_files() {
     }
 }
 
-// DECISION: D235
 #[test]
 fn both_linters_keep_an_error_that_a_leftover_baseline_lists() {
     let (_temp, base) = portable(CONFIG);

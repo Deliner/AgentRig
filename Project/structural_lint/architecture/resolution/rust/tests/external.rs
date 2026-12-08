@@ -43,7 +43,6 @@ fn external_crates_do_not_hide_missing_anchored_paths() {
     );
 }
 
-// DECISION: D083
 #[test]
 fn clock_constructors_resolve_to_their_full_std_path() {
     let sources = sources(&[(

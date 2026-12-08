@@ -6,7 +6,6 @@ use grammar_names::{Syntax, field, node};
 use std::iter::successors;
 use tree_sitter::Node;
 
-// DECISION: D177
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let form = match node.node_name() {
         node!(rust "call_expression") => trimmed(node, source).or_else(|| filled(node, source)),
@@ -74,7 +73,6 @@ fn filled(call: Node<'_>, source: Code<'_>) -> Option<&'static str> {
     let indexed = name == "map" && sole_argument(mapped).is_some() && from_zero(range, source);
     indexed.then_some("(0..n).map(f).collect() -> Vec::from_fn(n, f)")
 }
-// DECISION: D178
 fn returned(call: Node<'_>) -> Option<Node<'_>> {
     let parent = call.parent()?;
     let owner = match parent.node_name() {

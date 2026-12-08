@@ -94,7 +94,6 @@ const NAMEDIFCONDITION: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D061
 const NESTINGDEPTH: Descriptor = Descriptor {
     default_id: "nesting-depth",
     exclude: &[],
@@ -107,7 +106,6 @@ const NESTINGDEPTH: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D063
 const BRANCHBUDGET: Descriptor = Descriptor {
     default_id: "branch-budget",
     exclude: &[],
@@ -120,7 +118,6 @@ const BRANCHBUDGET: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D120
 const BOOLEANEXPRESSION: Descriptor = Descriptor {
     default_id: "boolean-expression",
     exclude: &[],
@@ -133,7 +130,6 @@ const BOOLEANEXPRESSION: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D155
 const UNLABELEDEXIT: Descriptor = Descriptor {
     default_id: "unlabeled-exit",
     exclude: TEST_CODE,
@@ -146,8 +142,6 @@ const UNLABELEDEXIT: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D155
-// DECISION: D210
 const LENGTHSUBTRACTION: Descriptor = Descriptor {
     default_id: "length-subtraction",
     exclude: TEST_CODE,
@@ -160,7 +154,6 @@ const LENGTHSUBTRACTION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D171
 const HIDDENEXIT: Descriptor = Descriptor {
     default_id: "hidden-exit",
     exclude: TEST_CODE,
@@ -173,7 +166,6 @@ const HIDDENEXIT: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D171
 const STALECHECK: Descriptor = Descriptor {
     default_id: "stale-check",
     exclude: TEST_CODE,
@@ -186,7 +178,6 @@ const STALECHECK: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D181
 const VARIANTLIST: Descriptor = Descriptor {
     default_id: "variant-list",
     exclude: TEST_CODE,

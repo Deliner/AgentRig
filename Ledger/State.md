@@ -2,26 +2,27 @@
 
 ## Focus
 
-RIG-214: the hooks stop a change of marked code until its decision or invariant is read (AC7, AC8).
+RIG-214: third VAC converts the rig registry to the new format and pins the runtime that checks it.
 
 ## Workspace
 
 Branch: feature/RIG-214-live-decisions
-Revision: d415480
+Revision: ca0b3c75442773e3b6fe755420bba9aaf6e58b07
 
 ## Progress
 
-The registry rules and lookup commands are committed. Marked regions, the content an edit leaves and the read records
-per context window are implemented.
+Records, indexes, invariants (two reissued as I024 and I025), code marks, oracles, examples and standards files are
+converted.
 
 ## Verification
 
-just test and just lint pass; agent_hooks::tests::marks covers AC7 and AC8.
+Staged checks passed for ledger, rustfmt, rust-test, typos, ruff-format, ruff, mypy and vulture. Lint fails only on
+the length of AGENTS.md; its shorter text is proposed and not yet approved.
 
 ## Blockers
 
-None.
+The proposal of AGENTS.md and CLAUDE.md in .cache/runtime/proposal waits for the user's `! just approve`.
 
 ## Next action
 
-Pin the runtime and migrate the rig registry to the new format in one commit.
+After the approval, stage both files, commit, run `just run propose-pin -- HEAD` and commit the pin with State.

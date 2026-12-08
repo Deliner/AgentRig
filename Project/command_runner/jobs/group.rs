@@ -3,7 +3,6 @@ use super::pid_reuse_guard::Identity;
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 pub enum Stop {
     Graceful,

@@ -3,7 +3,6 @@ use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use yaml_rust2::parser::{Event, Parser};
 
-// DECISION: D183
 const LOWERING: [&str; 4] = ["-A", "--allow", "--cap-lints", "--force-warn"];
 
 enum Slot {

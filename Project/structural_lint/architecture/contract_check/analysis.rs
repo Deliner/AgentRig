@@ -84,7 +84,6 @@ pub fn incomplete(path: &Path, line: Option<usize>, error: anyhow::Error) -> Iss
     }
 }
 
-// DECISION: D076
 #[derive(Default)]
 pub struct Externals {
     pub rust: BTreeSet<String>,
@@ -274,7 +273,6 @@ impl<'a> Resolvers<'a> {
                 Err(error) => gaps.push(incomplete(path, Some(reference.line), error)),
             }
         }
-        // DECISION: D125
         violations.extend(self.disallowed.methods(path, &references.propagated_calls));
         Dependencies {
             edges,

@@ -63,21 +63,21 @@ just feature-start next
 The commit runs the staged gate; `feature-merge` checks the integration candidate and retains the bootstrap branch.
 The initial commit precedes hook installation, so bootstrap never bypasses an installed guard.
 
-The source marker can be linked from the generated invariant index. For Python, add `[I001](Invariants/001.md)`, a
-predicate, and `[test_doubles](../Project/tests/test_sample.py)` as one index row; create `Ledger/Invariants/001.md`
-with nonempty `Predicate` and `Oracle` sections. Write `.agentrig/oracles.yaml`:
+To bind an invariant, mark the test with `INVARIANT: INNN`, the index's `Next` number. For Python, add an index row
+of `[INNN](Invariants/NNN.md)`, a predicate and `[test_doubles](../Project/tests/test_sample.py)`; create the record
+with `Predicate`, `Oracle` and `Почему` sections. Write `.agentrig/oracles.yaml`:
 
 ```yaml
-I001:
+INNN:
   check: tests
   runner: pytest
   target: Project/tests/test_sample.py::test_doubles
 ```
 
-For Rust use `Ledger/Invariants/001.md`, `[doubles](../Project/tests/mod.rs)` and:
+For Rust use `Ledger/Invariants/NNN.md`, `[doubles](../Project/tests/mod.rs)` and:
 
 ```yaml
-I001:
+INNN:
   check: rust-test
   runner: cargo
   target: tests::doubles

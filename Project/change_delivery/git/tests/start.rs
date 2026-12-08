@@ -22,7 +22,6 @@ fn feature_start_preserves_the_parent_and_rejects_an_existing_branch() {
     assert_eq!(read(&root, "shared.txt"), "initial\n");
 }
 
-// DECISION: D194
 #[test]
 fn feature_start_carries_pending_changes_to_the_new_branch() {
     let (_temp, root) = installed();

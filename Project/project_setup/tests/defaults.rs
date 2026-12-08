@@ -1,4 +1,3 @@
-// DECISION: D021
 use super::{initialized, lint, text};
 use crate::shared::strict_yaml;
 use crate::shared::testing::tests::{invoke, write};
@@ -211,7 +210,6 @@ fn shipped_file_size_skips_package_manager_lock_files() {
     }
 }
 
-// DECISION: D237
 // DECISION: D242
 #[test]
 fn shipped_file_size_skips_the_memory_indexes_and_card_materials_but_not_the_records() {
@@ -305,7 +303,6 @@ fn shipped_markdown_bounds() {
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
-// DECISION: D192
 #[test]
 fn shipped_state_bounds() {
     let (_temp, root) = initialized("python");

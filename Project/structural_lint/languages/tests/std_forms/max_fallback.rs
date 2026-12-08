@@ -1,7 +1,6 @@
 use super::measured;
 use crate::structural_lint::rule_identities::Reference;
 
-// DECISION: D209
 #[test]
 fn rust_flags_a_max_fallback_added_to_or_multiplied_on_either_side() {
     let source = "fn bytes(queue: &Queue, bulk: &Bulk, cursor: u64, limit: Option<u32>) -> usize {
@@ -23,7 +22,6 @@ fn rust_flags_a_max_fallback_added_to_or_multiplied_on_either_side() {
     );
 }
 
-// DECISION: D209
 #[test]
 fn rust_skips_saturating_subtracted_compared_other_lazy_and_test_fallbacks() {
     let source = "fn bounded(limit: Option<u32>) -> u32 {

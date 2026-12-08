@@ -1,11 +1,6 @@
 #!/bin/sh
 # DECISION: D015
-# DECISION: D011
-# DECISION: D010
 # DECISION: D005
-# DECISION: D004
-# DECISION: D003
-# DECISION: D002
 # DECISION: D020
 set -eu
 .agentrig/bin/agentrig guard-commit

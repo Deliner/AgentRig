@@ -4,7 +4,6 @@ use crate::structural_lint::source_reading::{Code, in_test_context, text};
 use grammar_names::{FieldName, Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D100
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let pair = segment(node, field!(rust "path")) && segment(node, field!(rust "name"));
     let single = !pair;

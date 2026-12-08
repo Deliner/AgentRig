@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 pub fn load(root: &Path) -> Result<Context> {
     loaded(root, |_| {})
 }
-// DECISION: D273
 pub fn load_adopting(root: &Path) -> Result<Context> {
     loaded(root, |config| VERSION.clone_into(&mut config.runtime))
 }

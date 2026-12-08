@@ -4,7 +4,6 @@ use crate::structural_lint::rule_identities::{Kind, Reference};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D205
 pub(super) fn inspect(node: Node<'_>, output: &mut Vec<Measurement>) {
     let flagged =
         node.node_name() == node!(rust "index_expression") && listed(node).is_some_and(calls);
