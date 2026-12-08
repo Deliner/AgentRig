@@ -2,25 +2,24 @@
 
 ## Focus
 
-RIG-214: final VAC pins the converting commit and archives the card.
+Not recorded.
 
 ## Workspace
 
-Branch: feature/RIG-214-live-decisions
-Revision: 0caf46cec06170a8cdf590668e1c4e0c14db072b
+Not recorded.
 
 ## Progress
 
-The runtime of 0caf46c is installed and pinned. The card is in Archive with its acceptance record.
+Not recorded.
 
 ## Verification
 
-propose-pin ran the branch gate on 0caf46c and passed, including 731 and 2 tests.
+Not recorded.
 
 ## Blockers
 
-None.
+Not recorded.
 
 ## Next action
 
-Commit, run `just feature-merge`, then start RIG-218.
+Not recorded.
