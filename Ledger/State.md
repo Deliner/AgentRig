@@ -2,20 +2,20 @@
 
 ## Focus
 
-All Plan cards in order, assigned by the user: RIG-226, 227, 107, 229, 214, 218. Current: closing RIG-226.
+All Plan cards in order, assigned by the user: RIG-226, 227, 107, 229, 214, 218. Current: integrating RIG-226.
 
 ## Workspace
 
 - Branch: feature/RIG-226-compaction-summary
-- Revision: cacdb2e
+- Revision: c5fa500c002e05d21d116e4bf9d927842cc8df5b
 
 ## Progress
 
-- RIG-226 complete and archived; the user approved CLAUDE.md and AGENTS.md.
+- RIG-226 archived; runtime pinned at c5fa500.
 
 ## Verification
 
-- Commit cacdb2e passed the staged gate with 714 tests. AC6 is checked on the mod test harness, not live.
+- `just propose-pin HEAD` passed the branch gate with 714 tests.
 
 ## Blockers
 
@@ -23,4 +23,4 @@ None.
 
 ## Next action
 
-Commit, `just propose-pin HEAD`, commit the pin, `just feature-merge`, then RIG-227.
+Commit the pin, `just feature-merge`, compact, then RIG-227.
