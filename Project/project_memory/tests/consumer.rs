@@ -5,7 +5,8 @@ use std::{
 };
 use tempfile::TempDir;
 
-const MEMORY_CHECK: &str = "- id: memory\n  kind: memory\n  skill: guides/repair/SKILL.md\n";
+const CHECKS: &str = "- id: ledger\n  kind: ledger\n  skill: guides/repair/SKILL.md\n";
+pub const LEDGER: &[&str] = &["check", "--only", "ledger"];
 const HEADINGS: [&str; 3] = ["Decision", "Reasons", "Alternatives"];
 const CARD: &str = "## Goal\n\nLocate avoidable delays.\n\n## Criteria\n\n### AC1. Show which check takes the time\n\n| Given | When | Then |\n| --- | --- | --- |\n| a slow check | the gate runs | its time is shown |\n\n## Out of scope\n\nSpeeding the checks up.\n";
 
@@ -44,7 +45,7 @@ pub fn edit(path: &Path, before: &str, after: &str) {
 pub fn consumer() -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    project(&root, FAIL, MEMORY_CHECK);
+    project(&root, FAIL, CHECKS);
     memory(&root);
     (temp, root)
 }
@@ -56,7 +57,7 @@ pub fn record(root: &Path, source: &str) {
 }
 
 pub fn accepts(root: &Path) {
-    let checked = invoke(root, &["memory-check"]);
+    let checked = invoke(root, LEDGER);
     assert_eq!(checked.code, Some(0), "{}", checked.output());
 }
 

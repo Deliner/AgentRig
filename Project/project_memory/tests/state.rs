@@ -1,5 +1,5 @@
 // DECISION: D013
-use super::consumer::consumer;
+use super::consumer::{LEDGER, consumer};
 use crate::shared::testing::tests::invoke;
 use std::fs;
 
@@ -37,7 +37,7 @@ fn checked(source: Option<&str>) -> Option<i32> {
     if let Some(text) = source {
         fs::write(&state, text).unwrap();
     }
-    let result = invoke(&root, &["memory-check"]);
+    let result = invoke(&root, LEDGER);
     result.code
 }
 

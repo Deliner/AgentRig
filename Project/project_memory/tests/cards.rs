@@ -1,13 +1,12 @@
 // DECISION: D242
 // DECISION: D245
-use super::consumer::{accepts, append, card, committed, consumer, edit, rejects};
+use super::consumer::{LEDGER as CHECK, accepts, append, card, committed, consumer, edit, rejects};
 use crate::shared::testing::tests::{git, invoke, write};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-const CHECK: &[&str] = &["memory-check"];
 const MISPLACED: [(&[&str], &str); 4] = [
     (
         &["notes/Backlog/RIG-207.md", "notes/Plan/RIG-207.md"],

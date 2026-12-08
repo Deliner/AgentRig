@@ -22,6 +22,6 @@ or examples. When the meaning changes, replace the entry instead of adding one.
 The glossary is Glossary.md in the memory directory. Its first line is a `# `
 header; each later nonblank line is `- **word** — meaning` with a word and a
 meaning. A word appears once, and letter case does not tell words apart. The
-memory check refuses another line or a repeated word, naming the file and line;
+ledger check refuses another line or a repeated word, naming the file and line;
 lint keeps the file within 100 nonblank lines, counting the header, of at most
 120 characters.

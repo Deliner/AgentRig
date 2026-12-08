@@ -1,8 +1,6 @@
-use super::consumer::{accepts, consumer, rejects};
+use super::consumer::{LEDGER as CHECK, accepts, consumer, rejects};
 use std::{fs, path::PathBuf};
 use tempfile::TempDir;
-
-const CHECK: [&str; 1] = ["memory-check"];
 
 fn glossary(text: &str) -> (TempDir, PathBuf, String) {
     let (temp, root) = consumer();

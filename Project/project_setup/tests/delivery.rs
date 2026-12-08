@@ -149,7 +149,7 @@ fn ready(root: &Path) {
         &["config-check"],
         &["doctor"],
         &["resume"],
-        &["memory-check"],
+        &["check", "--only", "ledger"],
         &["check"],
         &["lint"],
         &["run", "test"],

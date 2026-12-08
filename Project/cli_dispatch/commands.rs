@@ -27,7 +27,6 @@ pub enum Configured {
     Commands,
     Run,
     Report,
-    MemoryCheck,
     Resume,
     FeatureStart,
     FeatureMerge,
@@ -51,7 +50,6 @@ const NAMES: &[(&str, Command)] = &[
     ("commands", Command::Configured(Configured::Commands)),
     ("run", Command::Configured(Configured::Run)),
     ("report", Command::Configured(Configured::Report)),
-    ("memory-check", Command::Configured(Configured::MemoryCheck)),
     ("resume", Command::Configured(Configured::Resume)),
     // DECISION: D247
     ("skill", Command::Skill),
@@ -107,7 +105,6 @@ pub(super) fn validate_arguments(command: Configured, args: &[String]) -> Result
     let usage = match command {
         Configured::Doctor
         | Configured::RuntimeAdd
-        | Configured::MemoryCheck
         | Configured::Resume
         | Configured::Report
         | Configured::ConfigCheck
