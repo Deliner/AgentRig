@@ -37,7 +37,7 @@ names an exception whose rule no longer fires on the line directly below it,
 because that line was fixed, changed or moved.
 
 1. Read the line below the exception, the decision it names and its
-   `[exception RULE](FILE)` link under Applies in.
+   `[exception RULE](FILE)` link under «Исключения».
 2. When the justified finding is gone, delete the exception and, with
    edit-decisions, its `[exception RULE](FILE)` link in the decision unless
    the file keeps another exception of that decision and rule.

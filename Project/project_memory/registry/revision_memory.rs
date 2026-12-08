@@ -1,7 +1,6 @@
-use super::format::{self, Catalog, Row};
 use crate::shared::project_model::{Context, FILE};
 use crate::shared::vcs::{Entry, Repository};
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::Path,
@@ -66,29 +65,6 @@ impl<'a> Snapshot<'a> {
     pub(super) fn text(&mut self, path: &str) -> Result<Option<String>> {
         self.read_ahead(&[path.to_owned()])?;
         Ok(self.read.get(path).cloned())
-    }
-
-    pub(super) fn table(&mut self, name: &str, catalog: Catalog) -> Result<Option<Vec<Row>>> {
-        let path = self.path(name);
-        self.text(&path)?
-            .map(|text| format::parse_table(&text, Path::new(&path), catalog))
-            .transpose()
-    }
-
-    pub(super) fn located(&self, link: &str) -> Result<String> {
-        let joined = self.path(link);
-        let mut parts: Vec<&str> = Vec::new();
-        for part in joined.split('/') {
-            match part {
-                "" | "." => {}
-                ".." => ensure!(
-                    parts.pop().is_some(),
-                    "memory link leaves the repository: {link}"
-                ),
-                _ => parts.push(part),
-            }
-        }
-        Ok(parts.join("/"))
     }
 }
 

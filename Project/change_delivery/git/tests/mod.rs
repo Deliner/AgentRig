@@ -17,8 +17,7 @@ use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
 
 const STATE: &str = "Ledger/State.md";
-const DECISION: &str =
-    "# D001\n\n## Decision\n\nText.\n\n## Reasons\n\n- Text.\n\n## Alternatives\n\n- Text.\n";
+const MARK: &str = "# DECISION: D001\n";
 
 const PROBE_COMMAND: &str = r#"probe:
   purpose: Block delivery on request

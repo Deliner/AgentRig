@@ -1,5 +1,7 @@
 // DECISION: D219
-use super::format::{Catalog, exception_links, table, target};
+use super::catalog::{self, Catalog, exception_links};
+use super::record::{self, Record};
+use crate::project_memory::documents::target;
 use crate::shared::fs_with_context as fs;
 use crate::shared::parallel_map::in_parallel;
 use crate::shared::project_model::Context;
@@ -30,7 +32,7 @@ pub(super) fn check(context: &Context, memory: &Path, files: &[PathBuf]) -> Resu
     let unlisted: Vec<String> = carried.difference(&listed).map(describe).collect();
     ensure!(
         unlisted.is_empty(),
-        "an exception counts only when its decision lists it under Applies in as [exception RULE](FILE); list it there or remove the exception: {}",
+        "an exception counts only when its decision lists it under «Исключения» as [exception RULE](FILE); list it there or remove the exception: {}",
         unlisted.join(", ")
     );
     let absent: Vec<String> = listed.difference(&carried).map(describe).collect();
@@ -43,13 +45,17 @@ pub(super) fn check(context: &Context, memory: &Path, files: &[PathBuf]) -> Resu
 }
 fn listed(context: &Context, memory: &Path) -> Result<BTreeSet<Entry>> {
     let mut listed = BTreeSet::new();
-    for row in table(&memory.join("Decisions.md"), Catalog::Decisions)? {
-        for link in exception_links(&row.cells[2]) {
-            listed.insert(Entry {
-                decision: row.id.clone(),
-                rule: link.name,
-                file: target(context, memory, &link.path)?,
-            });
+    let directory = memory.join(Catalog::Decisions.directory());
+    for row in catalog::index(memory, Catalog::Decisions)?.rows {
+        let source = fs::read_to_string(memory.join(&row.detail))?;
+        for line in Record(&source).section(record::EXCEPTIONS) {
+            for link in exception_links(line) {
+                listed.insert(Entry {
+                    decision: row.id.clone(),
+                    rule: link.name,
+                    file: target(context, &directory, &link.path)?,
+                });
+            }
         }
     }
     Ok(listed)

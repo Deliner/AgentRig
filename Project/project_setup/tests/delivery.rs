@@ -1,7 +1,7 @@
 use super::{GENERATED, example, installed_runtime};
 use crate::shared::testing::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, hermetic, invoke, launch,
-    python_path, run, worker,
+    listed, python_path, run, worker,
 };
 use serde_json::{Value, json};
 use std::{
@@ -12,8 +12,7 @@ use std::{
 use tempfile::TempDir;
 
 const IGNORED: &str = "**/target/\n**/__pycache__/\n**/.pytest_cache/\n";
-const DETAIL: &str =
-    "# I001\n\n## Predicate\n\nDoubles correctly.\n\n## Oracle\n\nRun configured I001.\n";
+const DETAIL: &str = "# I001\n\n## Predicate\n\nDoubles correctly.\n\n## Oracle\n\nRun configured I001.\n\n## Почему\n\nText.\n";
 const SOURCE: &str = "Project";
 const MEMORY: &str = "Ledger";
 
@@ -102,7 +101,7 @@ fn bind(root: &Path, layout: &Layout) {
         "| [I001](Invariants/001.md) | Doubles correctly | [{}](../{SOURCE}/{}) |\n",
         layout.function, layout.test
     );
-    fs::write(&index, fs::read_to_string(&index).unwrap() + &row).unwrap();
+    listed(&index, &row, "I002");
     fs::write(memory.join("Invariants/001.md"), DETAIL).unwrap();
 }
 

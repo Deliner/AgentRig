@@ -4,10 +4,8 @@
 // DECISION: D008
 // DECISION: D007
 // DECISION: D002
-use super::consumer::{
-    LEDGER, accepts, append, committed, consumer, decision, detail, edit, record, rejects,
-};
-use crate::shared::testing::tests::{commit_identity, git, invoke, repository, snapshot};
+use super::consumer::{LEDGER, accepts, append, committed, consumer, edit, mark, record, rejects};
+use crate::shared::testing::tests::{RECORD, git, invoke, listed, repository, snapshot};
 use serde_json::Value;
 use std::fs;
 
@@ -16,39 +14,50 @@ const EXAMPLES: [(&str, &str, &str); 3] = [
     ("py", "value = 1", "#"),
     ("sh", "echo example", "#"),
 ];
-const PRIOR: [&str; 5] = ["Context", "Chosen", "Rejected", "Rationale", "Consequences"];
-const CURRENT: [&str; 3] = ["Decision", "Reasons", "Alternatives"];
-
-fn layout(number: &str) -> String {
-    format!("Decisions/{number}.md: sections must be {CURRENT:?}")
-}
+const UNMARKED: &str = "a decision is marked in code";
+const REWRITTEN: &str = "a committed choice or rule is not rewritten";
 
 // DECISION: D236
 #[test]
-fn a_new_decision_has_three_sections_while_a_committed_one_keeps_the_prior_five() {
+fn a_record_is_refused_without_its_sections_or_with_an_unknown_area() {
     let (_temp, root) = consumer();
-    record(&root, "src/lib.rs");
-    let source = "// DECISION: D001\nfn example() {}";
-    fs::write(root.join("src/lib.rs"), source).unwrap();
-    fs::write(root.join("notes/Decisions/001.md"), detail("D001", &PRIOR)).unwrap();
-    rejects(&root, LEDGER, &layout("001"));
-    git(&root, &["init", "-q"]);
-    commit_identity(&root);
-    git(&root, &["add", "."]);
-    git(&root, &["commit", "-qm", "prior"]);
-    accepts(&root);
-    let row = "| [D002](Decisions/002.md) | Second | [index](Decisions.md) |\n";
-    append(&root.join("notes/Decisions.md"), row);
-    let second = root.join("notes/Decisions/002.md");
-    fs::write(&second, detail("D002", &PRIOR)).unwrap();
-    git(&root, &["add", "."]);
-    rejects(&root, LEDGER, &layout("002"));
-    rejects(&root, &["check", "--staged"], &layout("002"));
-    fs::write(&second, detail("D002", &CURRENT)).unwrap();
-    git(&root, &["add", "."]);
-    accepts(&root);
-    let staged = invoke(&root, &["check", "--staged"]);
-    assert_eq!(staged.code, Some(0), "{}", staged.output());
+    record(&root);
+    mark(&root);
+    let detail = root.join("notes/Decisions/001.md");
+    let incomplete = [
+        (
+            RECORD.replace("## Отвергнуто\n\nText.\n", ""),
+            "section «Отвергнуто» is missing",
+        ),
+        (
+            RECORD.replace("алгоритм", "вкус"),
+            "is not one of: структура, модель данных",
+        ),
+        (
+            RECORD.replace("простота", "производительность"),
+            "the index gives Мотив «простота»",
+        ),
+        (
+            RECORD.replace("## Решение\n\nText.", "## Решение\n\nAfter D001."),
+            "belongs in «Почему», not in «Решение»",
+        ),
+    ];
+    for (text, diagnostic) in incomplete {
+        fs::write(&detail, text).unwrap();
+        rejects(&root, LEDGER, diagnostic);
+    }
+    let measured = [
+        ("производительность", "section «Замер» is missing"),
+        ("безопасность", "section «Граница доверия» is missing"),
+    ];
+    let index = root.join("notes/Decisions.md");
+    let mut indexed = "простота";
+    for (motive, diagnostic) in measured {
+        edit(&index, indexed, motive);
+        fs::write(&detail, RECORD.replace("простота", motive)).unwrap();
+        rejects(&root, LEDGER, diagnostic);
+        indexed = motive;
+    }
 }
 
 #[test]
@@ -69,33 +78,26 @@ fn resume_reports_a_stale_snapshot_without_writing() {
     assert_eq!(snapshot(&root), before);
 }
 
+// DECISION: D216
 #[test]
 fn rust_decision_markers_are_comments() {
     let (_temp, root) = consumer();
-    record(&root, "src/lib.rs");
+    record(&root);
     let source = root.join("src/lib.rs");
     fs::write(&source, "const TEXT: &str = \"// DECISION: D001\";").unwrap();
-    rejects(&root, LEDGER, "marker absent");
-    fs::write(&source, "// DECISION: D001\nfn example() {}").unwrap();
+    rejects(&root, LEDGER, UNMARKED);
+    mark(&root);
     accepts(&root);
-    fs::remove_file(&source).unwrap();
-    rejects(&root, LEDGER, "missing or escaping memory link");
 }
 
 #[test]
-fn malformed_linked_sources_fail_at_the_first_link() {
+fn malformed_marked_sources_fail_at_the_first_file() {
     let (_temp, root) = consumer();
-    record(&root, "src/zeta.rs");
-    let linked = "[code](../src/zeta.rs), [parse](../src/lib.rs)";
-    edit(
-        &root.join("notes/Decisions.md"),
-        "[code](../src/zeta.rs)",
-        linked,
-    );
-    for name in ["src/zeta.rs", "src/lib.rs"] {
-        fs::write(root.join(name), "fn broken( {\n").unwrap();
+    record(&root);
+    for name in ["src/zeta.rs", "src/alpha.rs"] {
+        fs::write(root.join(name), "// DECISION: D001\nfn broken( {\n").unwrap();
     }
-    let first = format!("malformed source {}", root.join("src/zeta.rs").display());
+    let first = format!("malformed source {}", root.join("src/alpha.rs").display());
     rejects(&root, LEDGER, &first);
 }
 
@@ -113,45 +115,19 @@ fn source_references_name_recorded_entries() {
     accepts(&root);
 }
 
-// DECISION: D216
-#[test]
-fn a_decision_marker_counts_only_in_a_file_its_decision_links() {
-    let (_temp, root) = consumer();
-    record(&root, "src/lib.rs");
-    fs::write(
-        root.join("src/lib.rs"),
-        "// DECISION: D001\nfn example() {}",
-    )
-    .unwrap();
-    let lifted = "fn read() -> u8 {\n    // DECISION: D001\n    \"1\".parse().unwrap()\n}\n";
-    fs::write(root.join("src/other.rs"), lifted).unwrap();
-    rejects(&root, LEDGER, "D001 in src/other.rs");
-    let linked = "[code](../src/lib.rs), [parse](../src/other.rs)";
-    edit(
-        &root.join("notes/Decisions.md"),
-        "[code](../src/lib.rs)",
-        linked,
-    );
-    accepts(&root);
-}
-
 // DECISION: D219
 #[test]
 fn a_decision_lists_each_exception_and_each_listed_exception_exists() {
     let (_temp, root) = consumer();
-    record(&root, "src/lib.rs");
+    record(&root);
     let source = root.join("src/lib.rs");
     let excepted =
         "fn read() -> u8 {\n    // DECISION: D001 panic-path\n    \"1\".parse().unwrap()\n}\n";
     fs::write(&source, excepted).unwrap();
     let unlisted = "remove the exception: D001 panic-path in src/lib.rs";
     rejects(&root, LEDGER, unlisted);
-    let listed = "[exception panic-path](../src/lib.rs)";
-    edit(
-        &root.join("notes/Decisions.md"),
-        "[code](../src/lib.rs)",
-        listed,
-    );
+    let listed = "\n## Исключения\n\n[exception panic-path](../../src/lib.rs)\n";
+    append(&root.join("notes/Decisions/001.md"), listed);
     accepts(&root);
     fs::write(&source, "// DECISION: D001\nfn read() -> u8 {\n    1\n}\n").unwrap();
     let absent = "restore the exception: D001 panic-path in src/lib.rs";
@@ -162,7 +138,7 @@ fn a_decision_lists_each_exception_and_each_listed_exception_exists() {
 #[test]
 fn an_exception_counts_in_a_trailing_comment_and_not_in_a_string() {
     let (_temp, root) = consumer();
-    record(&root, "src/lib.rs");
+    record(&root);
     let source = root.join("src/lib.rs");
     let quoted = "// DECISION: D001\nconst TEXT: &str = \"// DECISION: D001 panic-path\";\n";
     fs::write(&source, quoted).unwrap();
@@ -173,30 +149,47 @@ fn an_exception_counts_in_a_trailing_comment_and_not_in_a_string() {
     rejects(&root, LEDGER, unlisted);
 }
 
+// DECISION: D281
+#[test]
+fn a_cancelled_number_stays_only_in_cards_and_test_data() {
+    let (_temp, root) = committed();
+    let index = root.join("notes/Decisions.md");
+    edit(&index, "| D001 | Choice | алгоритм | простота |\n", "");
+    fs::remove_file(root.join("notes/Decisions/001.md")).unwrap();
+    rejects(&root, LEDGER, "D001 at src/lib.rs:1");
+    fs::write(root.join("src/lib.rs"), "fn example() {}\n").unwrap();
+    fs::create_dir_all(root.join("tests")).unwrap();
+    let data = "const OLD: &str = \"D001\";\n";
+    fs::write(root.join("tests/data.rs"), data).unwrap();
+    accepts(&root);
+    fs::write(root.join("notes/Glossary.md"), "# Glossary\n\nSee D001.\n").unwrap();
+    rejects(&root, LEDGER, "D001 at notes/Glossary.md:3");
+}
+
 // INVARIANT: I003
 #[test]
 fn committed_decisions_checked_against_staged_memory() {
     let (_temp, root) = committed();
     let index = root.join("notes/Decisions.md");
     let detail = root.join("notes/Decisions/001.md");
-    let listed = fs::read_to_string(&index).unwrap();
-    fs::write(&index, listed.replace("| Choice |", "| Changed |")).unwrap();
-    let identity = "committed decision identity cannot change";
-    rejects(&root, LEDGER, identity);
-    fs::rename(root.join("src/lib.rs"), root.join("src/moved.rs")).unwrap();
-    fs::write(&index, listed.replace("src/lib.rs", "src/moved.rs")).unwrap();
-    accepts(&root);
-    fs::rename(root.join("src/moved.rs"), root.join("src/lib.rs")).unwrap();
-    fs::write(&index, &listed).unwrap();
-    let recorded = fs::read_to_string(&detail).unwrap();
-    fs::write(&detail, recorded.replace("Text.", "Changed.")).unwrap();
+    let listing = fs::read_to_string(&index).unwrap();
+    fs::write(&index, listing.replace("| Choice |", "| Changed |")).unwrap();
+    rejects(&root, LEDGER, REWRITTEN);
+    fs::write(&index, &listing).unwrap();
+    fs::write(&detail, RECORD.replace("Text.", "Changed.")).unwrap();
     git(&root, &["add", "notes/Decisions/001.md"]);
-    fs::write(&detail, &recorded).unwrap();
+    fs::write(&detail, RECORD).unwrap();
     accepts(&root);
-    let staged = "committed decision detail cannot change";
-    rejects(&root, &["check", "--staged"], staged);
-    fs::write(&index, listed.replace(&decision("src/lib.rs"), "")).unwrap();
-    rejects(&root, LEDGER, "committed decision cannot be removed");
+    rejects(&root, &["check", "--staged"], REWRITTEN);
+    git(&root, &["reset", "-q"]);
+    fs::write(
+        &index,
+        listing.replace("| D001 | Choice | алгоритм | простота |\n", ""),
+    )
+    .unwrap();
+    fs::remove_file(&detail).unwrap();
+    fs::write(root.join("src/lib.rs"), "fn example() {}\n").unwrap();
+    accepts(&root);
 }
 
 // INVARIANT: I001
@@ -204,11 +197,10 @@ fn committed_decisions_checked_against_staged_memory() {
 fn decision_source_markers() {
     for (suffix, code, marker) in EXAMPLES {
         let (_temp, root) = consumer();
-        let name = format!("src/example.{suffix}");
-        record(&root, &name);
-        let source = root.join(&name);
+        record(&root);
+        let source = root.join(format!("src/example.{suffix}"));
         fs::write(&source, code).unwrap();
-        rejects(&root, LEDGER, "marker absent");
+        rejects(&root, LEDGER, UNMARKED);
         fs::write(&source, format!("{marker} DECISION: D001\n{code}")).unwrap();
         accepts(&root);
     }
@@ -228,36 +220,24 @@ fn repository_layout_and_detail_contract() {
 }
 
 #[test]
-fn committed_decisions_are_preserved_in_worktree_and_gate() {
+fn a_line_naming_a_cancelled_number_may_be_rewritten() {
     let (_temp, root) = committed();
     let index = root.join("notes/Decisions.md");
-    let detail = root.join("notes/Decisions/001.md");
-    let listed = fs::read_to_string(&index).unwrap();
-    let recorded = fs::read_to_string(&detail).unwrap();
-    let changes = [
-        (
-            &index,
-            listed.replace("| Choice |", "| Changed |"),
-            "identity cannot change",
-        ),
-        (
-            &detail,
-            recorded.replace("Text.", "Changed."),
-            "detail cannot change",
-        ),
-        (
-            &index,
-            listed.replace(&decision("src/lib.rs"), ""),
-            "cannot be removed",
-        ),
-    ];
-    for (path, content, diagnostic) in changes {
-        let original = fs::read_to_string(path).unwrap();
-        fs::write(path, content).unwrap();
-        rejects(&root, LEDGER, diagnostic);
-        fs::write(path, original).unwrap();
-        accepts(&root);
-    }
+    listed(&index, "| D002 | Second | алгоритм | простота |\n", "D003");
+    let second = root.join("notes/Decisions/002.md");
+    let linked = RECORD
+        .replace("D001", "D002")
+        .replace("## Почему\n\nText.", "## Почему\n\nStands on D001.");
+    fs::write(&second, &linked).unwrap();
+    append(&root.join("src/lib.rs"), "\n// DECISION: D002\n");
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-qm", "second"]);
+    fs::write(&second, linked.replace("Stands on D001.", "Stands alone.")).unwrap();
+    rejects(&root, LEDGER, REWRITTEN);
+    edit(&index, "| D001 | Choice | алгоритм | простота |\n", "");
+    fs::remove_file(root.join("notes/Decisions/001.md")).unwrap();
+    edit(&root.join("src/lib.rs"), "// DECISION: D001\n", "");
+    accepts(&root);
 }
 
 #[test]
@@ -275,6 +255,43 @@ fn committed_decisions_follow_a_relocated_memory() {
         "| Choice |",
         "| Changed |",
     );
-    let identity = "committed decision identity cannot change";
-    rejects(&root, LEDGER, identity);
+    rejects(&root, LEDGER, REWRITTEN);
+    let checked = invoke(&root, &["resume"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+}
+
+#[test]
+fn a_record_is_shown_with_what_it_stands_on_and_what_stands_on_it() {
+    let (_temp, root) = committed();
+    let index = root.join("notes/Decisions.md");
+    listed(&index, "| D002 | Second | алгоритм | простота |\n", "D003");
+    let linked = RECORD
+        .replace("D001", "D002")
+        .replace("## Почему\n\nText.", "## Почему\n\nFollows D001.");
+    fs::write(root.join("notes/Decisions/002.md"), linked).unwrap();
+    for (id, relation) in [("D002", "стоит на D001"), ("D001", "на нём стоит D002")]
+    {
+        let shown = invoke(&root, &["decision", id]);
+        assert_eq!(shown.code, Some(0), "{}", shown.output());
+        assert!(shown.stdout.contains(relation), "{}", shown.stdout);
+        assert!(shown.stdout.contains("## Решение"), "{}", shown.stdout);
+    }
+    rejects(&root, &["invariant", "I001"], "I001 is not recorded");
+}
+
+#[test]
+fn a_record_of_the_earlier_layout_takes_its_new_phrase_and_sections() {
+    let (_temp, root) = committed();
+    let index = root.join("notes/Decisions.md");
+    let detail = root.join("notes/Decisions/001.md");
+    let current = fs::read_to_string(&index).unwrap();
+    let earlier =
+        "| ID | Decision | Applies in |\n| [D001](Decisions/001.md) | Long choice | code |\n";
+    fs::write(&index, earlier).unwrap();
+    fs::write(&detail, "# D001\n\n## Decision\n\nLong.\n").unwrap();
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-qm", "earlier"]);
+    fs::write(&index, current).unwrap();
+    fs::write(&detail, RECORD).unwrap();
+    accepts(&root);
 }

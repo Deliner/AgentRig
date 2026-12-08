@@ -3,7 +3,7 @@
 // DECISION: D242
 // DECISION: D245
 use super::card_text::{self, Layout, SCENARIOS};
-use super::format::number;
+use super::documents::number;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::Key;

@@ -1,5 +1,5 @@
 use super::source::{Invariant, Source};
-use crate::command_runner::{catalog_commands, jobs::Capture};
+use crate::command_runner::catalog_commands;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::{Oracle, Runner};
@@ -138,8 +138,7 @@ fn discover_group(context: &Context, group: &[&Discovery<'_>]) -> Result<()> {
         .collect();
     let argv = catalog_commands::argv(context, first.command, &[])?;
     let argv = discovery_arguments(argv, runner, &targets);
-    let capture = Capture::Collect;
-    let result = catalog_commands::execute(context, first.command, argv, capture)?;
+    let result = catalog_commands::collect(context, first.command, argv)?;
     let ids: Vec<&str> = group.iter().map(|each| each.id).collect();
     ensure!(
         result.status.success(),

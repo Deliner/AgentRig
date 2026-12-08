@@ -151,6 +151,9 @@ pub fn execute(
     };
     logged(context, order).map(|logged| logged.output)
 }
+pub fn collect(context: &Context, name: &str, argv: Vec<String>) -> Result<Output> {
+    execute(context, name, argv, Capture::Collect)
+}
 pub fn output(context: &Context, argv: &[String]) -> Result<Output> {
     let options = Sandboxing {
         cargo_target: context.cargo_target.as_deref(),

@@ -1,7 +1,7 @@
 // DECISION: D238
 use super::consumer::LEDGER;
 use crate::shared::testing::tests::{
-    Run, commit_identity, configure, git, invoke, python_path, run, runtime,
+    Run, commit_identity, configure, git, invoke, listed, python_path, run, runtime,
 };
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
@@ -12,7 +12,7 @@ const COMMAND: &str = "test:
   argv: [cargo, test, --manifest-path, Project/Cargo.toml, --target-dir, target, --lib, --]
   accepts_args: true
 ";
-const DETAIL: &str = "# I001\n\n## Predicate\n\nDoubles correctly.\n\n## Oracle\n\nRun I001.\n";
+const DETAIL: &str = "# I001\n\n## Predicate\n\nDoubles correctly.\n\n## Oracle\n\nRun I001.\n\n## Почему\n\nText.\n";
 
 struct Runner {
     language: &'static str,
@@ -88,7 +88,7 @@ fn project(runner: &Runner, tests: &str) -> (TempDir, PathBuf) {
         "| [I001](Invariants/001.md) | Doubles correctly | [{}](../{}) |\n",
         runner.function, runner.file
     );
-    fs::write(&index, fs::read_to_string(&index).unwrap() + &row).unwrap();
+    listed(&index, &row, "I002");
     fs::create_dir_all(root.join("Ledger/Invariants")).unwrap();
     fs::write(root.join("Ledger/Invariants/001.md"), DETAIL).unwrap();
     (temp, root)
@@ -171,34 +171,36 @@ fn an_edit_outside_the_linked_test_since_the_fork_keeps_the_invariant() {
 
 // DECISION: D215
 #[test]
-fn an_invariant_change_since_the_fork_needs_a_new_decision_that_names_it() {
+fn a_committed_rule_is_not_rewritten_while_its_test_may_change() {
     let (_temp, root) = project(&PYTEST, PYTEST.valid);
     fork(&root);
-    let changed =
-        "I001: the invariant's predicate, oracle or linked test changed since the fork from main";
-    let detail = root.join("Ledger/Invariants/001.md");
-    fs::write(&detail, DETAIL.replace("Doubles correctly.", "Doubles.")).unwrap();
-    rejected(&root, changed);
-    fs::write(&detail, DETAIL).unwrap();
-    bind(&root, &PYTEST, "Project/tests/test_sample.py::test_other");
-    rejected(&root, changed);
-    bind(&root, &PYTEST, PYTEST.target);
-    write(
-        &root,
-        &PYTEST,
-        &PYTEST.valid.replace("pass", "assert 2 * 2 == 4"),
-    );
-    rejected(&root, changed);
-    let decisions = root.join("Ledger/Decisions.md");
-    let row = "| [D001](Decisions/001.md) | Assert the result in I001 | [oracles](../.agentrig/oracles.yaml) |\n";
-    fs::write(&decisions, fs::read_to_string(&decisions).unwrap() + row).unwrap();
-    fs::create_dir_all(root.join("Ledger/Decisions")).unwrap();
-    let sections = ["Decision", "Reasons", "Alternatives"];
-    let sections = sections.map(|heading| format!("## {heading}\n\nText.\n"));
-    let decision = format!("# D001\n\n{}", sections.join("\n"));
-    fs::write(root.join("Ledger/Decisions/001.md"), decision).unwrap();
+    let stronger = PYTEST.valid.replace("pass", "assert 2 * 2 == 4");
+    write(&root, &PYTEST, &stronger);
     let checked = ledger_check(&root);
     assert_eq!(checked.code, Some(0), "{}", checked.output());
+    let detail = root.join("Ledger/Invariants/001.md");
+    fs::write(&detail, DETAIL.replace("Doubles correctly.", "Doubles.")).unwrap();
+    rejected(&root, "I001: a committed choice or rule is not rewritten");
+}
+
+#[test]
+fn a_cancelled_invariant_number_is_not_issued_again() {
+    let (_temp, root) = project(&PYTEST, PYTEST.valid);
+    let index = root.join("Ledger/Invariants.md");
+    let recorded = fs::read_to_string(&index).unwrap();
+    let cancelled: Vec<&str> = recorded
+        .lines()
+        .filter(|line| !line.starts_with("| [I001]"))
+        .collect();
+    fs::write(&index, cancelled.join("\n")).unwrap();
+    let detail = root.join("Ledger/Invariants/001.md");
+    fs::remove_file(&detail).unwrap();
+    write(&root, &PYTEST, &PYTEST.valid.replace(PYTEST.marker, ""));
+    fork(&root);
+    fs::write(&index, recorded).unwrap();
+    fs::write(&detail, DETAIL).unwrap();
+    write(&root, &PYTEST, PYTEST.valid);
+    rejected(&root, "the new record must be I002");
 }
 
 #[test]

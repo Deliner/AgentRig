@@ -95,7 +95,7 @@ fn marker(comment: &str) -> Option<Marker<'_>> {
         _ => return None,
     };
     let digits = id.strip_prefix(prefix)?;
-    let numbered = digits.len() == 3 && digits.bytes().all(|byte| byte.is_ascii_digit());
+    let numbered = digits.len() >= 3 && digits.bytes().all(|byte| byte.is_ascii_digit());
     let single = rule.is_none_or(|rule| !rule.is_empty() && !rule.contains(char::is_whitespace));
     (numbered && single).then_some(Marker { id, rule })
 }

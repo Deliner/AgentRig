@@ -1,6 +1,7 @@
 // DECISION: D002
 use crate::shared::fs_with_context as fs;
 use crate::shared::parallel_map::in_parallel;
+use crate::shared::source_parsers;
 use anyhow::{Result, ensure};
 use grammar_names::{Syntax, field, node};
 use std::{
@@ -12,7 +13,6 @@ use tree_sitter::Node;
 pub struct Source {
     pub comments: HashSet<String>,
     pub functions: HashMap<String, Vec<HashSet<String>>>,
-    pub marked: HashMap<String, Vec<String>>,
 }
 #[derive(Default)]
 pub struct Sources {
@@ -50,22 +50,23 @@ pub fn inspect(path: &Path) -> Result<Option<Source>> {
     parse(path, &source)
 }
 pub fn parse(path: &Path, source: &str) -> Result<Option<Source>> {
-    let shebang = source.lines().next().unwrap_or("");
-    let shell = path.extension().is_none() && shebang.starts_with("#!") && shebang.contains("sh");
-    let parse_path = if shell { Path::new("source.sh") } else { path };
-    let Some(tree) = crate::shared::source_parsers::parse(parse_path, source)? else {
-        return Ok(None);
+    let mut result = Source {
+        comments: HashSet::new(),
+        functions: HashMap::new(),
+    };
+    let Some(tree) = source_parsers::parse(source_parsers::grammar_path(path, source), source)?
+    else {
+        let found = source_parsers::comments(path, source)?;
+        result
+            .comments
+            .extend(found.iter().map(|comment| comment.text.to_owned()));
+        return Ok((!result.comments.is_empty()).then_some(result));
     };
     ensure!(
         !tree.root_node().has_error(),
         "cannot inspect markers in malformed source {}",
         path.display()
     );
-    let mut result = Source {
-        comments: HashSet::new(),
-        functions: HashMap::new(),
-        marked: HashMap::new(),
-    };
     let mut nodes = vec![tree.root_node()];
     while let Some(node) = nodes.pop() {
         result.visit(node, source);
@@ -92,27 +93,14 @@ impl Source {
             _ => {}
         }
     }
-    // DECISION: D215
     fn function(&mut self, node: Node<'_>, source: &str) {
         let Some(name) = node.field(field!(rust python "name")) else {
             return;
         };
-        let markers = preceding_markers(node, source);
-        let text = source.get(node.byte_range()).unwrap_or_default();
-        let ids: BTreeSet<&str> = markers
-            .iter()
-            .filter_map(|marker| crate::shared::source_parsers::reference(marker))
-            .collect();
-        for id in ids {
-            self.marked
-                .entry(id.to_owned())
-                .or_default()
-                .push(text.to_owned());
-        }
         self.functions
             .entry(qualified_name(name, source))
             .or_default()
-            .push(markers);
+            .push(preceding_markers(node, source));
     }
 
     pub fn marked_function(&self, id: &str, named: impl Fn(&str) -> bool) -> bool {
@@ -131,10 +119,7 @@ impl Source {
     pub fn references(&self) -> impl Iterator<Item = &str> {
         self.comments
             .iter()
-            .filter_map(|comment| crate::shared::source_parsers::reference(comment))
-    }
-    pub fn marker(&self, id: &str) -> bool {
-        self.references().any(|reference| reference == id)
+            .filter_map(|comment| source_parsers::reference(comment))
     }
 }
 

@@ -1,6 +1,8 @@
 // DECISION: D246
-use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, edit_yaml, git, invoke, synchronize};
+use super::{committed, installed, read, start};
+use crate::shared::testing::tests::{
+    RECORD, configure, decide, edit_yaml, git, invoke, synchronize,
+};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -28,11 +30,10 @@ fn switched(root: &Path, mode: &str) {
 }
 
 fn excepted(root: &Path) {
-    let row = "| [D001](Decisions/001.md) | Choice | [exception panic-path](../probe.yaml) |\n";
-    let index = read(root, "Ledger/Decisions.md");
-    fs::write(root.join("Ledger/Decisions.md"), format!("{index}{row}")).unwrap();
-    fs::create_dir_all(root.join("Ledger/Decisions")).unwrap();
-    fs::write(root.join("Ledger/Decisions/001.md"), DECISION).unwrap();
+    let listed = "\n## Исключения\n\n[exception panic-path](../../probe.yaml)\n";
+    let record = format!("{RECORD}{listed}");
+    decide(&root.join("Ledger"));
+    fs::write(root.join("Ledger/Decisions/001.md"), record).unwrap();
     let probe = "# DECISION: D001 panic-path\nkey: value\n";
     fs::write(root.join("probe.yaml"), probe).unwrap();
 }
