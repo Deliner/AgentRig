@@ -20,9 +20,7 @@ pub(super) fn syntax_analyses<'a>(
     Ok(paths.iter().copied().zip(analyses).collect())
 }
 
-// DECISION: D072
 const DUMP_NAMES: &[&str] = &["utils", "helpers", "misc", "common"];
-// DECISION: D036
 pub(super) fn structural_measurements(
     root: &Path,
     rule: &lint_config::Rule,

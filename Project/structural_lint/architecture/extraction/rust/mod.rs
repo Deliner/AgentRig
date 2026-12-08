@@ -15,13 +15,11 @@ pub(crate) use prelude::origin as prelude_origin;
 use recording::{import_leaf, record, use_leaf};
 use tree_sitter::Node;
 
-// DECISION: D258
 pub(super) fn declares_only(root: Node<'_>) -> bool {
     let mut cursor = root.walk();
     root.named_children(&mut cursor).all(declaration)
 }
 
-// DECISION: D258
 fn declaration(node: Node<'_>) -> bool {
     match node.node_name() {
         node!(rust "mod_item") => node.field(field!(rust "body")).is_none(),

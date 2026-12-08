@@ -1,4 +1,3 @@
-// DECISION: D006
 use super::input::{object, text};
 use super::skill_requirements::WINDOW;
 use super::transcript;
@@ -15,7 +14,6 @@ use std::{
 };
 
 // DECISION: D015
-// DECISION: D249
 pub const FULL: &str = "COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED";
 pub const OWED: &str = "reassessment";
 const ATTENTION: &str = include_str!("attention.txt");
@@ -67,7 +65,6 @@ pub struct Session {
     path: PathBuf,
     state: Value,
 }
-// DECISION: D129
 impl Session {
     pub fn state_mut(&mut self) -> &mut Value {
         &mut self.state

@@ -60,7 +60,6 @@ fn rust_flags_a_struct_literal_field_set_from_another_field_name() {
     );
 }
 
-// DECISION: D211
 #[test]
 fn rust_flags_an_index_found_in_one_collection_and_read_from_another() {
     let source = "fn start(layout: &Layout, point: Pos, groups: &[Group], layouts: &mut [Shape], name: &str) {

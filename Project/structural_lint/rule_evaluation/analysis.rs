@@ -7,7 +7,6 @@ use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::targeting::{file_discovery, lint_targets};
 use anyhow::Result;
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 pub enum Mode<'a> {
     ConfigCheck,
@@ -53,7 +52,6 @@ pub fn analyze(location: Location<'_>, mode: Mode<'_>) -> Result<Vec<Diagnostic>
     })
 }
 
-// DECISION: D235
 pub fn error_count(location: Location<'_>) -> Result<usize> {
     let diagnostics = analyze(location, Mode::Lint { clippy: None })?;
     Ok(diagnostics

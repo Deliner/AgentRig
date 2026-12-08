@@ -7,7 +7,6 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 pub enum Tree {
     Staged,

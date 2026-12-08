@@ -42,7 +42,6 @@ pub fn extract(path: &Path, text: &str) -> Result<References> {
             );
         }
     }
-    // DECISION: D258
     let understood = handler.name == "rust" && source.output.issues.is_empty();
     source.output.declares_only = understood && rust::declares_only(tree.root_node());
     Ok(source.output)

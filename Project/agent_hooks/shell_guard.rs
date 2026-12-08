@@ -2,6 +2,7 @@
 use super::reassessment::stated_reassessment;
 use crate::change_delivery;
 use crate::command_runner::catalog_commands;
+use crate::project_memory;
 use crate::shared::diagnostics::named_skills::{named_skill, proposal};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{Context, RigCommand, Target, rig_command};
@@ -136,6 +137,7 @@ pub struct Inspection {
 // DECISION: D251
 pub enum Report {
     Reading(PathBuf),
+    Record(String),
     Reassessment,
 }
 enum Call<'a> {
@@ -188,6 +190,7 @@ pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
 fn report(context: &Context, command: &str, args: &[String]) -> Result<Option<Report>> {
     match command {
         "skill" => Ok(read_skill(context, args)?.map(Report::Reading)),
+        "decision" | "invariant" => Ok(read_record(context, command, args)?.map(Report::Record)),
         "reassess" => Ok(Some(Report::Reassessment)),
         _ => Ok(None),
     }
@@ -201,6 +204,16 @@ fn read_skill(context: &Context, args: &[String]) -> Result<Option<PathBuf>> {
         &fs::relative(&context.root, &context.config.paths.skills)?,
         name,
     )
+}
+// DECISION: D281
+fn read_record(context: &Context, command: &str, args: &[String]) -> Result<Option<String>> {
+    let [id] = args else {
+        return Ok(None);
+    };
+    let prefix = command.get(..1).map(str::to_ascii_uppercase);
+    let named = prefix.is_some_and(|prefix| id.starts_with(&prefix));
+    let recorded = named && project_memory::live_numbers(context)?.contains(id);
+    Ok(recorded.then(|| id.clone()))
 }
 // DECISION: D218
 // DECISION: D248
@@ -244,7 +257,6 @@ fn named(root: &Path, command: &[String]) -> Result<Vec<PathBuf>> {
     }
     Ok(named)
 }
-// DECISION: D197
 fn call(argv: &[String]) -> Result<Call<'_>> {
     let (name, extra) = argv
         .get(1..)

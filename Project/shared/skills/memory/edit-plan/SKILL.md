@@ -74,7 +74,7 @@ The active card is the one whose number the current branch carries as the
 configured prefix followed by KEY-N-name; the session start names it. An empty
 Plan is valid.
 
-Never reuse or renumber a card. Update relative links into a moved card and
-current application links; run `just check --only ledger` after a move. Use
+Never reuse or renumber a card. Update relative links into a moved card; run
+`just check --only ledger` after a move. Use
 edit-backlog for out-of-scope ideas, save only agreed drafts and resume
 authorized work. Use execute-plan-feature for verification and integration.

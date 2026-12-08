@@ -13,7 +13,6 @@ use revision_export::export_revision;
 // DECISION: D016
 // DECISION: D015
 // DECISION: D005
-// DECISION: D004
 use crate::shared::paths::globs;
 use crate::shared::project_model::Context;
 use crate::shared::project_model::{Check, CheckKind};
@@ -181,7 +180,6 @@ fn skip_reason(
         (true, false) => None,
     })
 }
-// DECISION: D138
 pub fn included<'a>(
     check: &Check,
     files: &'a [PathBuf],

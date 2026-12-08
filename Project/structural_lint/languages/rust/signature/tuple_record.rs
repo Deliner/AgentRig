@@ -6,8 +6,6 @@ use crate::structural_lint::source_reading::{
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D088
-// DECISION: D101
 // DECISION: D229
 pub(super) fn record_signature(
     node: Node<'_>,

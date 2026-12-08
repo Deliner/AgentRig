@@ -16,7 +16,6 @@ pub struct Settings {
     pub external: External,
     // DECISION: D105
     pub disallowed: Vec<Disallowed>,
-    // DECISION: D121
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fan_out: Option<usize>,
 }
@@ -30,15 +29,12 @@ pub struct Disallowed {
     pub replacement: String,
     #[serde(default)]
     pub allow: Vec<String>,
-    // DECISION: D125
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub methods: Vec<String>,
 }
 
-// DECISION: D076
 pub const RUST_SEED: [&str; 3] = ["std", "core", "alloc"];
 
-// DECISION: D076
 pub const PYTHON_SEED: [&str; 1] = ["__future__"];
 
 #[derive(Deserialize, Serialize)]
@@ -57,11 +53,6 @@ impl Default for External {
     }
 }
 
-// DECISION: D255
-// DECISION: D256
-// DECISION: D257
-// DECISION: D259
-// DECISION: D260
 // DECISION: D136
 impl Settings {
     pub fn describe() -> serde_json::Value {
@@ -136,7 +127,6 @@ impl Settings {
                 "disallowed path needs a nonempty reason and replacement: {}",
                 entry.path
             );
-            // DECISION: D125
             let named = entry.methods.iter().all(|method| identifier(method));
             ensure!(
                 named,

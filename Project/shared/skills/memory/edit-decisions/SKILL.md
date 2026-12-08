@@ -1,33 +1,49 @@
 ---
 name: edit-decisions
-description: Record contextual choices and maintain current application links.
+description: Record the choices that still hold and why.
 ---
 
-# Preserve the reason a choice governs the current context
+# Keep only choices that still hold
 
-A decision records why one alternative was selected under particular conditions.
-It must not silently become a universal requirement or change meaning as its
-implementation moves. Apply norm-or-choice.
+A decision records one choice between implementations and why it holds. The
+registry is the current state, not a history: Git keeps what was cancelled.
+Apply norm-or-choice first: a rule about how the system behaves is an invariant,
+not a decision.
 
-Establish the choice, its reasons and the alternatives considered from the
-actual evidence. Preserve the identity and meaning of an existing committed
-choice. When a different choice supersedes it, create an explicit successor
-and make precedence clear rather than rewriting the old rationale.
+Establish the choice, its reasons and the rejected alternatives from the actual
+evidence. A committed choice is not rewritten. To change it, remove its row, its
+record and every mention, and record the new choice under the next number in the
+same commit. Only a line that names a cancelled number may be rewritten.
 
-Keep application links attached to the current owners. Moving or removing an
-owner changes those links, not the historical decision. Verify that remaining
-links and markers identify real applications; do not invent compatibility
-behavior solely to preserve an old location.
+## Record
 
-## Repository binding
+`Decisions/NNN.md` holds `# DNNN` and these sections, none empty:
 
-Keep stable IDs, statements and committed detail contents. A new detail
-contains Decision, Reasons and Alternatives in this order, none empty. One
-decision records one choice. Each reason is a checkable fact or a link to a
-principle or decision. Each alternative names what it offered and why it was
-not applied. A committed detail keeps its Context, Chosen, Rejected, Rationale
-and Consequences; the ledger check refuses that layout for a new decision and
-does not check the content rules. Applies in identifies current owners; linked
-supported source files carry DECISION: DNNN comments. Update actual coverage
-and markers together. The index identifies successors; Git preserves previous
-links.
+- `## Область`: структура, модель данных, алгоритм, исполнение, хранение, обмен,
+  зависимость or сборка.
+- `## Мотив`: производительность, безопасность, корректность, цена для агента,
+  простота, кроссплатформенность, качество результата or внешнее ограничение.
+- `## Замер` after Мотив when it is производительность: the measured figures.
+- `## Граница доверия` after Мотив when it is безопасность: who is not trusted
+  and what the choice keeps from them.
+- `## Решение`: the choice itself.
+- `## Почему`: checkable facts. Links to other decisions and invariants, DNNN or
+  INNN, stand only here.
+- `## Отвергнуто`: what each alternative offered and why it was not taken.
+- `## Исключения`, only when the decision justifies lint exceptions: one
+  `[exception RULE](FILE)` per file, FILE relative to the Decisions directory.
+
+## Index
+
+`Decisions.md` holds a line `Next: DNNN` and the table
+`| ID | Решение | Область | Мотив |`: the number, one phrase, and the area and
+motive of the record. It names no files. A new decision takes the number of the
+Next line, which then moves past it; numbers are never issued again.
+
+## Marks in code
+
+Every decision is marked in code with a `DECISION: DNNN` comment: above the
+function or type it governs, or at the start of a file it governs as a whole.
+An edit of marked code is stopped until the record has been read with
+`just decision DNNN`, which also shows what the decision stands on and what
+stands on it. `just check --only ledger` checks the records, numbers and marks.

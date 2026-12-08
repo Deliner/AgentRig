@@ -122,7 +122,6 @@ const DISABLEDRAII: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D096
 const GLOBALSTATE: Descriptor = Descriptor {
     default_id: "global-state",
     exclude: TEST_CODE,
@@ -135,7 +134,6 @@ const GLOBALSTATE: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D102
 // DECISION: D189
 const RECURSIVEDELETION: Descriptor = Descriptor {
     default_id: "recursive-deletion",
@@ -149,7 +147,6 @@ const RECURSIVEDELETION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D117
 const GUARDACROSSAWAIT: Descriptor = Descriptor {
     default_id: "guard-across-await",
     exclude: TEST_CODE,
@@ -162,7 +159,6 @@ const GUARDACROSSAWAIT: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D155
 const UNITLOCK: Descriptor = Descriptor {
     default_id: "unit-lock",
     exclude: TEST_CODE,
@@ -175,7 +171,6 @@ const UNITLOCK: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D166
 const EXPOSEDGUARD: Descriptor = Descriptor {
     default_id: "exposed-guard",
     exclude: TEST_CODE,

@@ -25,7 +25,6 @@ type Text = std::string::String;
     );
 }
 
-// DECISION: D162
 #[test]
 fn rust_flags_an_option_over_a_bool_wherever_it_stands_and_leaves_a_nested_option_to_clippy() {
     let source = "struct Settings {
@@ -122,8 +121,6 @@ pub mod inline {
 pub type Deep = Option<Option<Option<u32>>>;
 "#;
 
-// DECISION: D163
-// DECISION: D164
 #[test]
 fn rust_flags_a_nested_option_once_where_neither_clippy_nor_the_trait_reports_it() {
     let nested = "Option<Option<u32>>".to_string();
@@ -135,7 +132,6 @@ fn rust_flags_a_nested_option_once_where_neither_clippy_nor_the_trait_reports_it
     assert_eq!(measured(NESTED_OPTION_PLACES, OPTION), expected);
 }
 
-// DECISION: D164
 #[test]
 fn rust_leaves_a_nested_option_in_a_trait_impl_member_signature_to_the_trait() {
     let source = "pub trait Visit {

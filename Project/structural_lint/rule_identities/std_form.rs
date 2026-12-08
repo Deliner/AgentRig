@@ -2,8 +2,6 @@ use super::descriptor::{Descriptor, TEST_CODE};
 use super::parameters::Parameters;
 use super::severity::Level as Severity;
 
-// DECISION: D177
-// DECISION: D178
 pub(super) const SUPERSEDEDFORM: Descriptor = Descriptor {
     default_id: "superseded-form",
     exclude: &[],
@@ -16,7 +14,6 @@ pub(super) const SUPERSEDEDFORM: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D181
 pub(super) const EPSILONTOLERANCE: Descriptor = Descriptor {
     default_id: "epsilon-tolerance",
     exclude: TEST_CODE,
@@ -29,7 +26,6 @@ pub(super) const EPSILONTOLERANCE: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D181
 pub(super) const DOTTEDEXTENSION: Descriptor = Descriptor {
     default_id: "dotted-extension",
     exclude: TEST_CODE,
@@ -42,7 +38,6 @@ pub(super) const DOTTEDEXTENSION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D205
 pub(super) const INDEXEDARRAYLITERAL: Descriptor = Descriptor {
     default_id: "indexed-array-literal",
     exclude: &[],
@@ -55,7 +50,6 @@ pub(super) const INDEXEDARRAYLITERAL: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D208
 pub(super) const OUTERFLAGFILTER: Descriptor = Descriptor {
     default_id: "outer-flag-filter",
     exclude: &[],
@@ -68,7 +62,6 @@ pub(super) const OUTERFLAGFILTER: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D209
 pub(super) const MAXFALLBACK: Descriptor = Descriptor {
     default_id: "max-fallback",
     exclude: TEST_CODE,

@@ -28,7 +28,6 @@ pub(super) fn parameters(function: Node<'_>, source: Code<'_>, output: &mut Vec<
     report(function, source, Signature::SameTypeParameters, output);
 }
 // DECISION: D156
-// DECISION: D166
 pub(super) fn positions(item: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(body) = item
         .field(field!(rust "body"))

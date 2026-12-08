@@ -10,7 +10,6 @@ use std::path::Path;
 
 const CONFIG_SKILL: &str = "repair (set config_skill in the lint configuration)";
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 pub enum Format {
     Json,
@@ -53,7 +52,6 @@ pub fn check(
         },
     )
 }
-// DECISION: D049
 // DECISION: D188
 pub(super) fn run_output(location: Location<'_>, output: Output<'_>) -> Result<i32> {
     let Location { root, config: path } = location;

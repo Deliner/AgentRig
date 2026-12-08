@@ -1,5 +1,4 @@
 // DECISION: D272
-// DECISION: D273
 use crate::shared::project_model::VERSION;
 use crate::shared::testing::tests::{initialized, invoke, synchronize};
 use std::{fs, path::Path};

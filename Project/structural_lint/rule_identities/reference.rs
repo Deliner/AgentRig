@@ -100,7 +100,6 @@ const CROSSEDFIELD: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D211
 const PARALLELINDEX: Descriptor = Descriptor {
     default_id: "parallel-index",
     exclude: TEST_CODE,
@@ -113,7 +112,6 @@ const PARALLELINDEX: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D065
 // DECISION: D103
 const UNSAFEJUSTIFICATION: Descriptor = Descriptor {
     default_id: "unsafe-justification",
@@ -127,7 +125,6 @@ const UNSAFEJUSTIFICATION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D067
 const HARDCODEDSECRET: Descriptor = Descriptor {
     default_id: "hardcoded-secret",
     exclude: &[],
@@ -140,11 +137,6 @@ const HARDCODEDSECRET: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D069
-// DECISION: D097
-// DECISION: D126
-// DECISION: D165
-// DECISION: D207
 const SILENTERROR: Descriptor = Descriptor {
     default_id: "silent-error",
     exclude: &[],
@@ -157,7 +149,6 @@ const SILENTERROR: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D074
 // DECISION: D098
 const DISABLEDTEST: Descriptor = Descriptor {
     default_id: "disabled-test",
@@ -171,9 +162,7 @@ const DISABLEDTEST: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D080
 // DECISION: D098
-// DECISION: D183
 // DECISION: D239
 const ALLOWJUSTIFICATION: Descriptor = Descriptor {
     default_id: "allow-justification",
@@ -187,7 +176,6 @@ const ALLOWJUSTIFICATION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D081
 const DEBUGARTIFACT: Descriptor = Descriptor {
     default_id: "debug-artifact",
     exclude: &[],
@@ -200,8 +188,6 @@ const DEBUGARTIFACT: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D084
-// DECISION: D115
 const DEBUGASSERTION: Descriptor = Descriptor {
     default_id: "debug-assertion",
     exclude: TEST_CODE,
@@ -214,9 +200,6 @@ const DEBUGASSERTION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D082
-// DECISION: D115
-// DECISION: D147
 // DECISION: D148
 const PANICPATH: Descriptor = Descriptor {
     default_id: "panic-path",
@@ -230,7 +213,6 @@ const PANICPATH: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D085
 const WILDCARDIMPORT: Descriptor = Descriptor {
     default_id: "wildcard-import",
     exclude: TEST_CODE,
@@ -243,8 +225,6 @@ const WILDCARDIMPORT: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D089
-// DECISION: D168
 const EAGERFALLBACK: Descriptor = Descriptor {
     default_id: "eager-fallback",
     exclude: TEST_CODE,
@@ -257,10 +237,6 @@ const EAGERFALLBACK: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D090
-// DECISION: D099
-// DECISION: D114
-// DECISION: D155
 const DISCARDEDRESULT: Descriptor = Descriptor {
     default_id: "discarded-result",
     exclude: TEST_CODE,
@@ -273,7 +249,6 @@ const DISCARDEDRESULT: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D100
 const SUPERSUPERREACH: Descriptor = Descriptor {
     default_id: "super-super-reach",
     exclude: TEST_CODE,
@@ -286,7 +261,6 @@ const SUPERSUPERREACH: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D115
 const UNWINDJUSTIFICATION: Descriptor = Descriptor {
     default_id: "unwind-justification",
     exclude: TEST_CODE,
@@ -299,7 +273,6 @@ const UNWINDJUSTIFICATION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D118
 const BLOCKINGINASYNC: Descriptor = Descriptor {
     default_id: "blocking-in-async",
     exclude: TEST_CODE,
@@ -312,7 +285,6 @@ const BLOCKINGINASYNC: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D169
 const UNTARGETEDPANIC: Descriptor = Descriptor {
     default_id: "untargeted-panic",
     exclude: &[],
@@ -325,7 +297,6 @@ const UNTARGETEDPANIC: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D169
 const TESTSUBSTITUTION: Descriptor = Descriptor {
     default_id: "test-substitution",
     exclude: TEST_CODE,
@@ -338,7 +309,6 @@ const TESTSUBSTITUTION: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D170
 const INTERPOLATEDSHELL: Descriptor = Descriptor {
     default_id: "interpolated-shell",
     exclude: TEST_CODE,
@@ -351,7 +321,6 @@ const INTERPOLATEDSHELL: Descriptor = Descriptor {
     },
     accepts_exception: true,
 };
-// DECISION: D181
 const FIXEDTESTPORT: Descriptor = Descriptor {
     default_id: "fixed-test-port",
     exclude: &[],

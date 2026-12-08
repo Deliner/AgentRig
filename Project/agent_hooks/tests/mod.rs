@@ -1,5 +1,6 @@
 mod announced_commands;
 mod input;
+mod marks;
 mod memory;
 mod modes;
 mod named_commands;

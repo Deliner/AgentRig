@@ -15,7 +15,7 @@ use std::{
 };
 
 pub use contained::{granted, relative, rooted};
-pub use path_errors::{Error, Result, present};
+pub use path_errors::{Error, Result, file, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;
 pub use symlinks::{canonicalize, read_link, resolve, symlink_metadata};
@@ -93,7 +93,6 @@ pub fn metadata(path: impl AsRef<Path>) -> Result<Metadata> {
     at("inspect", path.as_ref(), std::fs::metadata(&path))
 }
 
-// DECISION: D125
 pub fn file_metadata(file: &File, path: impl AsRef<Path>) -> Result<Metadata> {
     at("inspect", path.as_ref(), file.metadata())
 }

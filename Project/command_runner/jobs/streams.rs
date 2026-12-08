@@ -11,7 +11,6 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 pub enum Sink {
     Collect,
@@ -172,7 +171,6 @@ pub fn join(thread: Option<JoinHandle<Result<Vec<u8>>>>) -> Result<Vec<u8>> {
         None => Ok(Vec::new()),
     }
 }
-// DECISION: D129
 pub fn panic_text(payload: &(dyn Any + Send)) -> &str {
     match payload.downcast_ref::<String>() {
         Some(text) => text,

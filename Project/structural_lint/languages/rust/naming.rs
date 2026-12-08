@@ -124,7 +124,6 @@ fn field<'a>(initializer: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     };
     name.map(|name| text(name, source))
 }
-// DECISION: D211
 fn parallel_index(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(searched) = searched(call, source) else {
         return;

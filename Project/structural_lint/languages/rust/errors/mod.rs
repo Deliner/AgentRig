@@ -16,7 +16,6 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
         node!(rust "expression_statement") | node!(rust "let_declaration") => {
             discarded_result::inspect(node, source, output)
         }
-        // DECISION: D126
         node!(rust "function_item") => process_success::inspect(node, source, output),
         _ => {}
     }

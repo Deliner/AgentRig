@@ -4,7 +4,6 @@ use crate::structural_lint::rule_identities::{Kind, Signature};
 const SECRET_DEBUG: Kind = Kind::Signature(Signature::SecretDebug);
 const UNCHECKED: Kind = Kind::Signature(Signature::UncheckedDeserialize);
 
-// DECISION: D130
 #[test]
 fn rust_flags_secret_named_string_and_byte_fields_of_a_derived_debug_struct() {
     let source = "#[derive(Clone, Debug)]
@@ -66,7 +65,6 @@ mod tests {
     assert_eq!(measured(source, SECRET_DEBUG), Vec::new());
 }
 
-// DECISION: D131
 #[test]
 fn rust_flags_a_derived_deserialize_beside_an_inherent_constructor_refusing_a_stored_parameter() {
     let source = "#[derive(Debug, Deserialize)]
@@ -145,7 +143,6 @@ impl Ratio {
     assert_eq!(measured(source, UNCHECKED), [ratio]);
 }
 
-// DECISION: D135
 #[test]
 fn rust_flags_a_refusal_on_a_named_condition_bound_from_the_parameter() {
     let source = "#[derive(Deserialize)]

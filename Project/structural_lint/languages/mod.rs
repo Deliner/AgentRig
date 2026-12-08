@@ -7,7 +7,6 @@ mod python;
 mod python_override;
 mod registry;
 mod rust;
-// DECISION: D223
 mod test_files;
 #[cfg(test)]
 mod tests;

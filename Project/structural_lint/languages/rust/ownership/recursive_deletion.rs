@@ -4,7 +4,6 @@ use crate::structural_lint::source_reading::{Code, in_test_context, text};
 use grammar_names::{Syntax, field};
 use tree_sitter::Node;
 
-// DECISION: D102
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(function) = node.field(field!(rust "function")) else {
         return;

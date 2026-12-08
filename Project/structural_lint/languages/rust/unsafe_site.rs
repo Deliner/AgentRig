@@ -4,7 +4,6 @@ use crate::structural_lint::source_reading::{Code, text};
 use grammar_names::{NodeName, Syntax, node};
 use tree_sitter::Node;
 
-// DECISION: D065
 // DECISION: D103
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     if let Some(symbol) = site(node) {

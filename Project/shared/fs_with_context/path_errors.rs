@@ -5,6 +5,12 @@ use std::{
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+const NO_FILE: [io::ErrorKind; 3] = [
+    io::ErrorKind::NotFound,
+    io::ErrorKind::NotADirectory,
+    io::ErrorKind::IsADirectory,
+];
+
 // DECISION: D106
 #[derive(Debug)]
 pub struct Error {
@@ -49,6 +55,14 @@ pub fn present<T>(result: Result<T>) -> Result<Option<T>> {
             let absent = matches!(kind, io::ErrorKind::NotFound | io::ErrorKind::NotADirectory);
             if absent { Ok(None) } else { Err(error) }
         }
+    }
+}
+
+pub fn file<T>(result: Result<T>) -> Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if NO_FILE.contains(&error.kind()) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

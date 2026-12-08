@@ -46,7 +46,6 @@ fn comment_lines(path: &str, source: &str) -> Vec<(usize, String)> {
     lines
 }
 
-// DECISION: D219
 #[test]
 fn rust_accepts_only_exact_references_and_decision_exceptions() {
     let source = "// DECISION: D001
@@ -110,7 +109,6 @@ fn symbol_actuals(kind: Kind, path: &str, source: &str) -> Vec<(String, usize)> 
     actuals
 }
 
-// DECISION: D122
 fn line_actuals(kind: Kind, path: &str, source: &str) -> Vec<(usize, usize)> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -124,7 +122,6 @@ fn line_actuals(kind: Kind, path: &str, source: &str) -> Vec<(usize, usize)> {
     counts
 }
 
-// DECISION: D062
 fn boolean_params(path: &str, source: &str) -> Vec<String> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -193,7 +190,6 @@ class Config:
     );
 }
 
-// DECISION: D067
 fn secret_findings(path: &str, source: &str) -> Vec<(usize, String)> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);

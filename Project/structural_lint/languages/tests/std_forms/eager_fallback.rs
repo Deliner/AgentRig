@@ -2,7 +2,6 @@ use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use std::path::Path;
 
-// DECISION: D089
 fn eager_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -35,7 +34,6 @@ mod tests {
     assert_eq!(eager_findings("source.rs", source), [2]);
 }
 
-// DECISION: D168
 #[test]
 fn rust_flags_eager_divisions_and_propagation_in_or_but_not_then_some() {
     let source = "fn run(total: u32, count: u32, ready: bool) -> Option<u32> {

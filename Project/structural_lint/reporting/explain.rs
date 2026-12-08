@@ -9,7 +9,6 @@ use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 enum Exclusion {
     Global,
@@ -41,7 +40,6 @@ pub(super) fn run(location: Location<'_>, args: &[String]) -> Result<i32> {
     Ok(0)
 }
 
-// DECISION: D143
 pub(super) fn edges(location: Location<'_>, args: &[String]) -> Result<i32> {
     let (path, json) = arguments("lint-edges", args)?;
     let root = location.root;

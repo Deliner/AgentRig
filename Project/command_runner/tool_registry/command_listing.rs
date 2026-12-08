@@ -55,7 +55,6 @@ fn supplied(context: &Context, rig: &RigCommand, tools: &[String]) {
         }
     }
 }
-// DECISION: D269
 pub fn announced(context: &Context) -> String {
     let rig = RIG_GROUPS.iter().flat_map(|group| group.commands);
     let rig = rig.map(|rig| offered(context, rig));
@@ -69,7 +68,6 @@ pub fn announced(context: &Context) -> String {
         "The commands of the rig and those this project puts into every context; `just list` shows all:\n{lines}"
     )
 }
-// DECISION: D269
 fn offered(context: &Context, rig: &RigCommand) -> String {
     let RigCommand { name, purpose, .. } = rig;
     match (rig.target, context.config.commands.get(*name)) {

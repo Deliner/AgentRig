@@ -4,6 +4,7 @@ files:
   announced_commands.rs: Verify that every context window receives the rig commands and the marked project commands, and which marks configuration refuses
   input.rs: Verify that hook state files start empty unless they hold an object and that event text defaults non-strings to empty
   skill_requirements.rs: Verify blocking delivery, merged ordering, order conflicts, shell classification, path program writes and VAC check reminders
+  marks.rs: Verify that marked code changes only after its record is read
   memory.rs: Verify memory edit guidance and session recovery context
   project_hooks.rs: Verify how the project hooks a configuration declares run, refuse, stay protected and are checked
   named_commands.rs: Verify that every just command the rig's instructions, READMEs and skills name passes the hook in the rig and after init

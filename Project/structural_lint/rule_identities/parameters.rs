@@ -6,7 +6,6 @@ pub enum Parameters {
         warning: Option<usize>,
         error: usize,
     },
-    // DECISION: D117
     Level {
         violation: &'static str,
         default: Severity,

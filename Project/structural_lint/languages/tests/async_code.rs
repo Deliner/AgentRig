@@ -6,8 +6,6 @@ use std::path::Path;
 const GUARD: Kind = Kind::Ownership(Ownership::GuardAcrossAwait);
 const BLOCKING: Kind = Kind::Reference(Reference::BlockingInAsync);
 
-// DECISION: D117
-// DECISION: D118
 fn findings(kind: Kind, source: &str) -> Vec<(usize, String)> {
     let analysis = analyze(Path::new("source.rs"), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);

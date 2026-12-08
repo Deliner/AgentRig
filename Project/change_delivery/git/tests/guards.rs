@@ -1,32 +1,25 @@
-// DECISION: D003
-// DECISION: D011
-// DECISION: D014
-use super::{DECISION, STATE, commit, committed, installed, read, start};
+use super::{MARK, STATE, commit, committed, installed, read, start};
 use crate::project_memory::state_template;
 use crate::shared::testing::tests::{
-    Run, configure, describe_state, git, git_run, hermetic, invoke, run, runtime,
+    RECORD, Run, configure, decide, describe_state, git, git_run, hermetic, invoke, run, runtime,
 };
 use std::{fs, path::Path};
 
-const PRIOR_DECISION: &str = "# D001\n\n## Context\n\nText.\n\n## Chosen\n\nText.\n\n## Rejected\n\nText.\n\n## Rationale\n\nText.\n\n## Consequences\n\nText.\n";
-
-// DECISION: D236
 #[test]
-fn after_init_the_commit_gate_takes_a_new_decision_only_in_three_sections() {
+fn after_init_the_commit_gate_takes_a_new_decision_only_with_every_section() {
     let (_temp, root) = installed();
     start(&root, "decision");
-    let row = "| [D001](Decisions/001.md) | Choice | [settings](../.agentrig/git.yaml) |\n";
-    let index = read(&root, "Ledger/Decisions.md") + row;
-    fs::write(root.join("Ledger/Decisions.md"), index).unwrap();
-    fs::create_dir_all(root.join("Ledger/Decisions")).unwrap();
-    fs::write(root.join("Ledger/Decisions/001.md"), PRIOR_DECISION).unwrap();
-    let refused = committed(&root, "prior sections");
+    decide(&root.join("Ledger"));
+    fs::write(root.join("mark.yaml"), MARK).unwrap();
+    let record = root.join("Ledger/Decisions/001.md");
+    let unrejected = RECORD.replace("## Отвергнуто\n\nText.\n", "");
+    fs::write(&record, unrejected).unwrap();
+    let refused = committed(&root, "no rejected alternatives");
     assert_ne!(refused.code, Some(0), "{}", refused.output());
-    let sections = ["Decision", "Reasons", "Alternatives"];
-    let named = format!("Decisions/001.md: sections must be {sections:?}");
-    assert!(refused.output().contains(&named), "{}", refused.output());
-    fs::write(root.join("Ledger/Decisions/001.md"), DECISION).unwrap();
-    let accepted = committed(&root, "three sections");
+    let named = "section «Отвергнуто» is missing";
+    assert!(refused.output().contains(named), "{}", refused.output());
+    fs::write(&record, RECORD).unwrap();
+    let accepted = committed(&root, "every section");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
@@ -311,7 +304,6 @@ fn an_unreadable_git_operation_or_one_beside_proposed_files_runs_nothing() {
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), tip);
 }
 
-// DECISION: D267
 #[test]
 fn a_waiting_git_operation_runs_neither_beside_another_approval_nor_from_a_catalog_command() {
     let (_temp, root) = two_commits("waiting");

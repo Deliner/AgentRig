@@ -21,7 +21,6 @@ struct Owner<'s, 'a> {
     source: Code<'a>,
 }
 
-// DECISION: D119
 pub(super) fn inspect<'a>(root: Node<'a>, source: Code<'a>, output: &mut Vec<Measurement>) {
     let implementations: Vec<_> = descendants(root)
         .into_iter()

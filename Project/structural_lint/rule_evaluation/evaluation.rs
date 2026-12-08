@@ -23,7 +23,6 @@ struct Evaluation<'a> {
     comment_rules: Vec<&'a lint_config::Rule>,
     // DECISION: D225
     // DECISION: D227
-    // DECISION: D228
     dependency_rules: Vec<DependencyRule<'a>>,
     edges: architecture::Edges,
 }

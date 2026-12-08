@@ -22,7 +22,6 @@ pub struct RigGroup {
     pub commands: &'static [RigCommand],
 }
 
-// DECISION: D212
 pub const RIG_GROUPS: [RigGroup; 6] = [
     RigGroup {
         name: "commands",
@@ -64,7 +63,6 @@ impl Config {
             .iter()
             .filter(|(name, _)| !configures_rig(name))
     }
-    // DECISION: D269
     pub fn announced_commands(&self) -> impl Iterator<Item = (&String, &Command)> {
         self.commands
             .iter()
@@ -79,7 +77,7 @@ fn configures_rig(name: &str) -> bool {
     })
 }
 
-const COMMANDS: [RigCommand; 9] = [
+const COMMANDS: [RigCommand; 11] = [
     RigCommand {
         name: "list",
         target: Target::Runtime("commands"),
@@ -122,6 +120,18 @@ const COMMANDS: [RigCommand; 9] = [
         target: Target::Runtime("skill"),
         forwards: true,
         purpose: "Print a skill and record it as read in this context window",
+    },
+    RigCommand {
+        name: "decision",
+        target: Target::Runtime("decision"),
+        forwards: true,
+        purpose: "Print a decision with its links and record it as read in this context window",
+    },
+    RigCommand {
+        name: "invariant",
+        target: Target::Runtime("invariant"),
+        forwards: true,
+        purpose: "Print an invariant with its links and record it as read in this context window",
     },
     // DECISION: D251
     RigCommand {

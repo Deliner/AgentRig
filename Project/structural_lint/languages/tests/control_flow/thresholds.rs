@@ -1,7 +1,6 @@
 use crate::structural_lint::languages::tests::{line_actuals, symbol_actuals};
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 
-// DECISION: D061
 fn nesting_depths(path: &str, source: &str) -> Vec<(String, usize)> {
     symbol_actuals(Kind::ControlFlow(ControlFlow::NestingDepth), path, source)
 }
@@ -79,7 +78,6 @@ def outer():
     );
 }
 
-// DECISION: D063
 fn branch_budgets(path: &str, source: &str) -> Vec<(String, usize)> {
     symbol_actuals(Kind::ControlFlow(ControlFlow::BranchBudget), path, source)
 }
@@ -164,7 +162,6 @@ def outer(choice):
     );
 }
 
-// DECISION: D120
 #[test]
 fn rust_counts_operands_of_each_boolean_expression_wherever_it_stands() {
     let source = "fn ready() -> bool {

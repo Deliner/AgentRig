@@ -28,7 +28,6 @@ fn standalone_failure_has_executable_guidance() {
     }
 }
 
-// DECISION: D278
 #[test]
 fn the_ledger_is_checked_only_as_a_configured_check() {
     let temp = tempfile::tempdir().unwrap();

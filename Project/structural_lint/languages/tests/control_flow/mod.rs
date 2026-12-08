@@ -10,7 +10,6 @@ use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use std::path::Path;
 
-// DECISION: D155
 fn measured(source: &str, kind: ControlFlow) -> Vec<(usize, String)> {
     let analysis = analyze(Path::new("source.rs"), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -114,7 +113,6 @@ mod tests {
     );
 }
 
-// DECISION: D210
 #[test]
 fn rust_flags_subtraction_from_a_bit_count_or_a_count_passed_alone_through_a_call() {
     let source = "fn uniform(changed: u64, dense: u64, items: &[u8]) -> usize {

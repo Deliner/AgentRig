@@ -1,5 +1,3 @@
-// DECISION: D124
-// DECISION: D138
 use crate::change_delivery::{AffectedMap, checked_files, included};
 use crate::shared::diagnostics::{guidance::Guidance, rerun_command::rerun};
 use crate::shared::project_model::Check;

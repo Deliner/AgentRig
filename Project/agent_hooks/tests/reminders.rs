@@ -1,7 +1,4 @@
-// DECISION: D249
 // DECISION: D251
-// DECISION: D019
-// DECISION: D006
 use super::{initialized, respond};
 use crate::agent_hooks::dispatch;
 use crate::shared::project_model::Agent;
@@ -168,7 +165,6 @@ fn follow_schedule(root: &Path, edit: &Value, agent: Agent) {
     );
 }
 
-// DECISION: D243
 // DECISION: D253
 // INVARIANT: I007
 #[test]
@@ -337,9 +333,10 @@ fn no_configured_discipline_does_not_invent_a_skill() {
     fs::write(root.join(".runtime"), "occupied").unwrap();
     let output = respond(&root, &json!({"hook_event_name": "SessionStart"})).to_string();
     assert!(output.contains("notes/State.md"), "{output}");
-    for absent in [".agents/", FULL_REFRESH, UNAVAILABLE] {
+    for absent in [".agents/", FULL_REFRESH] {
         assert!(!output.contains(absent), "{absent}: {output}");
     }
+    assert!(output.contains(UNAVAILABLE), "{output}");
 }
 
 #[test]

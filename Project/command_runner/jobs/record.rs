@@ -3,7 +3,6 @@ use crate::shared::project_model::{Access, Lifetime};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::path::PathBuf;
 
-// DECISION: D062
 // DECISION: D154
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Grouping {

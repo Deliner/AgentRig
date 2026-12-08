@@ -1,0 +1,4 @@
+purpose: Read the Markdown documents of project memory
+files:
+  mod.rs: Offer the links, table cells, sections, numbers and link targets of memory documents
+  markdown.rs: Memory document links, table cells, sections, canonical numbers and link target paths

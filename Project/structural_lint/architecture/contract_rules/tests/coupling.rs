@@ -4,8 +4,6 @@ use crate::structural_lint::architecture::contract_rules::{
 };
 use std::{collections::BTreeSet, path::PathBuf};
 
-// DECISION: D079
-// DECISION: D260
 #[test]
 fn coupling_limit_ignores_same_directory_and_module_declaration_edges() {
     let temp = tempfile::tempdir().unwrap();

@@ -1,10 +1,10 @@
-use crate::project_memory::{Catalog, GLOSSARY, NORTH_STAR, state_template};
+use crate::project_memory::{Catalog, GLOSSARY, NEXT, NORTH_STAR, state_template};
 use std::collections::BTreeMap;
 
 // DECISION: D242
 pub fn memory() -> anyhow::Result<BTreeMap<&'static str, String>> {
     let mut files = BTreeMap::new();
-    for catalog in [Catalog::Decisions, Catalog::Invariants] {
+    for catalog in Catalog::ALL {
         let name = catalog.directory();
         let columns = catalog.columns().join(" | ");
         let separator = columns
@@ -12,9 +12,10 @@ pub fn memory() -> anyhow::Result<BTreeMap<&'static str, String>> {
             .map(|_| "---")
             .collect::<Vec<_>>()
             .join(" | ");
+        let first = catalog.id(1);
         files.insert(
             name,
-            format!("# {name}\n\n| {columns} |\n| {separator} |\n"),
+            format!("# {name}\n\n{NEXT}{first}\n\n| {columns} |\n| {separator} |\n"),
         );
     }
     files.insert("State", state_template());
@@ -23,10 +24,6 @@ pub fn memory() -> anyhow::Result<BTreeMap<&'static str, String>> {
     Ok(files)
 }
 
-// DECISION: D031
-// DECISION: D032
-// DECISION: D054
-// DECISION: D110
 // DECISION: D191
 // DECISION: D195
 pub fn instructions(config: &crate::shared::project_model::Config) -> String {

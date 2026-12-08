@@ -93,8 +93,6 @@ fn ternary(node: Node<'_>, output: &mut Vec<Measurement>) {
     };
     condition(test, output);
 }
-// DECISION: D069
-// DECISION: D074
 fn disabled_test(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(expression) = node.named_child(0) else {
         return;
@@ -117,7 +115,6 @@ fn disabled_test(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>
         });
     }
 }
-// DECISION: D085
 fn wildcard_import(node: Node<'_>, output: &mut Vec<Measurement>) {
     let mut cursor = node.walk();
     let glob = node
@@ -170,7 +167,6 @@ fn measure(node: Node<'_>, source: Code<'_>, project: &dyn Project, output: &mut
     nesting(node, source, classify, output);
     branching(node, source, branch, output);
 }
-// DECISION: D063
 fn branch(node: Node<'_>) -> Branch {
     match node.node_name() {
         node!(python "function_definition") | node!(python "lambda") => Branch::Boundary,
@@ -181,7 +177,6 @@ fn branch(node: Node<'_>) -> Branch {
         _ => Branch::Plain,
     }
 }
-// DECISION: D062
 fn flag(parameter: Node<'_>, source: Code<'_>) -> bool {
     let annotated = parameter
         .field(field!(python "type"))
@@ -196,7 +191,6 @@ fn flag(parameter: Node<'_>, source: Code<'_>) -> bool {
         });
     annotated || defaulted
 }
-// DECISION: D061
 fn classify(node: Node<'_>) -> Nest {
     match node.node_name() {
         node!(python "function_definition") | node!(python "lambda") => Nest::Boundary,

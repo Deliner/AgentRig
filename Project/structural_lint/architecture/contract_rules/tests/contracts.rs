@@ -2,7 +2,6 @@ use super::write;
 use crate::structural_lint::architecture::contract_rules::Contracts;
 use std::{collections::BTreeSet, fs, path::PathBuf};
 
-// DECISION: D257
 #[test]
 fn a_parent_line_that_differs_from_the_child_purpose_names_both_contracts() {
     let temp = tempfile::tempdir().unwrap();
@@ -50,7 +49,6 @@ fn contracts_reject_missing_invalid_or_escaping_descriptions() {
     );
 }
 
-// DECISION: D260
 #[test]
 fn a_contract_with_a_field_beyond_the_description_is_refused_by_name() {
     let root = tempfile::tempdir().unwrap();
@@ -72,7 +70,6 @@ fn a_contract_with_a_field_beyond_the_description_is_refused_by_name() {
     }
 }
 
-// DECISION: D070
 #[test]
 fn contracts_accept_a_real_purpose_containing_a_generic_word() {
     let root = tempfile::tempdir().unwrap();

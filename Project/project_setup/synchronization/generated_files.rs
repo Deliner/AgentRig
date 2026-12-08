@@ -8,7 +8,6 @@ use crate::shared::vcs::Repository;
 use anyhow::{Context as _, Result};
 use std::path::Path;
 
-// DECISION: D270
 // DECISION: D271
 // DECISION: D272
 pub fn sync(context: &Context) -> Result<i32> {
@@ -26,7 +25,6 @@ pub fn sync(context: &Context) -> Result<i32> {
     installed_files::restore(context, links)?;
     Ok(0)
 }
-// DECISION: D265
 pub fn renewal(context: &Context) -> Result<fn(&Context) -> Result<()>> {
     let followed = stale(context, justfiles(context)?)?.is_empty();
     Ok(if followed { renew } else { keep })

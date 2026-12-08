@@ -56,7 +56,6 @@ const NONBLANKLINES: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D036
 const LINEWIDTH: Descriptor = Descriptor {
     default_id: "line-width",
     exclude: &[],
@@ -106,7 +105,6 @@ const DIRECTORYENTRIES: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D072
 const DUMPNAME: Descriptor = Descriptor {
     default_id: "dump-name",
     exclude: &[],
@@ -132,7 +130,6 @@ const FUNCTIONLINES: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D122
 const EMBEDDEDTEXT: Descriptor = Descriptor {
     default_id: "embedded-text",
     exclude: TEST_CODE,
@@ -157,8 +154,6 @@ const DIRECTORYARCHITECTURE: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D145
-// DECISION: D223
 const TESTPLACEMENT: Descriptor = Descriptor {
     default_id: "test-placement",
     exclude: TEST_CODE,
@@ -171,7 +166,6 @@ const TESTPLACEMENT: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D224
 const TESTINCODEFILE: Descriptor = Descriptor {
     default_id: "test-in-code-file",
     exclude: TEST_CODE,
@@ -210,8 +204,6 @@ const ENTRYUSE: Descriptor = Descriptor {
     },
     accepts_exception: false,
 };
-// DECISION: D228
-// DECISION: D258
 const ENTRYBYPASS: Descriptor = Descriptor {
     default_id: "entry-bypass",
     exclude: &[],

@@ -5,9 +5,6 @@ use crate::structural_lint::source_reading::{Code, in_test_context, text, values
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D097
-// DECISION: D165
-// DECISION: D207
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(function) = node.field(field!(rust "function")) else {
         return;
@@ -37,7 +34,6 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
         actual: 1,
     });
 }
-// DECISION: D207
 fn drops_error(name: &str, arguments: &[Node<'_>], receiver: Node<'_>, source: Code<'_>) -> bool {
     match (name, arguments) {
         ("flatten", []) => {

@@ -29,7 +29,6 @@ pub fn run(root: &Path, command: Command, args: &[String]) -> Result<i32> {
             agent_hooks::stated_reassessment(forwarded(args))?;
             Ok(0)
         }
-        // DECISION: D273
         Command::Sync => {
             refuse_arguments("sync", args)?;
             project_setup::sync(&load_adopting(root)?)

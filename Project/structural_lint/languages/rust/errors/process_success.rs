@@ -6,7 +6,6 @@ use crate::structural_lint::source_reading::{Code, descendants, in_test_context,
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D126
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let verdict = node.node_name() == node!(rust "function_item")
         && node

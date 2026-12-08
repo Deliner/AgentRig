@@ -1,5 +1,4 @@
 // DECISION: D242
-// DECISION: D245
 use super::consumer::{LEDGER as CHECK, accepts, append, card, committed, consumer, edit, rejects};
 use crate::shared::testing::tests::{git, invoke, write};
 use std::{

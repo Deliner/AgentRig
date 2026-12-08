@@ -36,7 +36,6 @@ fn probe() -> Result<()> {
     );
 }
 
-// DECISION: D165
 #[test]
 fn rust_flags_filter_map_and_flat_map_that_keep_only_the_ok_values_of_any_chain() {
     let source =
@@ -65,7 +64,6 @@ fn rust_flags_filter_map_and_flat_map_that_keep_only_the_ok_values_of_any_chain(
     );
 }
 
-// DECISION: D165
 #[test]
 fn rust_leaves_lines_spellings_to_clippy_and_keeps_options_errors_and_test_chains() {
     let source = "fn read(reader: impl BufRead, items: &[&str]) -> Vec<String> {
@@ -88,7 +86,6 @@ mod tests {
     assert!(silent_findings("source.rs", source).is_empty());
 }
 
-// DECISION: D207
 #[test]
 fn rust_flags_ok_flatten_and_join_fallbacks_that_erase_the_error() {
     let source =
@@ -119,7 +116,6 @@ fn rust_flags_ok_flatten_and_join_fallbacks_that_erase_the_error() {
     );
 }
 
-// DECISION: D207
 #[test]
 fn rust_keeps_raised_argued_plain_and_test_join_and_ok_chains() {
     let source = "fn keep(worker: Handle, cache: Cache, value: Option<Option<u32>>) -> Result<()> {

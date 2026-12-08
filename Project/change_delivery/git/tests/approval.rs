@@ -1,6 +1,8 @@
 // DECISION: D213
-use super::{DECISION, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, edit_yaml, git, invoke, synchronize};
+use super::{committed, installed, read, start};
+use crate::shared::testing::tests::{
+    RECORD, configure, decide, edit_yaml, git, invoke, synchronize,
+};
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::{fs, path::Path};
@@ -8,7 +10,7 @@ use std::{fs, path::Path};
 const CATALOG: &str = ".agentrig/commands.yaml";
 const PROPOSAL: &str = ".cache/runtime/proposal";
 const PROJECT_RECIPES: &str = ".agentrig/just/project.just";
-const RECORD: &str = ".cache/runtime/records/approved";
+const APPROVED: &str = ".cache/runtime/records/approved";
 const ADDED: &str = "extra:\n  purpose: Run an approved addition\n  argv: [sh, -c, 'true']\n";
 
 #[test]
@@ -35,10 +37,14 @@ fn a_change_of_enforcement_commits_only_with_the_content_the_user_approved() {
     );
     let changed = committed(&root, "changed after approval");
     assert_eq!(changed.code, Some(1), "{}", changed.output());
-    fs::write(root.join(RECORD), "{").unwrap();
+    fs::write(root.join(APPROVED), "{").unwrap();
     let unreadable = committed(&root, "unreadable approval");
     assert_ne!(unreadable.code, Some(0), "{}", unreadable.output());
-    assert!(unreadable.stderr.contains(RECORD), "{}", unreadable.stderr);
+    assert!(
+        unreadable.stderr.contains(APPROVED),
+        "{}",
+        unreadable.stderr
+    );
 }
 
 #[test]
@@ -58,7 +64,6 @@ fn the_north_star_of_an_initialized_project_commits_only_after_the_user_approves
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
-// DECISION: D267
 fn refuses_a_waiting_operation(root: &Path, excepted: &Path) {
     let operation = root.join(".cache/runtime/git-operation.json");
     let kept = fs::read_to_string(excepted).unwrap();
@@ -76,11 +81,10 @@ fn refuses_a_waiting_operation(root: &Path, excepted: &Path) {
 fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
     let (_temp, root) = installed();
     start(&root, "exception");
-    let row = "| [D001](Decisions/001.md) | Choice | [exception panic-path](../probe.yaml) |\n";
-    let index = read(&root, "Ledger/Decisions.md");
-    fs::write(root.join("Ledger/Decisions.md"), format!("{index}{row}")).unwrap();
-    fs::create_dir_all(root.join("Ledger/Decisions")).unwrap();
-    fs::write(root.join("Ledger/Decisions/001.md"), DECISION).unwrap();
+    let listed = "\n## Исключения\n\n[exception panic-path](../../probe.yaml)\n";
+    let record = format!("{RECORD}{listed}");
+    decide(&root.join("Ledger"));
+    fs::write(root.join("Ledger/Decisions/001.md"), record).unwrap();
     let probe = root.join("probe.yaml");
     fs::write(&probe, "# DECISION: D001 panic-path\nkey: value\n").unwrap();
     let shown = "probe.yaml:1 D001 panic-path above key: value";
@@ -102,8 +106,9 @@ fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
         edited.stderr
     );
     fs::write(&probe, "key: changed\n").unwrap();
-    let unlisted = read(&root, "Ledger/Decisions.md").replace("exception panic-path", "file");
-    fs::write(root.join("Ledger/Decisions.md"), unlisted).unwrap();
+    let unlisted = read(&root, "Ledger/Decisions/001.md").replace("exception panic-path", "file");
+    fs::write(root.join("Ledger/Decisions/001.md"), unlisted).unwrap();
+    fs::write(root.join("mark.yaml"), "# DECISION: D001\n").unwrap();
     let removed = committed(&root, "removed");
     assert_eq!(removed.code, Some(0), "{}", removed.output());
 }
@@ -143,7 +148,6 @@ fn approve_applies_a_valid_proposal_and_restores_the_files_after_an_invalid_one(
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
-// DECISION: D265
 #[test]
 fn approve_refuses_a_proposal_the_generator_refuses_and_keeps_a_hand_edited_recipe() {
     let (_temp, root) = installed();
@@ -206,7 +210,6 @@ fn weakenings() -> [(&'static str, fn(&Path)); 6] {
     ]
 }
 
-// DECISION: D214
 #[test]
 fn a_change_of_check_settings_commits_only_with_the_users_approval() {
     let (_temp, root) = installed();
@@ -241,7 +244,6 @@ fn a_change_of_check_settings_commits_only_with_the_users_approval() {
 
 const BASELINE: &str = ".agentrig/lint-baseline.yaml";
 
-// DECISION: D235
 #[test]
 fn a_leftover_lint_baseline_needs_no_approval_and_accepts_no_error() {
     let (_temp, root) = installed();

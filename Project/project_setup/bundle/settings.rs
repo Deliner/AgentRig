@@ -121,7 +121,6 @@ impl Settings {
         Ok(())
     }
 
-    // DECISION: D273
     fn adopt(&mut self, version: Value) -> Result<()> {
         let values = object(&mut self.values)?;
         let current = values.get(RUNTIME) == Some(&version);

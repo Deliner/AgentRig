@@ -14,7 +14,6 @@ pub fn object(path: &Path) -> Value {
 pub fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or("")
 }
-// DECISION: D046
 pub fn paths(event: &Value) -> Vec<String> {
     let payload = &event["tool_input"];
     let mut paths = Vec::new();
@@ -23,14 +22,7 @@ pub fn paths(event: &Value) -> Vec<String> {
             paths.push(path.into());
         }
     }
-    let patches = [
-        payload.as_str(),
-        payload["patch"].as_str(),
-        payload["command"].as_str(),
-        payload["input"].as_str(),
-        payload["patch_text"].as_str(),
-    ];
-    for patch in patches.into_iter().flatten() {
+    for patch in patches(payload) {
         for line in patch.lines() {
             for prefix in [
                 "*** Add File: ",
@@ -45,6 +37,16 @@ pub fn paths(event: &Value) -> Vec<String> {
         }
     }
     paths
+}
+pub fn patches(payload: &Value) -> impl Iterator<Item = &str> {
+    let patches = [
+        payload.as_str(),
+        payload["patch"].as_str(),
+        payload["command"].as_str(),
+        payload["input"].as_str(),
+        payload["patch_text"].as_str(),
+    ];
+    patches.into_iter().flatten()
 }
 pub fn target(root: &Path, event: &Value, path: &str) -> Option<PathBuf> {
     let cwd = root.join(text(event, "cwd"));

@@ -1,4 +1,4 @@
-purpose: "Preserve contextual choices and their current application links"
+purpose: "Record the choices that still hold and why"
 files:
-  SKILL.md: "Canonical agent instructions to preserve contextual choices and their current application links"
+  SKILL.md: "Canonical agent instructions to record the choices that still hold and why"
 directories: {}

@@ -1,5 +1,4 @@
 // DECISION: D213
-// DECISION: D214
 use super::{edit, hook, project, reason, shell};
 use crate::shared::testing::tests::configure;
 use serde_json::{Value, json};
@@ -91,14 +90,12 @@ fn only_the_user_approves_or_switches_the_mode() {
     }
 }
 
-// DECISION: D226
 #[test]
 fn a_proposal_the_lint_configuration_and_ordinary_files_stay_editable() {
     let (_temp, root) = project();
     for path in [
         ".cache/runtime/proposal/.agentrig/commands.yaml",
         ".agentrig/lint.yaml",
-        // DECISION: D235
         ".agentrig/lint-baseline.yaml",
         ".agentrig/oracles.yaml",
         "README.md",

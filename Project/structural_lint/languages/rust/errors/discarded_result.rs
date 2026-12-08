@@ -4,9 +4,6 @@ use crate::structural_lint::source_reading::{Code, in_test_context, text};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D090
-// DECISION: D099
-// DECISION: D114
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let binding = node.node_name() == node!(rust "let_declaration");
     let symbol = if binding {
@@ -66,7 +63,6 @@ fn discarded_method<'a>(inner: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     };
     dropped.then_some(name)
 }
-// DECISION: D155
 fn spawned(value: Node<'_>, source: Code<'_>) -> bool {
     let mut current = value;
     loop {

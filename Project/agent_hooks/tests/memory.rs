@@ -1,5 +1,4 @@
 // DECISION: D013
-// DECISION: D014
 // DECISION: D015
 use super::{initialized, pre_tool, project, respond};
 use crate::shared::testing::tests::{git, run, runtime, snapshot, write};
@@ -116,7 +115,6 @@ fn guidance(root: &Path, output: &Value, expected: &[&str]) {
     }
     let specific = &output["hookSpecificOutput"];
     let decision = specific["permissionDecision"].as_str();
-    // DECISION: D186
     let decision_record = expected.contains(&"norm-or-choice");
     let message = if decision_record {
         assert_eq!(decision, Some("deny"), "{output}");

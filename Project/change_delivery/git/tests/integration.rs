@@ -1,7 +1,7 @@
-// DECISION: D010
-// DECISION: D012
-use super::{DECISION, STATE, approve_commands, commit, installed, merge, read, start};
-use crate::shared::testing::tests::{describe_state, git, git_run, invoke, run, runtime};
+use super::{MARK, STATE, approve_commands, commit, installed, merge, read, start};
+use crate::shared::testing::tests::{
+    RECORD, decide, describe_state, git, git_run, invoke, run, runtime,
+};
 use std::{fs, path::Path};
 
 const MUTATING_COMMAND: &str = r#"probe:
@@ -177,23 +177,19 @@ fn refused_switch_to_base_keeps_the_feature_tree() {
     assert_eq!(read(&root, hook), generated);
 }
 
-// DECISION: D215
 #[test]
 fn a_decision_changed_earlier_on_the_branch_is_refused_at_merge_and_at_the_next_commit() {
     let (_temp, root) = installed();
     let unhooked = ["-c", "core.hooksPath=/dev/null"];
-    let row = "| [D001](Decisions/001.md) | Choice | [settings](../.agentrig/git.yaml) |\n";
-    let index = read(&root, "Ledger/Decisions.md") + row;
-    fs::write(root.join("Ledger/Decisions.md"), index).unwrap();
-    fs::create_dir_all(root.join("Ledger/Decisions")).unwrap();
-    fs::write(root.join("Ledger/Decisions/001.md"), DECISION).unwrap();
+    decide(&root.join("Ledger"));
+    fs::write(root.join("mark.yaml"), MARK).unwrap();
     git(&root, &["add", "."]);
     git(
         &root,
         &[&unhooked[..], &["commit", "-qm", "record"]].concat(),
     );
     start(&root, "change");
-    let changed = DECISION.replace("Decision\n\nText.", "Decision\n\nChanged.");
+    let changed = RECORD.replace("Решение\n\nText.", "Решение\n\nChanged.");
     fs::write(root.join("Ledger/Decisions/001.md"), changed).unwrap();
     describe_state(&root, "A test VAC.");
     git(&root, &["add", "."]);
@@ -201,7 +197,7 @@ fn a_decision_changed_earlier_on_the_branch_is_refused_at_merge_and_at_the_next_
         &root,
         &[&unhooked[..], &["commit", "-qm", "change"]].concat(),
     );
-    let detail = "committed decision detail cannot change";
+    let detail = "a committed choice or rule is not rewritten";
     let merged = invoke(&root, &["feature-merge"]);
     assert_eq!(merged.code, Some(1), "{}", merged.output());
     assert!(merged.output().contains(detail), "{}", merged.output());

@@ -36,7 +36,6 @@ impl<'a> Policy<'a> {
         })
     }
 
-    // DECISION: D125
     pub fn methods(&self, file: &Path, calls: &[PropagatedCall]) -> Vec<Issue> {
         calls
             .iter()

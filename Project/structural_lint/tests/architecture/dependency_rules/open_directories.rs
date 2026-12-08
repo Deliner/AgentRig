@@ -1,4 +1,3 @@
-// DECISION: D258
 use super::entry_bypass::{found, past};
 use super::measured::measured;
 use crate::structural_lint::tests::architecture::Language;

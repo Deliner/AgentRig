@@ -2,7 +2,6 @@ use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Signature};
 use std::path::Path;
 
-// DECISION: D119
 fn mismatches(source: &str) -> Vec<(usize, String)> {
     let analysis = analyze(Path::new("source.rs"), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);

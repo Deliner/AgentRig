@@ -49,9 +49,7 @@ pub(super) fn record_path(context: &Context) -> Result<PathBuf> {
     Ok(crate::project_config::runtime_records::records(context)?.join(RECORD))
 }
 
-// DECISION: D265
 pub fn approve(context: &Context, renew: fn(&Context) -> Result<()>) -> Result<i32> {
-    // DECISION: D267
     let requested = catalog_run(&context.root)?;
     ensure!(
         !requested,
@@ -64,7 +62,6 @@ pub fn approve(context: &Context, renew: fn(&Context) -> Result<()>) -> Result<i
         root: &context.root,
     };
     // DECISION: D266
-    // DECISION: D267
     let alone = || Ok(found(context, &repository)?.approved.nothing());
     if let Some(code) = super::proposal::run_operation(context, &overlay, alone)? {
         return Ok(code);
@@ -262,7 +259,6 @@ impl Review<'_, '_> {
                 Ok(approved)
             };
         }
-        // DECISION: D226
         // DECISION: D261
         let tightening = protection.lint() == file && !approved;
         if tightening {

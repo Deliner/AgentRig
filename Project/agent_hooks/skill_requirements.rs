@@ -1,5 +1,6 @@
 // DECISION: D047
 use super::input::text;
+use super::marked_code::{self, Mark};
 use super::responses::{context, deny};
 use crate::project_config::shell_areas::shell_areas;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
@@ -10,6 +11,7 @@ use crate::shared::project_model::HookEvent;
 use crate::shared::project_model::RouteEvent;
 use anyhow::Result;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 pub struct Occurrence {
@@ -127,9 +129,17 @@ pub fn pending(
     Ok(fresh)
 }
 
+// DECISION: D281
+pub fn unread(state: &Value, reader: Reader<'_>, mut marked: BTreeSet<Mark>) -> BTreeSet<Mark> {
+    let read = entries(state, READ, reader);
+    marked.retain(|mark| !read.contains(&json!(mark.id)));
+    marked
+}
+
 pub struct Answer {
     pub discipline: Option<String>,
     pub found: Vec<Occurrence>,
+    pub unread: BTreeSet<Mark>,
     pub notes: Vec<String>,
 }
 struct Demanded<'a> {
@@ -163,12 +173,16 @@ fn demanded<'a>(configured: &Context, found: &'a mut [Occurrence]) -> Demanded<'
 impl Answer {
     pub fn blocks(&self, configured: &Context) -> bool {
         let routes = &configured.config.hooks.routes;
-        self.discipline.is_some() || self.found.iter().any(|item| routes[item.route].block)
+        let routed = self.found.iter().any(|item| routes[item.route].block);
+        let marked = !self.unread.is_empty();
+        self.discipline.is_some() || routed || marked
     }
     pub fn output(mut self, configured: &Context, tool: &str) -> Option<Value> {
         let Demanded { calls, stopped } = demanded(configured, &mut self.found);
         let routed = !stopped.is_empty();
-        let blocking = routed || self.discipline.is_some();
+        let marked = marked_code::reasons(&self.unread);
+        let unread = marked_code::demand(&self.unread);
+        let blocking = routed || unread.is_some() || self.discipline.is_some();
         let force = if routed { Force::Stop } else { Force::Hint };
         let explained = explained(&calls, force);
         let verdict = match (blocking, explained.is_some()) {
@@ -176,8 +190,13 @@ impl Answer {
             (false, true) => Verdict::Suggests,
             (false, false) => Verdict::Allows,
         };
-        let status = verdict.status(tool, &stopped);
+        let reasons: Vec<&str> = stopped
+            .into_iter()
+            .chain(marked.iter().map(String::as_str))
+            .collect();
+        let status = verdict.status(tool, &reasons);
         let mut parts: Vec<String> = self.discipline.into_iter().collect();
+        parts.extend(unread);
         parts.extend(explained);
         parts.extend(self.notes);
         let silent = parts.is_empty();
@@ -192,7 +211,6 @@ impl Answer {
         })
     }
 }
-// DECISION: D062
 #[derive(Clone, Copy)]
 enum Enforcement {
     Required,

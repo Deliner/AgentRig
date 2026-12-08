@@ -36,7 +36,6 @@ pub struct Selector {
     exclude: GlobSet,
     overrides: Vec<GlobSet>,
 }
-// DECISION: D129
 impl Selector {
     pub fn overrides(&self) -> &[GlobSet] {
         &self.overrides

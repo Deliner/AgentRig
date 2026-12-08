@@ -33,7 +33,6 @@ routes:
   skill: .agentrig/skills/edit-state/SKILL.md
   events: [check]
   block: true
-# DECISION: D186
 - include: [Ledger/Decisions.md, 'Ledger/Decisions/**/*.md']
   skill: .agentrig/skills/norm-or-choice/SKILL.md
   events: [edit]

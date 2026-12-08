@@ -3,7 +3,6 @@
 # Every rule accepts enabled: false; include/exclude/extensions select its scope.
 # Supports any selected UTF-8 language, including shell.
 # Supports directories, independent of language; no extensions.
-# DECISION: D021
 # All language rules block delivery; the same defaults are installed in consumers.
 # Supports Rust (.rs), Python (.py/.pyi); other languages are rejected.
 # Supports Rust (.rs), Python (.py/.pyi); other languages are rejected.
@@ -49,14 +48,14 @@ rules:
   - .yaml
   - .yml
   exclude:
-  # DECISION: D116 -- the lint configuration is a flat rule registry read as one file.
+  # the lint configuration is a flat rule registry read as one file.
   - .agentrig/lint.yaml
-  # DECISION: D172 -- a Plan card asset is a stored artifact read as one file.
+  # a Plan card asset is a stored artifact read as one file.
   - Ledger/Assets/**
   # DECISION: D242 -- the assets and results of a card are stored artifacts read as files.
   - Ledger/**/assets/**
   - Ledger/**/results/**
-  # DECISION: D237 -- a memory index grows by one row per record and is read as one table.
+  # a memory index grows by one row per record and is read as one table.
   - Ledger/Decisions.md
   - Ledger/Invariants.md
   - '**/Cargo.lock'
@@ -66,7 +65,6 @@ rules:
   error: 500
   warning_skill: .agentrig/skills/refactor-large-file/SKILL.md
   error_skill: .agentrig/skills/refactor-large-file/SKILL.md
-# DECISION: D036
 - id: markdown-size
   kind: nonblank-lines
   target: file
@@ -132,7 +130,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/rewrite-in-allowed-language/SKILL.md
   error_skill: .agentrig/skills/rewrite-in-allowed-language/SKILL.md
-# DECISION: D192
 - id: state-size
   kind: nonblank-lines
   target: file
@@ -193,15 +190,14 @@ rules:
   - Ledger/Backlog
   - Ledger/Plan
   - Ledger/Archive
-  # DECISION: D048 -- the Plan archive is the same flat indexed registry.
+  # the Plan archive is the same flat indexed registry.
   - Ledger/Archive/Plan
-  # DECISION: D056 -- the Backlog archive is the same flat indexed registry.
+  # the Backlog archive is the same flat indexed registry.
   - Ledger/Archive/Backlog
   warning: 10
   error: 15
   warning_skill: .agentrig/skills/refactor-large-directory/SKILL.md
   error_skill: .agentrig/skills/refactor-large-directory/SKILL.md
-# DECISION: D072
 - id: dump-name
   kind: dump-name
   target: directory
@@ -247,7 +243,6 @@ rules:
   error: 4
   warning_skill: .agentrig/skills/reduce-parameters/SKILL.md
   error_skill: .agentrig/skills/reduce-parameters/SKILL.md
-# DECISION: D061
 - id: nesting-depth
   kind: nesting-depth
   target: file
@@ -260,7 +255,6 @@ rules:
   error: 4
   warning_skill: .agentrig/skills/flatten-nesting/SKILL.md
   error_skill: .agentrig/skills/flatten-nesting/SKILL.md
-# DECISION: D062
 - id: boolean-parameter
   kind: boolean-parameter
   target: file
@@ -273,7 +267,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/split-boolean-parameter/SKILL.md
   error_skill: .agentrig/skills/split-boolean-parameter/SKILL.md
-# DECISION: D063
 - id: branch-budget
   kind: branch-budget
   target: file
@@ -286,7 +279,6 @@ rules:
   error: 5
   warning_skill: .agentrig/skills/reduce-branching/SKILL.md
   error_skill: .agentrig/skills/reduce-branching/SKILL.md
-# DECISION: D120
 - id: boolean-expression
   kind: boolean-expression
   target: file
@@ -301,7 +293,6 @@ rules:
   junctions: single
   warning_skill: .agentrig/skills/split-boolean-expression/SKILL.md
   error_skill: .agentrig/skills/split-boolean-expression/SKILL.md
-# DECISION: D122
 - id: embedded-text
   kind: embedded-text
   target: file
@@ -314,7 +305,6 @@ rules:
   error: 20
   warning_skill: .agentrig/skills/extract-embedded-text/SKILL.md
   error_skill: .agentrig/skills/extract-embedded-text/SKILL.md
-# DECISION: D065
 - id: unsafe-justification
   kind: unsafe-justification
   target: file
@@ -325,7 +315,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/justify-unsafe/SKILL.md
   error_skill: .agentrig/skills/justify-unsafe/SKILL.md
-# DECISION: D067
 - id: hardcoded-secret
   kind: hardcoded-secret
   target: file
@@ -338,8 +327,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/remove-secret/SKILL.md
   error_skill: .agentrig/skills/remove-secret/SKILL.md
-# DECISION: D069
-# DECISION: D097
 - id: silent-error
   kind: silent-error
   target: file
@@ -352,7 +339,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/handle-error/SKILL.md
   error_skill: .agentrig/skills/handle-error/SKILL.md
-# DECISION: D074
 - id: disabled-test
   kind: disabled-test
   target: file
@@ -365,7 +351,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/justify-skip/SKILL.md
   error_skill: .agentrig/skills/justify-skip/SKILL.md
-# DECISION: D080
 # DECISION: D098
 # DECISION: D182
 - id: allow-justification
@@ -391,7 +376,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/move-rustflags/SKILL.md
   error_skill: .agentrig/skills/move-rustflags/SKILL.md
-# DECISION: D081
 - id: debug-artifact
   kind: debug-artifact
   target: file
@@ -402,7 +386,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/remove-debug/SKILL.md
   error_skill: .agentrig/skills/remove-debug/SKILL.md
-# DECISION: D082
 - id: panic-path
   kind: panic-path
   target: file
@@ -415,7 +398,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/handle-panic/SKILL.md
   error_skill: .agentrig/skills/handle-panic/SKILL.md
-# DECISION: D084
 - id: debug-assertion
   kind: debug-assertion
   target: file
@@ -428,7 +410,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/firm-up-assertion/SKILL.md
   error_skill: .agentrig/skills/firm-up-assertion/SKILL.md
-# DECISION: D115
 - id: unwind-justification
   kind: unwind-justification
   target: file
@@ -441,7 +422,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/justify-unwind/SKILL.md
   error_skill: .agentrig/skills/justify-unwind/SKILL.md
-# DECISION: D117
 - id: guard-across-await
   kind: guard-across-await
   target: file
@@ -454,7 +434,6 @@ rules:
   level: warning
   warning_skill: .agentrig/skills/release-the-guard/SKILL.md
   error_skill: .agentrig/skills/release-the-guard/SKILL.md
-# DECISION: D118
 - id: blocking-in-async
   kind: blocking-in-async
   target: file
@@ -467,7 +446,6 @@ rules:
   level: warning
   warning_skill: .agentrig/skills/await-not-block/SKILL.md
   error_skill: .agentrig/skills/await-not-block/SKILL.md
-# DECISION: D119
 - id: ord-eq-mismatch
   kind: ord-eq-mismatch
   target: file
@@ -480,7 +458,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/align-order-with-equality/SKILL.md
   error_skill: .agentrig/skills/align-order-with-equality/SKILL.md
-# DECISION: D130
 - id: secret-debug
   kind: secret-debug
   target: file
@@ -493,7 +470,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/redact-secret/SKILL.md
   error_skill: .agentrig/skills/redact-secret/SKILL.md
-# DECISION: D131
 - id: unchecked-deserialize
   kind: unchecked-deserialize
   target: file
@@ -506,7 +482,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/check-deserialize/SKILL.md
   error_skill: .agentrig/skills/check-deserialize/SKILL.md
-# DECISION: D155
 - id: implicit-order
   kind: implicit-order
   target: file
@@ -519,7 +494,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/pin-the-order/SKILL.md
   error_skill: .agentrig/skills/pin-the-order/SKILL.md
-# DECISION: D155
 - id: unit-lock
   kind: unit-lock
   target: file
@@ -532,7 +506,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/lock-the-data/SKILL.md
   error_skill: .agentrig/skills/lock-the-data/SKILL.md
-# DECISION: D155
 - id: unlabeled-exit
   kind: unlabeled-exit
   target: file
@@ -545,7 +518,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/label-the-exit/SKILL.md
   error_skill: .agentrig/skills/label-the-exit/SKILL.md
-# DECISION: D155
 - id: length-subtraction
   kind: length-subtraction
   target: file
@@ -753,7 +725,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/align-field-names/SKILL.md
   error_skill: .agentrig/skills/align-field-names/SKILL.md
-# DECISION: D211
 - id: parallel-index
   kind: parallel-index
   target: file
@@ -766,7 +737,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/keep-pairs-together/SKILL.md
   error_skill: .agentrig/skills/keep-pairs-together/SKILL.md
-# DECISION: D166
 - id: positional-flag
   kind: positional-flag
   target: file
@@ -779,7 +749,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/name-the-flag/SKILL.md
   error_skill: .agentrig/skills/name-the-flag/SKILL.md
-# DECISION: D166
 - id: exposed-guard
   kind: exposed-guard
   target: file
@@ -862,7 +831,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/name-the-target/SKILL.md
   error_skill: .agentrig/skills/name-the-target/SKILL.md
-# DECISION: D177
 - id: superseded-form
   kind: superseded-form
   target: file
@@ -873,7 +841,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/use-the-current-form/SKILL.md
   error_skill: .agentrig/skills/use-the-current-form/SKILL.md
-# DECISION: D181
 - id: epsilon-tolerance
   kind: epsilon-tolerance
   target: file
@@ -886,7 +853,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/name-the-tolerance/SKILL.md
   error_skill: .agentrig/skills/name-the-tolerance/SKILL.md
-# DECISION: D181
 - id: trait-path-call
   kind: trait-path-call
   target: file
@@ -899,7 +865,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/name-the-target/SKILL.md
   error_skill: .agentrig/skills/name-the-target/SKILL.md
-# DECISION: D181
 - id: variant-list
   kind: variant-list
   target: file
@@ -912,7 +877,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/derive-the-variants/SKILL.md
   error_skill: .agentrig/skills/derive-the-variants/SKILL.md
-# DECISION: D181
 - id: dotted-extension
   kind: dotted-extension
   target: file
@@ -925,7 +889,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/drop-the-dot/SKILL.md
   error_skill: .agentrig/skills/drop-the-dot/SKILL.md
-# DECISION: D205
 - id: indexed-array-literal
   kind: indexed-array-literal
   target: file
@@ -936,7 +899,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/branch-on-the-index/SKILL.md
   error_skill: .agentrig/skills/branch-on-the-index/SKILL.md
-# DECISION: D208
 - id: outer-flag-filter
   kind: outer-flag-filter
   target: file
@@ -947,7 +909,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/check-the-flag-first/SKILL.md
   error_skill: .agentrig/skills/check-the-flag-first/SKILL.md
-# DECISION: D209
 - id: max-fallback
   kind: max-fallback
   target: file
@@ -971,7 +932,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/classify-in-the-enum/SKILL.md
   error_skill: .agentrig/skills/classify-in-the-enum/SKILL.md
-# DECISION: D181
 - id: fixed-test-port
   kind: fixed-test-port
   target: file
@@ -982,7 +942,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/bind-port-zero/SKILL.md
   error_skill: .agentrig/skills/bind-port-zero/SKILL.md
-# DECISION: D085
 - id: wildcard-import
   kind: wildcard-import
   target: file
@@ -997,7 +956,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/narrow-import/SKILL.md
   error_skill: .agentrig/skills/narrow-import/SKILL.md
-# DECISION: D088
 - id: tuple-as-record
   kind: tuple-as-record
   target: file
@@ -1010,7 +968,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/name-the-record/SKILL.md
   error_skill: .agentrig/skills/name-the-record/SKILL.md
-# DECISION: D089
 - id: eager-fallback
   kind: eager-fallback
   target: file
@@ -1023,7 +980,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/eager-to-lazy/SKILL.md
   error_skill: .agentrig/skills/eager-to-lazy/SKILL.md
-# DECISION: D090
 - id: discarded-result
   kind: discarded-result
   target: file
@@ -1049,7 +1005,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/own-the-resource/SKILL.md
   error_skill: .agentrig/skills/own-the-resource/SKILL.md
-# DECISION: D096
 - id: global-state
   kind: global-state
   target: file
@@ -1062,7 +1017,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/own-the-state/SKILL.md
   error_skill: .agentrig/skills/own-the-state/SKILL.md
-# DECISION: D100
 - id: super-super-reach
   kind: super-super-reach
   target: file
@@ -1075,7 +1029,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/anchor-at-crate/SKILL.md
   error_skill: .agentrig/skills/anchor-at-crate/SKILL.md
-# DECISION: D145
 - id: test-placement
   kind: test-placement
   target: file
@@ -1126,7 +1079,6 @@ rules:
   level: error
   warning_skill: .agentrig/skills/go-through-entry/SKILL.md
   error_skill: .agentrig/skills/go-through-entry/SKILL.md
-# DECISION: D102
 - id: recursive-deletion
   kind: recursive-deletion
   target: file

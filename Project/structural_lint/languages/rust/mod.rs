@@ -76,7 +76,6 @@ fn invocation(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     panic_surface::panic_macro(node, source, output);
     macro_body(node, source, output);
 }
-// DECISION: D122
 fn literal(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     credential(node, source, output);
     let exempt = in_test_context(node, source);
@@ -143,7 +142,6 @@ fn declaration(
     nesting(node, source, classify, output);
     branching(node, source, branch, output);
 }
-// DECISION: D081
 fn debug_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(path) = node.field(field!(rust "macro")) else {
         return;
@@ -158,8 +156,6 @@ fn debug_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) 
         });
     }
 }
-// DECISION: D084
-// DECISION: D115
 fn assertion_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(path) = node.field(field!(rust "macro")) else {
         return;
@@ -186,7 +182,6 @@ fn report_assertion(node: Node<'_>, source: Code<'_>, symbol: &str, output: &mut
     });
 }
 // DECISION: D094
-// DECISION: D147
 fn macro_body(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let exempt = in_test_context(node, source);
     if exempt {
@@ -244,7 +239,6 @@ fn scan_fragment(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>
         scan_fragment(child, source, output);
     }
 }
-// DECISION: D085
 fn wildcard_use(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let allowed = in_test_context(node, source);
     if allowed {
@@ -257,7 +251,6 @@ fn wildcard_use(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>)
         actual: 1,
     });
 }
-// DECISION: D063
 fn branch(node: Node<'_>) -> Branch {
     match node.node_name() {
         node!(rust "function_item")
@@ -267,7 +260,6 @@ fn branch(node: Node<'_>) -> Branch {
         _ => Branch::Plain,
     }
 }
-// DECISION: D062
 fn flag(parameter: Node<'_>, source: Code<'_>) -> bool {
     parameter
         .field(field!(rust "type"))
@@ -276,7 +268,6 @@ fn flag(parameter: Node<'_>, source: Code<'_>) -> bool {
                 && text(annotation, source) == "bool"
         })
 }
-// DECISION: D061
 fn classify(node: Node<'_>) -> Nest {
     match node.node_name() {
         node!(rust "function_item")

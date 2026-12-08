@@ -1,7 +1,5 @@
 // DECISION: D028
 // DECISION: D043
-// DECISION: D255
-// DECISION: D256
 use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use anyhow::{Result, ensure};
@@ -11,7 +9,6 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-// DECISION: D070
 const PLACEHOLDER_PURPOSES: &[&str] = &[
     "todo",
     "tbd",
@@ -35,7 +32,6 @@ const PLACEHOLDER_PURPOSES: &[&str] = &[
     "temporary",
 ];
 
-// DECISION: D260
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Declaration {
@@ -45,7 +41,6 @@ pub(super) struct Declaration {
     #[serde(default)]
     directories: BTreeMap<String, String>,
 }
-// DECISION: D129
 impl Declaration {
     pub(super) fn purpose(&self) -> &str {
         &self.purpose

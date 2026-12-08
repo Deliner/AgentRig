@@ -8,7 +8,6 @@ struct Marker<'a> {
     id: &'a str,
     rule: Option<&'a str>,
 }
-// DECISION: D219
 pub struct Exception {
     pub line: usize,
     pub decision: String,
@@ -19,7 +18,6 @@ pub struct Exception {
 pub fn reference(comment: &str) -> Option<&str> {
     marker(comment).map(|marker| marker.id)
 }
-// DECISION: D219
 pub fn holds_exceptions(path: &Path) -> bool {
     by_lines(path) || language(path).is_some()
 }
@@ -95,7 +93,7 @@ fn marker(comment: &str) -> Option<Marker<'_>> {
         _ => return None,
     };
     let digits = id.strip_prefix(prefix)?;
-    let numbered = digits.len() == 3 && digits.bytes().all(|byte| byte.is_ascii_digit());
+    let numbered = digits.len() >= 3 && digits.bytes().all(|byte| byte.is_ascii_digit());
     let single = rule.is_none_or(|rule| !rule.is_empty() && !rule.contains(char::is_whitespace));
     (numbered && single).then_some(Marker { id, rule })
 }

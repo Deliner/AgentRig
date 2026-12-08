@@ -31,7 +31,6 @@ pub(super) struct Denial {
     routed: Vec<Routed>,
     listing: Listing,
 }
-// DECISION: D268
 struct Listing {
     paths: Vec<PathBuf>,
     explanation: Option<String>,
@@ -88,7 +87,6 @@ pub(super) fn of(context: &Context, run: &Run<'_>, requester: Requester) -> Resu
         .get(run.name)
         .with_context(|| format!("unknown command {}", run.name))?;
     let specified = Specified { run, command };
-    // DECISION: D268
     let unlisted = command.writes.is_empty();
     let routed = match requester {
         Requester::Agent if unlisted => routed(context, &specified)?,
@@ -106,7 +104,6 @@ pub(super) fn of(context: &Context, run: &Run<'_>, requester: Requester) -> Resu
         listing,
     })
 }
-// DECISION: D268
 fn listing(context: &Context, specified: &Specified<'_>) -> Result<Listing> {
     let Specified { run, command } = specified;
     let paths = allowed(context, run.name, command)?;

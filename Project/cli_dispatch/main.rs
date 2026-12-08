@@ -115,7 +115,6 @@ impl RustProject {
 }
 fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
     let explicit = take_option(args, "--config")?;
-    // DECISION: D143
     let inspection = reporting::inspection(command);
     let reported = inspection.is_none();
     // DECISION: D188

@@ -1,7 +1,6 @@
 use super::measured;
 use crate::structural_lint::rule_identities::Ownership;
 
-// DECISION: D166
 #[test]
 fn rust_flags_visible_functions_that_return_a_lock_guard_or_cell_borrow_at_any_depth() {
     let source = "impl Store {

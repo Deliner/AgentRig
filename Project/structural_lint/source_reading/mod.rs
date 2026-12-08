@@ -20,7 +20,6 @@ pub use project::{Imported, Project, PythonImport, Source};
 pub use test_code::{in_test_context, test_marker};
 use tree_sitter::Node;
 
-// DECISION: D224
 pub const ENTRY_FILES: [&str; 3] = ["mod.rs", "lib.rs", "main.rs"];
 
 pub fn trait_impl_member(item: Node<'_>) -> bool {

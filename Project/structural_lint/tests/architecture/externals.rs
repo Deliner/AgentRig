@@ -13,7 +13,6 @@ fn messages(consumer: &Consumer) -> Vec<String> {
     located.into_iter().map(|(_, _, message)| message).collect()
 }
 
-// DECISION: D076
 // DECISION: D141
 #[test]
 fn declared_python_external_named_only_outside_the_selection_is_unused() {
@@ -27,7 +26,6 @@ fn declared_python_external_named_only_outside_the_selection_is_unused() {
     assert_eq!(messages(&consumer), unused("Python", 2));
 }
 
-// DECISION: D076
 #[test]
 fn unused_rust_external_ignores_the_standard_library_seed() {
     let consumer = Consumer::new(Language::Rust);

@@ -165,7 +165,6 @@ fn checked(body: Node<'_>, parameter: &str, source: Code<'_>) -> bool {
             _ => false,
         })
 }
-// DECISION: D135
 fn derived<'a>(body: Node<'_>, parameter: &'a str, source: Code<'a>) -> Vec<&'a str> {
     let mut declarations: Vec<_> = descendants(body)
         .into_iter()

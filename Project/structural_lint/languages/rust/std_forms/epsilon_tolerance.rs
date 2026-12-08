@@ -2,7 +2,6 @@ use crate::structural_lint::source_reading::{Code, last_segment, text};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D181
 pub(super) fn inspect(comparison: Node<'_>, source: Code<'_>) -> Option<&'static str> {
     let operator = comparison.field(field!(rust "operator"))?.node_name();
     let compared = matches!(

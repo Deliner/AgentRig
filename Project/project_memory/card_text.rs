@@ -1,5 +1,4 @@
-// DECISION: D245
-use super::format::{number, sections_of};
+use super::documents::{number, sections_of};
 use anyhow::{Context as _, Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},

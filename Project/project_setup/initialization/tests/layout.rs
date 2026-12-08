@@ -54,9 +54,6 @@ fn adapters(root: &Path, service: &Path) {
     assert!(root.join(".cache/runtime/records/reminders").is_dir());
 }
 
-// DECISION: D040
-// DECISION: D187
-// DECISION: D244
 // INVARIANT: I022
 #[test]
 fn init_always_keeps_memory_in_ledger_and_sources_in_project() {
@@ -170,7 +167,6 @@ fn init_starts_a_repository_without_commits_on_its_base_with_an_empty_commit() {
     }
 }
 
-// DECISION: D235
 #[test]
 fn init_names_lint_errors_in_existing_files_without_a_way_to_accept_them() {
     let (_temp, root) = consumer();
@@ -180,7 +176,6 @@ fn init_names_lint_errors_in_existing_files_without_a_way_to_accept_them() {
     let named =
         "Lint errors in existing files: 1. The gate refuses a commit while lint reports an error;";
     assert!(result.stdout.contains(named), "{}", result.stdout);
-    // DECISION: D212
     let recipes = fs::read_to_string(root.join(".agentrig/just/lint.just")).unwrap();
     assert!(!recipes.contains("lint-baseline"), "{recipes}");
     let help = invoke(&root, &["--help"]);

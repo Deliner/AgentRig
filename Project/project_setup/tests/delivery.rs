@@ -1,7 +1,7 @@
 use super::{GENERATED, example, installed_runtime};
 use crate::shared::testing::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, hermetic, invoke, launch,
-    python_path, run, worker,
+    listed, python_path, run, worker,
 };
 use serde_json::{Value, json};
 use std::{
@@ -12,8 +12,7 @@ use std::{
 use tempfile::TempDir;
 
 const IGNORED: &str = "**/target/\n**/__pycache__/\n**/.pytest_cache/\n";
-const DETAIL: &str =
-    "# I001\n\n## Predicate\n\nDoubles correctly.\n\n## Oracle\n\nRun configured I001.\n";
+const DETAIL: &str = "# I001\n\n## Predicate\n\nDoubles correctly.\n\n## Oracle\n\nRun configured I001.\n\n## Почему\n\nText.\n";
 const SOURCE: &str = "Project";
 const MEMORY: &str = "Ledger";
 
@@ -34,6 +33,7 @@ struct Layout {
     target: &'static str,
     test: &'static str,
     function: &'static str,
+    mark: &'static str,
 }
 
 const PYTHON: Layout = Layout {
@@ -51,6 +51,7 @@ const PYTHON: Layout = Layout {
     target: "Project/tests/test_sample.py::test_doubles",
     test: "tests/test_sample.py",
     function: "test_doubles",
+    mark: "# INVARIANT: I001\n",
 };
 
 const RUST: Layout = Layout {
@@ -68,6 +69,7 @@ const RUST: Layout = Layout {
     target: "tests::doubles",
     test: "tests/mod.rs",
     function: "doubles",
+    mark: "// INVARIANT: I001\n",
 };
 
 fn consumer(program: impl AsRef<OsStr>, root: &Path, args: &[&str]) -> Run {
@@ -95,6 +97,9 @@ fn bind(root: &Path, layout: &Layout) {
         layout.check, layout.runner, layout.target
     );
     configure(root, "oracles", &oracle);
+    let test = root.join(SOURCE).join(layout.test);
+    let unmarked = fs::read_to_string(&test).unwrap();
+    fs::write(&test, format!("{}{unmarked}", layout.mark)).unwrap();
     let memory = root.join(MEMORY);
     fs::create_dir(memory.join("Invariants")).unwrap();
     let index = memory.join("Invariants.md");
@@ -102,7 +107,7 @@ fn bind(root: &Path, layout: &Layout) {
         "| [I001](Invariants/001.md) | Doubles correctly | [{}](../{SOURCE}/{}) |\n",
         layout.function, layout.test
     );
-    fs::write(&index, fs::read_to_string(&index).unwrap() + &row).unwrap();
+    listed(&index, &row, "I002");
     fs::write(memory.join("Invariants/001.md"), DETAIL).unwrap();
 }
 
@@ -134,7 +139,6 @@ fn install(layout: &Layout) -> (TempDir, PathBuf) {
         ],
     );
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
-    // DECISION: D194
     just(&root, &["feature-start", "bootstrap"]);
     let bootstrap = format!("{prefix}bootstrap");
     assert_eq!(git(&root, &["branch", "--show-current"]), bootstrap);

@@ -272,12 +272,12 @@ pub fn project(root: &Path, commands: &str, checks: &str) {
 pub fn memory(root: &Path) {
     let notes = root.join("notes");
     let indexes = [
-        ("Decisions", "ID | Decision | Applies in"),
-        ("Invariants", "ID | Invariant | Enforced by"),
+        ("Decisions", "D001", "ID | Решение | Область | Мотив"),
+        ("Invariants", "I001", "ID | Invariant | Enforced by"),
     ];
-    for (name, headers) in indexes {
+    for (name, next, headers) in indexes {
         fs::create_dir_all(notes.join(name)).unwrap();
-        let index = format!("# {name}\n\n| {headers} |\n");
+        let index = format!("# {name}\n\nNext: {next}\n\n| {headers} |\n");
         fs::write(notes.join(format!("{name}.md")), index).unwrap();
     }
     let sections = [
@@ -291,6 +291,25 @@ pub fn memory(root: &Path) {
     let sections = sections.map(|section| format!("## {section}\n\nNone."));
     let state = format!("# State\n\n{}", sections.join("\n\n"));
     fs::write(notes.join("State.md"), state).unwrap();
+}
+
+pub const RECORD: &str = "# D001\n\n## Область\n\nалгоритм\n\n## Мотив\n\nпростота\n\n## Решение\n\nText.\n\n## Почему\n\nText.\n\n## Отвергнуто\n\nText.\n";
+pub const ROW: &str = "| D001 | Choice | алгоритм | простота |\n";
+
+pub fn listed(index: &Path, row: &str, next: &str) {
+    let text = fs::read_to_string(index).unwrap();
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.starts_with("Next: "))
+        .collect();
+    let kept = kept.join("\n");
+    fs::write(index, format!("Next: {next}\n{kept}\n{row}")).unwrap();
+}
+
+pub fn decide(memory: &Path) {
+    listed(&memory.join("Decisions.md"), ROW, "D002");
+    fs::create_dir_all(memory.join("Decisions")).unwrap();
+    fs::write(memory.join("Decisions/001.md"), RECORD).unwrap();
 }
 
 pub fn checked_repository() -> (TempDir, PathBuf) {

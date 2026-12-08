@@ -5,11 +5,9 @@ use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
 
 const FIXED: [&str; 2] = ["justfile", ".agentrig/just"];
-// DECISION: D214
 const MODULES: [&str; 6] = ["git", "commands", "checks", "hooks", "tools", "rust"];
 // DECISION: D231
 const SERVICE: [&str; 3] = ["bin", "hooks", "mods"];
-// DECISION: D226
 // DECISION: D230
 // DECISION: D253
 pub const RECORDS: &str = "records";
@@ -99,7 +97,6 @@ impl Protection {
         }
         let pin = pinned(config, &resolve)?;
         paths.extend(pin.clone());
-        // DECISION: D214
         let lint = resolve(&settings.lint).context("paths.lint")?;
         paths.push(lint.clone());
         Ok(Self {
@@ -114,11 +111,9 @@ impl Protection {
     pub fn pin(&self) -> Option<&Path> {
         self.pin.as_deref()
     }
-    // DECISION: D226
     pub fn lint(&self) -> &Path {
         &self.lint
     }
-    // DECISION: D226
     // DECISION: D246
     pub fn closed_to_agents(&self, path: &Path, mode: Mode) -> bool {
         match mode {

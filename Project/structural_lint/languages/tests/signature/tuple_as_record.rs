@@ -2,7 +2,6 @@ use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Signature};
 use std::path::Path;
 
-// DECISION: D088
 fn record_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
@@ -31,7 +30,6 @@ mod tests {
     assert_eq!(record_findings("source.rs", source), [1, 2]);
 }
 
-// DECISION: D101
 #[test]
 fn rust_flags_unnamed_records_nested_in_generic_and_slice_types() {
     let source = "fn rows() -> Vec<(String, u64, bool)> { Vec::new() }

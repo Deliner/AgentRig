@@ -17,7 +17,6 @@ pub fn switch(context: &Context, mode: Mode) -> Result<i32> {
     Ok(0)
 }
 
-// DECISION: D226
 pub(super) fn pin(
     context: &Context,
     reference: &str,

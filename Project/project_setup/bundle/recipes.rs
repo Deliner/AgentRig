@@ -28,7 +28,6 @@ pub fn justfiles(config: &Config) -> Result<Vec<Justfile>> {
     groups.push((PROJECT_GROUP, project(&binary, config)?));
     Ok(files(groups))
 }
-// DECISION: D212
 fn files(groups: Vec<(&str, Vec<String>)>) -> Vec<Justfile> {
     let mut root = "set positional-arguments := true\n\n".to_owned();
     let mut files: Vec<Justfile> = groups

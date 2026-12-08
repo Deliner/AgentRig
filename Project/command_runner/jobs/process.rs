@@ -12,7 +12,6 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-// DECISION: D062
 #[derive(Clone, Copy)]
 pub enum Capture {
     Collect,

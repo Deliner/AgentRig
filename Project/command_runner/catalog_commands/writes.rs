@@ -5,7 +5,6 @@ use crate::shared::project_model::Context;
 use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
 
-// DECISION: D268
 pub(super) fn allowed(context: &Context, name: &str, command: &Command) -> Result<Vec<PathBuf>> {
     command
         .writes
@@ -31,7 +30,6 @@ pub fn declared_writes(context: &Context, command: &Command, argv: &[String]) ->
     if read_only {
         return Vec::new();
     }
-    // DECISION: D268
     let listed = command.writes.iter().filter_map(|entry| {
         let path = fs::granted(&context.root, entry).ok()?;
         path.strip_prefix(&context.root).ok().map(Path::to_owned)

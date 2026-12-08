@@ -15,7 +15,6 @@ const BOUNDARIES: &[NodeName] = &[
     node!(rust "async_block"),
 ];
 
-// DECISION: D155
 pub(super) fn inspect(exit: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let mut cursor = exit.walk();
     let labeled = exit

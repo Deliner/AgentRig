@@ -73,7 +73,6 @@ fn disallowed_paths_flag_references_outside_allowed_files() {
     assert!(described()["architecture"].get("disallowed").is_some());
 }
 
-// DECISION: D125
 #[test]
 fn disallowed_methods_flag_bare_calls_whose_errors_propagate() {
     let consumer = rust(METHOD_CALLS);

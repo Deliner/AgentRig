@@ -1,4 +1,3 @@
-// DECISION: D249
 // DECISION: D251
 use super::input;
 use super::reminder::{self, OWED, Refresh, Schedule};
@@ -110,7 +109,6 @@ pub fn reassessed(event: &Value, state: &mut Value) -> Result<()> {
     Ok(())
 }
 
-// DECISION: D249
 pub fn refreshed(
     event: &Value,
     configured: &Context,

@@ -60,7 +60,6 @@ fn describe_settings(kind: Kind, value: &mut Value) {
         }
         // DECISION: D225
         // DECISION: D227
-        // DECISION: D228
         Kind::Structure(Structure::FileCycle | Structure::EntryUse | Structure::EntryBypass) => {
             let architecture = describe(Kind::Structure(Structure::DirectoryArchitecture));
             value["languages"] = architecture["languages"].clone();

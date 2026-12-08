@@ -1,15 +1,7 @@
-I001:
-  check: rust-test
-  runner: cargo
-  target: project_memory::tests::validation::decision_source_markers
 I002:
   check: rust-test
   runner: cargo
   target: project_memory::tests::oracles::invariant_oracle_must_name_a_discovered_test_carrying_its_marker
-I003:
-  check: rust-test
-  runner: cargo
-  target: project_memory::tests::validation::committed_decisions_checked_against_staged_memory
 I004:
   check: rust-test
   runner: cargo
@@ -86,4 +78,12 @@ I023:
   check: rust-test
   runner: cargo
   target: project_setup::initialization::tests::rig::init_matches_the_rig_setup_except_listed_differences
+I024:
+  check: rust-test
+  runner: cargo
+  target: project_memory::tests::validation::decision_source_markers
+I025:
+  check: rust-test
+  runner: cargo
+  target: project_memory::tests::validation::committed_decisions_checked_against_staged_memory
 

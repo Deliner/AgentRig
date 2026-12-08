@@ -1,4 +1,3 @@
-// DECISION: D228
 use super::measured::measured;
 use crate::structural_lint::tests::architecture::coupling::edges;
 use crate::structural_lint::tests::architecture::{Consumer, Language};

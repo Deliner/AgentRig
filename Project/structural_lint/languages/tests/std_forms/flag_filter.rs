@@ -1,7 +1,6 @@
 use super::measured;
 use crate::structural_lint::rule_identities::Reference;
 
-// DECISION: D208
 #[test]
 fn rust_flags_a_filter_by_a_known_flag_on_a_computed_value() {
     let source = "fn save(&mut self, idle: bool, ready: bool, state: &State) -> Option<Save> {
@@ -26,7 +25,6 @@ mod tests {
     assert!(found.iter().all(|(_, symbol)| symbol == "filter"));
 }
 
-// DECISION: D208
 #[test]
 fn rust_skips_uncomputed_receivers_used_values_and_computed_flags() {
     let source = "fn keep(&self, flag: bool, field: Option<u32>) -> Option<u32> {

@@ -16,7 +16,6 @@ use std::{
 use tempfile::TempDir;
 
 // DECISION: D053
-// DECISION: D158
 const WORKER_LOCAL_CHECKS: [&str; 8] = [
     "build",
     "candidate-lint",
@@ -159,7 +158,6 @@ fn init_refuses_an_existing_hook_registration_and_keeps_it() {
     }
 }
 
-// DECISION: D244
 // INVARIANT: I020
 #[test]
 fn init_delivers_the_universal_capabilities_of_this_repository() {

@@ -1,6 +1,5 @@
 use super::silent_findings;
 
-// DECISION: D069
 #[test]
 fn python_flags_except_pass() {
     let source = "def guarded():

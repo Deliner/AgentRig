@@ -97,7 +97,6 @@ fn allowed(root: &Path, command: &str) {
     assert!(!output.to_string().contains("deny"), "{command}: {output}");
 }
 
-// DECISION: D197
 #[test]
 fn shell_guard_runs_required_steps_and_refuses_scratch() {
     let (_temp, root) = project();

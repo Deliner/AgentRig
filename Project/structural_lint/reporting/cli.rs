@@ -10,7 +10,6 @@ use std::{env, path::PathBuf};
 
 pub type Inspection = fn(Location<'_>, &[String]) -> Result<i32>;
 
-// DECISION: D143
 pub fn inspection(command: &str) -> Option<Inspection> {
     match command {
         "lint-explain" => Some(super::explain::run),
@@ -20,7 +19,6 @@ pub fn inspection(command: &str) -> Option<Inspection> {
     }
 }
 
-// DECISION: D049
 pub fn execute(
     location: Location<'_>,
     caller: &Caller,
@@ -93,7 +91,6 @@ pub fn standalone(mut args: Vec<String>) -> Result<i32> {
         root: &root,
         config: &config,
     };
-    // DECISION: D143
     if let Some(inspect) = inspection(&command) {
         return inspect(location, &args);
     }

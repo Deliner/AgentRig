@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{FAIL, commit_identity, git, invoke, memory, project};
+use crate::shared::testing::tests::{FAIL, commit_identity, decide, git, invoke, memory, project};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -7,7 +7,6 @@ use tempfile::TempDir;
 
 const CHECKS: &str = "- id: ledger\n  kind: ledger\n  skill: guides/repair/SKILL.md\n";
 pub const LEDGER: &[&str] = &["check", "--only", "ledger"];
-const HEADINGS: [&str; 3] = ["Decision", "Reasons", "Alternatives"];
 const CARD: &str = "## Goal\n\nLocate avoidable delays.\n\n## Criteria\n\n### AC1. Show which check takes the time\n\n| Given | When | Then |\n| --- | --- | --- |\n| a slow check | the gate runs | its time is shown |\n\n## Out of scope\n\nSpeeding the checks up.\n";
 
 pub fn card(root: &Path, place: &str, preamble: &str) -> PathBuf {
@@ -17,18 +16,6 @@ pub fn card(root: &Path, place: &str, preamble: &str) -> PathBuf {
     let text = format!("# {name} — Explain slow checks\n\n{preamble}\n\n{CARD}");
     fs::write(&path, text).unwrap();
     path
-}
-
-pub fn decision(source: &str) -> String {
-    format!("| [D001](Decisions/001.md) | Choice | [code](../{source}) |\n")
-}
-
-pub fn detail(id: &str, headings: &[&str]) -> String {
-    let sections: Vec<String> = headings
-        .iter()
-        .map(|heading| format!("## {heading}\n\nText."))
-        .collect();
-    format!("# {id}\n\n{}", sections.join("\n\n"))
 }
 
 pub fn append(path: &Path, text: &str) {
@@ -50,10 +37,13 @@ pub fn consumer() -> (TempDir, PathBuf) {
     (temp, root)
 }
 
-pub fn record(root: &Path, source: &str) {
-    let notes = root.join("notes");
-    append(&notes.join("Decisions.md"), &decision(source));
-    fs::write(notes.join("Decisions/001.md"), detail("D001", &HEADINGS)).unwrap();
+pub fn record(root: &Path) {
+    decide(&root.join("notes"));
+}
+
+pub fn mark(root: &Path) {
+    let source = "// DECISION: D001\nfn example() {}";
+    fs::write(root.join("src/lib.rs"), source).unwrap();
 }
 
 pub fn accepts(root: &Path) {
@@ -69,9 +59,8 @@ pub fn rejects(root: &Path, args: &[&str], diagnostic: &str) {
 
 pub fn committed() -> (TempDir, PathBuf) {
     let (temp, root) = consumer();
-    record(&root, "src/lib.rs");
-    let source = "// DECISION: D001\nfn example() {}";
-    fs::write(root.join("src/lib.rs"), source).unwrap();
+    record(&root);
+    mark(&root);
     git(&root, &["init", "-q"]);
     commit_identity(&root);
     git(&root, &["add", "."]);

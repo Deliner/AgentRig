@@ -16,7 +16,6 @@ const TRAIT_CALLS: [(&str, &str); 5] = [
 ];
 const TRAIT_MODULES: [&str; 4] = ["std::convert", "core::convert", "std::str", "core::str"];
 
-// DECISION: D171
 pub(super) fn inspect(binding: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let typed = binding.field(field!(rust "type")).is_some();
     let plain = binding
@@ -42,7 +41,6 @@ pub(super) fn inspect(binding: Node<'_>, source: Code<'_>, output: &mut Vec<Meas
         actual: 1,
     });
 }
-// DECISION: D181
 pub(super) fn trait_path(path: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(symbol) = trait_call(path, source) else {
         return;

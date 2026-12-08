@@ -1,6 +1,8 @@
 use super::catalog_run::run_command;
 use super::commands::{Configured, Runner};
 use crate::command_runner::{catalog_commands, jobs, tool_registry};
+use crate::project_memory::Catalog;
+use crate::shared::console;
 use crate::shared::project_model::{Context, Mode};
 use crate::{change_delivery, project_memory, project_setup};
 use anyhow::Result;
@@ -26,7 +28,6 @@ pub(super) fn configured_command(
         Configured::FeatureMerge => change_delivery::feature_merge(context),
         Configured::FeaturePush => change_delivery::feature_push(context),
         Configured::StateReset => change_delivery::reset_state(context),
-        // DECISION: D265
         Configured::Approve => change_delivery::approve(context, project_setup::renewal(context)?),
         Configured::ProposePin => change_delivery::propose_pin(context, &args[0]),
         Configured::Master => change_delivery::switch_mode(context, Mode::Master),
@@ -35,6 +36,8 @@ pub(super) fn configured_command(
             project_memory::resume(context)?;
             Ok(0)
         }
+        Configured::Decision => print_record(context, Catalog::Decisions, &args[0]),
+        Configured::Invariant => print_record(context, Catalog::Invariants, &args[0]),
         Configured::Commands => {
             tool_registry::list(context)?;
             Ok(0)
@@ -46,4 +49,9 @@ pub(super) fn configured_command(
             Ok(0)
         }
     }
+}
+
+fn print_record(context: &Context, catalog: Catalog, id: &str) -> Result<i32> {
+    console::stdout(project_memory::shown(context, catalog, id)?);
+    Ok(0)
 }

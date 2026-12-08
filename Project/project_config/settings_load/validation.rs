@@ -11,7 +11,6 @@ use anyhow::{Context, Result, ensure};
 use std::collections::HashSet;
 use std::{collections::BTreeMap, path::Path};
 
-// DECISION: D269
 const ANNOUNCED_LIMIT: usize = 16;
 
 fn validate_branches(git: &Git) -> Result<()> {
@@ -46,7 +45,6 @@ impl Config {
         }
         Ok(())
     }
-    // DECISION: D045
     pub(crate) fn validate_structure(&self, root: &Path) -> Result<()> {
         self.validate_project(root).context(FILE)?;
         validate_branches(&self.git).with_context(|| module("git"))?;
@@ -271,7 +269,6 @@ impl Hooks {
         Ok(())
     }
 }
-// DECISION: D269
 fn validate_announced(config: &Config) -> Result<()> {
     let mut names = Vec::new();
     for (id, command) in config.announced_commands() {
@@ -293,7 +290,6 @@ fn validate_announced(config: &Config) -> Result<()> {
     Ok(())
 }
 // DECISION: D254
-// DECISION: D268
 fn validate_writes(root: &Path, command: &Command) -> Result<()> {
     let unlisted = command.writes.is_empty();
     if unlisted {

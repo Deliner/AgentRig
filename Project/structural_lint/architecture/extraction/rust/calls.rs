@@ -1,4 +1,3 @@
-// DECISION: D125
 use super::path_syntax::compact;
 use crate::structural_lint::architecture::extraction::references::{PropagatedCall, Source};
 use grammar_names::{Syntax, field, node};

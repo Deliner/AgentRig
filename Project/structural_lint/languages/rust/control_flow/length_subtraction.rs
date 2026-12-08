@@ -4,8 +4,6 @@ use crate::structural_lint::source_reading::{Code, in_test_context, text};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-// DECISION: D155
-// DECISION: D210
 pub(super) fn inspect(binary: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let subtraction = binary
         .field(field!(rust "operator"))
