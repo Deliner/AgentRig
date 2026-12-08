@@ -12,7 +12,6 @@ use agentrig::structural_lint::clippy::Clippy;
 use agentrig::structural_lint::reporting;
 use agentrig::structural_lint::rule_evaluation::{Location, Mode};
 use anyhow::{Result, bail};
-use serde_json::Value;
 use std::{
     env,
     io::{self, Read},
@@ -86,10 +85,7 @@ fn hook(root: &Path, args: &mut Vec<String>) -> Result<i32> {
     let agent = Agent::parse(&name)?;
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
-    let result = serde_json::from_str::<Value>(&input)
-        .map_err(anyhow::Error::from)
-        .and_then(|event| agent_hooks::dispatch(root, &event, agent));
-    let output = match result {
+    let output = match agent_hooks::dispatch(root, &input, agent) {
         Ok(value) => value,
         Err(error) => Some(agent_hooks::deny(&format!(
             "Worker hook could not process this event: {error}"

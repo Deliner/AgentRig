@@ -30,6 +30,31 @@ fn after_init_the_commit_gate_takes_a_new_decision_only_in_three_sections() {
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
+// DECISION: D280
+#[test]
+fn a_changed_file_of_a_project_hook_is_not_committed_without_the_user() {
+    let (_temp, root) = installed();
+    start(&root, "hooked");
+    fs::write(root.join("check.sh"), "exit 0\n").unwrap();
+    let hooks = read(&root, ".agentrig/hooks.yaml")
+        + "project:\n- name: check\n  event: PreToolUse\n  argv: [sh, check.sh]\n";
+    fs::write(root.join(".agentrig/hooks.yaml"), hooks).unwrap();
+    git(&root, &["add", "check.sh", ".agentrig/hooks.yaml"]);
+    git(
+        &root,
+        &["commit", "-qm", "declared by the user", "--no-verify"],
+    );
+    fs::write(root.join("check.sh"), "exit 1\n").unwrap();
+    for mode in ["slave", "master"] {
+        assert_eq!(invoke(&root, &[mode]).code, Some(0));
+        let refused = committed(&root, "weakened check");
+        assert_ne!(refused.code, Some(0), "{mode}: {}", refused.output());
+        let output = refused.output();
+        assert!(output.contains("check.sh"), "{mode}: {output}");
+        assert!(output.contains("has not approved"), "{mode}: {output}");
+    }
+}
+
 // DECISION: D204
 const FROM_FEATURE: [&str; 4] = [
     "branch -f trunk HEAD",

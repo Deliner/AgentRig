@@ -61,7 +61,7 @@ fn a_blocking_route_stops_until_its_skill_is_read_in_this_context() {
     assert_eq!(answer(&edit(&root, source)).0, "allow");
     assert_eq!(answer(&edit(&root, "Project/other/module.py")).0, "allow");
     let compact = json!({"hook_event_name": "SessionStart", "source": "compact"});
-    dispatch(&root, &compact, Agent::Codex).unwrap();
+    dispatch(&root, &compact.to_string(), Agent::Codex).unwrap();
     assert_eq!(answer(&edit(&root, source)).0, "deny");
 }
 
@@ -189,7 +189,7 @@ fn each_agent_is_sent_to_the_skill_through_its_own_directory() {
             "Edit",
             json!({"file_path": "Ledger/Decisions/001.md"}),
         );
-        let first = dispatch(&root, &event, agent).unwrap().unwrap();
+        let first = dispatch(&root, &event.to_string(), agent).unwrap().unwrap();
         let (decision, message) = answer(&first);
         assert_eq!(decision, "deny", "{agent:?}");
         let skill = root.join(agent.skills()).join("norm-or-choice/SKILL.md");
@@ -199,15 +199,23 @@ fn each_agent_is_sent_to_the_skill_through_its_own_directory() {
             skill.display()
         );
         assert!(message.contains(&required), "{agent:?}: {message}");
-        let again = dispatch(&root, &event, agent).unwrap().unwrap();
+        let again = dispatch(&root, &event.to_string(), agent).unwrap().unwrap();
         assert_eq!(answer(&again).0, "deny", "{agent:?}");
         let reading = pre_tool(
             &root,
             "Bash",
             json!({"command": "just skill norm-or-choice"}),
         );
-        assert_eq!(dispatch(&root, &reading, agent).unwrap(), None, "{agent:?}");
-        assert_eq!(dispatch(&root, &event, agent).unwrap(), None, "{agent:?}");
+        assert_eq!(
+            dispatch(&root, &reading.to_string(), agent).unwrap(),
+            None,
+            "{agent:?}"
+        );
+        assert_eq!(
+            dispatch(&root, &event.to_string(), agent).unwrap(),
+            None,
+            "{agent:?}"
+        );
     }
 }
 
@@ -223,7 +231,7 @@ fn patched(files: &[&str]) -> String {
     let common = json!({"session_id": "s", "transcript_path": transcript, "cwd": root});
     let mut start = common.clone();
     start["hook_event_name"] = json!("SessionStart");
-    dispatch(&root, &start, Agent::Codex).unwrap();
+    dispatch(&root, &start.to_string(), Agent::Codex).unwrap();
     let usage = json!({"type": "event_msg", "payload": {"type": "token_count",
         "info": {"last_token_usage": {"input_tokens": 400}}}});
     fs::write(&transcript, format!("{usage}\n")).unwrap();
@@ -235,7 +243,9 @@ fn patched(files: &[&str]) -> String {
     event["hook_event_name"] = json!("PreToolUse");
     event["tool_name"] = json!("apply_patch");
     event["tool_input"] = json!({"command": format!("*** Begin Patch\n{patch}*** End Patch")});
-    let output = dispatch(&root, &event, Agent::Codex).unwrap().unwrap();
+    let output = dispatch(&root, &event.to_string(), Agent::Codex)
+        .unwrap()
+        .unwrap();
     let (decision, message) = answer(&output);
     assert_eq!(decision, "deny");
     message.replace(&root.display().to_string(), "ROOT")

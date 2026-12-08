@@ -7,6 +7,7 @@
 // DECISION: D019
 // DECISION: D047
 pub mod input;
+mod project_hooks;
 mod reassessment;
 mod recovery;
 mod reminder;
@@ -19,7 +20,7 @@ mod tools;
 mod transcript;
 
 use self::input::{paths, target, text};
-use self::responses::{Event, context};
+use self::responses::context;
 use self::shell_guard::Report;
 use self::skill_requirements::Answer;
 use self::tools::Tool;
@@ -28,6 +29,8 @@ use crate::shared::console;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation, proposal};
 use crate::shared::project_model::Agent;
 use crate::shared::project_model::Context;
+use crate::shared::project_model::HookEvent;
+use crate::shared::project_model::Mode;
 use crate::shared::project_model::RouteEvent;
 use crate::{change_delivery, project_memory};
 use anyhow::{Result, bail};
@@ -58,7 +61,8 @@ impl Reminding {
 
 // DECISION: D188
 // DECISION: D200
-pub fn dispatch(root: &Path, event: &Value, agent: Agent) -> Result<Option<Value>> {
+pub fn dispatch(root: &Path, raw: &str, agent: Agent) -> Result<Option<Value>> {
+    let event: &Value = &serde_json::from_str(raw)?;
     let invalid_event = !event.is_object();
     if invalid_event {
         bail!("expected a hook event object");
@@ -69,12 +73,18 @@ pub fn dispatch(root: &Path, event: &Value, agent: Agent) -> Result<Option<Value
     };
     configured.caller.agent = Some(agent);
     match text(event, "hook_event_name") {
-        "SessionStart" => session_start(root, event, &configured),
-        "PreToolUse" => tool_event(root, event, &configured),
+        "SessionStart" => session_start(root, Received { raw, event }, &configured),
+        "PreToolUse" => tool_event(root, Received { raw, event }, &configured),
         _ => Ok(None),
     }
 }
-fn tool_event(root: &Path, event: &Value, configured: &Context) -> Result<Option<Value>> {
+#[derive(Clone, Copy)]
+struct Received<'a> {
+    raw: &'a str,
+    event: &'a Value,
+}
+fn tool_event(root: &Path, received: Received<'_>, configured: &Context) -> Result<Option<Value>> {
+    let event = received.event;
     let tool = tools::classify(event);
     let awaited = tool
         .waits_for_compaction()
@@ -84,9 +94,9 @@ fn tool_event(root: &Path, event: &Value, configured: &Context) -> Result<Option
         return Ok(Some(refusal));
     }
     match tool {
-        Tool::Shell => shell_event(event, configured),
-        Tool::Edit => edit_event(root, event, configured),
-        Tool::Passive | Tool::Compact => Ok(None),
+        Tool::Shell => shell_event(received, configured),
+        Tool::Edit => edit_event(root, received, configured),
+        Tool::Passive | Tool::Compact => Ok(vetoed(configured, received)),
         Tool::Refused => Ok(Some(deny(&tools::refusal(event)))),
     }
 }
@@ -112,17 +122,23 @@ fn lift_compaction(event: &Value, configured: &Context) -> Option<String> {
         configured.config.paths.runtime
     ))
 }
-fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Option<Value>> {
-    let memory = root.join(&configured.config.paths.memory);
-    let full = introduced(configured);
-    let briefing = project_memory::briefing(&memory);
-    // DECISION: D269
-    let commands = tool_registry::announced(configured);
-    let mut message = format!(
-        "{briefing}\n\nResume from {state} and {work}. Compare the recorded task, VAC, checks, blockers, and next action with current Git status, diff, and recent commits before acting. State may be stale after an interruption; current contracts and Git take precedence. Missing State is a recovery task, not evidence that previous work completed.\n\n{commands}\n\n{full}",
-        state = memory.join("State.md").display(),
-        work = resumed(configured, &memory).display(),
-    );
+// DECISION: D280
+fn vetoed(configured: &Context, received: Received<'_>) -> Option<Value> {
+    let refused = project_hooks::refusal(configured, received.raw);
+    let tool = text(received.event, "tool_name");
+    refused.map(|refusal| {
+        deny(&format!(
+            "AgentRig stopped this {tool} call before it ran: {refusal}"
+        ))
+    })
+}
+fn session_start(
+    root: &Path,
+    received: Received<'_>,
+    configured: &Context,
+) -> Result<Option<Value>> {
+    let event = received.event;
+    let mut message = resumption(root, configured);
     let summarized = text(event, "source") == "compact";
     if summarized {
         message.push_str(&format!("\n\n{SUMMARIZED}"));
@@ -130,8 +146,31 @@ fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Opt
     if let Some(failure) = lift_compaction(event, configured) {
         message.push_str(&format!("\n\n{failure}"));
     }
-    // DECISION: D246
-    let mode = match crate::project_config::runtime_records::mode(configured) {
+    let mode = told_mode(configured, &mut message);
+    if let Some(failure) = tracked(event, configured, mode) {
+        message.push_str(&format!("\n\n{failure}"));
+    }
+    // DECISION: D280
+    for said in project_hooks::at_start(configured, received.raw) {
+        message.push_str(&format!("\n\n{said}"));
+    }
+    Ok(Some(context(HookEvent::SessionStart, &message)))
+}
+fn resumption(root: &Path, configured: &Context) -> String {
+    let memory = root.join(&configured.config.paths.memory);
+    let full = introduced(configured);
+    let briefing = project_memory::briefing(&memory);
+    // DECISION: D269
+    let commands = tool_registry::announced(configured);
+    format!(
+        "{briefing}\n\nResume from {state} and {work}. Compare the recorded task, VAC, checks, blockers, and next action with current Git status, diff, and recent commits before acting. State may be stale after an interruption; current contracts and Git take precedence. Missing State is a recovery task, not evidence that previous work completed.\n\n{commands}\n\n{full}",
+        state = memory.join("State.md").display(),
+        work = resumed(configured, &memory).display(),
+    )
+}
+// DECISION: D246
+fn told_mode(configured: &Context, message: &mut String) -> Option<Mode> {
+    match crate::project_config::runtime_records::mode(configured) {
         Ok(mode) => {
             message.push_str(&format!("\n\nAgentRig is in {}.", mode.described()));
             Some(mode)
@@ -140,17 +179,17 @@ fn session_start(root: &Path, event: &Value, configured: &Context) -> Result<Opt
             message.push_str(&format!("\n\n{}", mode_failure(&error)));
             None
         }
-    };
+    }
+}
+fn tracked(event: &Value, configured: &Context, mode: Option<Mode>) -> Option<String> {
     let hooks = &configured.config.hooks;
     let stateful = hooks.reminder.is_some() || !hooks.routes.is_empty();
     let started = stateful
         .then(|| reminder::start_at(event, &state_directory(configured)?, mode))
         .transpose();
-    if let Err(error) = started {
-        console::stderr(format!("session reminder state: {error}"));
-        message.push_str(&format!("\n\n{}", state_failure(configured, &error)));
-    }
-    Ok(Some(context(Event::SessionStart, &message)))
+    let error = started.err()?;
+    console::stderr(format!("session reminder state: {error}"));
+    Some(state_failure(configured, &error))
 }
 // DECISION: D242
 fn resumed(configured: &Context, memory: &Path) -> PathBuf {
@@ -163,7 +202,8 @@ fn resumed(configured: &Context, memory: &Path) -> PathBuf {
         }
     }
 }
-fn shell_event(event: &Value, configured: &Context) -> Result<Option<Value>> {
+fn shell_event(received: Received<'_>, configured: &Context) -> Result<Option<Value>> {
+    let event = received.event;
     // DECISION: D201
     let inspected = shell_guard::arguments(shell_guard::command(event))
         .and_then(|argv| shell_guard::inspect(configured, &argv));
@@ -189,9 +229,10 @@ fn shell_event(event: &Value, configured: &Context) -> Result<Option<Value>> {
         report: shell.report,
         reminding: Reminding::Suppressed,
     };
-    respond(event, configured, demand)
+    respond(received, configured, demand)
 }
-fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option<Value>> {
+fn edit_event(root: &Path, received: Received<'_>, configured: &Context) -> Result<Option<Value>> {
+    let event = received.event;
     let paths: Vec<_> = paths(event)
         .iter()
         .filter_map(|path| target(root, event, path))
@@ -204,7 +245,7 @@ fn edit_event(root: &Path, event: &Value, configured: &Context) -> Result<Option
         report: None,
         reminding: Reminding::Active,
     };
-    respond(event, configured, demand)
+    respond(received, configured, demand)
 }
 // DECISION: D213
 fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
@@ -248,14 +289,34 @@ struct Demand {
 }
 // DECISION: D047
 // DECISION: D247
-fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option<Value>> {
+fn respond(received: Received<'_>, configured: &Context, demand: Demand) -> Result<Option<Value>> {
+    let event = received.event;
+    let (mut answer, session) = consulted(event, configured, demand)?;
+    // DECISION: D280
+    let cleared = !answer.blocks(configured);
+    if let Some(refusal) = cleared.then(|| vetoed(configured, received)).flatten() {
+        return Ok(Some(refusal));
+    }
+    let unsaved = session.and_then(|session| session.save().err());
+    if let Some(error) = unsaved {
+        console::stderr(format!("complexity reminder: {error}"));
+        answer.discipline = None;
+        answer.notes.push(state_failure(configured, &error));
+    }
+    Ok(answer.output(configured, text(event, "tool_name")))
+}
+fn consulted(
+    event: &Value,
+    configured: &Context,
+    demand: Demand,
+) -> Result<(Answer, Option<reminder::Session>)> {
     let Demand {
         found,
         report,
         reminding,
     } = demand;
     let reader = skill_requirements::Reader::of(event);
-    let answer = match reminder::open(event, &state_directory(configured)?) {
+    Ok(match reminder::open(event, &state_directory(configured)?) {
         Ok(mut session) => {
             let mut answer = remind(event, configured, session.state_mut(), reminding);
             answer
@@ -267,23 +328,18 @@ fn respond(event: &Value, configured: &Context, demand: Demand) -> Result<Option
             }
             answer.found =
                 skill_requirements::pending(session.state_mut(), reader, configured, found)?;
-            if let Err(error) = session.save() {
-                console::stderr(format!("complexity reminder: {error}"));
-                answer.discipline = None;
-                answer.notes.push(state_failure(configured, &error));
-            }
-            answer
+            (answer, Some(session))
         }
         Err(error) => {
             console::stderr(format!("complexity reminder: {error}"));
-            Answer {
+            let answer = Answer {
                 discipline: None,
                 found,
                 notes: vec![state_failure(configured, &error)],
-            }
+            };
+            (answer, None)
         }
-    };
-    Ok(answer.output(configured, text(event, "tool_name")))
+    })
 }
 // DECISION: D249
 // DECISION: D251

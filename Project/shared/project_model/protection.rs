@@ -1,6 +1,5 @@
 // DECISION: D213
-use super::config::{Config, Paths};
-use super::config_names::{FILE, module};
+use super::config::{Config, FILE, Paths, module};
 use super::mode::Mode;
 use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
@@ -64,9 +63,19 @@ pub struct Protection {
     directories: Vec<PathBuf>,
     pin: Option<PathBuf>,
     lint: PathBuf,
+    absent: Vec<PathBuf>,
+}
+// DECISION: D280
+pub struct Named {
+    pub path: PathBuf,
+    pub absent: bool,
 }
 impl Protection {
-    pub fn of(config: &Config, resolve: impl Fn(&str) -> Result<PathBuf>) -> Result<Self> {
+    pub fn of(
+        config: &Config,
+        hook_files: Vec<Named>,
+        resolve: impl Fn(&str) -> Result<PathBuf>,
+    ) -> Result<Self> {
         let settings = &config.paths;
         let mut directories = vec![".git".to_owned(), records(settings), FIXED[1].to_owned()];
         directories.extend(SERVICE.map(|name| settings.service_path(name)));
@@ -80,18 +89,15 @@ impl Protection {
                 .map(|value| resolve(value))
                 .collect::<Result<Vec<_>>>()
         };
-        let kept = rooted(&kept)?;
+        let mut kept = rooted(&kept)?;
+        let absent = unwritten(&hook_files);
+        kept.extend(hook_files.into_iter().map(|file| file.path));
         let mut paths = rooted(&named)?;
         paths.extend(kept.iter().cloned());
         for value in &config.hooks.protected {
             paths.push(resolve(value).context("hooks.protected")?);
         }
-        let pin = config
-            .git
-            .pin
-            .as_deref()
-            .map(|pin| resolve(pin).context("git.pin"))
-            .transpose()?;
+        let pin = pinned(config, &resolve)?;
         paths.extend(pin.clone());
         // DECISION: D214
         let lint = resolve(&settings.lint).context("paths.lint")?;
@@ -102,6 +108,7 @@ impl Protection {
             directories: rooted(&directories)?,
             pin,
             lint,
+            absent,
         })
     }
     pub fn pin(&self) -> Option<&Path> {
@@ -127,7 +134,7 @@ impl Protection {
         };
         listed
             .iter()
-            .filter(move |path| self.closed_to_agents(path, mode))
+            .filter(move |path| self.closed_to_agents(path, mode) && !self.absent.contains(path))
             .map(|path| Closed {
                 path,
                 kind: self.kind(path),
@@ -152,6 +159,15 @@ impl Protection {
     pub fn touched(&self, path: &Path) -> bool {
         reaches(&self.paths, path)
     }
+}
+fn pinned(config: &Config, resolve: &impl Fn(&str) -> Result<PathBuf>) -> Result<Option<PathBuf>> {
+    let pin = config.git.pin.as_deref();
+    pin.map(|pin| resolve(pin).context("git.pin")).transpose()
+}
+// DECISION: D280
+fn unwritten(files: &[Named]) -> Vec<PathBuf> {
+    let absent = files.iter().filter(|file| file.absent);
+    absent.map(|file| file.path.clone()).collect()
 }
 fn reaches(protected: &[PathBuf], path: &Path) -> bool {
     protected

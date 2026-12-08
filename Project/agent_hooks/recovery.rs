@@ -1,12 +1,12 @@
 // DECISION: D045
 // DECISION: D046
 use super::input::{paths, target, text};
-use super::responses::{Event, context, deny};
+use super::responses::{context, deny};
 use super::shell_guard;
 use super::tools::{self, Tool};
 use crate::project_config::settings_load;
 use crate::shared::diagnostics;
-use crate::shared::project_model::{self, Agent, Mode};
+use crate::shared::project_model::{self, Agent, HookEvent, Mode};
 use anyhow::Result;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ pub(super) fn respond(
     let skill = diagnostics::guidance::config_skill(root, Some(agent));
     let message = message(error, &rights, skill.as_deref());
     match (text(event, "hook_event_name"), tools::classify(event)) {
-        ("SessionStart", _) => Some(context(Event::SessionStart, &message)),
+        ("SessionStart", _) => Some(context(HookEvent::SessionStart, &message)),
         ("PreToolUse", Tool::Shell) => {
             let command = shell_guard::command(event);
             let argv = shell_guard::arguments(command).unwrap_or_default();

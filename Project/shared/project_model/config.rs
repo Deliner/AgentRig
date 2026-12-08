@@ -4,11 +4,18 @@ use super::capabilities::Capabilities;
 use super::checks::Check;
 use super::flag::Flag;
 use super::git_settings::Git;
+use super::hooks::Hooks;
 use super::key::Key;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+// DECISION: D038
+pub const FILE: &str = ".agentrig/project.yaml";
+
+pub fn module(section: &str) -> String {
+    format!(".agentrig/{section}.yaml")
+}
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -169,38 +176,6 @@ pub enum Lifetime {
     #[default]
     Task,
     Shared,
-}
-#[derive(Deserialize, Serialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct Hooks {
-    #[serde(default)]
-    pub routes: Vec<Route>,
-    pub reminder: Option<String>,
-    pub discipline_skill: Option<String>,
-    // DECISION: D213
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub protected: Vec<String>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Route {
-    pub include: Vec<String>,
-    pub skill: String,
-    #[serde(default = "changes")]
-    pub events: Vec<RouteEvent>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub block: bool,
-}
-// DECISION: D047
-#[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum RouteEvent {
-    Edit,
-    Shell,
-    Check,
-}
-fn changes() -> Vec<RouteEvent> {
-    vec![RouteEvent::Edit, RouteEvent::Shell]
 }
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
