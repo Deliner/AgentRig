@@ -4,6 +4,7 @@ use crate::structural_lint::rule_identities::{Kind, Ownership, Signature};
 use crate::structural_lint::source_reading::{
     Code, attributed, derives, descendants, in_test_context, last_segment, listed, text, type_name,
 };
+use grammar_names::{Syntax, field, node};
 use std::collections::BTreeSet;
 use tree_sitter::Node;
 
@@ -29,19 +30,19 @@ pub(super) fn secret_debug(definition: Node<'_>, source: Code<'_>, output: &mut 
         return;
     }
     let Some(body) = definition
-        .child_by_field_name("body")
-        .filter(|body| body.kind() == "field_declaration_list")
+        .field(field!(rust "body"))
+        .filter(|body| body.node_name() == node!(rust "field_declaration_list"))
     else {
         return;
     };
     let owner = definition
-        .child_by_field_name("name")
+        .field(field!(rust "name"))
         .map_or("", |name| text(name, source));
     let mut cursor = body.walk();
     for field in body.named_children(&mut cursor) {
         let (Some(name), Some(declared)) = (
-            field.child_by_field_name("name"),
-            field.child_by_field_name("type"),
+            field.field(field!(rust "name")),
+            field.field(field!(rust "type")),
         ) else {
             continue;
         };
@@ -67,11 +68,11 @@ pub(super) fn unchecked_deserialize(
     let implementations: Vec<_> = nodes
         .iter()
         .copied()
-        .filter(|node| node.kind() == "impl_item")
+        .filter(|node| node.node_name() == node!(rust "impl_item"))
         .collect();
     let definitions = nodes
         .into_iter()
-        .filter(|node| node.kind() == "struct_item");
+        .filter(|node| node.node_name() == node!(rust "struct_item"));
     for definition in definitions {
         let Some(symbol) = bypass(definition, &implementations, source) else {
             continue;
@@ -88,14 +89,14 @@ fn bypass(definition: Node<'_>, implementations: &[Node<'_>], source: Code<'_>) 
     let derived = derives(definition, source, &["Deserialize"]);
     let routed = attributed(definition, source, converts) || in_test_context(definition, source);
     (derived && !routed).then_some(())?;
-    let name = text(definition.child_by_field_name("name")?, source);
+    let name = text(definition.field(field!(rust "name"))?, source);
     let owner = Owner {
         name,
-        plain: plain_fields(definition.child_by_field_name("body")?, source),
+        plain: plain_fields(definition.field(field!(rust "body"))?, source),
         source,
     };
     let manual = implementations.iter().any(|implementation| {
-        let contract = implementation.child_by_field_name("trait");
+        let contract = implementation.field(field!(rust "trait"));
         owned(*implementation, name, source)
             && contract.and_then(|path| type_name(path, source)) == Some("Deserialize")
     });
@@ -108,9 +109,12 @@ pub(super) fn open_checked_field(root: Node<'_>, source: Code<'_>, output: &mut 
     let implementations: Vec<_> = nodes
         .iter()
         .copied()
-        .filter(|node| node.kind() == "impl_item")
+        .filter(|node| node.node_name() == node!(rust "impl_item"))
         .collect();
-    for definition in nodes.iter().filter(|node| node.kind() == "struct_item") {
+    for definition in nodes
+        .iter()
+        .filter(|node| node.node_name() == node!(rust "struct_item"))
+    {
         let Some(symbol) = exposed(*definition, &implementations, source) else {
             continue;
         };
@@ -126,8 +130,8 @@ fn exposed(definition: Node<'_>, implementations: &[Node<'_>], source: Code<'_>)
     let skipped = in_test_context(definition, source);
     (!skipped).then_some(())?;
     let owner = Owner {
-        name: text(definition.child_by_field_name("name")?, source),
-        plain: visible_fields(definition.child_by_field_name("body")?, source),
+        name: text(definition.field(field!(rust "name"))?, source),
+        plain: visible_fields(definition.field(field!(rust "body"))?, source),
         source,
     };
     (!owner.plain.is_empty()).then_some(())?;
@@ -139,12 +143,14 @@ fn plain_fields(body: Node<'_>, source: Code<'_>) -> BTreeSet<String> {
     let mut position = 0;
     let mut cursor = body.walk();
     for child in body.named_children(&mut cursor) {
-        match child.kind() {
-            "attribute_item" => routed |= routes_field(child, source),
-            "visibility_modifier" | "line_comment" | "block_comment" => {}
+        match child.node_name() {
+            node!(rust "attribute_item") => routed |= routes_field(child, source),
+            node!(rust "visibility_modifier")
+            | node!(rust "line_comment")
+            | node!(rust "block_comment") => {}
             kind => {
-                let named = (kind == "field_declaration")
-                    .then(|| child.child_by_field_name("name"))
+                let named = (kind == node!(rust "field_declaration"))
+                    .then(|| child.field(field!(rust "name")))
                     .flatten();
                 let field = named.map_or_else(
                     || position.to_string(),
@@ -166,15 +172,17 @@ fn visible_fields(body: Node<'_>, source: Code<'_>) -> BTreeSet<String> {
     let mut position = 0;
     let mut cursor = body.walk();
     for child in body.named_children(&mut cursor) {
-        match child.kind() {
-            "visibility_modifier" => exposed = true,
-            "attribute_item" | "line_comment" | "block_comment" => {}
-            "field_declaration" => {
+        match child.node_name() {
+            node!(rust "visibility_modifier") => exposed = true,
+            node!(rust "attribute_item")
+            | node!(rust "line_comment")
+            | node!(rust "block_comment") => {}
+            node!(rust "field_declaration") => {
                 let mut parts = child.walk();
                 let public = child
                     .named_children(&mut parts)
-                    .any(|part| part.kind() == "visibility_modifier");
-                let name = public.then(|| child.child_by_field_name("name")).flatten();
+                    .any(|part| part.node_name() == node!(rust "visibility_modifier"));
+                let name = public.then(|| child.field(field!(rust "name"))).flatten();
                 visible.extend(name.map(|name| text(name, source).to_owned()));
             }
             _ => {
@@ -202,22 +210,22 @@ fn printable(declared: Node<'_>, source: Code<'_>) -> bool {
     plain(declared, source) || optional.is_some_and(|inner| plain(inner, source))
 }
 fn plain(declared: Node<'_>, source: Code<'_>) -> bool {
-    match declared.kind() {
-        "reference_type" => declared
-            .child_by_field_name("type")
+    match declared.node_name() {
+        node!(rust "reference_type") => declared
+            .field(field!(rust "type"))
             .is_some_and(|target| primitive(target, source, "str")),
-        "generic_type" => generic_argument(declared, source, "Vec")
+        node!(rust "generic_type") => generic_argument(declared, source, "Vec")
             .is_some_and(|element| primitive(element, source, "u8")),
         _ => last_segment(declared, source) == "String",
     }
 }
 fn generic_argument<'a>(declared: Node<'a>, source: Code<'_>, base: &str) -> Option<Node<'a>> {
-    let named = declared.kind() == "generic_type"
+    let named = declared.node_name() == node!(rust "generic_type")
         && declared
-            .child_by_field_name("type")
+            .field(field!(rust "type"))
             .is_some_and(|path| last_segment(path, source) == base);
     named.then_some(())?;
-    let arguments = declared.child_by_field_name("type_arguments")?;
+    let arguments = declared.field(field!(rust "type_arguments"))?;
     let mut cursor = arguments.walk();
     let types: Vec<_> = arguments.named_children(&mut cursor).collect();
     match types.as_slice() {
@@ -226,5 +234,5 @@ fn generic_argument<'a>(declared: Node<'a>, source: Code<'_>, base: &str) -> Opt
     }
 }
 fn primitive(node: Node<'_>, source: Code<'_>, name: &str) -> bool {
-    node.kind() == "primitive_type" && text(node, source) == name
+    node.node_name() == node!(rust "primitive_type") && text(node, source) == name
 }

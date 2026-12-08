@@ -3,6 +3,7 @@ use super::words::{split, stem};
 use crate::shared::source_parsers;
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
 use anyhow::Result;
+use grammar_names::{NodeName, Syntax, field, node};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tree_sitter::Node;
@@ -15,7 +16,10 @@ pub struct Texts {
 
 pub type Counts = BTreeMap<String, usize>;
 
-const QUALIFIED: &[&str] = &["scoped_identifier", "scoped_type_identifier"];
+const QUALIFIED: &[NodeName] = &[
+    node!(rust "scoped_identifier"),
+    node!(rust "scoped_type_identifier"),
+];
 
 pub struct Source {
     pub words: Counts,
@@ -107,9 +111,9 @@ fn file_entries(contract: &str) -> Vec<(&str, &str)> {
 }
 
 fn names_other_code(node: Node<'_>) -> bool {
-    match node.kind() {
-        "use_declaration" | "extern_crate_declaration" => true,
-        "mod_item" => node.child_by_field_name("body").is_none(),
+    match node.node_name() {
+        node!(rust "use_declaration") | node!(rust "extern_crate_declaration") => true,
+        node!(rust "mod_item") => node.field(field!(rust "body")).is_none(),
         _ => false,
     }
 }
@@ -148,18 +152,21 @@ fn summary(text: &str) -> String {
 }
 
 fn term<'a>(node: Node<'_>, code: Code<'a>) -> Option<&'a str> {
-    let kind = node.kind();
+    let kind = node.node_name();
     let raw = text(node, code);
     let identifier =
         IDENTIFIERS.contains(&kind) && !qualifier(node) && !in_test_context(node, code);
-    let literal = kind == "string_content" && !in_test_context(node, code);
-    let comment = matches!(kind, "line_comment" | "block_comment") && documentation(raw);
+    let literal = kind == node!(rust "string_content") && !in_test_context(node, code);
+    let comment = matches!(
+        kind,
+        node!(rust "line_comment") | node!(rust "block_comment")
+    ) && documentation(raw);
     (identifier || literal || comment).then_some(raw)
 }
 
 fn qualifier(node: Node<'_>) -> bool {
     node.parent().is_some_and(|parent| {
-        QUALIFIED.contains(&parent.kind()) && parent.child_by_field_name("path") == Some(node)
+        QUALIFIED.contains(&parent.node_name()) && parent.field(field!(rust "path")) == Some(node)
     })
 }
 

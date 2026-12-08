@@ -1,4 +1,5 @@
 use super::code::{Code, descendants, text};
+use grammar_names::{Syntax, node};
 use tree_sitter::Node;
 
 pub fn attributed(
@@ -8,13 +9,13 @@ pub fn attributed(
 ) -> bool {
     let mut sibling = item.prev_named_sibling();
     while let Some(node) = sibling {
-        let marker = node.kind() == "attribute_item" && marked(node, source);
+        let marker = node.node_name() == node!(rust "attribute_item") && marked(node, source);
         if marker {
             return true;
         }
         let decoration = matches!(
-            node.kind(),
-            "attribute_item" | "line_comment" | "block_comment"
+            node.node_name(),
+            node!(rust "attribute_item") | node!(rust "line_comment") | node!(rust "block_comment")
         );
         let stop = !decoration;
         if stop {
@@ -26,14 +27,15 @@ pub fn attributed(
 }
 pub fn listed(attribute_item: Node<'_>, source: Code<'_>, head: &str, wanted: &[&str]) -> bool {
     descendants(attribute_item).into_iter().any(|node| {
-        let named = node.kind() == "identifier" && text(node, source) == head;
+        let named = node.node_name() == node!(rust "identifier") && text(node, source) == head;
         named
             && node
                 .next_named_sibling()
-                .filter(|list| list.kind() == "token_tree")
+                .filter(|list| list.node_name() == node!(rust "token_tree"))
                 .is_some_and(|list| {
                     descendants(list).into_iter().any(|token| {
-                        token.kind() == "identifier" && wanted.contains(&text(token, source))
+                        token.node_name() == node!(rust "identifier")
+                            && wanted.contains(&text(token, source))
                     })
                 })
     })
@@ -45,6 +47,6 @@ pub fn derives(item: Node<'_>, source: Code<'_>, wanted: &[&str]) -> bool {
 }
 pub fn attribute_path(node: Node<'_>) -> Option<Node<'_>> {
     node.named_children(&mut node.walk())
-        .find(|child| child.kind() == "attribute")?
+        .find(|child| child.node_name() == node!(rust "attribute"))?
         .named_child(0)
 }

@@ -1,11 +1,12 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Ownership};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{Syntax, field};
 use tree_sitter::Node;
 
 // DECISION: D102
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(function) = node.child_by_field_name("function") else {
+    let Some(function) = node.field(field!(rust "function")) else {
         return;
     };
     let other = callee(function, source) != "remove_dir_all";
@@ -25,8 +26,8 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
 }
 fn callee<'a>(function: Node<'_>, source: Code<'a>) -> &'a str {
     let named = function
-        .child_by_field_name("field")
-        .or_else(|| function.child_by_field_name("name"))
+        .field(field!(rust "field"))
+        .or_else(|| function.field(field!(rust "name")))
         .unwrap_or(function);
     text(named, source)
 }

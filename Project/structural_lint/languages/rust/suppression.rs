@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, attributed, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D074
@@ -48,7 +49,7 @@ fn clippy_lint(symbol: &str) -> Option<&'static str> {
 fn allows(item: Node<'_>, source: Code<'_>, lint: &str) -> bool {
     let Some(attribute) = item
         .named_children(&mut item.walk())
-        .find(|child| child.kind() == "attribute")
+        .find(|child| child.node_name() == node!(rust "attribute"))
     else {
         return false;
     };
@@ -56,7 +57,7 @@ fn allows(item: Node<'_>, source: Code<'_>, lint: &str) -> bool {
         .named_child(0)
         .is_some_and(|name| matches!(text(name, source), "allow" | "expect"));
     let lints = attribute
-        .child_by_field_name("arguments")
+        .field(field!(rust "arguments"))
         .map_or("", |arguments| text(arguments, source));
     let listed = lints
         .trim_start_matches('(')
@@ -68,11 +69,11 @@ fn allows(item: Node<'_>, source: Code<'_>, lint: &str) -> bool {
 fn suppression<'a>(node: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     let attribute = node
         .named_children(&mut node.walk())
-        .find(|child| child.kind() == "attribute")?;
+        .find(|child| child.node_name() == node!(rust "attribute"))?;
     let name = text(attribute.named_child(0)?, source);
     let conditional = name == "cfg_attr";
     if conditional {
-        return conditional_head(attribute.child_by_field_name("arguments")?, source);
+        return conditional_head(attribute.field(field!(rust "arguments"))?, source);
     }
     SUPPRESSIONS.contains(&name).then_some(name)
 }
@@ -80,13 +81,15 @@ fn conditional_head<'a>(arguments: Node<'_>, source: Code<'a>) -> Option<&'a str
     let mut cursor = arguments.walk();
     let mut argument = false;
     for token in arguments.children(&mut cursor) {
-        let separator = token.kind() == ",";
+        let separator = token.node_name() == node!(rust ",");
         if separator {
             argument = true;
             continue;
         }
         let name = text(token, source);
-        let head = argument && token.kind() == "identifier" && SUPPRESSIONS.contains(&name);
+        let head = argument
+            && token.node_name() == node!(rust "identifier")
+            && SUPPRESSIONS.contains(&name);
         if head {
             return Some(name);
         }

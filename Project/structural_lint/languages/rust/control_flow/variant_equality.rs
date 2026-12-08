@@ -1,18 +1,20 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{Code, in_test_context, last_segment, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D156
 pub(super) fn comparison(binary: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let equality = binary
-        .child_by_field_name("operator")
+        .field(field!(rust "operator"))
         .is_some_and(|operator| matches!(text(operator, source), "==" | "!="));
-    let variant = ["left", "right"]
+    let variant = [field!(rust "left"), field!(rust "right")]
         .into_iter()
-        .filter_map(|side| binary.child_by_field_name(side))
+        .filter_map(|side| binary.field(side))
         .find(|operand| {
-            operand.kind() == "scoped_identifier" && upper_camel(last_segment(*operand, source))
+            operand.node_name() == node!(rust "scoped_identifier")
+                && upper_camel(last_segment(*operand, source))
         });
     let Some(variant) = variant.filter(|_| equality) else {
         return;
@@ -22,14 +24,14 @@ pub(super) fn comparison(binary: Node<'_>, source: Code<'_>, output: &mut Vec<Me
 // DECISION: D156
 pub(super) fn matched(invocation: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let named = invocation
-        .child_by_field_name("macro")
+        .field(field!(rust "macro"))
         .is_some_and(|path| last_segment(path, source) == "matches");
     let mut cursor = invocation.walk();
     let Some(tree) = named
         .then(|| {
             invocation
                 .named_children(&mut cursor)
-                .find(|child| child.kind() == "token_tree")
+                .find(|child| child.node_name() == node!(rust "token_tree"))
         })
         .flatten()
     else {
@@ -38,7 +40,7 @@ pub(super) fn matched(invocation: Node<'_>, source: Code<'_>, output: &mut Vec<M
     let mut tokens = tree.walk();
     let pattern = tree
         .children(&mut tokens)
-        .skip_while(|token| token.kind() != ",")
+        .skip_while(|token| token.node_name() != node!(rust ","))
         .any(|token| names_variant(token, source));
     if pattern {
         report(invocation, "matches", source, output);
@@ -57,10 +59,10 @@ fn report(node: Node<'_>, symbol: &str, source: Code<'_>, output: &mut Vec<Measu
     });
 }
 fn names_variant(token: Node<'_>, source: Code<'_>) -> bool {
-    let segment = token.kind() == "identifier"
+    let segment = token.node_name() == node!(rust "identifier")
         && token
             .prev_sibling()
-            .is_some_and(|previous| previous.kind() == "::");
+            .is_some_and(|previous| previous.node_name() == node!(rust "::"));
     if segment {
         return upper_camel(text(token, source));
     }

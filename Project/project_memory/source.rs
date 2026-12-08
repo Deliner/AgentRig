@@ -2,6 +2,7 @@
 use crate::shared::fs_with_context as fs;
 use crate::shared::parallel_map::in_parallel;
 use anyhow::{Result, ensure};
+use grammar_names::{Syntax, field, node};
 use std::{
     collections::{BTreeSet, HashMap, HashSet, hash_map::Entry},
     path::{Path, PathBuf},
@@ -75,15 +76,17 @@ pub fn parse(path: &Path, source: &str) -> Result<Option<Source>> {
 }
 impl Source {
     fn visit(&mut self, node: Node<'_>, source: &str) {
-        match node.kind() {
-            "comment" | "line_comment" => {
+        match node.node_name() {
+            node!(python "comment") | node!(rust "line_comment") => {
                 self.comments.extend(
                     source
                         .get(node.byte_range())
                         .map(|comment| comment.trim().to_owned()),
                 );
             }
-            "function_definition" | "function_item" | "function_signature_item" => {
+            node!(python "function_definition")
+            | node!(rust "function_item")
+            | node!(rust "function_signature_item") => {
                 self.function(node, source);
             }
             _ => {}
@@ -91,7 +94,7 @@ impl Source {
     }
     // DECISION: D215
     fn function(&mut self, node: Node<'_>, source: &str) {
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(name) = node.field(field!(rust python "name")) else {
             return;
         };
         let markers = preceding_markers(node, source);
@@ -153,22 +156,22 @@ fn preceding_markers(mut node: Node<'_>, source: &str) -> HashSet<String> {
             if separated {
                 break 'siblings;
             }
-            match previous.kind() {
-                "comment" | "line_comment" => {
+            match previous.node_name() {
+                node!(python "comment") | node!(rust "line_comment") => {
                     markers.extend(
                         source
                             .get(previous.byte_range())
                             .map(|comment| comment.trim().to_owned()),
                     );
                 }
-                "attribute_item" => {}
+                node!(rust "attribute_item") => {}
                 _ => break 'siblings,
             }
             node = previous;
         }
         let Some(parent) = original
             .parent()
-            .filter(|p| p.kind() == "decorated_definition")
+            .filter(|p| p.node_name() == node!(python "decorated_definition"))
         else {
             break;
         };
@@ -182,10 +185,16 @@ fn qualified_name(name: Node<'_>, source: &str) -> String {
     let mut parent = name.parent().and_then(|item| item.parent());
     while let Some(node) = parent {
         let scope = matches!(
-            node.kind(),
-            "mod_item" | "class_definition" | "function_definition" | "function_item"
+            node.node_name(),
+            node!(rust "mod_item")
+                | node!(python "class_definition")
+                | node!(python "function_definition")
+                | node!(rust "function_item")
         );
-        if let Some(name) = scope.then(|| node.child_by_field_name("name")).flatten() {
+        if let Some(name) = scope
+            .then(|| node.field(field!(rust python "name")))
+            .flatten()
+        {
             parts.extend(source.get(name.byte_range()));
         }
         parent = node.parent();

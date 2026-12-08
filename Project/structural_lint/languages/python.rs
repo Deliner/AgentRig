@@ -6,16 +6,19 @@ use super::python_override::foreign_override;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, Project, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D017
 fn method_receiver(node: Node<'_>, source: Code<'_>) -> bool {
     let parent = node.parent();
-    let decorated = parent.filter(|parent| parent.kind() == "decorated_definition");
+    let decorated =
+        parent.filter(|parent| parent.node_name() == node!(python "decorated_definition"));
     if let Some(wrapper) = decorated {
         let mut cursor = wrapper.walk();
         let static_method = wrapper.named_children(&mut cursor).any(|child| {
-            child.kind() == "decorator" && text(child, source).trim() == "@staticmethod"
+            child.node_name() == node!(python "decorator")
+                && text(child, source).trim() == "@staticmethod"
         });
         if static_method {
             return false;
@@ -24,7 +27,7 @@ fn method_receiver(node: Node<'_>, source: Code<'_>) -> bool {
     let container = decorated.unwrap_or(node).parent();
     container
         .and_then(|block| block.parent())
-        .is_some_and(|parent| parent.kind() == "class_definition")
+        .is_some_and(|parent| parent.node_name() == node!(python "class_definition"))
 }
 // DECISION: D037
 fn statement(node: Node<'_>, output: &mut Vec<Measurement>) {
@@ -32,8 +35,10 @@ fn statement(node: Node<'_>, output: &mut Vec<Measurement>) {
     let mut values = node
         .named_children(&mut cursor)
         .filter(|child| !child.is_extra());
-    let lone_string =
-        values.next().is_some_and(|value| value.kind() == "string") && values.next().is_none();
+    let lone_string = values
+        .next()
+        .is_some_and(|value| value.node_name() == node!(python "string"))
+        && values.next().is_none();
     if lone_string {
         output.push(Measurement {
             kind: Kind::Reference(Reference::Comment),
@@ -46,22 +51,22 @@ fn statement(node: Node<'_>, output: &mut Vec<Measurement>) {
 pub fn inspect(node: Node<'_>, source: Code<'_>, context: Context<'_>, analysis: &mut Analysis) {
     analysis.mixed_junctions.extend(mixed_junction(node));
     let output = &mut analysis.measurements;
-    match node.kind() {
-        "comment" => comment(node, source, output),
-        "string" => credential(node, source, output),
-        "expression_statement" => statement(node, output),
-        "except_clause" => silent_except(node, output),
-        "decorator" => disabled_test(node, source, output),
-        "import_from_statement" => wildcard_import(node, output),
-        "boolean_operator" => boolean_expression(node, output),
-        "if_statement" | "elif_clause" => {
-            let Some(test) = node.child_by_field_name("condition") else {
+    match node.node_name() {
+        node!(python "comment") => comment(node, source, output),
+        node!(python "string") => credential(node, source, output),
+        node!(python "expression_statement") => statement(node, output),
+        node!(python "except_clause") => silent_except(node, output),
+        node!(python "decorator") => disabled_test(node, source, output),
+        node!(python "import_from_statement") => wildcard_import(node, output),
+        node!(python "boolean_operator") => boolean_expression(node, output),
+        node!(python "if_statement") | node!(python "elif_clause") => {
+            let Some(test) = node.field(field!(python "condition")) else {
                 return;
             };
             condition(test, output);
         }
-        "conditional_expression" => ternary(node, output),
-        "if_clause" => {
+        node!(python "conditional_expression") => ternary(node, output),
+        node!(python "if_clause") => {
             let mut cursor = node.walk();
             let Some(test) = node
                 .named_children(&mut cursor)
@@ -71,7 +76,9 @@ pub fn inspect(node: Node<'_>, source: Code<'_>, context: Context<'_>, analysis:
             };
             condition(test, output);
         }
-        "function_definition" | "lambda" => measure(node, source, context.project, output),
+        node!(python "function_definition") | node!(python "lambda") => {
+            measure(node, source, context.project, output)
+        }
         _ => {}
     }
 }
@@ -92,9 +99,9 @@ fn disabled_test(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>
     let Some(expression) = node.named_child(0) else {
         return;
     };
-    let call = expression.kind() == "call";
+    let call = expression.node_name() == node!(python "call");
     let callee = if call {
-        expression.child_by_field_name("function")
+        expression.field(field!(python "function"))
     } else {
         Some(expression)
     };
@@ -115,7 +122,7 @@ fn wildcard_import(node: Node<'_>, output: &mut Vec<Measurement>) {
     let mut cursor = node.walk();
     let glob = node
         .named_children(&mut cursor)
-        .any(|child| child.kind() == "wildcard_import");
+        .any(|child| child.node_name() == node!(python "wildcard_import"));
     if glob {
         output.push(Measurement {
             kind: Kind::Reference(Reference::WildcardImport),
@@ -129,7 +136,7 @@ fn silent_except(node: Node<'_>, output: &mut Vec<Measurement>) {
     let mut cursor = node.walk();
     let Some(body) = node
         .named_children(&mut cursor)
-        .find(|child| child.kind() == "block")
+        .find(|child| child.node_name() == node!(python "block"))
     else {
         return;
     };
@@ -140,7 +147,7 @@ fn silent_except(node: Node<'_>, output: &mut Vec<Measurement>) {
     let Some(first) = statements.next() else {
         return;
     };
-    let silent = first.kind() == "pass_statement" && statements.next().is_none();
+    let silent = first.node_name() == node!(python "pass_statement") && statements.next().is_none();
     if silent {
         output.push(Measurement {
             kind: Kind::Reference(Reference::SilentError),
@@ -165,44 +172,56 @@ fn measure(node: Node<'_>, source: Code<'_>, project: &dyn Project, output: &mut
 }
 // DECISION: D063
 fn branch(node: Node<'_>) -> Branch {
-    match node.kind() {
-        "function_definition" | "lambda" => Branch::Boundary,
-        "if_statement" | "elif_clause" | "conditional_expression" | "match_statement" => {
-            Branch::Decision
-        }
+    match node.node_name() {
+        node!(python "function_definition") | node!(python "lambda") => Branch::Boundary,
+        node!(python "if_statement")
+        | node!(python "elif_clause")
+        | node!(python "conditional_expression")
+        | node!(python "match_statement") => Branch::Decision,
         _ => Branch::Plain,
     }
 }
 // DECISION: D062
 fn flag(parameter: Node<'_>, source: Code<'_>) -> bool {
     let annotated = parameter
-        .child_by_field_name("type")
+        .field(field!(python "type"))
         .is_some_and(|annotation| text(annotation, source).trim() == "bool");
     let defaulted = parameter
-        .child_by_field_name("value")
-        .is_some_and(|value| matches!(value.kind(), "true" | "false"));
+        .field(field!(python "value"))
+        .is_some_and(|value| {
+            matches!(
+                value.node_name(),
+                node!(python "true") | node!(python "false")
+            )
+        });
     annotated || defaulted
 }
 // DECISION: D061
 fn classify(node: Node<'_>) -> Nest {
-    match node.kind() {
-        "function_definition" | "lambda" => Nest::Boundary,
-        "if_statement" | "for_statement" | "while_statement" | "with_statement"
-        | "try_statement" | "match_statement" => Nest::Increment,
+    match node.node_name() {
+        node!(python "function_definition") | node!(python "lambda") => Nest::Boundary,
+        node!(python "if_statement")
+        | node!(python "for_statement")
+        | node!(python "while_statement")
+        | node!(python "with_statement")
+        | node!(python "try_statement")
+        | node!(python "match_statement") => Nest::Increment,
         _ => Nest::Plain,
     }
 }
 
 fn declared_parameters(node: Node<'_>) -> usize {
-    node.child_by_field_name("parameters")
+    node.field(field!(python "parameters"))
         .map(|parameters| {
             let mut cursor = parameters.walk();
             parameters
                 .named_children(&mut cursor)
                 .filter(|parameter| {
                     !matches!(
-                        parameter.kind(),
-                        "keyword_separator" | "positional_separator" | "comment"
+                        parameter.node_name(),
+                        node!(python "keyword_separator")
+                            | node!(python "positional_separator")
+                            | node!(python "comment")
                     )
                 })
                 .count()

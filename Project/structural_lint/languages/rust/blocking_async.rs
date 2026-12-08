@@ -3,11 +3,12 @@ use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{
     Code, in_async_context, in_test_context, last_segment, text,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D118
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(function) = node.child_by_field_name("function") else {
+    let Some(function) = node.field(field!(rust "function")) else {
         return;
     };
     let Some(symbol) = blocking(function, source) else {
@@ -24,25 +25,27 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     }
 }
 fn blocking<'a>(function: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    match function.kind() {
-        "field_expression" => {
-            let name = text(function.child_by_field_name("field")?, source);
+    match function.node_name() {
+        node!(rust "field_expression") => {
+            let name = text(function.field(field!(rust "field"))?, source);
             (name == "block_on").then_some(name)
         }
-        "scoped_identifier" => {
+        node!(rust "scoped_identifier") => {
             let name = last_segment(function, source);
             let threaded = function
-                .child_by_field_name("path")
+                .field(field!(rust "path"))
                 .is_some_and(|path| last_segment(path, source) == "thread");
             let sleeping = name == "sleep" && threaded;
             (name == "block_on" || sleeping).then_some(name)
         }
-        "identifier" => {
+        node!(rust "identifier") => {
             let name = text(function, source);
             let sleeping = name == "sleep" && imports_thread_sleep(function, source);
             (name == "block_on" || sleeping).then_some(name)
         }
-        "generic_function" => blocking(function.child_by_field_name("function")?, source),
+        node!(rust "generic_function") => {
+            blocking(function.field(field!(rust "function"))?, source)
+        }
         _ => None,
     }
 }
@@ -53,8 +56,9 @@ fn imports_thread_sleep(node: Node<'_>, source: Code<'_>) -> bool {
     }
     let mut pending = vec![(root, false)];
     while let Some((current, imported)) = pending.pop() {
-        let inside = imported || current.kind() == "use_declaration";
-        let named = current.kind() == "identifier" && text(current, source) == "sleep";
+        let inside = imported || current.node_name() == node!(rust "use_declaration");
+        let named =
+            current.node_name() == node!(rust "identifier") && text(current, source) == "sleep";
         let found = inside && named && from_thread(current, source);
         if found {
             return true;
@@ -70,11 +74,11 @@ fn imports_thread_sleep(node: Node<'_>, source: Code<'_>) -> bool {
 }
 fn from_thread(name: Node<'_>, source: Code<'_>) -> bool {
     let parent = name.parent();
-    let prefix = parent.and_then(|parent| match parent.kind() {
-        "scoped_identifier" => parent.child_by_field_name("path"),
-        "use_list" => parent
+    let prefix = parent.and_then(|parent| match parent.node_name() {
+        node!(rust "scoped_identifier") => parent.field(field!(rust "path")),
+        node!(rust "use_list") => parent
             .parent()
-            .and_then(|list| list.child_by_field_name("path")),
+            .and_then(|list| list.field(field!(rust "path"))),
         _ => None,
     });
     prefix.is_some_and(|path| path != name && last_segment(path, source) == "thread")

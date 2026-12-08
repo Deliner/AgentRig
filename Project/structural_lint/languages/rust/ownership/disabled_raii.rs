@@ -1,10 +1,11 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Ownership};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 // DECISION: D092
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(function) = node.child_by_field_name("function") else {
+    let Some(function) = node.field(field!(rust "function")) else {
         return;
     };
     let Some(symbol) = raii_marker(function, source) else {
@@ -22,13 +23,13 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     });
 }
 fn raii_marker<'a>(function: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    if let Some(field) = function.child_by_field_name("field") {
-        let method = field.kind() == "field_identifier";
+    if let Some(field) = function.field(field!(rust "field")) {
+        let method = field.node_name() == node!(rust "field_identifier");
         let name = text(field, source);
         let consumes = method && matches!(name, "keep" | "into_path");
         return consumes.then_some(name);
     }
-    let unscoped = function.kind() != "scoped_identifier";
+    let unscoped = function.node_name() != node!(rust "scoped_identifier");
     if unscoped {
         return None;
     }

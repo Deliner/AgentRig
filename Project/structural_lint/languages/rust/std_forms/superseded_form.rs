@@ -2,14 +2,17 @@ use super::call_syntax::{method, sole_argument};
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, text};
+use grammar_names::{Syntax, field, node};
 use std::iter::successors;
 use tree_sitter::Node;
 
 // DECISION: D177
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let form = match node.kind() {
-        "call_expression" => trimmed(node, source).or_else(|| filled(node, source)),
-        "type_identifier" => (text(node, source) == "Infallible").then_some("Infallible -> !"),
+    let form = match node.node_name() {
+        node!(rust "call_expression") => trimmed(node, source).or_else(|| filled(node, source)),
+        node!(rust "type_identifier") => {
+            (text(node, source) == "Infallible").then_some("Infallible -> !")
+        }
         _ => None,
     };
     let Some(form) = form else {
@@ -32,40 +35,40 @@ fn trimmed(call: Node<'_>, source: Code<'_>) -> Option<&'static str> {
         "strip_suffix" => "strip_suffix(p).unwrap_or(x) -> trim_suffix(p)",
         _ => return None,
     };
-    let borrowed = argument.kind() == "reference_expression";
+    let borrowed = argument.node_name() == node!(rust "reference_expression");
     let operand = borrowed
-        .then(|| argument.child_by_field_name("value"))
+        .then(|| argument.field(field!(rust "value")))
         .flatten()
         .unwrap_or(argument);
     let same = text(operand, source) == text(receiver, source);
     same.then_some(form)
 }
 fn filled(call: Node<'_>, source: Code<'_>) -> Option<&'static str> {
-    let function = call.child_by_field_name("function")?;
-    let turbofish = function.kind() == "generic_function";
+    let function = call.field(field!(rust "function"))?;
+    let turbofish = function.node_name() == node!(rust "generic_function");
     let (access, target) = if turbofish {
-        let arguments = function.child_by_field_name("type_arguments")?;
+        let arguments = function.field(field!(rust "type_arguments"))?;
         (
-            function.child_by_field_name("function")?,
+            function.field(field!(rust "function"))?,
             arguments.named_child(0)?,
         )
     } else {
         let bound = call
             .parent()
-            .filter(|parent| parent.kind() == "let_declaration")
-            .and_then(|binding| binding.child_by_field_name("type"));
+            .filter(|parent| parent.node_name() == node!(rust "let_declaration"))
+            .and_then(|binding| binding.field(field!(rust "type")));
         (function, bound.or_else(|| returned(call))?)
     };
     let collected = access
-        .child_by_field_name("field")
+        .field(field!(rust "field"))
         .map(|field| text(field, source));
-    let vector = target.kind() == "generic_type"
+    let vector = target.node_name() == node!(rust "generic_type")
         && target
-            .child_by_field_name("type")
+            .field(field!(rust "type"))
             .is_some_and(|name| text(name, source).rsplit("::").next() == Some("Vec"));
     let into_vector = collected == Some("collect") && vector;
     let mapped = into_vector
-        .then(|| access.child_by_field_name("value"))
+        .then(|| access.field(field!(rust "value")))
         .flatten()?;
     let (name, range) = method(mapped, source)?;
     let indexed = name == "map" && sole_argument(mapped).is_some() && from_zero(range, source);
@@ -74,33 +77,39 @@ fn filled(call: Node<'_>, source: Code<'_>) -> Option<&'static str> {
 // DECISION: D178
 fn returned(call: Node<'_>) -> Option<Node<'_>> {
     let parent = call.parent()?;
-    let owner = match parent.kind() {
-        "return_expression" => {
+    let owner = match parent.node_name() {
+        node!(rust "return_expression") => {
             successors(parent.parent(), Node::parent).find(|node| callable(*node))
         }
-        "block" => parent
+        node!(rust "block") => parent
             .parent()
-            .filter(|owner| callable(*owner) && owner.child_by_field_name("body") == Some(parent)),
+            .filter(|owner| callable(*owner) && owner.field(field!(rust "body")) == Some(parent)),
         _ => None,
     };
-    owner?.child_by_field_name("return_type")
+    owner?.field(field!(rust "return_type"))
 }
 fn callable(node: Node<'_>) -> bool {
-    matches!(node.kind(), "function_item" | "closure_expression")
+    matches!(
+        node.node_name(),
+        node!(rust "function_item") | node!(rust "closure_expression")
+    )
 }
 fn from_zero(parenthesized: Node<'_>, source: Code<'_>) -> bool {
     let Some(range) = parenthesized
         .named_child(0)
-        .filter(|_| parenthesized.kind() == "parenthesized_expression")
-        .filter(|inner| inner.kind() == "range_expression" && inner.named_child_count() == 2)
+        .filter(|_| parenthesized.node_name() == node!(rust "parenthesized_expression"))
+        .filter(|inner| {
+            inner.node_name() == node!(rust "range_expression") && inner.named_child_count() == 2
+        })
     else {
         return false;
     };
     let exclusive = range
         .child(1)
-        .is_some_and(|operator| operator.kind() == "..");
+        .is_some_and(|operator| operator.node_name() == node!(rust ".."));
     let zero = range.named_child(0).is_some_and(|start| {
-        start.kind() == "integer_literal" && matches!(text(start, source), "0" | "0usize")
+        start.node_name() == node!(rust "integer_literal")
+            && matches!(text(start, source), "0" | "0usize")
     });
     exclusive && zero
 }

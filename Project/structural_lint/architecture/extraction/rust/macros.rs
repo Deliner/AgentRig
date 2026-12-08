@@ -3,10 +3,11 @@ use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
     RustItem, RustMacro, Source, Target,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
-    if let Some(name) = node.child_by_field_name("macro") {
+    if let Some(name) = node.field(field!(rust "macro")) {
         let path = compact(source.text(name));
         let source_inclusion =
             matches!(path.as_str(), "include" | "std::include" | "core::include");
@@ -31,13 +32,13 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
                 scope: scope(source, node),
                 literal: node
                     .named_children(&mut node.walk())
-                    .find(|child| child.kind() == "token_tree")
+                    .find(|child| child.node_name() == node!(rust "token_tree"))
                     .and_then(|tokens| literal(source, tokens)),
             }),
         );
     }
     for child in node.named_children(&mut node.walk()) {
-        let tokens = child.kind() == "token_tree";
+        let tokens = child.node_name() == node!(rust "token_tree");
         if tokens {
             inspect_tokens(source, child);
         }
@@ -48,7 +49,7 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
 fn item_position(node: Node<'_>) -> bool {
     let statement = node
         .parent()
-        .filter(|parent| parent.kind() == "expression_statement");
+        .filter(|parent| parent.node_name() == node!(rust "expression_statement"));
     module_item(statement.unwrap_or(node))
 }
 
@@ -56,7 +57,7 @@ fn item_position(node: Node<'_>) -> bool {
 fn include(source: &mut Source<'_>, node: Node<'_>) {
     let tokens = node
         .named_children(&mut node.walk())
-        .find(|child| child.kind() == "token_tree");
+        .find(|child| child.node_name() == node!(rust "token_tree"));
     let scope = scope(source, node);
     if let Some(file) = tokens.and_then(|tokens| literal(source, tokens)) {
         source.record(node, Target::RustInclude { file, scope });
@@ -83,7 +84,7 @@ fn build_output(tokens: &str) -> bool {
 
 // DECISION: D136
 pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
-    if let Some(name) = node.child_by_field_name("name") {
+    if let Some(name) = node.field(field!(rust "name")) {
         let item = RustItem {
             name: compact(source.text(name)),
             scope: scope(source, node),
@@ -91,7 +92,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
         source.output.rust_macros.push(item);
     }
     for rule in node.named_children(&mut node.walk()) {
-        if let Some(body) = rule.child_by_field_name("right") {
+        if let Some(body) = rule.field(field!(rust "right")) {
             inspect_tokens(source, body);
         }
     }
@@ -100,11 +101,11 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
 fn lexical_import(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
     let mut parent = node.parent();
     while let Some(block) = parent {
-        let lexical = block.kind() == "block";
+        let lexical = block.node_name() == node!(rust "block");
         if lexical {
             for child in block.named_children(&mut block.walk()) {
-                let matching_import =
-                    child.kind() == "use_declaration" && names_import(source, child, name);
+                let matching_import = child.node_name() == node!(rust "use_declaration")
+                    && names_import(source, child, name);
                 if matching_import {
                     return true;
                 }
@@ -116,12 +117,16 @@ fn lexical_import(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
 }
 
 fn identifier(node: Node<'_>) -> bool {
-    matches!(node.kind(), "identifier" | "crate" | "self" | "super")
+    matches!(
+        node.node_name(),
+        node!(rust "identifier") | node!(rust "crate") | node!(rust "self") | node!(rust "super")
+    )
 }
 
 // DECISION: D136
 fn path_start(source: &Source<'_>, node: Node<'_>) -> bool {
-    let crate_variable = node.kind() == "metavariable" && source.text(node) == "$crate";
+    let crate_variable =
+        node.node_name() == node!(rust "metavariable") && source.text(node) == "$crate";
     identifier(node) || crate_variable
 }
 
@@ -134,21 +139,26 @@ fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
     while let Some(node) = children.get(index).copied() {
         // DECISION: D125
         super::calls::token(source, &children, index);
-        let declaration = matches!(node.kind(), "use" | "mod");
+        let declaration = matches!(node.node_name(), node!(rust "use") | node!(rust "mod"));
         if declaration {
             source.unsupported(
                 node,
                 "declarations inside macro arguments require expansion and lexical analysis",
             );
         }
-        let nested = matches!(node.kind(), "token_tree" | "token_repetition");
+        let nested = matches!(
+            node.node_name(),
+            node!(rust "token_tree") | node!(rust "token_repetition")
+        );
         if nested {
             inspect_tokens(source, node);
         }
         let starts_path = path_start(source, node);
         if starts_path {
             let TokenPath { path, next } = token_path(source, &children, index);
-            let macro_call = children.get(next).is_some_and(|node| node.kind() == "!");
+            let macro_call = children
+                .get(next)
+                .is_some_and(|node| node.node_name() == node!(rust "!"));
             let arguments = macro_call.then(|| children.get(next + 1).copied().unwrap_or(node));
             record(source, node, path, arguments);
             index = next;
@@ -166,7 +176,7 @@ fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPat
     let mut path = compact(source.text(nodes[start])).replace("$crate", "crate");
     let mut index = start + 1;
     while let Some(pair) = nodes.get(index..index + 2) {
-        let continuation = pair[0].kind() == "::" && identifier(pair[1]);
+        let continuation = pair[0].node_name() == node!(rust "::") && identifier(pair[1]);
         let finished = !continuation;
         if finished {
             break;

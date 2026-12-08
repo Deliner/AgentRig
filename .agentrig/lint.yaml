@@ -1162,7 +1162,10 @@ rules:
       - core
       - fs2
       - globset
+      - grammar_names
       - libc
+      - name_macros
+      - proc_macro
       - serde
       - serde_json
       - serde_path_to_error
@@ -1188,6 +1191,8 @@ rules:
     - Project/cli_dispatch/main.rs
     - Project/cli_dispatch/standalone_lint.rs
     - Project/shared/testing/examples/measure.rs
+    - Project/shared/source_parsers/grammar_names/lib.rs
+    - Project/shared/source_parsers/grammar_names/macros/lib.rs
     python_root: .
     disallowed:
     - {path: std::fs, reason: filesystem errors must name the action and the path, replacement: crate::shared::fs_with_context, allow: [Project/shared/fs_with_context/**, '**/tests/**'], methods: [canonicalize, read_dir, metadata, symlink_metadata, read_link, try_exists]}

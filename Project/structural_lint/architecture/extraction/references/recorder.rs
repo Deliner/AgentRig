@@ -1,5 +1,6 @@
 use super::reference::{Reference, References, Target};
 use crate::structural_lint::{architecture::contract_rules::Issue, source_reading};
+use grammar_names::{Syntax, field, node};
 use std::path::Path;
 use tree_sitter::Node;
 
@@ -13,7 +14,7 @@ impl Source<'_> {
     pub fn loader_reference(&mut self, node: Node<'_>) {
         let indirect = !node
             .parent()
-            .is_some_and(|parent| parent.child_by_field_name("function") == Some(node));
+            .is_some_and(|parent| parent.field(field!(rust python "function")) == Some(node));
         if indirect {
             self.unsupported(
                 node,
@@ -53,12 +54,13 @@ impl Source<'_> {
         let text = self.text(node);
         let interpolation = node
             .named_children(&mut node.walk())
-            .any(|child| matches!(child.kind(), "interpolation" | "template_substitution"));
-        let static_literal = node.kind() == "string" && !interpolation && !text.contains('\\');
+            .any(|child| matches!(child.node_name(), node!(python "interpolation")));
+        let static_literal =
+            node.node_name() == node!(python "string") && !interpolation && !text.contains('\\');
         if static_literal {
             Some(
                 node.named_children(&mut node.walk())
-                    .filter(|child| matches!(child.kind(), "string_fragment" | "string_content"))
+                    .filter(|child| child.node_name() == node!(python "string_content"))
                     .map(|child| self.text(child))
                     .collect(),
             )

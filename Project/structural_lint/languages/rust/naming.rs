@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, in_test_context, last_segment, text};
+use grammar_names::{Syntax, field, node};
 use std::collections::BTreeSet;
 use tree_sitter::Node;
 
@@ -17,17 +18,17 @@ const FORMATTERS: &[&str] = &[
 ];
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    match node.kind() {
-        "macro_invocation" => positional_format(node, source, output),
-        "struct_expression" => crossed_field(node, source, output),
-        "call_expression" => parallel_index(node, source, output),
+    match node.node_name() {
+        node!(rust "macro_invocation") => positional_format(node, source, output),
+        node!(rust "struct_expression") => crossed_field(node, source, output),
+        node!(rust "call_expression") => parallel_index(node, source, output),
         _ => {}
     }
 }
 // DECISION: D156
 fn positional_format(invocation: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(name) = invocation
-        .child_by_field_name("macro")
+        .field(field!(rust "macro"))
         .map(|path| last_segment(path, source))
         .filter(|name| FORMATTERS.contains(name))
     else {
@@ -36,14 +37,17 @@ fn positional_format(invocation: Node<'_>, source: Code<'_>, output: &mut Vec<Me
     let mut cursor = invocation.walk();
     let Some(tree) = invocation
         .named_children(&mut cursor)
-        .find(|child| child.kind() == "token_tree")
+        .find(|child| child.node_name() == node!(rust "token_tree"))
     else {
         return;
     };
     let mut tokens = tree.walk();
-    let template = tree
-        .named_children(&mut tokens)
-        .find(|token| matches!(token.kind(), "string_literal" | "raw_string_literal"));
+    let template = tree.named_children(&mut tokens).find(|token| {
+        matches!(
+            token.node_name(),
+            node!(rust "string_literal") | node!(rust "raw_string_literal")
+        )
+    });
     let positional = template.map_or(0, |template| positional(text(template, source)));
     let allowed = positional < 2 || in_test_context(invocation, source);
     if allowed {
@@ -76,7 +80,7 @@ fn positional(template: &str) -> usize {
 }
 // DECISION: D156
 fn crossed_field(literal: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(body) = literal.child_by_field_name("body") else {
+    let Some(body) = literal.field(field!(rust "body")) else {
         return;
     };
     let mut cursor = body.walk();
@@ -87,8 +91,8 @@ fn crossed_field(literal: Node<'_>, source: Code<'_>, output: &mut Vec<Measureme
         .collect();
     let crossed = initializers.iter().find(|initializer| {
         let value = initializer
-            .child_by_field_name("value")
-            .filter(|value| value.kind() == "identifier")
+            .field(field!(rust "value"))
+            .filter(|value| value.node_name() == node!(rust "identifier"))
             .map(|value| text(value, source));
         let own = field(**initializer, source);
         value.is_some_and(|value| Some(value) != own && fields.contains(value))
@@ -108,13 +112,13 @@ fn crossed_field(literal: Node<'_>, source: Code<'_>, output: &mut Vec<Measureme
     });
 }
 fn field<'a>(initializer: Node<'_>, source: Code<'a>) -> Option<&'a str> {
-    let name = match initializer.kind() {
-        "field_initializer" => initializer.child_by_field_name("field"),
-        "shorthand_field_initializer" => {
+    let name = match initializer.node_name() {
+        node!(rust "field_initializer") => initializer.field(field!(rust "field")),
+        node!(rust "shorthand_field_initializer") => {
             let mut cursor = initializer.walk();
             initializer
                 .named_children(&mut cursor)
-                .find(|child| child.kind() == "identifier")
+                .find(|child| child.node_name() == node!(rust "identifier"))
         }
         _ => None,
     };
@@ -130,12 +134,12 @@ fn parallel_index(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement
     while let Some(next) = top.parent().and_then(chained) {
         let mut cursor = next.walk();
         let closures: Vec<Node<'_>> = next
-            .child_by_field_name("arguments")
+            .field(field!(rust "arguments"))
             .map(|arguments| arguments.named_children(&mut cursor).collect())
             .unwrap_or_default();
         for closure in closures {
-            let body: Vec<Node<'_>> = closure.child_by_field_name("body").into_iter().collect();
-            let parameters = closure.child_by_field_name("parameters");
+            let body: Vec<Node<'_>> = closure.field(field!(rust "body")).into_iter().collect();
+            let parameters = closure.field(field!(rust "parameters"));
             parameters.inspect(|parameters| track(*parameters, &body, source, &mut indices));
         }
         top = next;
@@ -168,26 +172,27 @@ fn receiver<'t>(
     methods: &[&str],
     arity: usize,
 ) -> Option<Node<'t>> {
-    let function = call.child_by_field_name("function").filter(|function| {
-        call.kind() == "call_expression" && function.kind() == "field_expression"
+    let function = call.field(field!(rust "function")).filter(|function| {
+        call.node_name() == node!(rust "call_expression")
+            && function.node_name() == node!(rust "field_expression")
     })?;
     let named = function
-        .child_by_field_name("field")
+        .field(field!(rust "field"))
         .is_some_and(|field| methods.contains(&text(field, source)));
     let counted = call
-        .child_by_field_name("arguments")
+        .field(field!(rust "arguments"))
         .is_some_and(|arguments| arguments.named_child_count() == arity);
     let matching = named && counted;
     matching
-        .then(|| function.child_by_field_name("value"))
+        .then(|| function.field(field!(rust "value")))
         .flatten()
 }
 fn chained(parent: Node<'_>) -> Option<Node<'_>> {
-    match parent.kind() {
-        "try_expression" => Some(parent),
-        "field_expression" => parent
+    match parent.node_name() {
+        node!(rust "try_expression") => Some(parent),
+        node!(rust "field_expression") => parent
             .parent()
-            .filter(|call| call.kind() == "call_expression"),
+            .filter(|call| call.node_name() == node!(rust "call_expression")),
         _ => None,
     }
 }
@@ -195,18 +200,18 @@ fn bound<'t>(top: Node<'t>, source: Code<'_>, indices: &mut Vec<Node<'t>>) {
     let Some(binding) = top.parent() else {
         return;
     };
-    let scope: Vec<Node<'t>> = match binding.kind() {
-        "let_declaration" => {
+    let scope: Vec<Node<'t>> = match binding.node_name() {
+        node!(rust "let_declaration") => {
             std::iter::successors(binding.next_named_sibling(), Node::next_named_sibling).collect()
         }
-        "let_condition" => std::iter::successors(binding.parent(), Node::parent)
-            .find(|owner| owner.kind() != "let_chain")
-            .and_then(|owner| owner.child_by_field_name("consequence"))
+        node!(rust "let_condition") => std::iter::successors(binding.parent(), Node::parent)
+            .find(|owner| owner.node_name() != node!(rust "let_chain"))
+            .and_then(|owner| owner.field(field!(rust "consequence")))
             .into_iter()
             .collect(),
         _ => Vec::new(),
     };
-    let pattern = binding.child_by_field_name("pattern");
+    let pattern = binding.field(field!(rust "pattern"));
     pattern.inspect(|pattern| track(*pattern, &scope, source, indices));
 }
 fn track<'t>(pattern: Node<'_>, scope: &[Node<'t>], source: Code<'_>, indices: &mut Vec<Node<'t>>) {
@@ -219,9 +224,9 @@ fn track<'t>(pattern: Node<'_>, scope: &[Node<'t>], source: Code<'_>, indices: &
 fn named<'a>(pattern: Node<'_>, source: Code<'a>, names: &mut BTreeSet<&'a str>) {
     let typed = pattern
         .parent()
-        .and_then(|parent| parent.child_by_field_name("type"))
+        .and_then(|parent| parent.field(field!(rust "type")))
         .is_some_and(|annotation| annotation == pattern);
-    let binding = pattern.kind() == "identifier" && !typed;
+    let binding = pattern.node_name() == node!(rust "identifier") && !typed;
     if binding {
         names.insert(text(pattern, source));
     }
@@ -231,7 +236,7 @@ fn named<'a>(pattern: Node<'_>, source: Code<'a>, names: &mut BTreeSet<&'a str>)
     }
 }
 fn used<'t>(node: Node<'t>, names: &BTreeSet<&str>, source: Code<'_>, indices: &mut Vec<Node<'t>>) {
-    let named = node.kind() == "identifier" && names.contains(text(node, source));
+    let named = node.node_name() == node!(rust "identifier") && names.contains(text(node, source));
     if named {
         indices.push(node);
     }
@@ -242,12 +247,12 @@ fn used<'t>(node: Node<'t>, names: &BTreeSet<&str>, source: Code<'_>, indices: &
 }
 fn indexed<'t>(index: Node<'t>, source: Code<'_>) -> Option<Node<'t>> {
     let parent = index.parent()?;
-    match parent.kind() {
-        "index_expression" => {
+    match parent.node_name() {
+        node!(rust "index_expression") => {
             let position = parent.named_child(1).is_some_and(|child| child == index);
             position.then(|| parent.named_child(0)).flatten()
         }
-        "arguments" => receiver(parent.parent()?, source, &["get", "get_mut"], 1),
+        node!(rust "arguments") => receiver(parent.parent()?, source, &["get", "get_mut"], 1),
         _ => None,
     }
 }

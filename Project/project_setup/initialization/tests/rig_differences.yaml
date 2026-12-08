@@ -105,6 +105,16 @@
   at:
   - [.agentrig, lint.yaml, exclude, Project/shared/source_parsers/tree-sitter-rust]
   - [.agentrig, lint.yaml, exclude, 'Project/shared/source_parsers/tree-sitter-rust/**']
+- reason: >-
+    The rig checks its grammar node and field names at compile time through two crates of its own, which no other
+    project carries.
+  at:
+  - [.agentrig, lint.yaml, rules, architecture, architecture, external, rust, name_macros]
+  - [.agentrig, lint.yaml, rules, architecture, architecture, external, rust, proc_macro]
+  - [.agentrig, lint.yaml, rules, architecture, architecture, rust_roots,
+     Project/shared/source_parsers/grammar_names/lib.rs]
+  - [.agentrig, lint.yaml, rules, architecture, architecture, rust_roots,
+     Project/shared/source_parsers/grammar_names/macros/lib.rs]
 - reason: The rig carries the portable Rust example crate that delivery tests initialize, and its own layering rules.
   at:
   - [.agentrig, lint.yaml, rules, architecture, architecture, rust_roots,

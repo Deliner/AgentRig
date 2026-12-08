@@ -9,6 +9,7 @@ dependencies = [
  "anyhow",
  "fs2",
  "globset",
+ "grammar-names",
  "libc",
  "serde",
  "serde_json",
@@ -185,6 +186,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "grammar-names"
+version = "0.3.0"
+dependencies = [
+ "name-macros",
+ "tree-sitter",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -256,6 +265,16 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
+
+[[package]]
+name = "name-macros"
+version = "0.3.0"
+dependencies = [
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+]
 
 [[package]]
 name = "once_cell"

@@ -1,32 +1,33 @@
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{NodeName, Syntax, field, node};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
-pub(super) const IDENTIFIERS: &[&str] = &[
-    "identifier",
-    "type_identifier",
-    "field_identifier",
-    "shorthand_field_identifier",
+pub(super) const IDENTIFIERS: &[NodeName] = &[
+    node!(rust "identifier"),
+    node!(rust "type_identifier"),
+    node!(rust "field_identifier"),
+    node!(rust "shorthand_field_identifier"),
 ];
 
-const ITEMS: &[&str] = &[
-    "function_item",
-    "struct_item",
-    "enum_item",
-    "union_item",
-    "trait_item",
-    "impl_item",
-    "type_item",
-    "const_item",
-    "static_item",
-    "macro_definition",
+const ITEMS: &[NodeName] = &[
+    node!(rust "function_item"),
+    node!(rust "struct_item"),
+    node!(rust "enum_item"),
+    node!(rust "union_item"),
+    node!(rust "trait_item"),
+    node!(rust "impl_item"),
+    node!(rust "type_item"),
+    node!(rust "const_item"),
+    node!(rust "static_item"),
+    node!(rust "macro_definition"),
 ];
 
 pub fn count(root: Node<'_>, code: Code<'_>) -> usize {
     let mut cursor = root.walk();
     let items: Vec<(String, BTreeSet<String>)> = root
         .named_children(&mut cursor)
-        .filter(|node| ITEMS.contains(&node.kind()))
+        .filter(|node| ITEMS.contains(&node.node_name()))
         .filter_map(|node| item(node, code))
         .collect();
     let mut named: BTreeMap<&str, usize> = BTreeMap::new();
@@ -47,11 +48,11 @@ pub fn count(root: Node<'_>, code: Code<'_>) -> usize {
 }
 
 fn item(node: Node<'_>, code: Code<'_>) -> Option<(String, BTreeSet<String>)> {
-    let implementation = node.kind() == "impl_item";
+    let implementation = node.node_name() == node!(rust "impl_item");
     let named = if implementation {
-        node.child_by_field_name("type").and_then(type_name)
+        node.field(field!(rust "type")).and_then(type_name)
     } else {
-        node.child_by_field_name("name")
+        node.field(field!(rust "name"))
     }?;
     let test = in_test_context(named, code);
     if test {
@@ -60,7 +61,7 @@ fn item(node: Node<'_>, code: Code<'_>) -> Option<(String, BTreeSet<String>)> {
     let mut references = BTreeSet::new();
     let mut pending = vec![node];
     while let Some(current) = pending.pop() {
-        let identifier = IDENTIFIERS.contains(&current.kind());
+        let identifier = IDENTIFIERS.contains(&current.node_name());
         if identifier {
             references.insert(text(current, code).to_owned());
         }
@@ -73,7 +74,7 @@ fn item(node: Node<'_>, code: Code<'_>) -> Option<(String, BTreeSet<String>)> {
 fn type_name(node: Node<'_>) -> Option<Node<'_>> {
     let mut pending = vec![node];
     while let Some(current) = pending.pop() {
-        let type_identifier = current.kind() == "type_identifier";
+        let type_identifier = current.node_name() == node!(rust "type_identifier");
         if type_identifier {
             return Some(current);
         }

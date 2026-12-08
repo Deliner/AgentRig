@@ -3,6 +3,7 @@ use crate::structural_lint::rule_identities::{Kind, Signature};
 use crate::structural_lint::source_reading::{
     Code, descendants, in_test_context, plain_name, text, type_name,
 };
+use grammar_names::{Syntax, field, node};
 use std::collections::BTreeSet;
 use tree_sitter::Node;
 
@@ -50,12 +51,12 @@ pub(super) fn inspect<'a>(root: Node<'a>, source: Code<'a>, output: &mut Vec<Mea
     }
 }
 fn implementation<'a>(node: Node<'a>, source: Code<'a>) -> Option<Implementation<'a>> {
-    (node.kind() == "impl_item").then_some(())?;
+    (node.node_name() == node!(rust "impl_item")).then_some(())?;
     Some(Implementation {
         node,
-        owner: type_name(node.child_by_field_name("type")?, source)?,
+        owner: type_name(node.field(field!(rust "type"))?, source)?,
         contract: node
-            .child_by_field_name("trait")
+            .field(field!(rust "trait"))
             .and_then(|contract| plain_name(contract, source)),
     })
 }
@@ -115,7 +116,7 @@ impl<'a> Owner<'_, 'a> {
             .filter(|node| receiver(*node, self.source));
         for receiver in receivers {
             let access = field_access(receiver)?;
-            let name = text(access.child_by_field_name("field")?, self.source);
+            let name = text(access.field(field!(rust "field"))?, self.source);
             let method = called(access);
             let reached = if method {
                 self.call(name, visited)?
@@ -144,45 +145,47 @@ impl<'a> Owner<'_, 'a> {
     }
 }
 fn method_body<'a>(implementation: Node<'a>, name: &str, source: Code<'_>) -> Option<Node<'a>> {
-    let body = implementation.child_by_field_name("body")?;
+    let body = implementation.field(field!(rust "body"))?;
     let mut cursor = body.walk();
     let method = body.named_children(&mut cursor).find(|item| {
         let named = item
-            .child_by_field_name("name")
+            .field(field!(rust "name"))
             .is_some_and(|identifier| text(identifier, source) == name);
-        item.kind() == "function_item" && named
+        item.node_name() == node!(rust "function_item") && named
     })?;
-    method.child_by_field_name("body")
+    method.field(field!(rust "body"))
 }
 fn receiver(node: Node<'_>, source: Code<'_>) -> bool {
-    let named_self = node.kind() == "identifier" && text(node, source) == "self";
-    node.kind() == "self" || named_self
+    let named_self = node.node_name() == node!(rust "identifier") && text(node, source) == "self";
+    node.node_name() == node!(rust "self") || named_self
 }
 fn field_access(receiver: Node<'_>) -> Option<Node<'_>> {
     receiver.parent().filter(|parent| {
-        parent.kind() == "field_expression" && parent.child_by_field_name("value") == Some(receiver)
+        parent.node_name() == node!(rust "field_expression")
+            && parent.field(field!(rust "value")) == Some(receiver)
     })
 }
 fn called(access: Node<'_>) -> bool {
     access.parent().is_some_and(|parent| {
-        parent.kind() == "call_expression" && parent.child_by_field_name("function") == Some(access)
+        parent.node_name() == node!(rust "call_expression")
+            && parent.field(field!(rust "function")) == Some(access)
     })
 }
 fn derived_fields(root: Node<'_>, name: &str, source: Code<'_>) -> Option<Fields> {
     let definition = descendants(root).into_iter().find(|node| {
         let named = node
-            .child_by_field_name("name")
+            .field(field!(rust "name"))
             .is_some_and(|identifier| text(identifier, source) == name);
-        node.kind() == "struct_item" && named
+        node.node_name() == node!(rust "struct_item") && named
     })?;
     derives_equality(definition, source).then_some(())?;
     let body = definition
-        .child_by_field_name("body")
-        .filter(|body| body.kind() == "field_declaration_list")?;
+        .field(field!(rust "body"))
+        .filter(|body| body.node_name() == node!(rust "field_declaration_list"))?;
     let mut cursor = body.walk();
     let fields: Fields = body
         .named_children(&mut cursor)
-        .filter_map(|field| field.child_by_field_name("name"))
+        .filter_map(|field| field.field(field!(rust "name")))
         .map(|field| text(field, source).to_owned())
         .collect();
     Some(fields)
@@ -191,8 +194,8 @@ fn derives_equality(definition: Node<'_>, source: Code<'_>) -> bool {
     let mut sibling = definition.prev_named_sibling();
     while let Some(previous) = sibling.filter(|node| {
         matches!(
-            node.kind(),
-            "attribute_item" | "line_comment" | "block_comment"
+            node.node_name(),
+            node!(rust "attribute_item") | node!(rust "line_comment") | node!(rust "block_comment")
         )
     }) {
         let derived = previous
@@ -206,15 +209,15 @@ fn derives_equality(definition: Node<'_>, source: Code<'_>) -> bool {
     false
 }
 fn derives_partial_eq(attribute: Node<'_>, source: Code<'_>) -> bool {
-    let derive = attribute.kind() == "attribute"
+    let derive = attribute.node_name() == node!(rust "attribute")
         && attribute
             .named_child(0)
             .is_some_and(|path| text(path, source) == "derive");
-    let arguments = attribute.child_by_field_name("arguments");
+    let arguments = attribute.field(field!(rust "arguments"));
     derive
         && arguments.is_some_and(|arguments| {
-            descendants(arguments)
-                .into_iter()
-                .any(|token| token.kind() == "identifier" && text(token, source) == "PartialEq")
+            descendants(arguments).into_iter().any(|token| {
+                token.node_name() == node!(rust "identifier") && text(token, source) == "PartialEq"
+            })
         })
 }

@@ -9,6 +9,7 @@ mod superseded_form;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, in_test_context};
+use grammar_names::{Syntax, node};
 use tree_sitter::Node;
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
@@ -33,13 +34,13 @@ pub(super) fn call(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measuremen
     eager_fallback::inspect(node, source, output);
 }
 fn form(node: Node<'_>, source: Code<'_>) -> Option<(Reference, &'static str)> {
-    match node.kind() {
-        "binary_expression" => epsilon_tolerance::inspect(node, source)
+    match node.node_name() {
+        node!(rust "binary_expression") => epsilon_tolerance::inspect(node, source)
             .map(|symbol| (Reference::EpsilonTolerance, symbol))
             .or_else(|| {
                 max_fallback::inspect(node, source).map(|symbol| (Reference::MaxFallback, symbol))
             }),
-        "call_expression" => dotted_extension::inspect(node, source)
+        node!(rust "call_expression") => dotted_extension::inspect(node, source)
             .map(|symbol| (Reference::DottedExtension, symbol)),
         _ => None,
     }

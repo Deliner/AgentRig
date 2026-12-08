@@ -3,6 +3,7 @@ use crate::structural_lint::rule_identities::{Kind, Signature};
 use crate::structural_lint::source_reading::{
     Code, Project, foreign_signature, in_test_context, text,
 };
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D088
@@ -14,9 +15,12 @@ pub(super) fn record_signature(
     project: &dyn Project,
     output: &mut Vec<Measurement>,
 ) {
-    let named = matches!(node.kind(), "function_item" | "function_signature_item");
+    let named = matches!(
+        node.node_name(),
+        node!(rust "function_item") | node!(rust "function_signature_item")
+    );
     let tuple = annotations(node).any(|annotation| {
-        let top = named && annotation.kind() == "tuple_type";
+        let top = named && annotation.node_name() == node!(rust "tuple_type");
         top || nested_record(annotation, source)
     });
     let plain = !tuple;
@@ -36,19 +40,22 @@ pub(super) fn record_signature(
 }
 fn annotations<'a>(node: Node<'a>) -> impl Iterator<Item = Node<'a>> {
     let parameters = node
-        .child_by_field_name("parameters")
+        .field(field!(rust "parameters"))
         .into_iter()
         .flat_map(|parameters| {
             let mut cursor = parameters.walk();
             parameters
                 .named_children(&mut cursor)
-                .filter_map(|parameter| parameter.child_by_field_name("type"))
+                .filter_map(|parameter| parameter.field(field!(rust "type")))
                 .collect::<Vec<_>>()
         });
-    parameters.chain(node.child_by_field_name("return_type"))
+    parameters.chain(node.field(field!(rust "return_type")))
 }
 fn nested_record(node: Node<'_>, source: Code<'_>) -> bool {
-    let container = matches!(node.kind(), "generic_type" | "array_type");
+    let container = matches!(
+        node.node_name(),
+        node!(rust "generic_type") | node!(rust "array_type")
+    );
     if container {
         return contained_record(node, source);
     }
@@ -57,7 +64,7 @@ fn nested_record(node: Node<'_>, source: Code<'_>) -> bool {
         .any(|child| nested_record(child, source))
 }
 fn contained_record(node: Node<'_>, source: Code<'_>) -> bool {
-    let record = node.kind() == "tuple_type" && unnamed_record(node, source);
+    let record = node.node_name() == node!(rust "tuple_type") && unnamed_record(node, source);
     if record {
         return true;
     }
@@ -73,12 +80,12 @@ fn unnamed_record(tuple: Node<'_>, source: Code<'_>) -> bool {
             .any(|element| scalar(element, source))
 }
 fn scalar(node: Node<'_>, source: Code<'_>) -> bool {
-    match node.kind() {
-        "primitive_type" => true,
-        "type_identifier" => text(node, source) == "String",
-        "reference_type" => node
-            .child_by_field_name("type")
-            .is_some_and(|inner| inner.kind() == "primitive_type"),
+    match node.node_name() {
+        node!(rust "primitive_type") => true,
+        node!(rust "type_identifier") => text(node, source) == "String",
+        node!(rust "reference_type") => node
+            .field(field!(rust "type"))
+            .is_some_and(|inner| inner.node_name() == node!(rust "primitive_type")),
         _ => false,
     }
 }

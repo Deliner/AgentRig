@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
+use grammar_names::{Syntax, field, node};
 use std::collections::BTreeMap;
 use tree_sitter::Node;
 
@@ -8,7 +9,7 @@ use tree_sitter::Node;
 pub(super) fn chain(branch: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let continuation = branch
         .parent()
-        .is_some_and(|parent| parent.kind() == "else_clause");
+        .is_some_and(|parent| parent.node_name() == node!(rust "else_clause"));
     if continuation {
         return;
     }
@@ -16,13 +17,13 @@ pub(super) fn chain(branch: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     let mut current = Some(branch);
     while let Some(link) = current {
         subjects.push(
-            link.child_by_field_name("condition")
+            link.field(field!(rust "condition"))
                 .and_then(|condition| bounded(condition, source)),
         );
         current = link
-            .child_by_field_name("alternative")
+            .field(field!(rust "alternative"))
             .and_then(|alternative| alternative.named_child(0))
-            .filter(|next| next.kind() == "if_expression");
+            .filter(|next| next.node_name() == node!(rust "if_expression"));
     }
     let first = subjects.first().cloned().flatten();
     let ranged =
@@ -33,15 +34,15 @@ pub(super) fn chain(branch: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
 }
 // DECISION: D156
 pub(super) fn guards(expression: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(block) = expression.child_by_field_name("body") else {
+    let Some(block) = expression.field(field!(rust "body")) else {
         return;
     };
     let mut cursor = block.walk();
     let mut counts = BTreeMap::new();
     let subjects = block
         .named_children(&mut cursor)
-        .filter_map(|arm| arm.child_by_field_name("pattern"))
-        .filter_map(|pattern| pattern.child_by_field_name("condition"))
+        .filter_map(|arm| arm.field(field!(rust "pattern")))
+        .filter_map(|pattern| pattern.field(field!(rust "condition")))
         .filter_map(|condition| bounded(condition, source));
     for subject in subjects {
         *counts.entry(subject).or_insert(0_usize) += 1;
@@ -59,19 +60,19 @@ fn report(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     output.push(Measurement {
         kind: Kind::ControlFlow(ControlFlow::RangeChain),
         line: node.start_position().row + 1,
-        symbol: node.kind().into(),
+        symbol: node.node_name().to_string(),
         actual: 1,
     });
 }
 fn bounded(condition: Node<'_>, source: Code<'_>) -> Option<String> {
-    let ordering = condition.kind() == "binary_expression"
+    let ordering = condition.node_name() == node!(rust "binary_expression")
         && condition
-            .child_by_field_name("operator")
+            .field(field!(rust "operator"))
             .is_some_and(|operator| matches!(text(operator, source), "<" | "<=" | ">" | ">="));
     let left = ordering
-        .then(|| condition.child_by_field_name("left"))
+        .then(|| condition.field(field!(rust "left")))
         .flatten()?;
-    let right = condition.child_by_field_name("right")?;
+    let right = condition.field(field!(rust "right"))?;
     let subject = match (literal(left, source), literal(right, source)) {
         (true, false) => right,
         (false, true) => left,
@@ -80,9 +81,9 @@ fn bounded(condition: Node<'_>, source: Code<'_>) -> Option<String> {
     Some(text(subject, source).split_whitespace().collect())
 }
 fn literal(node: Node<'_>, source: Code<'_>) -> bool {
-    match node.kind() {
-        "integer_literal" => true,
-        "unary_expression" => {
+    match node.node_name() {
+        node!(rust "integer_literal") => true,
+        node!(rust "unary_expression") => {
             let negative = text(node, source).starts_with('-');
             negative
                 && node

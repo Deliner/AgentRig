@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{Code, in_test_context, last_segment, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 const ERROR_ARMS: &[&str] = &["Err(_)", "Err(..)"];
@@ -8,10 +9,10 @@ const ERROR_ARMS: &[&str] = &["Err(_)", "Err(..)"];
 // DECISION: D097
 pub(super) fn match_arm(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let swallowed = node
-        .child_by_field_name("pattern")
+        .field(field!(rust "pattern"))
         .is_some_and(|pattern| error_pattern(pattern, source))
         && node
-            .child_by_field_name("value")
+            .field(field!(rust "value"))
             .is_some_and(|value| answers(value, source));
     if swallowed {
         report_verdict(node, source, output);
@@ -19,37 +20,39 @@ pub(super) fn match_arm(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measu
 }
 pub(super) fn if_let(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let swallowed = node
-        .child_by_field_name("condition")
-        .and_then(|condition| condition.child_by_field_name("pattern"))
+        .field(field!(rust "condition"))
+        .and_then(|condition| condition.field(field!(rust "pattern")))
         .is_some_and(|pattern| error_pattern(pattern, source))
         && node
-            .child_by_field_name("consequence")
+            .field(field!(rust "consequence"))
             .is_some_and(|block| answers(block, source));
     if swallowed {
         report_verdict(node, source, output);
     }
 }
 pub(super) fn bool_result(annotation: Node<'_>, source: Code<'_>) -> bool {
-    let generic = annotation.kind() == "generic_type";
+    let generic = annotation.node_name() == node!(rust "generic_type");
     let other = !generic;
     if other {
         return false;
     }
     let result = annotation
-        .child_by_field_name("type")
+        .field(field!(rust "type"))
         .is_some_and(|path| last_segment(path, source) == "Result");
     let flag = annotation
-        .child_by_field_name("type_arguments")
+        .field(field!(rust "type_arguments"))
         .and_then(|arguments| arguments.named_child(0))
-        .is_some_and(|first| first.kind() == "primitive_type" && text(first, source) == "bool");
+        .is_some_and(|first| {
+            first.node_name() == node!(rust "primitive_type") && text(first, source) == "bool"
+        });
     result && flag
 }
 pub(super) fn ok_argument<'a>(call: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    let constructor = call
-        .child_by_field_name("function")
-        .is_some_and(|function| function.kind() == "identifier" && text(function, source) == "Ok");
+    let constructor = call.field(field!(rust "function")).is_some_and(|function| {
+        function.node_name() == node!(rust "identifier") && text(function, source) == "Ok"
+    });
     let arguments = constructor
-        .then(|| call.child_by_field_name("arguments"))
+        .then(|| call.field(field!(rust "arguments")))
         .flatten()?;
     let mut cursor = arguments.walk();
     let values: Vec<_> = arguments
@@ -81,8 +84,10 @@ fn error_pattern(pattern: Node<'_>, source: Code<'_>) -> bool {
     ERROR_ARMS.contains(&compact.as_str())
 }
 fn answers(node: Node<'_>, source: Code<'_>) -> bool {
-    match node.kind() {
-        "block" | "expression_statement" | "return_expression" => {
+    match node.node_name() {
+        node!(rust "block")
+        | node!(rust "expression_statement")
+        | node!(rust "return_expression") => {
             let mut cursor = node.walk();
             let mut inner = node
                 .named_children(&mut cursor)
@@ -91,29 +96,30 @@ fn answers(node: Node<'_>, source: Code<'_>) -> bool {
             let lone = inner.next().is_none();
             lone && first.is_some_and(|child| answers(child, source))
         }
-        "call_expression" => verdict_call(node, source),
+        node!(rust "call_expression") => verdict_call(node, source),
         _ => false,
     }
 }
 fn verdict_call(node: Node<'_>, source: Code<'_>) -> bool {
-    ok_argument(node, source).is_some_and(|value| value.kind() == "boolean_literal")
+    ok_argument(node, source)
+        .is_some_and(|value| value.node_name() == node!(rust "boolean_literal"))
 }
 fn verdict_function<'a>(node: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     let mut current = node.parent()?;
     loop {
-        let boundary = current.kind() == "closure_expression";
+        let boundary = current.node_name() == node!(rust "closure_expression");
         if boundary {
             return None;
         }
-        let function = current.kind() == "function_item";
+        let function = current.node_name() == node!(rust "function_item");
         if function {
             break;
         }
         current = current.parent()?;
     }
     let returns_verdict = current
-        .child_by_field_name("return_type")
+        .field(field!(rust "return_type"))
         .is_some_and(|annotation| bool_result(annotation, source));
-    let name = current.child_by_field_name("name")?;
+    let name = current.field(field!(rust "name"))?;
     returns_verdict.then_some(text(name, source))
 }

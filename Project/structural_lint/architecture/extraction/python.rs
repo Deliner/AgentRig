@@ -1,18 +1,19 @@
 use super::references::{Source, Target};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
-    match node.kind() {
-        "import_statement" => {
+    match node.node_name() {
+        node!(python "import_statement") => {
             loader_aliases(source, node, "");
             for name in names(source, node) {
                 source.record(node, Target::PythonModule(name));
             }
             return false;
         }
-        "import_from_statement" => {
+        node!(python "import_from_statement") => {
             let module = node
-                .child_by_field_name("module_name")
+                .field(field!(python "module_name"))
                 .map(|n| source.text(n))
                 .unwrap_or("")
                 .to_owned();
@@ -21,8 +22,8 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
             source.record(node, Target::PythonFrom { module, names });
             return false;
         }
-        "call" => dynamic(source, node),
-        "identifier" | "attribute" => {
+        node!(python "call") => dynamic(source, node),
+        node!(python "identifier") | node!(python "attribute") => {
             let loader = matches!(
                 source.text(node),
                 "__import__" | "import_module" | "importlib.import_module"
@@ -40,8 +41,8 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
 fn loader_aliases(source: &mut Source<'_>, node: Node<'_>, module: &str) {
     let loader_module =
         module == "importlib" || module.starts_with("importlib.") || module == "builtins";
-    for name in node.children_by_field_name("name", &mut node.walk()) {
-        let Some(original) = name.child_by_field_name("name") else {
+    for name in node.fields(field!(python "name")).into_iter() {
+        let Some(original) = name.field(field!(python "name")) else {
             continue;
         };
         let imported = source.text(original);
@@ -55,17 +56,17 @@ fn loader_aliases(source: &mut Source<'_>, node: Node<'_>, module: &str) {
 }
 
 fn names(source: &Source<'_>, node: Node<'_>) -> Vec<String> {
-    let mut cursor = node.walk();
     let mut names: Vec<_> = node
-        .children_by_field_name("name", &mut cursor)
+        .fields(field!(python "name"))
+        .into_iter()
         .map(|name| {
-            let original = name.child_by_field_name("name").unwrap_or(name);
+            let original = name.field(field!(python "name")).unwrap_or(name);
             source.text(original).to_owned()
         })
         .collect();
     let wildcard = node
         .named_children(&mut node.walk())
-        .any(|n| n.kind() == "wildcard_import");
+        .any(|n| n.node_name() == node!(python "wildcard_import"));
     if wildcard {
         names.push("*".into());
     }
@@ -73,7 +74,7 @@ fn names(source: &Source<'_>, node: Node<'_>) -> Vec<String> {
 }
 
 fn dynamic(source: &mut Source<'_>, node: Node<'_>) {
-    let Some(function) = node.child_by_field_name("function") else {
+    let Some(function) = node.field(field!(python "function")) else {
         return;
     };
     let loader = matches!(
@@ -82,7 +83,7 @@ fn dynamic(source: &mut Source<'_>, node: Node<'_>) {
     );
     if loader {
         let argument = node
-            .child_by_field_name("arguments")
+            .field(field!(python "arguments"))
             .and_then(|args| args.named_child(0));
         match argument {
             Some(value) => {

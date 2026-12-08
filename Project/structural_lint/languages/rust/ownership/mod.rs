@@ -9,6 +9,7 @@ mod wrapper;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::Pair;
 use crate::structural_lint::source_reading::Code;
+use grammar_names::{Syntax, node};
 use tree_sitter::Node;
 pub(super) fn inspect(
     node: Node<'_>,
@@ -16,15 +17,15 @@ pub(super) fn inspect(
     pairs: &[Pair],
     output: &mut Vec<Measurement>,
 ) {
-    match node.kind() {
-        "source_file" => wrapper::inspect(node, source, output),
-        "static_item" => global_state::inspect(node, source, output),
-        "macro_invocation" => global_state::macro_items(node, source, output),
-        "call_expression" => call(node, source, output),
-        "let_declaration" => guard_await::inspect(node, source, output),
-        "function_item" => exposed_guard::inspect(node, source, output),
-        "generic_type" => unit_lock::declared(node, source, output),
-        "block" => paired_calls::inspect(node, source, pairs, output),
+    match node.node_name() {
+        node!(rust "source_file") => wrapper::inspect(node, source, output),
+        node!(rust "static_item") => global_state::inspect(node, source, output),
+        node!(rust "macro_invocation") => global_state::macro_items(node, source, output),
+        node!(rust "call_expression") => call(node, source, output),
+        node!(rust "let_declaration") => guard_await::inspect(node, source, output),
+        node!(rust "function_item") => exposed_guard::inspect(node, source, output),
+        node!(rust "generic_type") => unit_lock::declared(node, source, output),
+        node!(rust "block") => paired_calls::inspect(node, source, pairs, output),
         _ => {}
     }
 }

@@ -1,25 +1,34 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{Code, in_test_context};
+use grammar_names::{NodeName, Syntax, node};
 use tree_sitter::Node;
 
-const LOOPS: &[&str] = &["loop_expression", "while_expression", "for_expression"];
-const BOUNDARIES: &[&str] = &["closure_expression", "function_item", "async_block"];
+const LOOPS: &[NodeName] = &[
+    node!(rust "loop_expression"),
+    node!(rust "while_expression"),
+    node!(rust "for_expression"),
+];
+const BOUNDARIES: &[NodeName] = &[
+    node!(rust "closure_expression"),
+    node!(rust "function_item"),
+    node!(rust "async_block"),
+];
 
 // DECISION: D155
 pub(super) fn inspect(exit: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let mut cursor = exit.walk();
     let labeled = exit
         .named_children(&mut cursor)
-        .any(|child| child.kind() == "label");
+        .any(|child| child.node_name() == node!(rust "label"));
     let nested =
         !labeled && enclosing_loop(exit).is_some_and(|inner| enclosing_loop(inner).is_some());
     let exempt = !nested || in_test_context(exit, source);
     if exempt {
         return;
     }
-    let symbol = match exit.kind() {
-        "continue_expression" => "continue",
+    let symbol = match exit.node_name() {
+        node!(rust "continue_expression") => "continue",
         _ => "break",
     };
     output.push(Measurement {
@@ -32,7 +41,7 @@ pub(super) fn inspect(exit: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
 fn enclosing_loop(node: Node<'_>) -> Option<Node<'_>> {
     let mut current = node.parent()?;
     loop {
-        let kind = current.kind();
+        let kind = current.node_name();
         let boundary = BOUNDARIES.contains(&kind);
         if boundary {
             return None;

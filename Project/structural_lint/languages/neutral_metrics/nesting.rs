@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{Code, text};
+use grammar_names::{Syntax, field};
 use tree_sitter::Node;
 
 // DECISION: D061
@@ -15,10 +16,10 @@ pub fn nesting(
     classify: fn(Node<'_>) -> Nest,
     output: &mut Vec<Measurement>,
 ) {
-    let has_body = node.child_by_field_name("body").is_some();
+    let has_body = node.field(field!(rust python "body")).is_some();
     if has_body {
         let symbol = node
-            .child_by_field_name("name")
+            .field(field!(rust python "name"))
             .map(|name| text(name, source))
             .unwrap_or("<anonymous>");
         let mut max = 0;
@@ -57,10 +58,10 @@ pub fn branching(
     classify: fn(Node<'_>) -> Branch,
     output: &mut Vec<Measurement>,
 ) {
-    let has_body = node.child_by_field_name("body").is_some();
+    let has_body = node.field(field!(rust python "body")).is_some();
     if has_body {
         let symbol = node
-            .child_by_field_name("name")
+            .field(field!(rust python "name"))
             .map(|name| text(name, source))
             .unwrap_or("<anonymous>");
         let mut total = 0;

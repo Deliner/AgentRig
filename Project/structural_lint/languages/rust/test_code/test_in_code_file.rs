@@ -1,6 +1,7 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::source_reading::{Code, ENTRY_FILES, attributed, test_marker, text};
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 // DECISION: D224
@@ -14,7 +15,8 @@ pub(super) fn inspect(attribute: Node<'_>, source: Code<'_>, output: &mut Vec<Me
     if nested {
         return;
     }
-    let declaration = item.kind() == "mod_item" && item.child_by_field_name("body").is_none();
+    let declaration =
+        item.node_name() == node!(rust "mod_item") && item.field(field!(rust "body")).is_none();
     let entry = source
         .path()
         .file_name()
@@ -24,21 +26,22 @@ pub(super) fn inspect(attribute: Node<'_>, source: Code<'_>, output: &mut Vec<Me
     if declared {
         return;
     }
-    let symbol = item
-        .child_by_field_name("name")
-        .map_or(item.kind(), |name| text(name, source));
+    let symbol = item.field(field!(rust "name")).map_or_else(
+        || item.node_name().to_string(),
+        |name| text(name, source).to_string(),
+    );
     output.push(Measurement {
         kind: Kind::Structure(Structure::TestInCodeFile),
         line: item.start_position().row + 1,
-        symbol: symbol.into(),
+        symbol,
         actual: 1,
     });
 }
 fn decorated(attribute: Node<'_>) -> Option<Node<'_>> {
     std::iter::successors(attribute.next_named_sibling(), Node::next_named_sibling).find(|node| {
         !matches!(
-            node.kind(),
-            "attribute_item" | "line_comment" | "block_comment"
+            node.node_name(),
+            node!(rust "attribute_item") | node!(rust "line_comment") | node!(rust "block_comment")
         )
     })
 }

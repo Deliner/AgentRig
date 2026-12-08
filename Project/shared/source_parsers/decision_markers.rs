@@ -1,5 +1,6 @@
 use super::parsing::{language, parse};
 use anyhow::Result;
+use grammar_names::{Syntax, node};
 use std::path::Path;
 use tree_sitter::Node;
 
@@ -50,7 +51,10 @@ pub fn tree_exceptions(root: Node<'_>, source: &str) -> Vec<Exception> {
     let mut found = Vec::new();
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
-        let comment = matches!(node.kind(), "line_comment" | "comment");
+        let comment = matches!(
+            node.node_name(),
+            node!(rust "line_comment") | node!(python bash "comment")
+        );
         if comment {
             let text = source.get(node.byte_range()).unwrap_or_default();
             found.extend(located(node.start_position().row + 1, text));

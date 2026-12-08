@@ -1,4 +1,5 @@
 use crate::structural_lint::architecture::extraction::references::Source;
+use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn compact(path: &str) -> String {
@@ -8,7 +9,10 @@ pub(super) fn compact(path: &str) -> String {
 }
 
 pub(super) fn string_literal(source: &Source<'_>, value: Node<'_>) -> Option<String> {
-    let string = matches!(value.kind(), "string_literal" | "raw_string_literal");
+    let string = matches!(
+        value.node_name(),
+        node!(rust "string_literal") | node!(rust "raw_string_literal")
+    );
     if string {
         let text = source.text(value);
         let start = text.find('"')? + 1;
@@ -23,8 +27,8 @@ pub(super) fn scope(source: &Source<'_>, node: Node<'_>) -> Vec<String> {
     let mut scope = Vec::new();
     let mut parent = node.parent();
     while let Some(node) = parent {
-        let module = node.kind() == "mod_item";
-        let module_name = module.then(|| node.child_by_field_name("name")).flatten();
+        let module = node.node_name() == node!(rust "mod_item");
+        let module_name = module.then(|| node.field(field!(rust "name"))).flatten();
         if let Some(name) = module_name {
             scope.push(compact(source.text(name)));
         }
@@ -49,22 +53,22 @@ pub(super) fn use_leaves<'t>(
     if comment {
         return Vec::new();
     }
-    match node.kind() {
-        "scoped_use_list" => {
+    match node.node_name() {
+        node!(rust "scoped_use_list") => {
             let path = node
-                .child_by_field_name("path")
+                .field(field!(rust "path"))
                 .and_then(|n| path_text(source, n))
                 .unwrap_or_default();
             let prefix = Prefix(prefix).join(&path);
-            node.child_by_field_name("list")
+            node.field(field!(rust "list"))
                 .map(|list| use_leaves(source, list, &prefix))
                 .unwrap_or_default()
         }
-        "use_list" => node
+        node!(rust "use_list") => node
             .named_children(&mut node.walk())
             .flat_map(|child| use_leaves(source, child, prefix))
             .collect(),
-        "use_as_clause" => aliased_leaf(source, node, prefix).into_iter().collect(),
+        node!(rust "use_as_clause") => aliased_leaf(source, node, prefix).into_iter().collect(),
         _ => vec![UseLeaf {
             node,
             prefix: prefix.into(),
@@ -75,9 +79,9 @@ pub(super) fn use_leaves<'t>(
 
 fn aliased_leaf<'t>(source: &Source<'_>, clause: Node<'t>, prefix: &str) -> Option<UseLeaf<'t>> {
     let alias = clause
-        .child_by_field_name("alias")
+        .field(field!(rust "alias"))
         .map(|n| compact(source.text(n)));
-    let node = clause.child_by_field_name("path")?;
+    let node = clause.field(field!(rust "path"))?;
     Some(UseLeaf {
         node,
         prefix: prefix.into(),
@@ -86,7 +90,7 @@ fn aliased_leaf<'t>(source: &Source<'_>, clause: Node<'t>, prefix: &str) -> Opti
 }
 
 pub(super) fn leaf_name(leaf: &UseLeaf<'_>, path: &str) -> String {
-    let wildcard = leaf.node.kind() == "use_wildcard";
+    let wildcard = leaf.node.node_name() == node!(rust "use_wildcard");
     leaf.alias.clone().unwrap_or_else(|| match wildcard {
         true => "*".into(),
         false => path.rsplit("::").next().unwrap_or("").into(),
@@ -107,8 +111,8 @@ pub(super) fn leaf_path(source: &Source<'_>, node: Node<'_>, prefix: &str) -> Op
 pub(super) fn names_import(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
     let mut pending = vec![node];
     while let Some(node) = pending.pop() {
-        let wildcard = node.kind() == "use_wildcard";
-        let named = node.kind() == "identifier" && source.text(node) == name;
+        let wildcard = node.node_name() == node!(rust "use_wildcard");
+        let named = node.node_name() == node!(rust "identifier") && source.text(node) == name;
         let matches = wildcard || named;
         if matches {
             return true;
@@ -124,9 +128,9 @@ pub(super) fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> St
     };
     let mut parent = node.parent();
     while let Some(owner) = parent {
-        let binding = match owner.kind() {
-            "impl_item" => owner.child_by_field_name("type"),
-            "trait_item" => owner.child_by_field_name("name"),
+        let binding = match owner.node_name() {
+            node!(rust "impl_item") => owner.field(field!(rust "type")),
+            node!(rust "trait_item") => owner.field(field!(rust "name")),
             _ => None,
         };
         if let Some(binding) = binding {
@@ -134,8 +138,10 @@ pub(super) fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> St
                 .map(|name| Prefix(&name).join(suffix))
                 .unwrap_or(path);
         }
-        let unrelated_item = matches!(owner.kind(), "mod_item" | "struct_item" | "enum_item")
-            || local_function(owner);
+        let unrelated_item = matches!(
+            owner.node_name(),
+            node!(rust "mod_item") | node!(rust "struct_item") | node!(rust "enum_item")
+        ) || local_function(owner);
         if unrelated_item {
             break;
         }
@@ -145,23 +151,28 @@ pub(super) fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> St
 }
 
 pub(super) fn local_function(node: Node<'_>) -> bool {
-    node.kind() == "function_item" && node.parent().is_some_and(|owner| owner.kind() == "block")
+    node.node_name() == node!(rust "function_item")
+        && node
+            .parent()
+            .is_some_and(|owner| owner.node_name() == node!(rust "block"))
 }
 
 pub(super) fn path_text(source: &Source<'_>, node: Node<'_>) -> Option<String> {
-    match node.kind() {
-        "identifier" | "type_identifier" | "crate" | "self" | "super" => {
-            Some(compact(source.text(node)))
-        }
-        "scoped_identifier" | "scoped_type_identifier" => {
-            let name = path_text(source, node.child_by_field_name("name")?)?;
-            match node.child_by_field_name("path") {
+    match node.node_name() {
+        node!(rust "identifier")
+        | node!(rust "type_identifier")
+        | node!(rust "crate")
+        | node!(rust "self")
+        | node!(rust "super") => Some(compact(source.text(node))),
+        node!(rust "scoped_identifier") | node!(rust "scoped_type_identifier") => {
+            let name = path_text(source, node.field(field!(rust "name"))?)?;
+            match node.field(field!(rust "path")) {
                 Some(path) => Some(Prefix(&path_text(source, path)?).join(&name)),
                 None => Some(format!("::{name}")),
             }
         }
-        "generic_type" => path_text(source, node.child_by_field_name("type")?),
-        "use_wildcard" => match node.named_child(0) {
+        node!(rust "generic_type") => path_text(source, node.field(field!(rust "type"))?),
+        node!(rust "use_wildcard") => match node.named_child(0) {
             Some(path) => path_text(source, path),
             None => Some("*".into()),
         },
@@ -186,10 +197,10 @@ impl Prefix<'_> {
 
 pub(super) fn module_item(node: Node<'_>) -> bool {
     node.parent().is_some_and(|parent| {
-        let inline_module = parent.kind() == "declaration_list"
+        let inline_module = parent.node_name() == node!(rust "declaration_list")
             && parent
                 .parent()
-                .is_some_and(|owner| owner.kind() == "mod_item");
-        parent.kind() == "source_file" || inline_module
+                .is_some_and(|owner| owner.node_name() == node!(rust "mod_item"));
+        parent.node_name() == node!(rust "source_file") || inline_module
     })
 }

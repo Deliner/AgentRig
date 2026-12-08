@@ -1,0 +1,4 @@
+purpose: Refuse code that reads node or field names around the grammar-checked types
+files:
+  mod.rs: Scan the product sources for unchecked reads of node and field names
+directories: {}
