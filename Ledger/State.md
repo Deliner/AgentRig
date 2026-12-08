@@ -2,24 +2,26 @@
 
 ## Focus
 
-Not recorded.
+Order the Plan as the user chose and correct AC5 of RIG-218.
 
 ## Workspace
 
-Not recorded.
+Branch: feature/ledger-plan-order
+Revision: 8e4934465acf557ff21725aa6d056bd67691c6a7
 
 ## Progress
 
-Not recorded.
+After lines give the order RIG-226, 227, 107, 229, 214, 218. AC5 of RIG-218 names the next free decision number, so
+a cancelled number is not issued again.
 
 ## Verification
 
-Not recorded.
+The commit gate checks the Ledger.
 
 ## Blockers
 
-Not recorded.
+None.
 
 ## Next action
 
-Not recorded.
+Merge the branch. Execute no Plan card until the user says so.
