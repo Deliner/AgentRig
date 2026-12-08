@@ -15,7 +15,8 @@ Read Ledger/State.md and what the session start names, the card whose number the
 Ledger/Plan/, then inspect Git status and recent commits. Reconcile recorded progress with live evidence; preserve
 unrelated work. Follow the current decision index and explicit successors, not superseded details. Apply
 complexity-discipline for non-trivial implementation, type-driven-discipline when a value carries an invariant, a
-mode or a lifecycle, and norm-or-choice for durable policy changes.
+mode or a lifecycle, and norm-or-choice for durable policy changes. Every compaction summary, a manual one too,
+follows Project/shared/mods/self-compact/summary-rule.txt: the state of the work, never rules (D277).
 
 Use the execute-plan-feature skill for VAC delivery, plan evolution, blockers and branch integration. Explicit
 maintenance instructions independently authorize tooling work; they do not authorize starting unrelated product
@@ -67,15 +68,14 @@ DNNN comment. Invariants bind a marked Rust/Python test to its exact configured 
 
 ## Runtime changes
 
-Run `just bootstrap` once after cloning to install the verified revision in tooling/distribution/stable.txt. All
-command, hook, memory, gate and Git logic belongs to the Rust runtime; adapters only forward calls.
+Run `just bootstrap` once after cloning to install the revision in tooling/distribution/stable.txt (README.md there).
+All command, hook, memory, gate and Git logic belongs to the Rust runtime; adapters only forward calls.
 
 Use `just candidate ...` to build and invoke the product under development. The build check and native test fixture
 select this candidate, while Git/agent hooks and gate orchestration use the installed revision. Finish every branch
 that changes Project with `just propose-pin HEAD` at its gate-accepted head. It pins that revision itself in mode
 master, which only the user switches with `! just master`, else ask the user to type `! just approve`, which installs
-it and then pins it; commit the pin before `just feature-merge` (D051, D218, D246). See tooling/distribution/README.md
-for clean-clone setup.
+it and then pins it; commit the pin before `just feature-merge` (D051, D218, D246).
 
 Use `just config-check`, `just lint-config-check` and `just lint-rules` for configuration, lint settings and actual rule
 capabilities. Apply the reported repair skill; preserve policy intent, never weakening thresholds or selectors to pass.

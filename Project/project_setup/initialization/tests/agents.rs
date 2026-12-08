@@ -98,6 +98,11 @@ fn init_enables_the_compaction_mod_that_its_marketplace_ships() {
     assert_eq!(named["name"], "self-compact");
     let modules = json(&directory.join("hooks/hooks.json"))["modules"].clone();
     let module = directory.join("hooks").join(modules[0].as_str().unwrap());
+    let rule = fs::read_to_string(directory.join("hooks/summary-rule.ts")).unwrap();
+    assert!(
+        rule.starts_with("export const SUMMARY_RULE = \"A compaction summary"),
+        "{rule}"
+    );
     let registered = fs::read_to_string(module).unwrap();
     let tool = "const TOOL = 'mcp__self-compact__compact'";
     assert!(registered.contains(tool) && registered.contains("name: 'compact'"));

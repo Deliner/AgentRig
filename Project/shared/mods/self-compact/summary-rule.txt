@@ -1,0 +1,1 @@
+A compaction summary records the current state of the work, never rules. Keep the branch, open questions and the next step. Quote instructions of the user that still hold verbatim, marked "user:", and mark your own observations "agent:". Drop superseded instructions and abandoned approaches.

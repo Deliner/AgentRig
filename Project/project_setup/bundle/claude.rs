@@ -40,9 +40,17 @@ pub(super) fn bundle(files: &mut Files, config: &Config) -> Result<()> {
     Ok(())
 }
 
+// DECISION: D277
+const SUMMARY_RULE: &str = include_str!("../../shared/mods/self-compact/summary-rule.txt");
+
 pub fn mod_files(config: &Config) -> Files {
     let directory = config.paths.service_path("mods");
+    let rule = format!(
+        "export const SUMMARY_RULE = {}\n",
+        json!(SUMMARY_RULE.trim_end())
+    );
     MODS.into_iter()
+        .chain([("self-compact/hooks/summary-rule.ts", rule.as_str())])
         .map(|(path, source)| (format!("{directory}/{path}"), source.as_bytes().to_vec()))
         .collect()
 }
