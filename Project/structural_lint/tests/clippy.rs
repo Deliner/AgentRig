@@ -63,6 +63,29 @@ pub fn shown() -> u8 {
     inner::hidden()
 }
 ";
+const OPEN: &str = "pub mod open {
+    pub(crate) fn also() -> u8 {
+        2
+    }
+}
+pub fn shown() -> u8 {
+    open::also()
+}
+";
+const PROGRAM: &str = "mod inner {
+    pub(crate) fn hidden() -> u8 {
+        1
+    }
+}
+pub mod open {
+    pub(crate) fn also() -> u8 {
+        2
+    }
+}
+fn main() {
+    assert_eq!(inner::hidden() + open::also(), 3);
+}
+";
 
 fn rust_project(sources: &[(&str, &str)]) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
@@ -198,6 +221,17 @@ fn a_pub_crate_item_inside_a_hidden_module_is_reported_with_the_skill_that_repla
     assert!(skill.ends_with("guides/use-plain-pub/SKILL.md"), "{skill}");
     write(&root, "src/lib.rs", &HIDDEN.replace("pub(crate)", "pub"));
     assert_eq!(lint(&root), (Some(0), Vec::new()));
+}
+
+#[test]
+fn pub_crate_stays_where_a_module_is_visible_and_is_reported_in_a_program_by_the_same_rule() {
+    let (_temp, root) = rust_project(&[("src/lib.rs", OPEN), ("src/main.rs", PROGRAM)]);
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    assert_eq!(
+        located(&found),
+        ["clippy::redundant_pub_crate src/main.rs:2"]
+    );
 }
 
 #[test]

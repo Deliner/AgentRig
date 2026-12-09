@@ -2,26 +2,23 @@
 
 ## Focus
 
-RIG-233, one VAC: `lint` denies `clippy::redundant_pub_crate` and leads to the new skill `use-plain-pub`; the seven
-places the lint found in the rig read `pub`.
+RIG-233, closing VAC: a second end-to-end test for programs and visible modules, the acceptance record and the archive.
 
 ## Workspace
 
 Branch: feature/RIG-233-redundant-pub-crate
-Revision: 22475e56caf421695154b5b44e1b1afc2bc8fd80
-Uncommitted: profile entry in `Project/structural_lint/clippy/profile.rs`, skill `signature/use-plain-pub` with its
-flat symlink, architecture.yaml lines, bundle table entry, seven `pub(crate)` to `pub` replacements, one end-to-end
-test in `structural_lint/tests/clippy.rs`.
+Revision: 1998fa1
+Uncommitted: the test `pub_crate_stays_where_a_module_is_visible_and_is_reported_in_a_program_by_the_same_rule` in
+`structural_lint/tests/clippy.rs`, the card moved to Archive/RIG-233 with results/acceptance.md.
 
 ## Progress
 
-Card RIG-233 is in Plan; its criteria are the contract. D239 and D240 were read before editing the profile.
+The first VAC (profile entry, skill `use-plain-pub`, seven replacements, first test) is committed as 1998fa1 and passed
+the commit gate.
 
 ## Verification
 
-Observed on this content: `just check --only candidate-lint` PASS (no `redundant_pub_crate` finding in the rig),
-`just test` 739 passed before the new test, the new test passes by name, `just check --only rustfmt` PASS.
-The commit gate has not run yet.
+The new test passes by name. The commit gate for this VAC has not run yet.
 
 ## Blockers
 
@@ -29,5 +26,5 @@ None.
 
 ## Next action
 
-Commit this VAC. Then a plan-only VAC: record AC1 to AC4 evidence in the card's results/, archive RIG-233, run
-`just propose-pin HEAD`, commit the pin and run `just feature-merge`.
+Commit this VAC, run `just propose-pin HEAD`, commit the pin and run `just feature-merge`; the pin may need the user's
+`! just approve`.
