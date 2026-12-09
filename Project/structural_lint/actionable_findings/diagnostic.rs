@@ -22,7 +22,7 @@ pub struct Diagnostic {
     pub(crate) rerun: String,
 }
 
-pub(crate) fn print_diagnostics(items: &[Diagnostic]) {
+pub fn print_diagnostics(items: &[Diagnostic]) {
     for text in grouped(items) {
         console::stdout(text);
     }

@@ -156,6 +156,10 @@ const PROFILE: &[Lint] = &[
         name: "maybe_infinite_iter",
         skill: "bound-the-iterator",
     },
+    Lint {
+        name: "redundant_pub_crate",
+        skill: "use-plain-pub",
+    },
 ];
 
 pub fn denials() -> Vec<String> {

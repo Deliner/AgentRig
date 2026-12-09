@@ -422,6 +422,10 @@ const SKILLS: &[(&str, &str)] = &[
         "move-into-mod-rs",
         include_str!("../../shared/skills/refactor/move-into-mod-rs/SKILL.md"),
     ),
+    (
+        "use-plain-pub",
+        include_str!("../../shared/skills/signature/use-plain-pub/SKILL.md"),
+    ),
 ];
 pub fn bodies() -> BTreeMap<&'static str, String> {
     SKILLS
