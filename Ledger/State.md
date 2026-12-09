@@ -2,23 +2,22 @@
 
 ## Focus
 
-RIG-233, closing VAC: a second end-to-end test for programs and visible modules, the acceptance record and the archive.
+RIG-233, pin VAC: the runtime revision f55dd78 is pinned in `tooling/distribution/stable.txt` before the merge.
 
 ## Workspace
 
 Branch: feature/RIG-233-redundant-pub-crate
-Revision: 1998fa1
-Uncommitted: the test `pub_crate_stays_where_a_module_is_visible_and_is_reported_in_a_program_by_the_same_rule` in
-`structural_lint/tests/clippy.rs`, the card moved to Archive/RIG-233 with results/acceptance.md.
+Revision: f55dd78b0ac56467284b3ca570c0c9e472e6c4e1
+Uncommitted: `tooling/distribution/stable.txt` with the new pin.
 
 ## Progress
 
-The first VAC (profile entry, skill `use-plain-pub`, seven replacements, first test) is committed as 1998fa1 and passed
-the commit gate.
+Both product VACs are committed (1998fa1, f55dd78); the card is archived with its acceptance. `just propose-pin HEAD`
+pinned f55dd78 in mode master.
 
 ## Verification
 
-The new test passes by name. The commit gate for this VAC has not run yet.
+`just propose-pin HEAD` ran the whole gate on f55dd78 and it passed: 645 selected tests of 741, every check PASS.
 
 ## Blockers
 
@@ -26,5 +25,4 @@ None.
 
 ## Next action
 
-Commit this VAC, run `just propose-pin HEAD`, commit the pin and run `just feature-merge`; the pin may need the user's
-`! just approve`.
+Commit the pin, then run `just feature-merge`.
