@@ -11,7 +11,7 @@ mod tests;
 use super::references::{RustItem, Source, Target};
 use grammar_names::{Syntax, field, node};
 use path_syntax::{compact, module_item, scope, use_leaves};
-pub(crate) use prelude::origin as prelude_origin;
+pub use prelude::origin as prelude_origin;
 use recording::{import_leaf, record, use_leaf};
 use tree_sitter::Node;
 

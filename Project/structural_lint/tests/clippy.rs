@@ -54,6 +54,15 @@ const DIVISION: &str = "pub fn half(value: u64) -> u64 {
 }
 ";
 const DENIED: &str = "\n[lints.clippy]\ninteger_division = \"deny\"\n";
+const HIDDEN: &str = "mod inner {
+    pub(crate) fn hidden() -> u8 {
+        1
+    }
+}
+pub fn shown() -> u8 {
+    inner::hidden()
+}
+";
 
 fn rust_project(sources: &[(&str, &str)]) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
@@ -173,6 +182,21 @@ fn a_clippy_suppression_passes_only_with_its_decision_reference() {
     assert_eq!(code, Some(1), "{found:?}");
     assert_eq!(located(&found), ["allow-justification src/lib.rs:1"]);
     write(&root, "src/lib.rs", &format!("{EXCEPTION}{suppressed}"));
+    assert_eq!(lint(&root), (Some(0), Vec::new()));
+}
+
+#[test]
+fn a_pub_crate_item_inside_a_hidden_module_is_reported_with_the_skill_that_replaces_it() {
+    let (_temp, root) = rust_project(&[("src/lib.rs", HIDDEN)]);
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    assert_eq!(
+        located(&found),
+        ["clippy::redundant_pub_crate src/lib.rs:2"]
+    );
+    let skill = found[0]["skill"].as_str().unwrap();
+    assert!(skill.ends_with("guides/use-plain-pub/SKILL.md"), "{skill}");
+    write(&root, "src/lib.rs", &HIDDEN.replace("pub(crate)", "pub"));
     assert_eq!(lint(&root), (Some(0), Vec::new()));
 }
 

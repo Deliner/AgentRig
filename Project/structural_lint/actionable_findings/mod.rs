@@ -1,4 +1,4 @@
 mod diagnostic;
 
 pub use diagnostic::Diagnostic;
-pub(crate) use diagnostic::print_diagnostics;
+pub use diagnostic::print_diagnostics;

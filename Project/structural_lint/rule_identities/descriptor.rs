@@ -10,4 +10,4 @@ pub struct Descriptor {
     // DECISION: D222
     pub accepts_exception: bool,
 }
-pub(crate) const TEST_CODE: &[&str] = &["**/tests/**"];
+pub const TEST_CODE: &[&str] = &["**/tests/**"];
