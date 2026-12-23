@@ -2,6 +2,7 @@ use super::evidence;
 use crate::shared::testing::tests::{REPAIR, Run, git, project, run, runtime, write};
 use std::{
     fs::{self, File},
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     thread,
     time::{Duration, Instant, SystemTime},
@@ -15,6 +16,12 @@ value:
 ";
 const MANIFEST: &str = "[package]\nname = \"value\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
 const MAIN: &str = "crate/src/main.rs";
+const INCLUDED: &str = "crate/included.txt";
+const INCLUDING: &str = "fn main() {
+    let expected = include_str!(\"../included.txt\") == \"text\\n\";
+    std::process::exit(if expected { 0 } else { 3 });
+}
+";
 const CHANGED: &str = "checked index inputs changed";
 
 fn cargo_project() -> (TempDir, PathBuf) {
@@ -46,6 +53,11 @@ fn stage(root: &Path, path: &str, text: &str) {
     git(root, &["add", path]);
 }
 
+fn stage_link(root: &Path, target: &str) {
+    symlink(target, root.join(INCLUDED)).unwrap();
+    git(root, &["add", INCLUDED]);
+}
+
 fn staged_check(root: &Path, temporary: &Path) -> Run {
     let mut command = runtime(root, &["check", "--staged"]);
     run(command.env("TMPDIR", temporary), "")
@@ -55,6 +67,15 @@ fn rebuilt(result: &Run, code: i32) {
     assert_eq!(result.code, Some(code), "{}", result.output());
     assert!(
         result.output().contains("Compiling value"),
+        "{}",
+        result.output()
+    );
+}
+
+fn reused(result: &Run) {
+    assert_eq!(result.code, Some(0), "{}", result.output());
+    assert!(
+        !result.output().contains("Compiling"),
         "{}",
         result.output()
     );
@@ -95,13 +116,7 @@ fn staged_cargo_check_reuses_unchanged_builds_and_checks_only_staged_code() {
     rebuilt(&staged_check(&root, first.path()), 0);
     stage(&root, "notes.md", "note\n");
     write(&root, MAIN, &program(3));
-    let reused = staged_check(&root, first.path());
-    assert_eq!(reused.code, Some(0), "{}", reused.output());
-    assert!(
-        !reused.output().contains("Compiling"),
-        "{}",
-        reused.output()
-    );
+    reused(&staged_check(&root, first.path()));
     let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
     let file = File::options().write(true).open(root.join(MAIN)).unwrap();
     file.set_modified(old).unwrap();
@@ -117,6 +132,36 @@ fn staged_cargo_check_reuses_unchanged_builds_and_checks_only_staged_code() {
     let manifest = Path::new(printed.lines().next().unwrap());
     fs::create_dir(manifest.parent().unwrap()).unwrap();
     rebuilt(&staged_check(&root, second.path()), 3);
+}
+
+// DECISION: D283
+#[test]
+fn a_build_is_reused_until_a_link_leads_to_another_unchanged_file() {
+    let (_temp, root) = cargo_project();
+    let temporary = tempfile::tempdir().unwrap();
+    stage(&root, MAIN, INCLUDING);
+    stage(&root, "crate/text.txt", "text\n");
+    stage(&root, "crate/other.txt", "other\n");
+    stage_link(&root, "text.txt");
+    rebuilt(&staged_check(&root, temporary.path()), 0);
+    reused(&staged_check(&root, temporary.path()));
+    fs::remove_file(root.join(INCLUDED)).unwrap();
+    stage_link(&root, "other.txt");
+    rebuilt(&staged_check(&root, temporary.path()), 3);
+}
+
+// DECISION: D283
+#[test]
+fn a_build_is_reused_until_staged_attributes_convert_an_unchanged_file() {
+    let (_temp, root) = cargo_project();
+    let temporary = tempfile::tempdir().unwrap();
+    stage(&root, MAIN, INCLUDING);
+    stage(&root, INCLUDED, "text\n");
+    stage(&root, "crate/.gitattributes", "*.txt text\n");
+    rebuilt(&staged_check(&root, temporary.path()), 0);
+    reused(&staged_check(&root, temporary.path()));
+    stage(&root, "crate/.gitattributes", "*.txt text eol=crlf\n");
+    rebuilt(&staged_check(&root, temporary.path()), 3);
 }
 
 #[test]

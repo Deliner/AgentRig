@@ -1,5 +1,6 @@
 // DECISION: D160
 // DECISION: D161
+// DECISION: D283
 use crate::shared::project_model::{self, Context};
 use crate::shared::{
     fs_with_context as fs,
@@ -15,8 +16,14 @@ use tempfile::TempDir;
 
 #[derive(Default, Deserialize, Serialize)]
 struct Stamps {
-    tree: PathBuf,
+    conditions: Conditions,
     files: BTreeMap<String, Stamp>,
+}
+
+#[derive(Default, Deserialize, PartialEq, Serialize)]
+struct Conditions {
+    tree: PathBuf,
+    links_and_attributes: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -69,7 +76,7 @@ pub(super) fn reuse(export: Export, context: &mut Context) -> Result<Staged> {
     let lock = fs::lock(directory.join("lock"))?;
     let manifest = directory.join("stamps.json");
     let previous = taken(&manifest)?;
-    let tree = placed(&previous.tree, export.directory)?;
+    let tree = placed(&previous.conditions.tree, export.directory)?;
     let runtime = context.runtime.clone();
     let caller = context.caller.clone();
     *context = Context {
@@ -77,18 +84,18 @@ pub(super) fn reuse(export: Export, context: &mut Context) -> Result<Staged> {
         caller,
         ..crate::project_config::settings_load::load(tree.path())?
     };
-    let same_tree = context.root == previous.tree;
-    let earlier = if same_tree {
+    let conditions = Conditions {
+        tree: context.root.clone(),
+        links_and_attributes: links_and_attributes(&export.entries),
+    };
+    let same_conditions = conditions == previous.conditions;
+    let earlier = if same_conditions {
         previous.files
     } else {
         BTreeMap::new()
     };
     let files = stamped(export.entries, &context.root, &earlier)?;
-    let tree_path = context.root.clone();
-    let stamps = Stamps {
-        tree: tree_path,
-        files,
-    };
+    let stamps = Stamps { conditions, files };
     context.cargo_target = Some(directory.join("target"));
     Ok(Staged {
         _tree: tree,
@@ -96,6 +103,17 @@ pub(super) fn reuse(export: Export, context: &mut Context) -> Result<Staged> {
         manifest,
         stamps,
     })
+}
+
+fn links_and_attributes(entries: &BTreeMap<String, Entry>) -> BTreeMap<String, String> {
+    let deciding = entries.iter().filter(|(path, entry)| match entry.kind {
+        FileKind::Symlink => true,
+        FileKind::File | FileKind::Executable => Path::new(path).ends_with(".gitattributes"),
+        FileKind::Submodule => false,
+    });
+    deciding
+        .map(|(path, entry)| (path.clone(), entry.object.clone()))
+        .collect()
 }
 
 fn stamped(

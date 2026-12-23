@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D283
+Next: D284
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -116,3 +116,4 @@ Next: D283
 | D280 | The rig is the only registered agent hook and runs project hooks after its own checks | исполнение | безопасность |
 | D281 | Keep the registry as the current state and tie it to code only by marks | хранение | цена для агента |
 | D282 | A card's state is the directory it lies in; no index lists cards | хранение | простота |
+| D283 | Drop the recorded file times of a staged export when its links or attribute files change | хранение | корректность |
