@@ -1,7 +1,8 @@
 // DECISION: D035
+use super::options::Source;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Check;
-use crate::shared::vcs::Revisions;
+use crate::shared::vcs::{Repository, Revisions};
 use anyhow::{Context, Result};
 use globset::GlobSet;
 use std::{
@@ -9,43 +10,28 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Clone, Copy)]
-pub enum Index {
-    Staged,
-    Working,
-}
-impl Index {
-    fn staged(self) -> bool {
-        match self {
-            Self::Staged => true,
-            Self::Working => false,
-        }
-    }
-}
-
 // DECISION: D154
 pub enum Scope<T> {
     Full,
     Only(Vec<T>),
 }
 
-pub fn changes(root: &Path, index: Index, base: Option<&str>) -> Result<Scope<PathBuf>> {
-    let complete = !index.staged() && base.is_none();
-    if complete {
-        return Ok(Scope::Full);
-    }
-    let repository = crate::shared::vcs::Repository::discover(root)?
-        .context("affected test selection requires a repository")?;
-    let changes = match base {
-        Some(base) => repository.changed_paths(Revisions {
+pub fn changes(root: &Path, source: Source<'_>) -> Result<Scope<PathBuf>> {
+    let changes = match source {
+        Source::Worktree | Source::Revision(_) => return Ok(Scope::Full),
+        Source::Index => repository(root)?.staged_changes()?,
+        Source::Branch { base } => repository(root)?.changed_paths(Revisions {
             from: base,
             to: "HEAD",
         })?,
-        None => repository.staged_changes()?,
     };
     Ok(Scope::Only(
         changes.into_iter().map(PathBuf::from).collect(),
     ))
+}
+
+fn repository(root: &Path) -> Result<Repository<'_>> {
+    Repository::discover(root)?.context("affected test selection requires a repository")
 }
 
 struct Group<'a> {

@@ -1,16 +1,15 @@
 // DECISION: D160
 // DECISION: D161
-use crate::shared::project_model::Context;
+use crate::shared::project_model::{self, Context};
 use crate::shared::{
     fs_with_context as fs,
     vcs::{Entry, FileKind, Repository},
 };
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 use tempfile::TempDir;
 
@@ -23,12 +22,23 @@ struct Stamps {
 #[derive(Deserialize, Serialize)]
 struct Stamp {
     object: String,
-    modified: SystemTime,
+    modified: fs::Modified,
 }
 
 pub(super) struct Staged {
     _tree: TempDir,
     _lock: fs::File,
+}
+
+pub(super) fn export(root: &Path) -> Result<TempDir> {
+    let repository = Repository::require(root, "index export")?;
+    let directory = repository.export_index()?;
+    ensure!(
+        directory.path().join(project_model::FILE).is_file(),
+        "stage {} before checking the index",
+        project_model::FILE
+    );
+    Ok(directory)
 }
 
 pub(super) fn reuse(root: &Path, export: TempDir, context: &mut Context) -> Result<Staged> {
@@ -71,7 +81,7 @@ fn stamped(
     tree: &Path,
     earlier: &BTreeMap<String, Stamp>,
 ) -> Result<BTreeMap<String, Stamp>> {
-    let now = SystemTime::now();
+    let now = fs::Modified::now();
     let mut files = BTreeMap::new();
     for (path, entry) in index {
         let stamped = match entry.kind {

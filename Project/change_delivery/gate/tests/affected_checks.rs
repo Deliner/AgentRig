@@ -1,5 +1,4 @@
 use super::evidence;
-use crate::project_memory::state_template;
 use crate::shared::testing::tests::{
     REPAIR, Run, commit_identity, configure, git, invoke, project,
 };
@@ -54,9 +53,10 @@ fn affected_project() -> (TempDir, PathBuf) {
     fs::create_dir(root.join("docs")).unwrap();
     fs::write(root.join("docs/guide.md"), "before\n").unwrap();
     fs::create_dir(root.join("notes")).unwrap();
-    fs::write(root.join("notes/State.md"), state_template()).unwrap();
     git(&root, &["init", "-q", "-b", "task/selection"]);
     commit_identity(&root);
+    let reset = invoke(&root, &["state-reset"]);
+    assert_eq!(reset.code, Some(0), "{}", reset.output());
     git(&root, &["add", "."]);
     git(&root, &["commit", "-qm", "base"]);
     (temp, root)

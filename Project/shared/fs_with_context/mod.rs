@@ -1,5 +1,6 @@
 // DECISION: D106
 mod contained;
+mod modification_time;
 mod path_errors;
 mod symlinks;
 #[cfg(test)]
@@ -11,10 +12,10 @@ use std::{
     fs::{DirEntry, Metadata},
     io::{BufRead, BufReader, Read},
     path::Path,
-    time::SystemTime,
 };
 
 pub use contained::{granted, relative, rooted};
+pub use modification_time::{Modified, set_modified};
 pub use path_errors::{Error, Result, file, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;
@@ -53,17 +54,6 @@ pub fn lock(path: impl AsRef<Path>) -> Result<File> {
     let file = open_with(&options, &path)?;
     at("lock", path.as_ref(), file.lock())?;
     Ok(file)
-}
-
-pub fn set_modified(path: impl AsRef<Path>, time: SystemTime) -> Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true);
-    let file = open_with(&options, &path)?;
-    at(
-        "set the modification time of",
-        path.as_ref(),
-        file.set_modified(time),
-    )
 }
 
 pub struct Move<'a> {

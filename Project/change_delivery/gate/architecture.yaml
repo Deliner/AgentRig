@@ -1,10 +1,13 @@
 purpose: Execute configured checks against working, staged or revision inputs and record their results through project_memory check evidence
 files:
-  mod.rs: Prepare checked snapshots, select checks and record their outcomes
+  mod.rs: Table of contents of the gate
+  options.rs: Read which source and which check the arguments name
+  run.rs: Prepare the checked source, select its checks and record their outcomes
   check.rs: Run one configured check by its kind and produce actionable failures
+  checked_files.rs: List the project files checks read and those one check includes
   affected_checks.rs: Map changed paths to configured affected check targets
   revision_export.rs: Export one revision's validated repository tree into an isolated directory
-  staged.rs: Move the staged export to a reused temporary path with reusable modification times and a cargo target
+  staged.rs: Export the index and move it to a reused temporary path with reusable modification times and a cargo target
   README.md: Gate inputs and affected-test selection guide
 directories:
   tests: Verify working, staged and revision check selection and diagnostics
