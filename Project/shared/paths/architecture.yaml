@@ -1,5 +1,6 @@
-purpose: Compile repository glob patterns and find the literal path a pattern starts with
+purpose: Compile repository glob patterns, judge what an include list selects and find the literal path a pattern starts with
 files:
-  mod.rs: Declarations of the glob pattern part
+  mod.rs: Declarations of the glob pattern parts
   glob_patterns.rs: Repository-relative glob patterns compiled for selection
+  include_entries.rs: The entries of an include list that select nothing, against those marked as empty for now
 directories: {}

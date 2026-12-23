@@ -25,10 +25,14 @@ interruptions, blockers and handoffs; stop when the recovery picture is accurate
 
 State describes only the current VAC, and each feature commit carries the State
 of its VAC. After a commit the post-commit hook resets State to the empty
-template; the commit guard refuses that template unless State is the only
-change, so describe the next VAC before committing it. feature-merge commits the
-reset State before merging. Keep State within 100 nonblank lines of at most 120
-characters; lint reports a longer or wider State with this skill.
+template; the commit guard refuses that template and the State of the previous
+commit, so describe the next VAC and stage State with it. Notes written after
+staging stay in the file for the next commit. To amend the last commit, first
+restore its State with `git restore --staged --worktree` and the State path, and
+update that State if the amend adds work.
+feature-merge commits the reset State before merging. Keep State within 100
+nonblank lines of at most 120 characters; lint reports a longer or wider State
+with this skill.
 
 Use Focus, Workspace, Progress, Verification, Blockers and Next action in order.
 Read current Plan and Git before editing. Record the task, VAC, observed branch

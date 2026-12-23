@@ -1,4 +1,4 @@
-// DECISION: D233
+// DECISION: D287
 use crate::shared::fs_with_context as fs;
 use std::{
     ffi::OsStr,
@@ -6,24 +6,32 @@ use std::{
 };
 
 const IGNORE_FILE: &str = ".gitignore";
+const BARE_REPOSITORY: [&str; 3] = ["HEAD", "objects", "refs"];
 
 pub struct Removed {
     pub path: PathBuf,
     pub bytes: u64,
 }
 
+#[derive(Default)]
 pub struct Removal {
     pub removed: Vec<Removed>,
+    pub repositories: Vec<PathBuf>,
+    pub busy: Vec<PathBuf>,
     pub failures: Vec<String>,
 }
 
-pub fn remove_ignored(entries: &[PathBuf], kept: &dyn Fn(&Path) -> bool) -> Removal {
+#[derive(Clone, Copy)]
+pub enum Care {
+    Nothing,
+    Files,
+    Everything,
+}
+
+pub fn remove_ignored(entries: &[PathBuf], care: &dyn Fn(&Path) -> Care) -> Removal {
     let mut sweep = Sweep {
-        kept,
-        removal: Removal {
-            removed: Vec::new(),
-            failures: Vec::new(),
-        },
+        care,
+        removal: Removal::default(),
     };
     for entry in entries {
         let guarding = ignore_file(entry);
@@ -44,21 +52,22 @@ enum Cleared {
 }
 
 struct Sweep<'a> {
-    kept: &'a dyn Fn(&Path) -> bool,
+    care: &'a dyn Fn(&Path) -> Care,
     removal: Removal,
 }
 
 impl Sweep<'_> {
     fn clear(&mut self, path: &Path) -> Cleared {
-        let kept = (self.kept)(path);
-        if kept {
-            return Cleared::Remains;
-        }
-        match fs::present(fs::symlink_metadata(path)) {
-            Ok(Some(metadata)) if metadata.is_dir() => self.directory(path),
-            Ok(Some(metadata)) => self.settle(fs::remove_file(path), metadata.len()),
-            Ok(None) => Cleared::Gone(0),
-            Err(error) => self.fail(error),
+        let metadata = match fs::present(fs::symlink_metadata(path)) {
+            Ok(Some(metadata)) => metadata,
+            Ok(None) => return Cleared::Gone(0),
+            Err(error) => return self.fail(error),
+        };
+        match (self.care)(path) {
+            Care::Everything => Cleared::Remains,
+            Care::Files | Care::Nothing if metadata.is_dir() => self.directory(path),
+            Care::Files => Cleared::Remains,
+            Care::Nothing => self.settle(fs::remove_file(path), metadata.len()),
         }
     }
 
@@ -67,6 +76,22 @@ impl Sweep<'_> {
             Ok(children) => children,
             Err(error) => return self.fail(error),
         };
+        let nested = repository(&children);
+        if nested {
+            self.removal.repositories.push(path.to_owned());
+            return Cleared::Remains;
+        }
+        match locked(&children) {
+            Ok(Some(_held)) => self.contents(path, children),
+            Ok(None) => {
+                self.removal.busy.push(path.to_owned());
+                Cleared::Remains
+            }
+            Err(error) => self.fail(error),
+        }
+    }
+
+    fn contents(&mut self, path: &Path, children: Vec<PathBuf>) -> Cleared {
         let (guards, others): (Vec<PathBuf>, Vec<PathBuf>) =
             children.into_iter().partition(|child| ignore_file(child));
         let mut cleared = Vec::new();
@@ -119,6 +144,33 @@ impl Sweep<'_> {
 
 fn ignore_file(path: &Path) -> bool {
     path.file_name() == Some(OsStr::new(IGNORE_FILE))
+}
+
+fn repository(children: &[PathBuf]) -> bool {
+    let holds = |name: &str| {
+        let name = Some(OsStr::new(name));
+        children.iter().any(|child| child.file_name() == name)
+    };
+    holds(".git") || BARE_REPOSITORY.into_iter().all(holds)
+}
+
+fn locked(children: &[PathBuf]) -> fs::Result<Option<Vec<fs::File>>> {
+    let mut held = Vec::new();
+    for child in children {
+        let lock = lock_name(child) && fs::symlink_metadata(child)?.is_file();
+        if lock {
+            let Some(file) = fs::try_lock(child)? else {
+                return Ok(None);
+            };
+            held.push(file);
+        }
+    }
+    Ok(Some(held))
+}
+
+fn lock_name(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.as_encoded_bytes().ends_with(b"lock"))
 }
 
 fn listed(path: &Path) -> fs::Result<Vec<PathBuf>> {

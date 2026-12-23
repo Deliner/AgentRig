@@ -1,3 +1,4 @@
+mod invocation;
 mod messages;
 mod profile;
 mod run;

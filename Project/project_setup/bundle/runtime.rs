@@ -3,6 +3,7 @@ use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, Permissions, PermissionsExt};
 use crate::shared::project_model::Config;
 use crate::shared::project_model::Context;
+use crate::shared::vcs::ensure_storable;
 use anyhow::Result;
 use std::{io::Write, path::Path};
 
@@ -24,27 +25,31 @@ exit 2
 
 // DECISION: D150
 pub(super) fn files(config: &Config) -> Result<Files> {
+    let [launcher, runtime] = paths(config);
+    Ok(Files::from([
+        (launcher, LAUNCHER.as_bytes().to_vec()),
+        (runtime, fs::read(std::env::current_exe()?)?),
+    ]))
+}
+
+fn paths(config: &Config) -> [String; 2] {
     let arch = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => "arm64",
         (_, arch) => arch,
     };
     let platform = format!("{}-{arch}", std::env::consts::OS);
-    Ok(Files::from([
-        (
-            config.paths.service_path("bin/agentrig"),
-            LAUNCHER.as_bytes().to_vec(),
-        ),
-        (
-            config
-                .paths
-                .service_path(&format!("bin/{platform}/agentrig")),
-            fs::read(std::env::current_exe()?)?,
-        ),
-    ]))
+    let runtime = format!("bin/{platform}/agentrig");
+    ["bin/agentrig", runtime.as_str()].map(|path| config.paths.service_path(path))
+}
+
+// DECISION: D150
+pub fn storable(context: &Context) -> Result<()> {
+    ensure_storable(Some(&context.root), &paths(&context.config))
 }
 
 // DECISION: D150
 pub fn add(context: &Context) -> Result<i32> {
+    storable(context)?;
     for (path, contents) in files(&context.config)? {
         replace(&context.root.join(&path), &contents)?;
         console::stdout(format!("installed {path}"));

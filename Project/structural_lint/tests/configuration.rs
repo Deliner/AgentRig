@@ -3,6 +3,14 @@ use super::consumer::{CONFIG, LANGUAGES, LEVEL, check, configured, consumer, lin
 use crate::shared::testing::tests::write;
 
 const SOURCES: &str = r#"include: ["src/**"]"#;
+const IDLE: &str = r#"include: ["src/**", "future/**"]"#;
+const IDLE_OVERRIDE: &str = "    overrides:\n      - include: [\"future/**\"]\n        error: 9\n";
+const WAITING: &str = "include: [\"src/**\", \"future/**\"]\n    empty: [\"future/**\"]";
+const OUTDATED: &str = "include: [\"src/**\"]\n    empty: [\"src/**\"]";
+const FOREIGN: &str = "include: [\"src/**\"]\n    empty: [\"future/**\"]";
+const NOTHING: &str = "source: include entry 'future/**' selects nothing in the project";
+const SELECTS: &str = "source: include entry 'src/**' is listed under `empty` but selects";
+const UNLISTED: &str = "empty entry 'future/**' is not an entry of the include beside it";
 const PAIR: &str = r#"pairs: [{open: "begin", close: "commit"}]"#;
 const SCHEMA: [(&str, &str); 6] = [
     (r#"kind: "nonblank-lines""#, r#"kind: "unknown""#),
@@ -126,9 +134,11 @@ fn config_check_accepts_settings_on_their_rule_and_pairs_once() {
         "boolean-expression",
         "error: 3\njunctions: \"single\"",
     ));
+    write(&root, "src/file.rs", "");
     assert_eq!(check(&root), (Some(0), Vec::new()));
     let config = rust("paired-calls", &format!("{LEVEL}\n{PAIR}"));
     let (_pairs, root) = consumer(&config);
+    write(&root, "src/file.rs", "");
     assert_eq!(check(&root), (Some(0), Vec::new()));
     let (_, rule) = config.split_at(config.find("  - id:").unwrap());
     let second = rule.replace(r#"id: "source""#, r#"id: "second""#);
@@ -140,6 +150,28 @@ fn config_check_accepts_settings_on_their_rule_and_pairs_once() {
         message.contains("at most one rule lists pairs"),
         "{message}"
     );
+}
+
+#[test]
+fn config_check_refuses_an_include_entry_that_selects_nothing_unless_marked() {
+    let overridden = format!("{CONFIG}{IDLE_OVERRIDE}");
+    let refusals = [
+        (CONFIG.replace(SOURCES, IDLE), NOTHING),
+        (overridden, NOTHING),
+        (CONFIG.replace(SOURCES, OUTDATED), SELECTS),
+        (CONFIG.replace(SOURCES, FOREIGN), UNLISTED),
+    ];
+    for (config, refusal) in refusals {
+        let (_temp, root) = consumer(&config);
+        write(&root, "src/file.rs", "");
+        let (code, findings) = check(&root);
+        assert_eq!(code, Some(2), "{config}: {findings:?}");
+        let message = findings[0]["message"].as_str().unwrap();
+        assert!(message.contains(refusal), "{refusal}: {message}");
+    }
+    let (_temp, root) = consumer(&CONFIG.replace(SOURCES, WAITING));
+    write(&root, "src/file.rs", "");
+    assert_eq!(check(&root), (Some(0), Vec::new()));
 }
 
 #[test]

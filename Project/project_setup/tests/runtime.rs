@@ -72,6 +72,25 @@ fn hooks_without_a_runtime_for_the_platform_name_it_and_the_add_command() {
 
 // DECISION: D150
 #[test]
+fn a_runtime_that_git_ignores_is_reported_and_not_added_until_git_tracks_it() {
+    let (_temp, root) = initialized();
+    fs::write(root.join(".gitignore"), "bin/\n").unwrap();
+    let ignored = ".agentrig/bin/agentrig by bin/ (.gitignore:1)";
+    for command in ["doctor", "runtime-add"] {
+        let refused = invoke(&root, &[command]);
+        assert_ne!(refused.code, Some(0), "{command}: {}", refused.output());
+        let named = refused.output().contains(ignored);
+        assert!(named, "{command}: {}", refused.output());
+    }
+    git(&root, &["add", "--force", ".agentrig/bin"]);
+    for command in ["doctor", "runtime-add"] {
+        let accepted = invoke(&root, &[command]);
+        assert_eq!(accepted.code, Some(0), "{command}: {}", accepted.output());
+    }
+}
+
+// DECISION: D150
+#[test]
 fn runtime_add_moves_a_single_binary_project_to_platform_runtimes() {
     let (_temp, root) = initialized();
     let runtime = installed_runtime(&root);

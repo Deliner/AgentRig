@@ -1,9 +1,10 @@
-purpose: Run Clippy with the AgentRig profile on the library, binaries and examples of the configured Cargo manifest and report its messages with the skill that repairs each profile lint
+purpose: Run Clippy with the AgentRig profile and thresholds on the libraries, binaries and examples of the configured Cargo workspace and report its messages with the skill that repairs each profile lint
 files:
-  mod.rs: Declarations of the Clippy parts and the run and its messages they offer
+  mod.rs: Declarations of the Clippy parts, the run and its messages
   profile.rs: The AgentRig Clippy profile with the skill that repairs each of its lints and the compiler arguments that deny it together with all warnings
-  workspace.rs: Read the workspace root and whether its selected packages have a library from cargo metadata
+  workspace.rs: Read the workspace root, its package directories, whether any package has a library and the feature sets to check from cargo metadata
+  invocation.rs: The arguments and environment of one Clippy run that no Cargo configuration can turn off
   messages.rs: Parse the compiler messages of a Clippy run into rules, project paths, lines, texts and the skills of profile lints
   run.rs: Launch cargo metadata and Clippy through the caller's launcher and turn a run that cannot check the project into a message naming its cause
 directories:
-  tests: Verify that each lint of the Clippy profile leads to a skill of the rig that names it
+  tests: Verify that Clippy checks the whole workspace under the rig thresholds and that each profile lint leads to a skill that names it

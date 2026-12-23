@@ -1,4 +1,4 @@
 purpose: Verify that check evidence describes the actual observed project inputs
 files:
-  mod.rs: Content freshness, partial checks, repeated reports and interrupted attempts
+  mod.rs: Content freshness in the project and its submodules, partial checks, repeated reports and interrupted attempts
 directories: {}

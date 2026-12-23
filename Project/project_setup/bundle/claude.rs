@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 // DECISION: D231
 const MARKETPLACE: &str = "agentrig";
+pub(super) const ENABLED: &str = "enabledPlugins";
 const MODS: [(&str, &str); 4] = [
     (
         ".claude-plugin/marketplace.json",
@@ -61,27 +62,38 @@ pub(super) fn settings(config: &Config) -> Value {
     let directory = config.paths.service_path("mods");
     settings["extraKnownMarketplaces"][MARKETPLACE] =
         json!({"source": {"source": "directory", "path": directory}});
-    settings["enabledPlugins"][format!("self-compact@{MARKETPLACE}")] = json!(true);
+    settings[ENABLED][format!("self-compact@{MARKETPLACE}")] = json!(true);
     settings
+}
+
+fn runs_hooks(settings: &Value) -> bool {
+    let disabled = settings.get("disableAllHooks");
+    disabled.is_none_or(|value| value == false)
+}
+
+fn personal_settings_run_hooks(context: &Context) -> bool {
+    let personal = fs::read(context.root.join(".claude/settings.local.json"));
+    fs::present(personal).is_ok_and(|bytes| {
+        bytes.is_none_or(|bytes| {
+            serde_json::from_slice::<Value>(&bytes).is_ok_and(|settings| runs_hooks(&settings))
+        })
+    })
 }
 
 pub fn registration(context: &Context) -> bool {
     let settings = fs::read(context.root.join(".claude/settings.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    let enabled = settings.as_ref().is_some_and(|value| {
-        value
-            .get("disableAllHooks")
-            .is_none_or(|value| value == false)
-    });
+    let enabled = settings.as_ref().is_some_and(runs_hooks);
     let registered = enabled
+        && personal_settings_run_hooks(context)
         && adapters::hooks_registered(&context.config, settings.as_ref(), Agent::ClaudeCode);
     console::stdout(format!(
         "Claude Code registration: {}",
         if registered {
             "registered"
         } else {
-            "MISSING OR CHANGED; inspect .claude/settings.json"
+            "MISSING OR CHANGED; inspect .claude/settings.json and .claude/settings.local.json"
         }
     ));
     registered

@@ -1,0 +1,13 @@
+purpose: Decide which changes of protected files and new lint exceptions wait for the user, record what the user approved and count each approval for one introduction on the branch
+files:
+  mod.rs: Offer the review of staged, pending and branched changes and the weakening that a request for approval names
+  content.rs: Describe the content of a path before and after a change as Git objects and read its text
+  exceptions.rs: Find the lint exceptions a change adds, keyed by file, decision, rule and the line beneath or the whole unsafe construct, and subtract known ones as a multiset
+  record.rs: Store the approved contents and exceptions of each path with the revision since which they count
+  replay.rs: Apply a change to another content of the same file, as a rebase does
+  coverage.rs: Match the approved contents of a path to the commits that introduced them, directly or replayed, and keep the unused ones
+  branch.rs: Find where the feature branch forks from the base and list the changes of a path before and after the fork
+  standing.rs: Weigh the approvals of one path against what the branch introduced and extend them by what is missing
+  waiting.rs: Decide whether a change waits for the user in the mode in force and name the settings it weakens
+  request.rs: Name the settings that the proposed or edited files weaken before the user approves
+  review.rs: Review the staged, pending and branched changes against the approval record of the forked runtime directory in the stricter of its mode and the last committed one, and grant what the user approves

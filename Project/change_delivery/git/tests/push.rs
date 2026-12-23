@@ -108,6 +108,54 @@ fn commits_push_the_feature_branch_without_overwriting_another_clone() {
 }
 
 #[test]
+fn a_foreign_commit_already_fetched_here_is_not_overwritten() {
+    let (_temp, root) = installed();
+    let (_remote_temp, remote) = bare();
+    published(&root, &remote);
+    start(&root, "product");
+    commit(&root, "product.txt", "product");
+    let (_clone, other) = foreign(&remote, "task/product");
+    git(&root, &["fetch", "-q", "origin"]);
+    let refused = committed(&root, "later.txt");
+    let warning = "WARNING: commit kept; task/product not pushed to origin";
+    assert!(refused.stderr.contains(warning), "{}", refused.output());
+    assert_eq!(tip(&remote, "task/product"), other);
+}
+
+#[test]
+fn a_clone_of_one_branch_pushes_every_commit_and_a_rewritten_one() {
+    let (_temp, root) = installed();
+    let (_remote_temp, remote) = bare();
+    published(&root, &remote);
+    let only_base = "+refs/heads/trunk:refs/remotes/origin/trunk";
+    git(&root, &["config", "remote.origin.fetch", only_base]);
+    start(&root, "product");
+    for name in ["first.txt", "second.txt"] {
+        commit(&root, name, name);
+        assert_eq!(tip(&remote, "task/product"), tip(&root, "task/product"));
+    }
+    let reworded = ["commit", "-q", "--amend", "--no-verify", "-m", "reworded"];
+    git(&root, &reworded);
+    assert_eq!(git(&root, &["log", "-1", "--format=%s"]), "reworded");
+    assert_eq!(tip(&remote, "task/product"), tip(&root, "task/product"));
+}
+
+#[test]
+fn a_branch_replaced_by_hand_on_the_remote_takes_the_next_commit() {
+    let (_temp, root) = installed();
+    let (_remote_temp, remote) = bare();
+    published(&root, &remote);
+    start(&root, "product");
+    commit(&root, "product.txt", "product");
+    let unhooked = ["-c", "core.hooksPath=/dev/null"];
+    let reworded = ["commit", "-q", "--amend", "-m", "reworded"];
+    git(&root, &[&unhooked[..], &reworded].concat());
+    git(&root, &["push", "-q", "--force", "origin", "task/product"]);
+    commit(&root, "later.txt", "later");
+    assert_eq!(tip(&remote, "task/product"), tip(&root, "task/product"));
+}
+
+#[test]
 fn unreachable_remote_keeps_the_commit_and_the_merge_and_names_unpushed_branches() {
     let (_temp, root) = installed();
     let (_remote_temp, remote) = bare();
@@ -140,6 +188,7 @@ fn merge_keeps_a_feature_another_clone_changed_on_the_remote() {
     published(&root, &remote);
     start(&root, "product");
     commit(&root, "product.txt", "product");
+    let sent = tip(&root, "task/product");
     let (_clone, other) = foreign(&remote, "task/product");
     let merged = invoke(&root, &["feature-merge"]);
     assert_eq!(merged.code, Some(1), "{}", merged.output());
@@ -149,8 +198,10 @@ fn merge_keeps_a_feature_another_clone_changed_on_the_remote() {
         merged.output()
     );
     let refused = "merge kept; task/product not pushed to origin: git failed:";
-    let retry = "retry: git push '--force-with-lease=refs/heads/task/product' origin refs/heads/task/product:refs/heads/task/product";
-    for expected in [refused, retry] {
+    let retry = format!(
+        "retry: git push '--force-with-lease=refs/heads/task/product:{sent}' origin refs/heads/task/product:refs/heads/task/product"
+    );
+    for expected in [refused, &retry] {
         assert!(merged.stderr.contains(expected), "{}", merged.output());
     }
     assert_eq!(

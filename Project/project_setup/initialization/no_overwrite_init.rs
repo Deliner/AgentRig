@@ -1,4 +1,5 @@
 use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
+use crate::project_setup::rust::clippy_settings;
 use crate::shared::console;
 use crate::shared::fs_with_context::{self as fs, OpenOptions, Permissions, PermissionsExt};
 use crate::shared::project_model::Config;
@@ -6,11 +7,13 @@ use crate::structural_lint::rule_evaluation::{self, Location};
 use anyhow::{Result, ensure};
 use std::{io::Write, path::Path};
 
+const UNSHARED: [&str; 3] = [".cache/", ".claude/", ".codex/"];
+
 pub(super) fn run(root: &Path, args: &[String]) -> Result<i32> {
     let options = bundle::options(root, args)?;
     let scaffold = bundle::scaffold(root, &options)?;
     let files = bundle::files(&scaffold)?;
-    prepare(root, &scaffold.config, &files)?;
+    prepare(root, &scaffold, &files)?;
     install(root, &scaffold, &files)?;
     console::stdout(format!(
         "Initialized {language} scaffold with runtime {version}. Run config-check and doctor; source files remain yours to create.",
@@ -38,17 +41,37 @@ pub(super) fn report_lint_errors(root: &Path, config: &Config) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn prepare(root: &Path, config: &Config, files: &Files) -> Result<()> {
+pub(super) fn prepare(root: &Path, scaffold: &Scaffold, files: &Files) -> Result<()> {
+    let config = &scaffold.config;
     check_collisions(root, files.keys().chain(skill_links(config).keys()))?;
+    check_clippy(root, scaffold)?;
     let repository = crate::shared::vcs::Repository::discover(root)?;
     if let Some(repository) = &repository {
-        let existing = repository.compatible_registration(&config.paths.service_path("hooks"))?;
+        let existing =
+            bundle::registrable_git_hooks(repository, &config.paths.service_path("hooks"))?;
         ensure!(
             existing.is_empty(),
             "existing VCS hook registration={existing}; init will not replace it"
         );
     }
+    let shared = |path: &&String| !UNSHARED.iter().any(|directory| path.starts_with(directory));
+    let stored: Vec<String> = files.keys().filter(shared).cloned().collect();
+    let present = fs::present(fs::canonicalize(root))?;
+    crate::shared::vcs::ensure_storable(present.as_deref(), &stored)?;
     validate_bundle(files)
+}
+// DECISION: D284
+fn check_clippy(root: &Path, scaffold: &Scaffold) -> Result<()> {
+    let Some(planned) = &scaffold.clippy else {
+        return Ok(());
+    };
+    let current = clippy_settings(root, &scaffold.rust.manifest)?;
+    ensure!(
+        current == *planned,
+        "init collision: {} changed since init read it; existing files were preserved",
+        planned.path().display()
+    );
+    Ok(())
 }
 fn check_collisions<'a>(root: &Path, paths: impl Iterator<Item = &'a String>) -> Result<()> {
     for path in paths {
@@ -115,7 +138,7 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
     crate::shared::vcs::initialize(root, &config.git.base)?;
     create_directories(root, config)?;
     let repository = crate::shared::vcs::Repository::new(root);
-    repository.register_hooks(&config.paths.service_path("hooks"))?;
+    bundle::register_git_hooks(&repository, &config.paths.service_path("hooks"))?;
     // DECISION: D213
     let context = crate::project_config::settings_load::load(root)?;
     crate::change_delivery::record_approval(&context, &repository)?;

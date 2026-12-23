@@ -77,6 +77,29 @@ fn sync_refuses_a_command_it_cannot_give_a_recipe_and_writes_nothing() {
     }
 }
 
+#[test]
+fn sync_registers_the_git_hooks_of_a_clone_and_refuses_foreign_ones_before_writing() {
+    let (_temp, root) = initialized();
+    git(&root, &["config", "--unset", "core.hooksPath"]);
+    let synced = synchronize(&root);
+    assert!(
+        synced.contains("registered the Git hooks of .agentrig/hooks\n"),
+        "{synced}"
+    );
+    let registered = git(&root, &["config", "core.hooksPath"]);
+    assert_eq!(registered, ".agentrig/hooks");
+    git(&root, &["config", "core.hooksPath", "own-hooks"]);
+    fs::remove_file(root.join(JOBS)).unwrap();
+    let refused = invoke(&root, &["sync"]);
+    assert_eq!(refused.code, Some(2), "{}", refused.output());
+    assert!(
+        refused.stderr.contains("core.hooksPath=own-hooks"),
+        "{}",
+        refused.output()
+    );
+    assert!(!root.join(JOBS).exists());
+}
+
 fn guarded(root: &Path) -> Run {
     let approved = invoke(root, &["approve"]);
     assert_eq!(approved.code, Some(0), "{}", approved.output());

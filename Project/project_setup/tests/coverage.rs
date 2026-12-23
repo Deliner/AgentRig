@@ -12,9 +12,11 @@ struct Case {
 
 const CARGO: &[&str] = &["cargo", "test", "--lib", "--"];
 const PYTEST: &[&str] = &["uv", "run", "pytest"];
+const MAKE: &[&str] = &["make", "check"];
 const SILENT_RUST: &str = "map it to '::' (every test)";
 const SILENT_PYTHON: &str = "map it to '.' (every test)";
 const UNSELECTED: &str = "the gate never selects it";
+const DEAD: (&str, &str) = (".agentrig/checks.yaml", "matches no test module");
 const RUST: Case = Case {
     argv: CARGO,
     groups: &[],
@@ -26,7 +28,7 @@ const PYTHON: Case = Case {
     argv: PYTEST,
     ..RUST
 };
-const CASES: [(&str, Case); 14] = [
+const CASES: [(&str, Case); 16] = [
     (
         "rust-covered",
         Case {
@@ -60,7 +62,7 @@ const CASES: [(&str, Case); 14] = [
         "rust-unselected-test",
         Case {
             groups: &[(&["src/**"], &["core::other::"])],
-            findings: &[("src/core/mesh_tests.rs", UNSELECTED)],
+            findings: &[("src/core/mesh_tests.rs", UNSELECTED), DEAD],
             ..RUST
         },
     ),
@@ -68,6 +70,7 @@ const CASES: [(&str, Case); 14] = [
         "rust-test-outside-check-include",
         Case {
             groups: &[(&["src/**"], &["core::other::"])],
+            findings: &[DEAD],
             include: &["src/lib.rs"],
             ..RUST
         },
@@ -76,7 +79,7 @@ const CASES: [(&str, Case); 14] = [
         "rust-unselected-test-inside-check-include",
         Case {
             groups: &[(&["src/**"], &["core::other::"])],
-            findings: &[("src/core/mesh_tests.rs", UNSELECTED)],
+            findings: &[("src/core/mesh_tests.rs", UNSELECTED), DEAD],
             include: &["src/core/**"],
             ..RUST
         },
@@ -131,9 +134,28 @@ const CASES: [(&str, Case); 14] = [
         },
     ),
     (
+        "python-selected-only-by-changes-of-another-group",
+        Case {
+            groups: &[
+                (&["tests/unit/**"], &["tests/test_b.py"]),
+                (&["tests/test_b.py"], &["tests"]),
+            ],
+            findings: &[("tests/unit/test_a.py", UNSELECTED)],
+            ..PYTHON
+        },
+    ),
+    (
+        "python-dead-target",
+        Case {
+            groups: &[(&["**"], &["tests", "moved"])],
+            findings: &[DEAD],
+            ..PYTHON
+        },
+    ),
+    (
         "unknown-runner-unchecked",
         Case {
-            argv: &["make", "check"],
+            argv: MAKE,
             groups: &[(&["**"], &[])],
             ..RUST
         },
@@ -192,9 +214,122 @@ const MODULE_TREE: [Case; 4] = [
     },
     Case {
         groups: &[(&["**"], &["host::world::tests::"])],
-        findings: &[(GAME, UNSELECTED), (THING, UNSELECTED)],
+        findings: &[(GAME, UNSELECTED), (THING, UNSELECTED), DEAD],
         ..RUST
     },
+];
+const FORMS: [(&str, &str); 7] = [
+    ("Cargo.toml", MANIFEST),
+    (
+        "src/lib.rs",
+        "mod awaited;\nmod cases;\nmod drawn;\nmod known;\nmod quoted;\n",
+    ),
+    ("src/awaited.rs", "#[tokio::test]\nasync fn waits() {}\n"),
+    ("src/cases.rs", "#[rstest]\nfn holds() {}\n"),
+    (
+        "src/drawn.rs",
+        "proptest! {\n    #[test]\n    fn adds(value in 0..9) {}\n}\n",
+    ),
+    ("src/known.rs", "#[test]\nfn runs() {}\n"),
+    ("src/quoted.rs", "pub const MARK: &str = \"#[test]\";\n"),
+];
+const ROOTED: [(&str, &str); 3] = [
+    ("Cargo.toml", MANIFEST),
+    ("src/lib.rs", "mod known;\n\n#[test]\nfn rooted() {}\n"),
+    ("src/known.rs", "#[test]\nfn runs() {}\n"),
+];
+const SUFFIXED: [(&str, &str); 2] = [
+    ("tests/form_test.py", "def test_form() -> None:\n    pass\n"),
+    ("tests/test_b.py", "def test_b() -> None:\n    pass\n"),
+];
+const PARTED: [(&str, &str); 4] = [
+    ("Cargo.toml", MANIFEST),
+    ("src/lib.rs", "mod known;\n"),
+    (
+        "src/known.rs",
+        "mod deep {\n    #[test]\n    fn runs() {}\n    #[test]\n    fn stays() {}\n}\n",
+    ),
+    (
+        "tests/flow.rs",
+        "mod outer {\n    #[test]\n    fn flows() {}\n}\n",
+    ),
+];
+const RECOGNIZED: [(&[(&str, &str)], Case); 6] = [
+    (
+        &PARTED,
+        Case {
+            groups: &[(&["src/**"], &["known::deep::runs"])],
+            findings: &[(
+                "src/known.rs",
+                "targets deep::stays, so the gate never selects it",
+            )],
+            ..RUST
+        },
+    ),
+    (
+        &PARTED,
+        Case {
+            groups: &[(&["src/**"], &["deep::"]), (&["tests/**"], &["outer::"])],
+            ..RUST
+        },
+    ),
+    (
+        &FORMS,
+        Case {
+            groups: &[(&["src/**"], &["known::"])],
+            findings: &[
+                ("src/awaited.rs", UNSELECTED),
+                ("src/cases.rs", UNSELECTED),
+                ("src/drawn.rs", "targets adds, so the gate never selects it"),
+            ],
+            ..RUST
+        },
+    ),
+    (
+        &ROOTED,
+        Case {
+            groups: &[(&["src/**"], &["known::"])],
+            findings: &[("src/lib.rs", UNSELECTED)],
+            ..RUST
+        },
+    ),
+    (
+        &ROOTED,
+        Case {
+            groups: &[(&["src/**"], &["known::", "rooted"])],
+            ..RUST
+        },
+    ),
+    (
+        &SUFFIXED,
+        Case {
+            groups: &[(&["**"], &["tests/test_b.py"])],
+            findings: &[("tests/form_test.py", UNSELECTED)],
+            ..PYTHON
+        },
+    ),
+];
+const NOTHING: Option<&str> = Some("include entry 'future/**' selects nothing in the project");
+const OUTDATED: Option<&str> = Some("include entry 'src/**' is listed under `empty` but selects");
+const ENTRIES: [(&str, Option<&str>); 6] = [
+    ("  include: ['src/**', 'future/**']\n", NOTHING),
+    (
+        "  include: ['src/**', 'future/**']\n  empty: ['future/**']\n",
+        None,
+    ),
+    ("  include: ['src/**']\n  empty: ['src/**']\n", OUTDATED),
+    (
+        "  affected: [{include: ['future/**'], targets: []}]\n",
+        NOTHING,
+    ),
+    (
+        "  affected: [{include: ['future/**'], empty: ['future/**'], targets: []}]\n",
+        None,
+    ),
+    (
+        "  affected: [{include: ['src/**'], empty: ['src/**'], targets: []}]\n",
+        OUTDATED,
+    ),
 ];
 
 fn list(items: &[&str]) -> String {
@@ -237,12 +372,38 @@ fn verify(name: &str, sources: &[(&str, &str)], case: &Case) {
     }
     let valid = result.stdout.contains("Scaffold configuration is valid");
     assert_eq!(valid, findings.is_empty(), "{name}: {}", result.output());
+    let unchecked = result.stdout.contains("UNCHECKED [tests]: ");
+    assert_eq!(unchecked, case.argv == MAKE, "{name}: {}", result.stdout);
 }
 
 #[test]
 fn config_check_reports_paths_the_affected_map_leaves_untested() {
     for (name, case) in &CASES {
         verify(name, &SOURCES, case);
+    }
+}
+
+#[test]
+fn config_check_recognizes_each_form_of_a_test_and_no_text_that_only_names_one() {
+    for (index, (sources, case)) in RECOGNIZED.iter().enumerate() {
+        verify(&format!("form {index}"), sources, case);
+    }
+}
+
+#[test]
+fn config_check_refuses_a_check_entry_that_selects_nothing_unless_marked() {
+    for (lists, refusal) in ENTRIES {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let commands = "test:\n  argv: [make, check]\n  accepts_args: true\n";
+        let check = format!("- id: tests\n  kind: command\n  command: test\n  skill: {REPAIR}\n");
+        project(&root, commands, &(check + lists));
+        write(&root, "src/app.py", "VALUE = 1\n");
+        let result = invoke(&root, &["config-check"]);
+        let code = i32::from(refusal.is_some());
+        assert_eq!(result.code, Some(code), "{lists}: {}", result.output());
+        let named = refusal.is_none_or(|refusal| result.stderr.contains(refusal));
+        assert!(named, "{lists}: {}", result.stderr);
     }
 }
 

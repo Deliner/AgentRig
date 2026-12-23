@@ -168,11 +168,11 @@ const ALLOWJUSTIFICATION: Descriptor = Descriptor {
     default_id: "allow-justification",
     exclude: &[],
     target: "file",
-    metric: "every Rust #[allow(...)], #![allow(...)], #[expect(...)] or #![expect(...)] attribute, every #[cfg_attr(...)] carrying allow, expect or ignore as a direct argument, every lint set to \"allow\" or { level = \"allow\" } under a [lints.*] or [workspace.lints.*] table of a TOML manifest, and every item starting with -A, --allow, --cap-lints or --force-warn of a YAML rustflags sequence, reported at the attribute, the key or the item",
+    metric: "every Rust #[allow(...)], #![allow(...)], #[expect(...)] or #![expect(...)] attribute, every #[cfg_attr(...)] carrying allow, expect or ignore as a direct argument, every cfg or cfg_attr attribute and cfg! or cfg_select! macro whose condition names clippy, every lint set to \"allow\" or { level = \"allow\" } under a [lints.*] or [workspace.lints.*] table of a TOML manifest, and every item starting with -A, --allow, --cap-lints or --force-warn, or bundling -A behind short switches such as -gA, of a YAML rustflags sequence, reported at the attribute, the key or the item",
     skill: "justify-allow",
     parameters: Parameters::Level {
         default: Severity::Error,
-        violation: "a blanket allow, expect, conditional suppression or a compiler flag lowering lint levels, such as -A, --allow, --cap-lints or --force-warn, weakens a rule, and a reason = \"...\" inside an attribute is not a justification; remove it and fix the underlying finding",
+        violation: "a blanket allow, expect, conditional suppression, a condition that hides code from Clippy or a compiler flag lowering lint levels, such as -A, --allow, --cap-lints or --force-warn, weakens a rule, and a reason = \"...\" inside an attribute is not a justification; remove it and fix the underlying finding",
     },
     accepts_exception: true,
 };

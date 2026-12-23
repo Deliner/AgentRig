@@ -39,6 +39,7 @@ fn same_selection(sides: Sides<'_>) -> bool {
 fn lowered(sides: Sides<'_>) -> bool {
     sides.each_field(|key, field| match key {
         "warning" | "error" => field.lowered(),
+        "empty" => true,
         _ => field.unchanged(),
     })
 }

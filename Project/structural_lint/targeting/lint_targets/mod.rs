@@ -7,7 +7,7 @@ use crate::shared::paths::globs;
 use crate::structural_lint::rule_set::lint_config::{Rule, extension_matches};
 use anyhow::Result;
 use globset::GlobSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn select<'a>(rule: &Rule, inventory: &'a Inventory) -> Result<Vec<Selected<'a>>> {
     let disabled = !rule.enabled;
@@ -15,20 +15,41 @@ pub fn select<'a>(rule: &Rule, inventory: &'a Inventory) -> Result<Vec<Selected<
         return Ok(Vec::new());
     }
     let selector = Selector::new(rule)?;
-    let file_rule = rule.target == "file";
-    let targets: Vec<_> = if file_rule {
-        inventory.files.iter().collect()
-    } else {
-        inventory.directories.keys().collect()
-    };
     let mut output = Vec::new();
-    for path in targets {
+    for path in measured(rule, inventory) {
         let selected = selector.reason(rule, path).is_none();
         if selected {
             output.push(effective(rule, path, &selector.overrides)?);
         }
     }
     Ok(output)
+}
+
+fn measured<'a>(rule: &Rule, inventory: &'a Inventory) -> Vec<&'a PathBuf> {
+    let file_rule = rule.target == "file";
+    if file_rule {
+        inventory.files.iter().collect()
+    } else {
+        inventory.directories.keys().collect()
+    }
+}
+
+pub fn entry_faults(rule: &Rule, inventory: &Inventory) -> Result<Vec<String>> {
+    let disabled = !rule.enabled;
+    if disabled {
+        return Ok(Vec::new());
+    }
+    let paths = measured(rule, inventory);
+    let mut faults = Vec::new();
+    for entries in rule.entries() {
+        let found = entries.faults(&paths)?;
+        faults.extend(
+            found
+                .into_iter()
+                .map(|fault| format!("{}: {fault}", rule.id)),
+        );
+    }
+    Ok(faults)
 }
 
 pub struct Selector {

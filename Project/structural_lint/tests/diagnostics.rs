@@ -14,7 +14,11 @@ const OVERRIDES: &str = r#"
         warning: 10
         error: 12
 "#;
-const INVALID: [(&str, &str); 10] = [
+const INVALID: [(&str, &str); 14] = [
+    (r#"include: ["src/**"]"#, r#"include: ["./src/**"]"#),
+    (r#"include: ["src/**"]"#, r#"include: ["src/"]"#),
+    (r#"include: ["src/**"]"#, r#"include: [" src/**"]"#),
+    (r#"include: ["src/**"]"#, r#"include: ["src//**"]"#),
     (r#"kind: "nonblank-lines""#, r#"kind: "unknown""#),
     (r#"target: "file""#, r#"target: "directory""#),
     ("warning: 3", "warning: 5"),

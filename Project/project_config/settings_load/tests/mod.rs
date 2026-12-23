@@ -53,6 +53,7 @@ fn affected_groups_reject_invalid_configuration() {
     let groups = [
         "{include: [], targets: []}",
         "{include: ['['], targets: []}",
+        "{include: [./src/**], targets: []}",
         "{include: [src/**], targets: ['']}",
         r#"{include: [src/**], targets: ["a\0b"]}"#,
     ];
@@ -62,6 +63,21 @@ fn affected_groups_reject_invalid_configuration() {
         );
         let error = rejection(TEST, &checks);
         assert!(error.contains("affected"), "{group}: {error}");
+    }
+}
+
+#[test]
+fn an_empty_mark_outside_the_include_beside_it_is_rejected() {
+    let marks = [
+        "  include: [src/**]\n  empty: [other/**]\n",
+        "  affected:\n  - {include: [src/**], empty: [other/**], targets: []}\n",
+    ];
+    for mark in marks {
+        let checks =
+            format!("- id: tests\n  kind: command\n  command: test\n  skill: {REPAIR}\n{mark}");
+        let error = rejection(TEST, &checks);
+        let named = error.contains("checks.tests: empty entry 'other/**'");
+        assert!(named, "{mark}: {error}");
     }
 }
 

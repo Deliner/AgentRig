@@ -1,14 +1,17 @@
 mod approval;
+mod base;
 mod cleanup;
 mod compaction;
 mod guards;
 mod integration;
+mod isolation;
 mod modes;
 mod pin;
 mod push;
 mod start;
 mod state;
 mod sweep;
+mod weakening;
 
 use crate::shared::testing::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, invoke, synchronize,
@@ -71,6 +74,14 @@ fn merge(root: &Path) {
 
 fn read(root: &Path, name: &str) -> String {
     fs::read_to_string(root.join(name)).unwrap()
+}
+
+fn written(root: &Path, words: &str) -> Run {
+    let args: Vec<_> = ["run", "write", "--"]
+        .into_iter()
+        .chain(words.split(' '))
+        .collect();
+    invoke(root, &args)
 }
 
 fn committed(root: &Path, message: &str) -> Run {

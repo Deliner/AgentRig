@@ -77,6 +77,12 @@ fn doctor_observes_registration_and_tools() {
         diagnosed(&root, expected);
         fs::write(&path, original).unwrap();
     }
+    let personal = root.join(".claude/settings.local.json");
+    fs::write(&personal, "{\"disableAllHooks\": false}\n").unwrap();
+    assert_eq!(doctor(&root), Some(0));
+    fs::write(&personal, "{\"disableAllHooks\": true}\n").unwrap();
+    diagnosed(&root, "Claude Code registration: MISSING");
+    fs::remove_file(&personal).unwrap();
     let hook = root.join(".agentrig/hooks/pre-commit");
     executable(&hook, 0o644);
     assert_eq!(doctor(&root), Some(1));

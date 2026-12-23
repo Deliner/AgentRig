@@ -8,14 +8,14 @@ builds both executables with `cargo build --release --locked --manifest-path Pro
 ## Installation
 
 `agentrig init --root CONSUMER` copies its executable and bundled assets, pins the package version in the configuration,
-rejects collisions before writing, creates a Git repository when none exists, gives a base without commits an empty
-first commit, registers the Git hooks through `core.hooksPath` and sets `remote: origin` when that remote exists.
-Sources go in `Project`, memory in `Ledger`. Init needs `--key KEY`, the queue key of 2 to 10 uppercase Latin letters,
-and takes `--language python|rust`, `--skills`, `--service`, `--base` and `--prefix`; `--interactive` asks for each.
-Rust projects need a `rustc` of at least the rig's Rust, else init refuses before writing, and get `rustfmt` and
-`rust-test` checks; `manifest` in `rust.yaml` names the `Cargo.toml` lint checks with Clippy. Init prepends missing
-AgentRig thresholds to the file Clippy reads, the first `.clippy.toml` or `clippy.toml` upward from the manifest
-directory, or a new root `clippy.toml`; a different value there is a collision.
+refuses, before writing, collisions, active Git hooks and ignore rules over its files, creates a Git repository when
+none exists, gives a base without commits an empty first commit, registers the Git hooks through `core.hooksPath`, as
+`just sync` does in a clone, and sets `remote: origin` when that remote exists. Sources go in `Project`, memory in
+`Ledger`. Init needs `--key KEY`, the queue key of 2 to 10 uppercase Latin letters, and takes `--language`, `--skills`,
+`--service`, `--base` and `--prefix`; `--interactive` asks for each. The language is `python` or `rust`, which needs a
+`rustc` of at least the rig's Rust and gets `rustfmt` and `rust-test` checks; `manifest` in `rust.yaml` names the
+`Cargo.toml` lint checks with Clippy. Init prepends missing AgentRig thresholds to the file Clippy reads, the first
+`.clippy.toml` or `clippy.toml` upward from the manifest, or a new root one; a weaker value there is a collision.
 
 `paths.service` (default `.agentrig`) holds the runtimes, Git hooks, skills and lint settings; configuration modules
 and `just/` always stay in `.agentrig`, runtime data in the ignored `.cache/runtime`. The root `justfile` imports
@@ -44,7 +44,7 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 
 ## Configuration
 
-Configuration is strict YAML in `.agentrig/`; unknown fields are errors and paths cannot escape the root. The required
+Configuration is strict YAML in `.agentrig/`; unknown fields or files and paths out of the root are errors. The required
 `project.yaml` holds `version: 1`, the exact `runtime`, the queue `key`, `config_skill`, `paths` (sources, service
 files, memory, skills, lint settings, runtime data) and `capabilities.lint`, off only without lint checks. Each optional
 module holds one section as its whole content, never in `project.yaml`; see [lint settings](../README.md#lint).
@@ -59,25 +59,25 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
   `shell` route's paths unless `mkdir`, `cp`, `mv`, `rm`, `touch` or `chmod` names them, the caller names Git or the
   command sets `own_sandboxes`. Rig `read`, `write`, `build` and `test` run these entries; other names are project's.
 - `checks.yaml`: ordered IDs with `kind` (`command`, `lint`, `ledger`, `tools`), command, `include`, `skill`, `warning`
-  and [`affected`](../change_delivery/gate/README.md).
+  and [`affected`](../change_delivery/gate/README.md); `empty`, as in lint rules, lists `include` entries without files.
 - `tools.yaml`: `recognize` globs besides shebang or executable files, `locations`, `entries` outside the catalog and
   `removed` tools (`purpose`, `reason`, `path`, `revision`); before merge `tools` reports misplaced or stale ones.
 - `hooks.yaml`: ordered skill routes with paths, events (`edit`, `shell`, `check`) and optional `block`, the reminder
   schedule and discipline skill. A block waits for `just skill`, a checkpoint for `just reassess TEXT`. `project` lists
   own hooks (`name`, `event` `PreToolUse` or `SessionStart`, `argv`), run in order with the event on stdin and
   `AGENTRIG_AGENT` set: after the rig allows a call, a failure or 10 seconds for all refuses it, output deciding
-  nothing; a session start receives their output. Files `argv` names are protected.
+  nothing; a session start receives their output. Files `argv` or its shell command names from the root are protected.
 - `oracles.yaml`: per invariant, check, runner (`pytest` or `cargo`) and target, for cargo the test's module path.
-- `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs; init copies `build.rustflags` there. An
-  optional `manifest` names the `Cargo.toml` that lint checks with [Clippy](../README.md#lint).
+- `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs, without `@file` items; init copies
+  `build.rustflags` there. An optional `manifest` names the `Cargo.toml` lint checks with [Clippy](../README.md#lint).
 
 ## Delivery and memory
 
 `feature-merge` commits the reset State, rebases a divergent feature, passes the gate on unchanged inputs, merges into
-the base with `--no-ff`, stops its runs and removes what Git ignores except the rig's state and `keep` paths, retrying
-failures on the next merge. No other catalog command changes the base. Pre-commit runs `check --staged` and
-`guard-commit`, refusing the empty State template on a feature unless only State changes. Post-commit resets State.
-With `remote`, merge pushes the base, and merge and post-commit push the feature with `--force-with-lease`.
+the base with `--no-ff`, stops its runs and removes what Git ignores but rig and agent files, nested repositories,
+`keep` paths and locked directories. It alone of the commands changes the base and never replaces ignored `keep` files.
+Pre-commit runs `guard-commit`, refusing an empty or unchanged State on a feature, and `check --staged`. Post-commit
+resets State, not newer notes. With `remote`, merge pushes the base, and both the feature, over only its own last push.
 
 Memory holds cards, which `ledger` moves, Decisions, Invariants and State. A decision is marked `DECISION: DNNN` in
 code and is never rewritten, only cancelled. Invariants link a test with `INVARIANT: INNN` and a configured oracle.

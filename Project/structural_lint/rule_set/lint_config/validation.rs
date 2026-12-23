@@ -1,5 +1,6 @@
 use super::schema::{Config, Override, Rule};
-use crate::shared::{diagnostics::named_skills::validate_skill, paths::globs};
+use crate::shared::diagnostics::named_skills::validate_skill;
+use crate::shared::paths::{IncludeEntries, globs};
 use crate::structural_lint::rule_identities::{ControlFlow, Ownership, Pair, Settings, Structure};
 use crate::structural_lint::rule_set::capabilities;
 use anyhow::{Context, Result, bail};
@@ -122,6 +123,7 @@ impl Rule {
         }
         checked.globs(&self.include)?;
         checked.globs(&self.exclude)?;
+        self.validate_empty()?;
         let architecture =
             self.kind == capabilities::Kind::Structure(Structure::DirectoryArchitecture);
         let extension_target = if architecture { "file" } else { &self.target };
@@ -139,6 +141,11 @@ impl Rule {
             self.validate_override(entry, checked)?;
         }
         Ok(())
+    }
+    fn validate_empty(&self) -> Result<()> {
+        self.entries()
+            .try_for_each(IncludeEntries::validate_empty)
+            .with_context(|| self.id.clone())
     }
     fn validate_severity(&self) -> Result<()> {
         match self.kind.descriptor().parameters {

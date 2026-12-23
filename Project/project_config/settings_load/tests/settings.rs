@@ -1,6 +1,7 @@
 use crate::shared::project_model::Context;
 use crate::shared::project_model::VERSION;
 use crate::shared::testing::tests::{FAIL, GATE, REPAIR, Run, invoke, project};
+use std::os::unix::fs::symlink;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -9,7 +10,7 @@ use tempfile::TempDir;
 
 const READ: &str =
     "read:\n  argv: []\n  accepts_args: true\n  programs: {cat: {}, sh: {}}\n  access: read-only\n";
-const INVALID: [(&str, &str, &str); 17] = [
+const INVALID: [(&str, &str, &str); 18] = [
     (
         "commands.yaml",
         "accepts_args: true",
@@ -20,6 +21,7 @@ const INVALID: [(&str, &str, &str); 17] = [
     ("project.yaml", VERSION, "9.0.0"),
     ("project.yaml", "version: 1", "version: 7"),
     ("project.yaml", "memory: notes", "memory: ../outside"),
+    ("project.yaml", "memory: notes", "memory: ./"),
     ("commands.yaml", "access: read-only", "access: readonly"),
     ("commands.yaml", "access: read-only", "access: true"),
     ("commands.yaml", "access: read-only", "read_only: true"),
@@ -127,12 +129,58 @@ fn configuration_errors_are_actionable() {
     }
 }
 
+// DECISION: D038
+#[test]
+fn a_module_that_would_be_skipped_is_an_error_and_a_named_file_is_not() {
+    let (_temp, root) = configured("", GATE);
+    let modules = root.join(".agentrig");
+    fs::copy(root.join("lint.yaml"), modules.join("rules.yaml")).unwrap();
+    let unnamed = rejected(&root, "rules.yaml");
+    let named = unnamed
+        .stderr
+        .contains(".agentrig/rules.yaml has no effect");
+    assert!(named, "{}", unnamed.stderr);
+    change(
+        &root,
+        "project.yaml",
+        "lint: lint.yaml",
+        "lint: .agentrig/rules.yaml",
+    );
+    let accepted = invoke(&root, &["config-check"]);
+    assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+    fs::rename(modules.join("checks.yaml"), modules.join("checks.yml")).unwrap();
+    let misnamed = rejected(&root, "checks.yml");
+    let named = misnamed
+        .stderr
+        .contains(".agentrig/checks.yml has no effect");
+    assert!(named, "{}", misnamed.stderr);
+    fs::remove_file(modules.join("checks.yml")).unwrap();
+    symlink("absent.yaml", modules.join("checks.yaml")).unwrap();
+    let dangling = rejected(&root, "dangling link");
+    let named = dangling.stderr.contains(".agentrig/checks.yaml");
+    assert!(named, "{}", dangling.stderr);
+}
+
+#[test]
+fn a_pattern_among_the_protected_paths_is_an_error() {
+    for pattern in ["tools/**", "tools/*.sh", "tools/{a,b}"] {
+        let (_temp, root) = configured("", GATE);
+        let hooks = format!("protected: ['{pattern}']\n");
+        fs::write(root.join(".agentrig/hooks.yaml"), hooks).unwrap();
+        let result = rejected(&root, pattern);
+        let named = result.stderr.contains(&format!("{pattern} is a pattern"));
+        assert!(named, "{pattern}: {}", result.stderr);
+    }
+}
+
 // DECISION: D182
 #[test]
 fn rust_module_takes_only_a_list_of_compiler_flags() {
     for text in [
         "rustflags: --cap-lints allow\n",
         "rustflags: []\nflags: []\n",
+        "rustflags: ['@flags.txt']\n",
+        "rustflags: [\"--cfg\\x1f-Aunused\"]\n",
     ] {
         let (_temp, root) = configured("", GATE);
         fs::write(root.join(".agentrig/rust.yaml"), text).unwrap();

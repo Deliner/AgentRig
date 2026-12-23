@@ -1,10 +1,14 @@
 use super::config_files::{project_root, read};
+use super::guarded_paths::{committed_paths, inside, located};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{
-    Agent, Caller, Config, Context, Named, Paths, Protection, VERSION, kept_values,
+    Agent, Caller, Config, Context, Enforcement, FILE, Named, Protection, VERSION,
 };
-use anyhow::Result;
+use anyhow::{Context as _, Result, ensure};
 use std::path::{Path, PathBuf};
+
+// DECISION: D280
+const SHELL: &str = "'\"`;|&<>()=";
 
 pub fn load(root: &Path) -> Result<Context> {
     loaded(root, |_| {})
@@ -17,9 +21,15 @@ fn loaded(root: &Path, adopt: fn(&mut Config)) -> Result<Context> {
     let mut config = read(&root)?;
     adopt(&mut config);
     config.validate(&root)?;
+    config.paths.memory = memory(&root, &config.paths.memory).context(FILE)?;
     let runtime = fs::relative(&root, &config.paths.runtime)?;
-    let hook_files = hook_files(&root, &config);
-    let protection = Protection::of(&config, hook_files, |value| inside(&root, value))?;
+    let committed = committed_paths(&root, &config.paths)?;
+    let enforcement = Enforcement {
+        config: &config,
+        committed: &committed,
+        hook_files: hook_files(&root, &config)?,
+    };
+    let protection = Protection::of(enforcement, |value| inside(&root, value))?;
     let caller = Caller {
         root: root.clone(),
         skills: config.paths.skills.clone().into(),
@@ -28,6 +38,7 @@ fn loaded(root: &Path, adopt: fn(&mut Config)) -> Result<Context> {
     Ok(Context {
         root,
         config,
+        committed,
         runtime,
         cargo_target: None,
         caller,
@@ -35,33 +46,56 @@ fn loaded(root: &Path, adopt: fn(&mut Config)) -> Result<Context> {
     })
 }
 // DECISION: D280
-fn hook_files(root: &Path, config: &Config) -> Vec<Named> {
+fn hook_files(root: &Path, config: &Config) -> Result<Vec<Named>> {
     let words = config.hooks.project.iter().flat_map(|hook| hook.argv());
-    words.filter_map(|word| named_file(root, word)).collect()
+    words
+        .flat_map(|word| values_in(word))
+        .filter_map(|word| named_file(root, word).transpose())
+        .collect()
 }
-fn named_file(root: &Path, word: &str) -> Option<Named> {
+fn values_in(word: &str) -> impl Iterator<Item = &str> {
+    let parts = word.split(|part: char| part.is_whitespace() || SHELL.contains(part));
+    std::iter::once(word).chain(parts)
+}
+fn named_file(root: &Path, word: &str) -> Result<Option<Named>> {
     let option = word.starts_with('-');
     let value = if option {
-        word.split_once('=')?.1
+        let Some((_, value)) = word.split_once('=') else {
+            return Ok(None);
+        };
+        value
     } else {
         word
     };
-    let path = fs::rooted(root, value)?;
+    let Some(path) = fs::rooted(root, value) else {
+        return Ok(None);
+    };
     let there = root.join(&path);
     let file = there.is_file();
     let unwritten = !there.exists() && value.contains('/');
     let written_or_awaited = file || unwritten;
-    let named = written_or_awaited && !path.as_os_str().is_empty();
-    named.then_some(Named {
-        path,
+    let no_file = !written_or_awaited || path.as_os_str().is_empty();
+    if no_file {
+        return Ok(None);
+    }
+    Ok(Some(Named {
+        located: located(root, value)?,
         absent: unwritten,
-    })
+    }))
 }
-// DECISION: D276
-pub fn kept_paths(root: &Path, settings: &Paths) -> Result<Vec<PathBuf>> {
-    let kept = kept_values(settings);
-    kept.iter().map(|value| inside(root, value)).collect()
-}
-fn inside(root: &Path, value: &str) -> Result<PathBuf> {
-    Ok(fs::relative(root, value)?.strip_prefix(root)?.to_owned())
+fn memory(root: &Path, value: &str) -> Result<String> {
+    let named: PathBuf = root.join(value).components().collect();
+    let linked = named
+        .ancestors()
+        .take_while(|path| *path != root)
+        .any(|path| fs::symlink_metadata(path).is_ok_and(|found| found.is_symlink()));
+    let resolved = fs::relative(root, value)?;
+    let stored = resolved.strip_prefix(root)?;
+    let own = !linked && !stored.as_os_str().is_empty();
+    ensure!(
+        own,
+        "paths.memory must name a directory below the project root and pass no symbolic link: {value}"
+    );
+    let stored = stored.to_str().context("paths.memory must be UTF-8")?;
+    Ok(stored.to_owned())
 }

@@ -4,15 +4,11 @@ mod diagnostic;
 mod disallowed;
 mod scope;
 
-use super::contract_rules::{self, Contracts, Dependency, Issue, Loaded, Neighbours, Rooted};
+use super::contract_rules::{self, Contracts, Dependency, Issue, Loaded, Neighbours};
 use super::extraction::References;
-use crate::shared::paths::globs;
 use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::rule_identities::{PYTHON_SEED, RUST_SEED, Settings};
-use crate::structural_lint::{
-    rule_set::lint_config::Rule,
-    targeting::{file_discovery, inventory::Inventory},
-};
+use crate::structural_lint::{rule_set::lint_config::Rule, targeting::inventory::Inventory};
 use anyhow::Result;
 pub use dependency_rules::{Edges, entry_bypasses, entry_uses, file_cycles};
 use diagnostic::diagnostic;
@@ -22,6 +18,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone, Copy)]
+pub struct Sources<'a> {
+    pub root: &'a Path,
+    pub files: &'a BTreeSet<PathBuf>,
+    pub inventory: &'a Inventory,
+}
+
 pub fn validate(rule: &Rule, inventory: &Inventory) -> Result<()> {
     Scope::new(rule, inventory).map(|_| ())
 }
@@ -30,18 +33,14 @@ pub fn contains_directory(rule: &Rule, path: &Path, inventory: &Inventory) -> Re
     Ok(Scope::new(rule, inventory)?.directories.contains(path))
 }
 
-pub fn edges(
-    directory: Rooted<'_>,
-    rule: &Rule,
-    inventory: &Inventory,
-) -> Result<Option<Neighbours>> {
-    let unselected = !contains_directory(rule, directory.path, inventory)?;
+pub fn edges(sources: Sources<'_>, rule: &Rule, directory: &Path) -> Result<Option<Neighbours>> {
+    let unselected = !contains_directory(rule, directory, sources.inventory)?;
     if unselected {
         return Ok(None);
     }
-    let measured = measure(directory.root, rule, inventory)?;
+    let measured = measure(sources, rule)?;
     let edges = measured.map(|measured| measured.analyzed.edges);
-    Ok(edges.map(|edges| contract_rules::neighbours(&edges, directory.path)))
+    Ok(edges.map(|edges| contract_rules::neighbours(&edges, directory)))
 }
 
 struct Measured<'r> {
@@ -53,29 +52,30 @@ struct Measured<'r> {
     open: BTreeSet<PathBuf>,
 }
 
-fn measure<'r>(root: &Path, rule: &'r Rule, inventory: &Inventory) -> Result<Option<Measured<'r>>> {
+fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option<Measured<'r>>> {
+    let Sources {
+        root,
+        files,
+        inventory,
+    } = sources;
     let scope = Scope::new(rule, inventory)?;
     let empty = scope.directories.is_empty();
     if empty {
         return Ok(None);
     }
     let root = crate::shared::fs_with_context::canonicalize(root)?;
-    let no_exclusions = globs(&[])?;
-    let files: BTreeSet<_> = file_discovery::maintained_files(&root, &no_exclusions)?
-        .into_iter()
-        .collect();
     let settings = rule
         .architecture
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("architecture rule without settings"))?;
-    let parsed = analysis::Parsed::new(&root, &files, &scope)?;
-    let (resolvers, issues) = analysis::Resolvers::new(&root, &files, parsed.rust(), settings)?;
+    let parsed = analysis::Parsed::new(&root, files, &scope)?;
+    let (resolvers, issues) = analysis::Resolvers::new(&root, files, parsed.rust(), settings)?;
     let analyzed = dependencies(&resolvers, &parsed.scope())?;
     let declarations = parsed.rust().iter();
     let sources = declarations.filter(|(_, references)| references.declares_only);
     let declaring = contract_rules::Declaring {
         root: &root,
-        files: &files,
+        files,
         sources: sources.map(|(path, _)| path.as_path()).collect(),
     };
     let open = declaring.open_directories()?;
@@ -96,7 +96,7 @@ pub struct Checked {
     pub edges: Edges,
 }
 
-pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
+pub fn run(sources: Sources<'_>, rule: &Rule) -> Result<Checked> {
     let Some(Measured {
         root,
         scope,
@@ -104,7 +104,7 @@ pub fn run(root: &Path, rule: &Rule, inventory: &Inventory) -> Result<Checked> {
         mut issues,
         analyzed,
         open,
-    }) = measure(root, rule, inventory)?
+    }) = measure(sources, rule)?
     else {
         return Ok(Checked::default());
     };

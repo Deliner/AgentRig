@@ -6,7 +6,8 @@ pub mod resolution;
 
 pub use cargo_crates::{Layout as CargoLayout, cargo_modules, layout as cargo_layout};
 pub use contract_check::{
-    Edges, contains_directory, edges, entry_bypasses, entry_uses, file_cycles, run, validate,
+    Edges, Sources, contains_directory, edges, entry_bypasses, entry_uses, file_cycles, run,
+    validate,
 };
 pub use contract_rules::Rooted;
 // DECISION: D229

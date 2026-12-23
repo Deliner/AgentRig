@@ -13,6 +13,7 @@ mod tests;
 pub use neutral_metrics::{Analysis, Context};
 pub use program::{SHEBANG_BYTES, program_language, program_languages};
 pub use registry::{HANDLERS, handler};
+pub use test_files::{python as python_test_file, rust_tests};
 
 use crate::shared::source_parsers;
 use crate::structural_lint::source_reading::Code;

@@ -1,4 +1,4 @@
-use super::tree_entry::{Entry, FileKind};
+use super::tree_entry::{Entry, FileKind, Replaced};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::BTreeMap,
@@ -180,11 +180,37 @@ pub(super) fn index_entries(root: &Path) -> Result<Vec<u8>> {
     run(root, &["ls-files", "--stage", "-z"])
 }
 
-pub(super) fn export_index(root: &Path) -> Result<tempfile::TempDir> {
+pub(super) fn staged_tree(root: &Path) -> Result<String> {
+    let tree = String::from_utf8(run(root, &["write-tree"])?)?;
+    Ok(tree.trim().into())
+}
+
+pub(super) fn export(root: &Path, tree: &str) -> Result<tempfile::TempDir> {
+    let export = tempfile::tempdir()?;
     let directory = tempfile::tempdir()?;
-    let prefix = format!("--prefix={}/", directory.path().display());
-    run(root, &["checkout-index", "--all", &prefix])?;
-    Ok(directory)
+    let index = directory.path().join("index");
+    let run = |args: &[&str]| {
+        let mut command = command(root, args);
+        command.env("GIT_INDEX_FILE", &index);
+        finish(command.env("GIT_WORK_TREE", export.path()))
+    };
+    run(&["read-tree", tree])?;
+    run(&["checkout-index", "--all"])?;
+    Ok(export)
+}
+
+pub(super) struct Exported<'a> {
+    pub repository: &'a Path,
+    pub directory: &'a Path,
+}
+
+pub(super) fn exported_files(exported: Exported<'_>) -> Result<Vec<u8>> {
+    let directory = tempfile::tempdir()?;
+    let empty_index = directory.path().join("index");
+    let listing = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let mut command = command(exported.repository, &listing);
+    command.env("GIT_INDEX_FILE", &empty_index);
+    finish(command.env("GIT_WORK_TREE", exported.directory))
 }
 
 pub(super) fn changes(root: &Path, revisions: Revisions<'_>) -> Result<Vec<u8>> {
@@ -195,6 +221,7 @@ pub(super) fn changes(root: &Path, revisions: Revisions<'_>) -> Result<Vec<u8>> 
             "--no-ext-diff",
             "--no-textconv",
             "--no-renames",
+            "--ignore-submodules=none",
             "--name-only",
             "-z",
             revisions.from,
@@ -214,6 +241,86 @@ pub(super) fn tree(root: &Path, revision: &str) -> Result<BTreeMap<String, Entry
         entries.insert(path.into(), Entry { kind, object });
     }
     Ok(entries)
+}
+
+#[derive(Clone, Copy)]
+pub struct PathHistory<'a> {
+    pub path: &'a str,
+    pub since: Option<&'a str>,
+    pub until: &'a str,
+}
+
+pub(super) fn path_changes(root: &Path, history: PathHistory<'_>) -> Result<Vec<Replaced>> {
+    let mut changes = Vec::new();
+    for commit in changing_commits(root, history)?.lines() {
+        let arguments = [
+            "--literal-pathspecs",
+            "diff-tree",
+            "-r",
+            "--root",
+            "--raw",
+            "--no-abbrev",
+            "-z",
+            "--no-commit-id",
+            "--no-renames",
+            "--ignore-submodules=none",
+            commit,
+            "--",
+            history.path,
+        ];
+        changes.extend(raw_change(&run(root, &arguments)?, history.path)?);
+    }
+    Ok(changes)
+}
+
+fn changing_commits(root: &Path, history: PathHistory<'_>) -> Result<String> {
+    let excluded = history.since.map(|since| format!("^{since}"));
+    let mut arguments = vec![
+        "--literal-pathspecs",
+        "rev-list",
+        "--no-merges",
+        "--full-history",
+        "--topo-order",
+        "--reverse",
+        "--ignore-missing",
+        history.until,
+    ];
+    arguments.extend(excluded.as_deref());
+    arguments.extend(["--", history.path]);
+    Ok(String::from_utf8(run(root, &arguments)?)?)
+}
+
+fn raw_change(bytes: &[u8], path: &str) -> Result<Option<Replaced>> {
+    let mut fields = bytes.split(|byte| *byte == 0).filter(|f| !f.is_empty());
+    while let Some(header) = fields.next() {
+        let named = fields.next() == Some(path.as_bytes());
+        if named {
+            return replaced(std::str::from_utf8(header)?).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+fn replaced(header: &str) -> Result<Replaced> {
+    let fields: Vec<&str> = header.trim_prefix(':').split(' ').collect();
+    let &[from_mode, to_mode, from, to, _] = fields.as_slice() else {
+        bail!("invalid Git change: {header}");
+    };
+    Ok(Replaced {
+        before: changed_side([from_mode, from])?,
+        after: changed_side([to_mode, to])?,
+    })
+}
+
+fn changed_side([mode, object]: [&str; 2]) -> Result<Option<Entry>> {
+    let absent = mode == "000000";
+    if absent {
+        return Ok(None);
+    }
+    Ok(Some(Entry {
+        kind: kind(mode)?,
+        object: object.into(),
+    }))
 }
 
 pub(super) fn index(root: &Path) -> Result<BTreeMap<String, Entry>> {

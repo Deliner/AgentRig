@@ -1,7 +1,7 @@
 // DECISION: D035
 mod approval;
+mod approved_changes;
 mod compaction;
-mod exceptions;
 mod integration;
 mod mode;
 mod pin;
@@ -23,6 +23,7 @@ use anyhow::{Result, ensure};
 pub use approval::{Guarded, approve, record as record_approval};
 pub use compaction::{due as compaction_due, lift as lift_compaction};
 pub use mode::switch as switch_mode;
+pub use proposal::track as track_proposals;
 use std::{
     io::{self, Read},
     path::Path,
@@ -43,7 +44,10 @@ pub fn merge(context: &Context) -> Result<i32> {
     let (feature, code) = integration::integrate(
         &repository,
         context,
-        || checked(context),
+        |tip| {
+            approval::settled(context, &repository)?;
+            checked(context, tip)
+        },
         |args| integration::execute_vcs(&repository, args),
     )?;
     let passed = code == 0;
@@ -64,10 +68,22 @@ pub fn reset_state(context: &Context) -> Result<i32> {
     let repository = crate::shared::vcs::Repository::require(&context.root, "state-reset")?;
     let (branch, _) = repository.commit_context()?;
     let feature = branch.starts_with(&context.config.git.prefix);
-    if feature {
+    let due = feature && !series_continues(context, &repository)?;
+    if due {
         state::State::of(context)?.reset(&repository)?;
     }
     Ok(0)
+}
+
+fn series_continues(
+    context: &Context,
+    repository: &crate::shared::vcs::Repository<'_>,
+) -> Result<bool> {
+    let path = repository.run(&["rev-parse", "--git-path", "sequencer/todo"])?;
+    let path = context.root.join(String::from_utf8(path)?.trim());
+    let steps = fs::present(fs::read_to_string(path))?.unwrap_or_default();
+    let remaining = steps.lines().filter(|line| !line.is_empty()).count();
+    Ok(remaining > 1)
 }
 
 pub fn push(context: &Context) -> Result<i32> {
@@ -78,17 +94,19 @@ pub fn push(context: &Context) -> Result<i32> {
 // DECISION: D246
 pub fn propose_pin(context: &Context, reference: &str) -> Result<i32> {
     match crate::project_config::runtime_records::mode(context)? {
-        Mode::Master => mode::pin(context, reference, || checked(context)),
+        Mode::Master => mode::pin(context, reference, |head| checked(context, head)),
         Mode::Slave => pin::propose(context, reference),
     }
 }
 
-fn checked(context: &Context) -> Result<i32> {
+fn checked(context: &Context, revision: &str) -> Result<i32> {
     let code = gate::branch(&context.root, &context.config.git.base)?;
     let passed = code == 0;
     if passed {
+        let evidence = crate::project_memory::observed_checks(context);
+        let same_revision = evidence["last_run"]["revision"] == revision;
         ensure!(
-            crate::project_memory::observed_checks(context)["current"] == true,
+            evidence["current"] == true && same_revision,
             "checked merge inputs changed; preserve the native operation and retry after repairing the checks"
         );
     }
@@ -101,11 +119,7 @@ fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {
     if anonymous {
         return Ok(0);
     }
-    let result = jobs::clean_jobs(
-        &fs::relative(&context.root, &context.config.paths.runtime)?,
-        Some(feature),
-    );
-    match result {
+    match jobs::clean_jobs(context, Some(feature)) {
         Ok(report) => {
             let failed = report["errors"]
                 .as_array()
@@ -163,6 +177,8 @@ pub fn guard_reference(root: &Path, phase: &str) -> Result<i32> {
 }
 fn prepared_references(root: &Path, settings: &crate::shared::project_model::Git) -> Result<i32> {
     let catalog = catalog_run(root)?;
+    let base = format!("refs/heads/{}", settings.base).to_lowercase();
+    let features = format!("refs/heads/{}", settings.prefix).to_lowercase();
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
     for line in input.lines() {
@@ -170,8 +186,9 @@ fn prepared_references(root: &Path, settings: &crate::shared::project_model::Git
         let [old, new, reference] = fields.as_slice() else {
             return Ok(1);
         };
-        // DECISION: D204
-        let base_changed = catalog && *reference == format!("refs/heads/{}", settings.base);
+        let named = reference.to_lowercase();
+        // DECISION: D285
+        let base_changed = catalog && named == base;
         if base_changed {
             console::stderr(format!(
                 "{} changes only through feature-merge",
@@ -179,8 +196,7 @@ fn prepared_references(root: &Path, settings: &crate::shared::project_model::Git
             ));
             return Ok(1);
         }
-        let deletion = new.chars().all(|ch| ch == '0')
-            && reference.starts_with(&format!("refs/heads/{}", settings.prefix));
+        let deletion = new.chars().all(|ch| ch == '0') && named.starts_with(&features);
         if deletion {
             let merged = Deletion { old, reference }.merged(root, &settings.base)?;
             if merged {
@@ -206,10 +222,10 @@ impl Deletion<'_> {
         } else {
             self.old.to_owned()
         };
-        let revisions = Revisions {
+        let repository = crate::shared::vcs::Repository::new(root);
+        repository.ancestor(Revisions {
             from: &tip,
-            to: base,
-        };
-        crate::shared::vcs::Repository::new(root).ancestor(revisions)
+            to: &repository.tip(base)?,
+        })
     }
 }

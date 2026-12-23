@@ -1,18 +1,18 @@
 use super::sample::{Resources, Sample};
 use anyhow::{Result, ensure};
-use std::{ffi::c_int, mem::MaybeUninit};
+use std::{
+    ffi::{CStr, c_int},
+    mem::MaybeUninit,
+};
 
 pub fn boot() -> Result<String> {
-    let mut value = libc::timeval {
-        tv_sec: 0,
-        tv_usec: 0,
-    };
-    let mut size = size_of::<libc::timeval>();
+    let mut value = [0_u8; 64];
+    let mut size = value.len();
     // DECISION: D066 unsafe-justification
     let status = unsafe {
         libc::sysctlbyname(
-            c"kern.boottime".as_ptr(),
-            (&raw mut value).cast(),
+            c"kern.bootsessionuuid".as_ptr(),
+            value.as_mut_ptr().cast(),
             &mut size,
             std::ptr::null_mut(),
             0,
@@ -20,14 +20,11 @@ pub fn boot() -> Result<String> {
     };
     ensure!(
         status == 0,
-        "cannot read boot time: {}",
+        "cannot read the boot session: {}",
         std::io::Error::last_os_error()
     );
-    Ok(format!(
-        "{seconds}.{micros:06}",
-        seconds = value.tv_sec,
-        micros = value.tv_usec
-    ))
+    let session = CStr::from_bytes_until_nul(&value)?;
+    Ok(session.to_str()?.to_owned())
 }
 pub fn sample(pid: u32) -> Result<Sample> {
     let bsd: libc::proc_bsdinfo = info(pid, libc::PROC_PIDTBSDINFO)?;

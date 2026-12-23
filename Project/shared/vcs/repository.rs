@@ -1,5 +1,5 @@
-use super::git::{self, Revisions, Staging};
-use super::tree_entry::Entry;
+use super::git::{self, PathHistory, Revisions, Staging};
+use super::tree_entry::{Entry, Replaced};
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeMap, path::Path};
 
@@ -59,6 +59,10 @@ impl<'a> Repository<'a> {
         validate_revision(git::resolve(self.root, reference)?)
     }
 
+    pub fn tip(&self, branch: &str) -> Result<String> {
+        self.resolve(&format!("refs/heads/{branch}"))
+    }
+
     pub fn head(&self) -> Result<Option<String>> {
         Ok(git::head(self.root)?
             .map(validate_revision)
@@ -94,11 +98,25 @@ impl<'a> Repository<'a> {
         )
     }
 
+    pub fn committed_file(&self, path: &Path) -> Result<Option<Vec<u8>>> {
+        let object = format!("HEAD:{path}", path = path.display());
+        let found = ["rev-parse", "--verify", "--quiet", &object];
+        let absent = self.command(&found).output()?.status.code() == Some(1);
+        if absent {
+            return Ok(None);
+        }
+        self.read("HEAD", path).map(Some)
+    }
+
     pub fn changed_paths(&self, revisions: Revisions<'_>) -> Result<Vec<String>> {
         paths(&git::changes(self.root, revisions)?)
     }
 
-    // DECISION: D233
+    pub fn path_changes(&self, history: PathHistory<'_>) -> Result<Vec<Replaced>> {
+        git::path_changes(self.root, history)
+    }
+
+    // DECISION: D287
     pub fn ignored(&self) -> Result<Vec<String>> {
         let arguments = [
             "ls-files",
@@ -121,12 +139,26 @@ impl<'a> Repository<'a> {
             &[
                 "diff",
                 "--cached",
+                "--ignore-submodules=none",
                 "--name-only",
                 "--no-renames",
                 "-z",
                 "--",
             ],
         )?)
+    }
+
+    pub fn exported_files(&self, export: &Path) -> Result<Vec<String>> {
+        paths(&git::exported_files(git::Exported {
+            repository: self.root,
+            directory: export,
+        })?)
+    }
+
+    pub fn skipped_files(&self) -> Result<Vec<String>> {
+        let entries = paths(&git::run(self.root, &["ls-files", "-t", "-z"])?)?;
+        let skipped = entries.iter().filter_map(|entry| entry.strip_prefix("S "));
+        Ok(skipped.map(str::to_owned).collect())
     }
 
     pub fn staged_files(&self) -> Result<Vec<String>> {
@@ -145,8 +177,12 @@ impl<'a> Repository<'a> {
         git::stageable(self.root, staging)
     }
 
-    pub fn export_index(&self) -> Result<tempfile::TempDir> {
-        git::export_index(self.root)
+    pub fn staged_tree(&self) -> Result<String> {
+        validate_revision(git::staged_tree(self.root)?)
+    }
+
+    pub fn export(&self, tree: &str) -> Result<tempfile::TempDir> {
+        git::export(self.root, tree)
     }
 }
 

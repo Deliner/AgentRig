@@ -107,6 +107,70 @@ impl tokio::Verifier for Strict {
 
 // DECISION: D229
 #[test]
+fn the_order_of_two_architecture_rules_does_not_change_which_crates_are_foreign() {
+    let source = "impl rustls::Verifier for Strict {
+    fn verify(&self, a: u8, b: u8, c: u8, d: u8, e: u8) {}
+}
+impl tokio::Verifier for Strict {
+    fn verify(&self, a: u8, b: u8, c: u8, d: u8, e: u8) {}
+}
+impl local::Verifier for Strict {
+    fn verify(&self, a: u8, b: u8, c: u8, d: u8, e: u8) {}
+}
+";
+    let root = tempfile::tempdir().unwrap();
+    write(root.path(), "src/verify.rs", source);
+    let declaring = |name: &str| {
+        format!(
+            "- {{id: {name}, kind: directory-architecture, target: directory, include: [none], \
+             level: error, architecture: {{external: {{rust: [{name}]}}}}, warning_skill: s, \
+             error_skill: s}}\n"
+        )
+    };
+    for [first, second] in [["rustls", "tokio"], ["tokio", "rustls"]] {
+        let rules = declaring(first) + &declaring(second);
+        let source = format!(
+            "version: 1\nconfig_skill: s\nrules:\n{rules}\
+             - {{id: parameters, kind: parameter-count, target: file, include: ['**'], \
+             extensions: [.rs], error: 4, warning_skill: s, error_skill: s}}\n"
+        );
+        let config: Config = crate::shared::strict_yaml::decode(&source).unwrap();
+        let lines: Vec<_> = evaluate(root.path(), &config)
+            .unwrap()
+            .into_iter()
+            .map(|item| item.line)
+            .collect();
+        assert_eq!(lines, [Some(8)], "{first} first");
+    }
+}
+
+// DECISION: D017
+#[test]
+fn a_rule_named_syntax_does_not_hide_a_file_that_cannot_be_parsed() {
+    let root = tempfile::tempdir().unwrap();
+    write(
+        root.path(),
+        "src/broken.rs",
+        "fn first() {}\nfn broken( {\n",
+    );
+    let config: Config = crate::shared::strict_yaml::decode(
+        "version: 1\nconfig_skill: s\nrules:\n\
+         - {id: syntax, kind: nonblank-lines, target: file, include: ['**'], extensions: [.rs], \
+         warning: 1, warning_skill: s, error_skill: s}\n\
+         - {id: parameters, kind: parameter-count, target: file, include: ['**'], \
+         extensions: [.rs], error: 4, warning_skill: s, error_skill: s}\n",
+    )
+    .unwrap();
+    let unparsed = evaluate(root.path(), &config)
+        .unwrap()
+        .into_iter()
+        .filter(|item| item.message.contains("malformed syntax"))
+        .count();
+    assert_eq!(unparsed, 1);
+}
+
+// DECISION: D229
+#[test]
 fn parameter_count_leaves_typing_overrides_whose_base_chain_reaches_a_declared_external_module() {
     let source = "from typing import override
 from app.base import Channel

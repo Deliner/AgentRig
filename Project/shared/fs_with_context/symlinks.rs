@@ -21,14 +21,25 @@ pub fn canonicalize(path: impl AsRef<Path>) -> path_errors::Result<PathBuf> {
 pub fn resolve(path: &Path) -> Result<PathBuf> {
     let relative = !path.is_absolute();
     if relative {
-        return resolve_limited(path, 0);
+        return Ok(trace(path)?.file);
     }
     match canonicalize(path) {
         Ok(existing) => Ok(existing),
-        Err(_) => resolve_limited(path, 0),
+        Err(_) => Ok(trace(path)?.file),
     }
 }
-fn resolve_limited(path: &Path, depth: u8) -> Result<PathBuf> {
+
+pub struct Trace {
+    pub links: Vec<PathBuf>,
+    pub file: PathBuf,
+}
+
+pub(super) fn trace(path: &Path) -> Result<Trace> {
+    let mut links = Vec::new();
+    let file = resolve_limited(path, 0, &mut links)?;
+    Ok(Trace { links, file })
+}
+fn resolve_limited(path: &Path, depth: u8, links: &mut Vec<PathBuf>) -> Result<PathBuf> {
     let cycle = depth > 32;
     if cycle {
         bail!("symlink cycle");
@@ -47,8 +58,9 @@ fn resolve_limited(path: &Path, depth: u8) -> Result<PathBuf> {
         let symlink = symlink_metadata(&result).is_ok_and(|meta| meta.file_type().is_symlink());
         if symlink {
             let target = read_link(&result)?;
+            links.push(result.clone());
             result.pop();
-            result = resolve_limited(&result.join(target), depth + 1)?;
+            result = resolve_limited(&result.join(target), depth + 1, links)?;
         } else {
             stored_name(&mut result);
         }

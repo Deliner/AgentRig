@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 struct Evaluation<'a> {
     analyses: HashMap<std::path::PathBuf, languages::Analysis>,
+    unparsed: BTreeSet<PathBuf>,
     output: Vec<Diagnostic>,
     // DECISION: D156
     // DECISION: D229
@@ -24,6 +25,7 @@ struct Evaluation<'a> {
     // DECISION: D225
     // DECISION: D227
     dependency_rules: Vec<DependencyRule<'a>>,
+    files: &'a BTreeSet<PathBuf>,
     edges: architecture::Edges,
 }
 type DependencyCheck =
@@ -40,23 +42,22 @@ pub(super) fn evaluate(root: &Path, config: &lint_config::Config) -> Result<Vec<
         .find_map(|rule| rule.pairs.as_deref())
         .unwrap_or_default();
     let unset = Settings::default();
-    let settings = config
+    let mut settings: Vec<&Settings> = config
         .rules
         .iter()
-        .find_map(|rule| rule.architecture.as_ref())
-        .unwrap_or(&unset);
+        .filter_map(|rule| rule.architecture.as_ref())
+        .collect();
+    let undeclared = settings.is_empty();
+    if undeclared {
+        settings.push(&unset);
+    }
     let files: BTreeSet<PathBuf> = inventory.files.iter().cloned().collect();
-    let project = Declared {
-        settings,
-        root,
-        python: architecture::Python::new(
-            &settings.python_root,
-            &files,
-            &settings.external.python,
-        )?,
-    };
+    let project = Declared::new(root, settings, &files)?;
+    let maintained = file_discovery::maintained_files(root, &globs(&[])?)?;
+    let maintained: BTreeSet<PathBuf> = maintained.into_iter().collect();
     let mut evaluation = Evaluation {
         analyses: HashMap::new(),
+        unparsed: BTreeSet::new(),
         output: Vec::new(),
         context: languages::Context {
             pairs,
@@ -64,6 +65,7 @@ pub(super) fn evaluate(root: &Path, config: &lint_config::Config) -> Result<Vec<
         },
         comment_rules: Vec::new(),
         dependency_rules: Vec::new(),
+        files: &maintained,
         edges: architecture::Edges::default(),
     };
     for rule in &config.rules {
@@ -87,7 +89,12 @@ impl<'a> Evaluation<'a> {
                 self.defer(rule, architecture::entry_bypasses);
             }
             Kind::Structure(Structure::DirectoryArchitecture) => {
-                let checked = architecture::run(root, rule, inventory)?;
+                let sources = architecture::Sources {
+                    root,
+                    files: self.files,
+                    inventory,
+                };
+                let checked = architecture::run(sources, rule)?;
                 self.output.extend(checked.findings);
                 self.edges.append(checked.edges);
             }
@@ -175,16 +182,17 @@ fn syntax_rule_findings(
 ) -> Result<()> {
     let Evaluation {
         analyses,
+        unparsed,
         output,
         context,
         ..
     } = evaluation;
-    let unparsed: Vec<&Path> = targets
+    let unread: Vec<&Path> = targets
         .iter()
         .map(|selected| selected.path)
         .filter(|path| !analyses.contains_key(*path))
         .collect();
-    let mut parsed = syntax_analyses(root, &unparsed, *context)?;
+    let mut parsed = syntax_analyses(root, &unread, *context)?;
     for selected in targets {
         let path = selected.path;
         let analysis = match analyses.entry(path.to_owned()) {
@@ -196,6 +204,11 @@ fn syntax_rule_findings(
                 place.insert(result?)
             }
         };
+        if let Some(line) = analysis.parse_error {
+            let unreported = unparsed.insert(path.to_owned());
+            output.extend(unreported.then(|| syntax_error(rule, path, line)));
+            continue;
+        }
         syntax_findings(rule, selected, analysis, output)?;
     }
     Ok(())
@@ -206,15 +219,6 @@ fn syntax_findings(
     analysis: &mut languages::Analysis,
     output: &mut Vec<Diagnostic>,
 ) -> Result<()> {
-    if let Some(line) = analysis.parse_error {
-        let unreported = !output
-            .iter()
-            .any(|item| item.rule == "syntax" && item.path == selected.path.to_string_lossy());
-        if unreported {
-            output.push(syntax_error(rule, selected.path, line));
-        }
-        return Ok(());
-    }
     for measured in lifting::unlifted(rule, analysis) {
         if let Some(mut diagnostic) = finding(rule, selected, measured.actual)? {
             diagnostic.line = Some(measured.line);

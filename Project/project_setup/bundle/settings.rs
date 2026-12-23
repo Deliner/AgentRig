@@ -75,11 +75,12 @@ impl Settings {
             return Ok(());
         }
         let addition = strict_yaml::encode(&json!({ &key: value }))?;
+        let ending = line_ending(&self.text);
         let open = !self.text.is_empty() && !self.text.ends_with('\n');
         if open {
-            self.text.push('\n');
+            self.text.push_str(ending);
         }
-        self.text.push_str(&addition);
+        self.text.push_str(&addition.replace('\n', ending));
         values.insert(key, value);
         Ok(())
     }
@@ -112,9 +113,10 @@ impl Settings {
             || "  ".into(),
             |line| line.chars().take_while(|next| *next == ' ').collect(),
         );
+        let ending = line_ending(&self.text);
         let addition: String = strict_yaml::encode(&entry)?
-            .split_inclusive('\n')
-            .map(|line| format!("{indent}{line}"))
+            .lines()
+            .map(|line| format!("{indent}{line}{ending}"))
             .collect();
         lines.insert(start + 1, &addition);
         self.text = lines.concat();
@@ -127,15 +129,19 @@ impl Settings {
         if current {
             return Ok(());
         }
-        let line = strict_yaml::encode(&json!({ RUNTIME: &version }))?;
+        let setting = strict_yaml::encode(&json!({ RUNTIME: &version }))?;
         values.insert(RUNTIME.into(), version);
         let lines = self.text.split_inclusive('\n');
         self.text = lines
             .map(|old| {
                 let pinned = old.split_once(':').is_some_and(|(key, _)| key == RUNTIME);
-                if pinned { line.as_str() } else { old }
+                if pinned {
+                    setting.trim_end().to_owned() + after_setting(old)
+                } else {
+                    old.to_owned()
+                }
             })
-            .collect::<String>();
+            .collect();
         Ok(())
     }
 
@@ -152,6 +158,16 @@ impl Settings {
 
 fn object(value: &mut Value) -> Result<&mut Map<String, Value>> {
     value.as_object_mut().context("expected a mapping")
+}
+
+fn line_ending(text: &str) -> &'static str {
+    let carriage = text.contains("\r\n");
+    if carriage { "\r\n" } else { "\n" }
+}
+
+fn after_setting(line: &str) -> &str {
+    let setting = line.split_once('#').map_or(line, |(setting, _)| setting);
+    line.trim_prefix(setting.trim_end())
 }
 
 fn opened(line: &str) -> Option<&str> {

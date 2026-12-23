@@ -16,6 +16,8 @@ pub struct Check {
     pub command: Option<String>,
     #[serde(default = "all")]
     pub include: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty: Vec<String>,
     pub skill: String,
     #[serde(default)]
     pub warning: bool,
@@ -26,6 +28,8 @@ pub struct Check {
 #[serde(deny_unknown_fields)]
 pub struct AffectedTests {
     pub include: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty: Vec<String>,
     pub targets: Vec<String>,
 }
 fn all() -> Vec<String> {

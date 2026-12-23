@@ -55,6 +55,25 @@ argv: [--force-warn, clippy::todo]
     );
 }
 
+// DECISION: D182
+#[test]
+fn yaml_flags_an_allow_bundled_behind_short_switches() {
+    let source = "rustflags:
+- -gAwarnings
+- -OAunused
+- -gOA
+- warnings
+- -g
+- -O
+- -CopenAsset
+- -Dwarnings
+";
+    assert_eq!(
+        findings(Reference::AllowJustification, ".agentrig/rust.yaml", source),
+        ["2:-gAwarnings", "3:-OAunused", "4:-gOA"]
+    );
+}
+
 const LOWERING_FORMS: [&str; 12] = [
     "-A",
     "unused",

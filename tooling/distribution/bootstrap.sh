@@ -26,6 +26,7 @@ if [[ ! -d "$installed" ]]; then
     tar -xf "$staging/source.tar" -C "$staging"
     (cd "$staging" && cargo build --locked --release --manifest-path Project/Cargo.toml --target-dir "$cache/build")
     "$cache/build/release/agentrig" init --root "$staging/environment" --key RIG --language rust
+    rm -rf -- "$staging/environment/.git"
     mv "$staging/environment" "$installed"
 fi
 "$installed/.agentrig/bin/agentrig" --version

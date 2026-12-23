@@ -1,4 +1,5 @@
 // DECISION: D005
+mod branch_moves;
 mod denial;
 mod summary;
 mod writes;
@@ -24,6 +25,7 @@ pub fn argv(context: &Context, name: &str, extra: &[String]) -> Result<Vec<Strin
     let argv: Vec<_> = command.argv.iter().chain(extra).cloned().collect();
     ensure!(!argv.is_empty(), "command {name} needs argv");
     permitted(name, &command.programs, &argv)
+        .and_then(|()| branch_moves::refused(name, access(command, &argv), &argv))
         .map_err(|refusal| offered(context, &argv, refusal))?;
     Ok(argv)
 }
@@ -70,7 +72,7 @@ fn access(command: &Command, argv: &[String]) -> Access {
         .and_then(|program| program.access)
         .unwrap_or(command.access)
 }
-// DECISION: D252
+// DECISION: D288
 fn permitted(name: &str, programs: &BTreeMap<String, Program>, argv: &[String]) -> Result<()> {
     let Some(program) = programs.get(&argv[0]) else {
         return Ok(());
@@ -190,6 +192,7 @@ fn logged(context: &Context, order: Order<'_>) -> Result<Logged> {
     let denial = denial::of(context, &run, requester)?;
     let options = Sandboxing {
         capture,
+        interruption: requester.interruption(),
         cargo_target: context.cargo_target.as_deref(),
         ..sandboxing(context, access, &denial)
     };
@@ -211,6 +214,7 @@ fn sandboxing<'a>(context: &'a Context, access: Access, denial: &'a Denial) -> S
     Sandboxing {
         access,
         capture: Capture::Stream,
+        interruption: Requester::Agent.interruption(),
         cargo_target: None,
         rustflags: &context.config.rust.rustflags,
         denied: denial.paths(),
@@ -276,7 +280,7 @@ pub fn background_run(context: &Context, args: &[String]) -> Result<i32> {
     let mut job = jobs::Job::adopt(&runtime, &args[0])?;
     let record = job.record();
     let (cwd, argv, access) = (record.cwd.clone(), record.argv.clone(), record.access);
-    // DECISION: D252
+    // DECISION: D288
     let run = denial::Run {
         name: &record.command.clone(),
         argv: &argv,

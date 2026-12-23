@@ -1,7 +1,8 @@
 use super::resume;
 use crate::shared::project_model::Context;
 use crate::shared::testing::tests::{
-    checked_repository, configure, git, hermetic, invoke, run, runtime, snapshot,
+    checked_repository, commit_identity, configure, git, hermetic, invoke, run, runtime, snapshot,
+    write,
 };
 use serde_json::Value;
 use std::{
@@ -67,6 +68,32 @@ fn evidence_tracks_content_and_partial_checks() {
     fs::write(&source, "value = 1\n").unwrap();
     assert_eq!(checks(&root)["current"], true);
     fs::set_permissions(&source, Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(checks(&root)["current"], false);
+}
+
+#[test]
+fn evidence_tracks_the_files_and_the_revision_of_a_submodule() {
+    let (_temp, root) = checked_repository();
+    let library = root.join("src/library");
+    write(&library, "value.py", "value = 1\n");
+    git(&library, &["init", "-q"]);
+    commit_identity(&library);
+    for repository in [&library, &root] {
+        git(repository, &["add", "."]);
+        git(repository, &["commit", "-qm", "library"]);
+    }
+    let result = invoke(&root, &["check", "--only", "lint"]);
+    assert_eq!(result.code, Some(0), "{}", result.output());
+    assert_eq!(checks(&root)["current"], true);
+    write(&library, "value.py", "value = 2\n");
+    assert_eq!(checks(&root)["current"], false);
+    write(&library, "value.py", "value = 1\n");
+    assert_eq!(checks(&root)["current"], true);
+    write(&library, "added.py", "added = 1\n");
+    assert_eq!(checks(&root)["current"], false);
+    fs::remove_file(library.join("added.py")).unwrap();
+    assert_eq!(checks(&root)["current"], true);
+    git(&library, &["commit", "--allow-empty", "-qm", "moved"]);
     assert_eq!(checks(&root)["current"], false);
 }
 

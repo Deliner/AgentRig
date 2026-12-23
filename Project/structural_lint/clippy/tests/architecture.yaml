@@ -1,4 +1,5 @@
-purpose: Verify that each lint of the Clippy profile leads to a skill of the rig that names it
+purpose: Verify that Clippy checks the whole workspace under the rig thresholds and that each profile lint leads to a skill that names it
 files:
   mod.rs: Each profile lint has a skill under the rig's skills that names the lint
+  coverage.rs: Workspace members and code behind features are checked, a Cargo configuration silences nothing, and missing, weaker or per-package Clippy settings are errors
 directories: {}

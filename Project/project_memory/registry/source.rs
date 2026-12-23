@@ -10,8 +10,27 @@ use std::{
 use tree_sitter::Node;
 
 pub struct Source {
-    pub comments: HashSet<String>,
-    pub functions: HashMap<String, Vec<HashSet<String>>>,
+    comments: HashSet<String>,
+    functions: HashMap<String, Vec<Function>>,
+}
+#[derive(Default)]
+pub struct Function {
+    markers: HashSet<String>,
+    attributes: Vec<String>,
+}
+impl Function {
+    fn carries(&self, id: &str) -> bool {
+        ["#", "//"]
+            .into_iter()
+            .any(|comment| self.markers.contains(&format!("{comment} INVARIANT: {id}")))
+    }
+    pub fn tests(&self) -> bool {
+        self.attributes.iter().any(|attribute| {
+            let path = attribute.trim_prefix("#[").split(['(', '=', ']']).next();
+            let name = path.and_then(|path| path.rsplit("::").next());
+            name.is_some_and(|name| name.contains("test"))
+        })
+    }
 }
 #[derive(Default)]
 pub struct Sources {
@@ -99,21 +118,26 @@ impl Source {
         self.functions
             .entry(qualified_name(name, source))
             .or_default()
-            .push(preceding_markers(node, source));
+            .push(preceding(node, source));
     }
 
-    pub fn marked_function(&self, id: &str, named: impl Fn(&str) -> bool) -> bool {
-        let mut matching = self
-            .functions
+    fn matching(&self, named: impl Fn(&str) -> bool) -> impl Iterator<Item = &Function> {
+        self.functions
             .iter()
-            .filter(|(name, _)| named(name))
-            .flat_map(|(_, functions)| functions);
-        let marked = matching.next().is_some_and(|function| {
-            function.contains(&format!("# INVARIANT: {id}"))
-                || function.contains(&format!("// INVARIANT: {id}"))
-        });
+            .filter(move |(name, _)| named(name))
+            .flat_map(|(_, functions)| functions)
+    }
+
+    pub fn has_test(&self, named: impl Fn(&str) -> bool) -> bool {
+        self.matching(named).any(Function::tests)
+    }
+
+    pub fn marked_function(&self, id: &str, named: impl Fn(&str) -> bool) -> Option<&Function> {
+        let mut matching = self.matching(named);
+        let function = matching.next()?;
         let unique = matching.next().is_none();
-        marked && unique
+        let marked = unique && function.carries(id);
+        marked.then_some(function)
     }
     pub fn references(&self) -> impl Iterator<Item = &str> {
         self.comments
@@ -128,8 +152,8 @@ pub struct Invariant<'a> {
     pub function: &'a str,
 }
 
-fn preceding_markers(mut node: Node<'_>, source: &str) -> HashSet<String> {
-    let mut markers = HashSet::new();
+fn preceding(mut node: Node<'_>, source: &str) -> Function {
+    let mut function = Function::default();
     loop {
         let original = node;
         'siblings: while let Some(previous) = node.prev_named_sibling() {
@@ -140,15 +164,13 @@ fn preceding_markers(mut node: Node<'_>, source: &str) -> HashSet<String> {
             if separated {
                 break 'siblings;
             }
+            let text = source.get(previous.byte_range());
+            let text = text.map(|text| text.trim().to_owned());
             match previous.node_name() {
                 node!(python "comment") | node!(rust "line_comment") => {
-                    markers.extend(
-                        source
-                            .get(previous.byte_range())
-                            .map(|comment| comment.trim().to_owned()),
-                    );
+                    function.markers.extend(text);
                 }
-                node!(rust "attribute_item") => {}
+                node!(rust "attribute_item") => function.attributes.extend(text),
                 _ => break 'siblings,
             }
             node = previous;
@@ -161,7 +183,7 @@ fn preceding_markers(mut node: Node<'_>, source: &str) -> HashSet<String> {
         };
         node = parent;
     }
-    markers
+    function
 }
 
 fn qualified_name(name: Node<'_>, source: &str) -> String {

@@ -196,6 +196,29 @@ fn the_declaration_and_its_named_files_wait_for_the_user_in_both_modes() {
 }
 
 #[test]
+fn files_a_shell_command_of_a_hook_names_wait_for_the_user() {
+    let (_temp, root) = project();
+    fs::create_dir(root.join("tools")).unwrap();
+    let named = [
+        "tools/veto.sh",
+        "tools/second.sh",
+        "guard.sh",
+        "tools/rules",
+        "last",
+    ];
+    for file in named {
+        fs::write(root.join(file), "").unwrap();
+    }
+    let script = "tools/veto.sh --strict || exit 1; bash 'tools/second.sh'; . guard.sh; \
+        RULES=tools/rules sh last";
+    declare(&root, &[hook("veto", &["sh", "-c", script])]);
+    for path in named {
+        let refused = edit(&root, path);
+        assert!(refused.contains(PROTECTED), "{path}: {refused}");
+    }
+}
+
+#[test]
 fn a_wrong_declaration_names_the_hook_and_the_mistake() {
     let program: &[&str] = &["true"];
     let unknown = Hook {

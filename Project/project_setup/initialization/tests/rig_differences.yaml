@@ -16,6 +16,11 @@
   - [.agentrig, git.yaml, pin]
   - [.agentrig, git.yaml, install]
 - reason: >-
+    The locks that the rig's launcher and installer hold while they build stay after a merge, so that a waiting build
+    and a new one take the same lock; init installs no such builds.
+  at:
+  - [.agentrig, git.yaml, keep]
+- reason: >-
     The rig declares project commands of its own, whose recipes sync writes into the project group.
   at:
   - [.agentrig, just, project.just]
@@ -59,6 +64,11 @@
   - [.agentrig, commands.yaml, test, argv, --locked]
   - [.agentrig, commands.yaml, test, argv, --lib]
   - [.agentrig, commands.yaml, test, argv, '--']
+- reason: >-
+    The rig lists every workspace member in default-members, so its tests run without the flag; Cargo would test only
+    the root package of another project.
+  at:
+  - [.agentrig, commands.yaml, test, argv, --workspace]
 - reason: >-
     The rig's tests start sandboxes of their own, which cannot start inside the sandbox of a run; the tests of a new
     project start none.

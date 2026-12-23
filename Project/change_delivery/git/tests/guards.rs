@@ -1,7 +1,7 @@
-use super::{MARK, STATE, commit, committed, installed, read, start};
+use super::{MARK, STATE, commit, committed, installed, read, start, written};
 use crate::project_memory::state_template;
 use crate::shared::testing::tests::{
-    RECORD, Run, configure, decide, describe_state, git, git_run, hermetic, invoke, run, runtime,
+    RECORD, configure, decide, describe_state, git, git_run, hermetic, invoke, run, runtime,
 };
 use std::{fs, path::Path};
 
@@ -48,9 +48,10 @@ fn a_changed_file_of_a_project_hook_is_not_committed_without_the_user() {
     }
 }
 
-// DECISION: D204
-const FROM_FEATURE: [&str; 4] = [
+// DECISION: D285
+const FROM_FEATURE: [&str; 5] = [
     "branch -f trunk HEAD",
+    "branch -f TRUNK HEAD",
     "checkout -B trunk",
     "switch -C trunk",
     "branch -D trunk",
@@ -195,15 +196,7 @@ const DENIED: [&str; 4] = [
     "rebase --exec=true trunk",
 ];
 
-fn written(root: &Path, words: &str) -> Run {
-    let args: Vec<_> = ["run", "write", "--"]
-        .into_iter()
-        .chain(words.split(' '))
-        .collect();
-    invoke(root, &args)
-}
-
-// DECISION: D204
+// DECISION: D285
 #[test]
 fn write_commands_refuse_the_git_operations_that_break_the_rig() {
     let (_temp, root) = installed();
@@ -240,6 +233,14 @@ fn write_commands_refuse_the_git_operations_that_break_the_rig() {
 
 const OPERATION: &str = ".cache/runtime/git-operation.json";
 const RESET: &str = r#"["reset", "--hard", "HEAD~1"]"#;
+const APPROVING: &str = "approving:
+  purpose: Approve
+  argv: [.agentrig/bin/agentrig, approve, --root, .]
+nested:
+  purpose: Approve from a subdirectory
+  argv: [sh, -c, exec bin/agentrig approve --root ..]
+  cwd: .agentrig
+";
 
 fn two_commits(name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let (temp, root) = installed();
@@ -308,15 +309,15 @@ fn an_unreadable_git_operation_or_one_beside_proposed_files_runs_nothing() {
 fn a_waiting_git_operation_runs_neither_beside_another_approval_nor_from_a_catalog_command() {
     let (_temp, root) = two_commits("waiting");
     let tip = git(&root, &["rev-parse", "HEAD"]);
-    let approving =
-        "approving:\n  purpose: Approve\n  argv: [.agentrig/bin/agentrig, approve, --root, .]\n";
-    configure(&root, "commands", approving);
+    configure(&root, "commands", APPROVING);
     proposed(&root, RESET);
-    let requested = invoke(&root, &["run", "approving"]);
-    assert_ne!(requested.code, Some(0), "{}", requested.output());
-    let refusal = "does not run inside a catalog command";
-    let named = requested.output().contains(refusal);
-    assert!(named, "{}", requested.output());
+    for command in ["approving", "nested"] {
+        let requested = invoke(&root, &["run", command]);
+        assert_ne!(requested.code, Some(0), "{}", requested.output());
+        let refusal = "does not run inside a catalog command";
+        let named = requested.output().contains(refusal);
+        assert!(named, "{command}: {}", requested.output());
+    }
     let beside = invoke(&root, &["approve"]);
     assert_ne!(beside.code, Some(0), "{}", beside.output());
     assert!(beside.stderr.contains("nothing ran"), "{}", beside.stderr);
@@ -325,7 +326,7 @@ fn a_waiting_git_operation_runs_neither_beside_another_approval_nor_from_a_catal
     assert!(read(&root, ".agentrig/commands.yaml").contains("approving"));
 }
 
-// DECISION: D204
+// DECISION: D285
 #[test]
 fn write_commands_cannot_change_the_base() {
     let (_temp, root) = installed();

@@ -1,5 +1,6 @@
 // DECISION: D106
 mod contained;
+mod modification_time;
 mod path_errors;
 mod symlinks;
 #[cfg(test)]
@@ -8,17 +9,17 @@ mod tests;
 use path_errors::at;
 use std::{
     ffi::OsStr,
-    fs::{DirEntry, Metadata},
+    fs::{DirEntry, Metadata, TryLockError},
     io::{BufRead, BufReader, Read},
     path::Path,
-    time::SystemTime,
 };
 
-pub use contained::{granted, relative, rooted};
+pub use contained::{granted, relative, rooted, traced};
+pub use modification_time::{Modified, set_modified};
 pub use path_errors::{Error, Result, file, present};
 pub use std::fs::{File, OpenOptions, Permissions};
 pub use std::os::unix::fs::PermissionsExt;
-pub use symlinks::{canonicalize, read_link, resolve, symlink_metadata};
+pub use symlinks::{Trace, canonicalize, read_link, resolve, symlink_metadata};
 
 pub fn read(path: impl AsRef<Path>) -> Result<Vec<u8>> {
     at("read", path.as_ref(), std::fs::read(&path))
@@ -55,15 +56,13 @@ pub fn lock(path: impl AsRef<Path>) -> Result<File> {
     Ok(file)
 }
 
-pub fn set_modified(path: impl AsRef<Path>, time: SystemTime) -> Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true);
-    let file = open_with(&options, &path)?;
-    at(
-        "set the modification time of",
-        path.as_ref(),
-        file.set_modified(time),
-    )
+pub fn try_lock(path: impl AsRef<Path>) -> Result<Option<File>> {
+    let file = open(&path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => at("lock", path.as_ref(), Err(error)),
+    }
 }
 
 pub struct Move<'a> {

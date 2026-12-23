@@ -63,6 +63,22 @@ fn sync_adopts_the_running_version_that_other_commands_refuse() {
 }
 
 #[test]
+fn sync_changes_only_the_version_and_keeps_the_comment_and_the_line_endings() {
+    let (_temp, root) = initialized();
+    let pinned = format!("runtime: {VERSION}\n");
+    replace(&root, PROJECT, "  service: .agentrig\n", "");
+    replace(&root, PROJECT, CAPABILITIES, "");
+    let old = replace(&root, PROJECT, &pinned, "runtime: 0.0.1  # why: 'old'\n");
+    fs::write(root.join(PROJECT), old.replace('\n', "\r\n")).unwrap();
+    synchronize(&root);
+    let current =
+        old.replacen("0.0.1", VERSION, 1)
+            .replacen("paths:\n", "paths:\n  service: .agentrig\n", 1);
+    let expected = (current + CAPABILITIES).replace('\n', "\r\n");
+    assert_eq!(read(&root, PROJECT), expected);
+}
+
+#[test]
 fn sync_refuses_a_setting_the_rig_does_not_have_by_its_name() {
     let (_temp, root) = initialized();
     replace(&root, TOOLS, "entries:", "retired: true\nentries:");

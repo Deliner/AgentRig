@@ -17,7 +17,8 @@ same commit. Only a line that names a cancelled number may be rewritten.
 
 ## Record
 
-`Decisions/NNN.md` holds `# DNNN` and these sections, none empty:
+`Decisions/NNN.md` holds the line `# DNNN`, no other text above the first
+section, and these sections, none empty:
 
 - `## Область`: структура, модель данных, алгоритм, исполнение, хранение, обмен,
   зависимость or сборка.
@@ -30,8 +31,9 @@ same commit. Only a line that names a cancelled number may be rewritten.
 - `## Почему`: checkable facts. Links to other decisions and invariants, DNNN or
   INNN, stand only here.
 - `## Отвергнуто`: what each alternative offered and why it was not taken.
-- `## Исключения`, only when the decision justifies lint exceptions: one
-  `[exception RULE](FILE)` per file, FILE relative to the Decisions directory.
+- `## Исключения`, only when the decision justifies lint exceptions: only lines
+  `[exception RULE](FILE)`, one per file, FILE relative to the Decisions
+  directory.
 
 ## Index
 

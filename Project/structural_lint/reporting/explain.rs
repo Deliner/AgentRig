@@ -1,12 +1,13 @@
 use crate::shared::console;
 use crate::shared::paths::globs;
-use crate::structural_lint::architecture::{self, Rooted};
+use crate::structural_lint::architecture::{self, Sources};
 use crate::structural_lint::rule_evaluation::Location;
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::rule_set::lint_config;
 use crate::structural_lint::targeting::{file_discovery, inventory::Inventory, lint_targets};
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Clone, Copy)]
@@ -45,11 +46,18 @@ pub(super) fn edges(location: Location<'_>, args: &[String]) -> Result<i32> {
     let root = location.root;
     let config = location.load()?;
     let inventory = file_discovery::maintained_inventory(root, &globs(&config.exclude)?)?;
+    let files = file_discovery::maintained_files(root, &globs(&[])?)?;
+    let files: BTreeSet<PathBuf> = files.into_iter().collect();
+    let sources = Sources {
+        root,
+        files: &files,
+        inventory: &inventory,
+    };
     let mut rows = Vec::new();
     for rule in &config.rules {
         let architecture = rule.kind == Kind::Structure(Structure::DirectoryArchitecture);
         let measured = match architecture {
-            true => architecture::edges(Rooted { root, path: &path }, rule, &inventory)?,
+            true => architecture::edges(sources, rule, &path)?,
             false => None,
         };
         if let Some(neighbours) = measured {

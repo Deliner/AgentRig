@@ -1,4 +1,4 @@
-// DECISION: D154
+// DECISION: D284
 // DECISION: D239
 // DECISION: D240
 use super::{initialized, lint, text};
@@ -149,6 +149,18 @@ fn rust_init_completes_the_file_clippy_reads_first() {
         format!("{PREPENDED}{TEAM}")
     );
     assert_eq!(read(&root.join("clippy.toml")), CONFLICT);
+}
+
+#[test]
+fn rust_init_keeps_a_stricter_clippy_threshold() {
+    let (_temp, root) = rust_project(".");
+    write(&root, "clippy.toml", "max-struct-bools = 0\n");
+    let args = ["--key", "RIG", "--language", "rust"];
+    assert_eq!(initialize(&root, &args).unwrap(), 0);
+    assert_eq!(
+        read(&root.join("clippy.toml")),
+        format!("{PREPENDED}max-struct-bools = 0\n")
+    );
 }
 
 #[test]

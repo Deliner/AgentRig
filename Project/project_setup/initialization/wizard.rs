@@ -18,7 +18,7 @@ pub fn run(root: &Path) -> Result<i32> {
     };
     let config = &scaffold.config;
     let files = bundle::files(&scaffold)?;
-    super::no_overwrite_init::prepare(&root, config, &files)?;
+    super::no_overwrite_init::prepare(&root, &scaffold, &files)?;
     console::stdout(format!(
         "Configuration for {root}:\n{config}\nFiles:\n{files}",
         root = root.display(),
@@ -30,7 +30,7 @@ pub fn run(root: &Path) -> Result<i32> {
     };
     let confirmed = matches!(answer.to_ascii_lowercase().as_str(), "yes" | "y");
     if confirmed {
-        super::no_overwrite_init::prepare(&root, config, &files)?;
+        super::no_overwrite_init::prepare(&root, &scaffold, &files)?;
         super::no_overwrite_init::install(&root, &scaffold, &files)?;
         console::stdout("Installed the worker environment. Authentication remains separate.");
         super::no_overwrite_init::report_lint_errors(&root, config)?;

@@ -31,6 +31,7 @@ use crate::shared::project_model::Context;
 use crate::shared::project_model::HookEvent;
 use crate::shared::project_model::Mode;
 use crate::shared::project_model::RouteEvent;
+use crate::shared::vcs::Repository;
 use crate::{change_delivery, project_memory};
 use anyhow::{Result, bail};
 pub use reassessment::stated_reassessment;
@@ -142,7 +143,8 @@ fn session_start(
     if summarized {
         message.push_str(&format!("\n\n{SUMMARIZED}"));
     }
-    if let Some(failure) = lift_compaction(event, configured) {
+    let failures = [lift_compaction(event, configured), unhooked(configured)];
+    for failure in failures.into_iter().flatten() {
         message.push_str(&format!("\n\n{failure}"));
     }
     let mode = told_mode(configured, &mut message);
@@ -154,6 +156,22 @@ fn session_start(
         message.push_str(&format!("\n\n{said}"));
     }
     Ok(Some(context(HookEvent::SessionStart, &message)))
+}
+fn unhooked(configured: &Context) -> Option<String> {
+    let directory = configured.config.paths.service_path("hooks");
+    let registered = Repository::discover(&configured.root).and_then(|found| {
+        found.map_or(Ok(true), |repository| {
+            repository.hooks_registered(&directory)
+        })
+    });
+    let reason = match registered {
+        Ok(true) => return None,
+        Ok(false) => format!("core.hooksPath does not name {directory}"),
+        Err(error) => format!("their registration could not be read: {error:#}"),
+    };
+    Some(format!(
+        "The Git hooks of AgentRig do not run in this clone, so a commit skips the gate: {reason}. Run `just sync` before you commit."
+    ))
 }
 fn resumption(root: &Path, configured: &Context) -> String {
     let memory = root.join(&configured.config.paths.memory);
@@ -209,6 +227,9 @@ fn shell_event(received: Received<'_>, configured: &Context) -> Result<Option<Va
     if let Some(refusal) = protected(configured, &shell.named) {
         return Ok(Some(refusal));
     }
+    if let Some(refusal) = untracked(configured, &shell.written) {
+        return Ok(Some(refusal));
+    }
     // DECISION: D196
     // DECISION: D254
     let mut found = skill_requirements::writes(configured, &shell.written);
@@ -241,6 +262,9 @@ fn edit_event(root: &Path, received: Received<'_>, configured: &Context) -> Resu
         .filter_map(|path| target(root, event, path))
         .collect();
     if let Some(refusal) = protected(configured, &paths) {
+        return Ok(Some(refusal));
+    }
+    if let Some(refusal) = untracked(configured, &paths) {
         return Ok(Some(refusal));
     }
     // DECISION: D281
@@ -281,6 +305,12 @@ fn protected(configured: &Context, paths: &[PathBuf]) -> Option<Value> {
     let proposed = proposal(&configured.protection_skill());
     Some(deny(&format!(
         "AgentRig refused this call: it changes the protected enforcement files {files}. Agents do not change them directly.\n\n{proposed}"
+    )))
+}
+fn untracked(configured: &Context, written: &[PathBuf]) -> Option<Value> {
+    let error = change_delivery::track_proposals(configured, written).err()?;
+    Some(deny(&format!(
+        "AgentRig refused this call: it could not record the content that a proposed file is made from: {error:#}."
     )))
 }
 fn shown(path: &Path) -> String {

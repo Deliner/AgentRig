@@ -12,7 +12,7 @@ write:
   programs:
     git:
       subcommands: [add, commit, rm, mv, restore, switch, checkout, stash, cherry-pick, rebase, branch]
-      # DECISION: D204
+      # DECISION: D285
       deny: [--exec, -x, --no-verify, -n]
       access: unconfined
 build:

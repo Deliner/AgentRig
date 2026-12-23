@@ -1,3 +1,4 @@
+use crate::shared::paths::IncludeEntries;
 use crate::structural_lint::rule_identities::Level;
 use crate::structural_lint::rule_identities::{Junctions, Kind, Pair, Settings};
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,8 @@ pub struct Rule {
     pub kind: Kind,
     pub target: String,
     pub include: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty: Vec<String>,
     #[serde(default)]
     pub exclude: Vec<String>,
     #[serde(default)]
@@ -51,10 +54,25 @@ pub struct Rule {
 #[serde(deny_unknown_fields)]
 pub struct Override {
     pub include: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty: Vec<String>,
     #[serde(default)]
     pub extensions: Vec<String>,
     pub warning: Option<usize>,
     pub error: Option<usize>,
+}
+impl Rule {
+    pub fn entries(&self) -> impl Iterator<Item = IncludeEntries<'_>> {
+        let own = IncludeEntries {
+            include: &self.include,
+            empty: &self.empty,
+        };
+        let overriding = self.overrides.iter().map(|entry| IncludeEntries {
+            include: &entry.include,
+            empty: &entry.empty,
+        });
+        std::iter::once(own).chain(overriding)
+    }
 }
 fn enabled_by_default() -> bool {
     true

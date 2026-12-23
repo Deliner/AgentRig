@@ -46,7 +46,7 @@ rules:
 - id: lines
   kind: nonblank-lines
   target: file
-  include: [src/**]
+  include: ['{lint.yaml,src/**}']
   warning: 30
   error: 60
   warning_skill: guides/repair/SKILL.md
@@ -225,7 +225,9 @@ pub fn synchronize(root: &Path) -> String {
 pub fn describe_state(root: &Path, vac: &str) {
     let state = root.join("Ledger/State.md");
     let template = fs::read_to_string(&state).unwrap();
-    fs::write(&state, template.replacen("Not recorded.", vac, 1)).unwrap();
+    let parent = git_run(root, &["rev-parse", "HEAD"]).stdout;
+    let described = format!("{vac} It follows {parent}.", parent = parent.trim());
+    fs::write(&state, template.replacen("Not recorded.", &described, 1)).unwrap();
 }
 
 pub fn edit_yaml<T: DeserializeOwned + Serialize>(path: &Path, edit: impl FnOnce(&mut T)) {

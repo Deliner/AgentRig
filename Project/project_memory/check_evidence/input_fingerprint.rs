@@ -12,37 +12,42 @@ pub enum Tree {
     Staged,
     Working,
 }
-impl Tree {
-    fn staged(self) -> bool {
-        match self {
-            Self::Staged => true,
-            Self::Working => false,
-        }
-    }
-}
 
 pub fn fingerprint(context: &Project, origin: &Path, tree: Tree) -> Result<String> {
-    fingerprint_paths(
-        &context.root,
-        &context.config.paths.runtime,
-        paths(origin, tree)?,
-    )
+    let paths = match tree {
+        Tree::Staged => {
+            let repository = Repository::require(origin, "index checking")?;
+            with_added_files(&repository, context, repository.staged_files()?)?
+        }
+        Tree::Working => working_paths(origin)?,
+    };
+    project_fingerprint(context, paths)
 }
 
 pub fn revision_fingerprint(context: &Project, origin: &Path, revision: &str) -> Result<String> {
-    let repository = crate::shared::vcs::Repository::require(origin, "revision checking")?;
-    let paths: Vec<PathBuf> = repository
-        .tree(revision)?
-        .into_keys()
-        .map(PathBuf::from)
-        .collect();
-    fingerprint_paths(&context.root, &context.config.paths.runtime, paths)
+    let repository = Repository::require(origin, "revision checking")?;
+    let committed: Vec<String> = repository.tree(revision)?.into_keys().collect();
+    let paths = with_added_files(&repository, context, committed)?;
+    project_fingerprint(context, paths)
 }
 
-fn fingerprint_paths(tree: &Path, runtime: &str, mut paths: Vec<PathBuf>) -> Result<String> {
+fn with_added_files(
+    repository: &Repository<'_>,
+    export: &Project,
+    mut files: Vec<String>,
+) -> Result<Vec<PathBuf>> {
+    files.extend(repository.exported_files(&export.root)?);
+    Ok(files.into_iter().map(PathBuf::from).collect())
+}
+
+fn project_fingerprint(context: &Project, mut paths: Vec<PathBuf>) -> Result<String> {
+    paths.retain(|path| !path.starts_with(&context.config.paths.runtime));
+    fingerprint_paths(&context.root, paths)
+}
+
+fn fingerprint_paths(tree: &Path, mut paths: Vec<PathBuf>) -> Result<String> {
     paths.sort();
     paths.dedup();
-    paths.retain(|path| !path.starts_with(runtime));
     let entries = in_parallel(&paths, |path| Entry::read(&tree.join(path)))?;
     let mut digest = Sha256::new();
     for (path, entry) in paths.iter().zip(entries) {
@@ -61,6 +66,7 @@ enum Entry {
     Symlink(PathBuf),
     File { executable: u32, content: Vec<u8> },
     Directory,
+    Repository { head: Option<String>, files: String },
 }
 impl Entry {
     fn read(path: &Path) -> Result<Self> {
@@ -82,7 +88,13 @@ impl Entry {
                 content,
             });
         }
-        Ok(Self::Directory)
+        let Some(repository) = Repository::discover(path)? else {
+            return Ok(Self::Directory);
+        };
+        Ok(Self::Repository {
+            head: repository.head()?,
+            files: fingerprint_paths(path, working_paths(path)?)?,
+        })
     }
     fn feed(&self, digest: &mut Sha256) -> Result<()> {
         match self {
@@ -99,17 +111,17 @@ impl Entry {
                 feed(digest, content)
             }
             Self::Directory => feed(digest, b"directory"),
+            Self::Repository { head, files } => {
+                feed(digest, b"repository")?;
+                feed(digest, head.as_deref().unwrap_or_default().as_bytes())?;
+                feed(digest, files.as_bytes())
+            }
         }
     }
 }
-fn paths(root: &Path, tree: Tree) -> Result<Vec<PathBuf>> {
-    if let Some(repository) = crate::shared::vcs::Repository::discover(root)? {
-        let staged = tree.staged();
-        let files = if staged {
-            repository.staged_files()?
-        } else {
-            repository.working_files()?
-        };
+fn working_paths(root: &Path) -> Result<Vec<PathBuf>> {
+    if let Some(repository) = Repository::discover(root)? {
+        let files = repository.working_files()?;
         return Ok(files.into_iter().map(PathBuf::from).collect());
     }
     let mut walk = Walk {
@@ -150,7 +162,7 @@ pub fn index(root: &Path) -> Result<String> {
 }
 
 pub fn head(root: &Path) -> Result<Option<String>> {
-    Ok(crate::shared::vcs::Repository::discover(root)?
+    Ok(Repository::discover(root)?
         .map(|repository| repository.head())
         .transpose()?
         .flatten())

@@ -48,6 +48,7 @@ fn by_name(node: Node<'_>, source: Code<'_>, project: &dyn Project, output: &mut
         | node!(rust "token_repetition") => {
             unsafe_site::inspect(node, source, output);
             panic_surface::definition_tokens(node, source, output);
+            suppression::condition_tokens(node, source, output);
         }
         node!(rust "attribute_item") | node!(rust "inner_attribute_item") => {
             suppression::attribute(node, source, output)
@@ -74,6 +75,7 @@ fn invocation(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     debug_macro(node, source, output);
     assertion_macro(node, source, output);
     panic_surface::panic_macro(node, source, output);
+    suppression::condition_macro(node, source, output);
     macro_body(node, source, output);
 }
 fn literal(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {

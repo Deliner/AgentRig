@@ -14,10 +14,9 @@ struct Exported {
     object: String,
 }
 
-pub fn export_revision(repository: &Repository<'_>, reference: &str) -> Result<tempfile::TempDir> {
-    let revision = repository.resolve(reference)?;
+pub fn export_revision(repository: &Repository<'_>, revision: &str) -> Result<tempfile::TempDir> {
     let directory = tempfile::tempdir()?;
-    let files = planned(repository.tree(&revision)?, directory.path())?;
+    let files = planned(repository.tree(revision)?, directory.path())?;
     let objects: Vec<&str> = files.iter().map(|file| file.object.as_str()).collect();
     let mut pending = files.iter();
     let mut links_after_contents = Vec::new();

@@ -3,6 +3,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
+#[derive(PartialEq)]
 pub struct Message {
     pub rule: String,
     pub path: String,

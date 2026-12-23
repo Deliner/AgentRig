@@ -1,89 +1,35 @@
 use super::{gated, stage_an_oversized_source};
 use crate::shared::testing::tests::{
-    FAIL, GATE, REPAIR, Run, git, invoke, project, rerun, run, runtime,
+    FAIL, GATE, REPAIR, Run, commit_identity, git, git_run, invoke, project, rerun, write,
 };
 use std::{
     fs,
-    path::Path,
-    time::{Duration, SystemTime},
+    path::{Path, PathBuf},
 };
+use tempfile::TempDir;
 
-const NOISY: &str = "noisy:
-  argv: [sh, -c, 'echo hidden; echo shown; exit 3']
-  output: {failure: {tail: 1}}
-";
-const VALUE: &str = "value:
-  argv: [cargo, run, --offline, --manifest-path, crate/Cargo.toml]
-";
-const MANIFEST: &str = "[package]\nname = \"value\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+const NOISY: &str = "[sh, -c, 'echo hidden; echo shown; exit 3']
+  output: {failure: {tail: 1}}";
+const TEXT: &str = "src/text.txt";
 
-fn program(value: i32) -> String {
-    format!(
-        "fn main() {{
-    let manifest = env!(\"CARGO_MANIFEST_DIR\");
-    println!(\"manifest {{manifest}}\");
-    let present = std::path::Path::new(manifest).join(\"Cargo.toml\").exists();
-    std::process::exit(if present {{ {value} }} else {{ 7 }});
-}}
-"
-    )
-}
-
-fn staged_check(root: &Path, temporary: &Path) -> Run {
-    let mut command = runtime(root, &["check", "--staged"]);
-    run(command.env("TMPDIR", temporary), "")
-}
-
-fn rebuilt(result: &Run, code: i32) {
-    assert_eq!(result.code, Some(code), "{}", result.output());
-    assert!(
-        result.output().contains("Compiling value"),
-        "{}",
-        result.output()
-    );
-}
-
-// DECISION: D160
-// DECISION: D161
-#[test]
-fn staged_cargo_check_reuses_unchanged_builds_and_checks_only_staged_code() {
+fn observing(command: &str) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
-    let first = tempfile::tempdir().unwrap();
-    let check = format!("- id: value\n  kind: command\n  command: value\n  skill: {REPAIR}\n");
-    project(&root, VALUE, &check);
-    let main = root.join("crate/src/main.rs");
-    fs::create_dir_all(main.parent().unwrap()).unwrap();
-    fs::write(root.join("crate/Cargo.toml"), MANIFEST).unwrap();
-    fs::write(&main, program(0)).unwrap();
-    git(&root, &["init", "-q"]);
+    let commands = format!("observe:\n  argv: {command}\n");
+    let check = format!("- id: observe\n  kind: command\n  command: observe\n  skill: {REPAIR}\n");
+    project(&root, &commands, &check);
+    write(&root, TEXT, "text\n");
+    git(&root, &["init", "-q", "-b", "trunk"]);
+    commit_identity(&root);
     git(&root, &["add", "."]);
-    rebuilt(&staged_check(&root, first.path()), 0);
-    fs::write(root.join("notes.md"), "note\n").unwrap();
-    git(&root, &["add", "notes.md"]);
-    fs::write(&main, program(3)).unwrap();
-    let reused = staged_check(&root, first.path());
-    assert_eq!(reused.code, Some(0), "{}", reused.output());
-    assert!(
-        !reused.output().contains("Compiling"),
-        "{}",
-        reused.output()
-    );
-    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
-    let file = fs::File::options().write(true).open(&main).unwrap();
-    file.set_modified(old).unwrap();
-    git(&root, &["add", "crate/src/main.rs"]);
-    let changed = staged_check(&root, first.path());
-    assert_eq!(changed.code, Some(3), "{}", changed.output());
-    first.close().unwrap();
-    let second = tempfile::tempdir().unwrap();
-    let moved = staged_check(&root, second.path());
-    rebuilt(&moved, 3);
-    let output = moved.output();
-    let (_, printed) = output.split_once("manifest ").unwrap();
-    let manifest = Path::new(printed.lines().next().unwrap());
-    fs::create_dir(manifest.parent().unwrap()).unwrap();
-    rebuilt(&staged_check(&root, second.path()), 3);
+    git(&root, &["commit", "-qm", "initial"]);
+    (temp, root)
+}
+
+fn staged(root: &Path, code: i32) -> Run {
+    let result = invoke(root, &["check", "--staged"]);
+    assert_eq!(result.code, Some(code), "{}", result.output());
+    result
 }
 
 #[test]
@@ -104,15 +50,9 @@ fn staged_gate_uses_staged_configuration() {
 
 #[test]
 fn staged_command_log_outlives_the_exported_index() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().canonicalize().unwrap();
-    let check = format!("- id: noisy\n  kind: command\n  command: noisy\n  skill: {REPAIR}\n");
-    project(&root, NOISY, &check);
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "."]);
-    let result = invoke(&root, &["check", "--staged", "--only", "noisy"]);
-    assert_eq!(result.code, Some(3), "{}", result.output());
-    let (_, status) = result.stdout.split_once("noisy: exit 3; log: ").unwrap();
+    let (_temp, root) = observing(NOISY);
+    let result = staged(&root, 3);
+    let (_, status) = result.stdout.split_once("observe: exit 3; log: ").unwrap();
     let log = Path::new(status.lines().next().unwrap());
     assert!(log.starts_with(root.join(".runtime")), "{}", log.display());
     let output = fs::read_to_string(log.join("stdout.log")).unwrap();
@@ -152,4 +92,63 @@ fn staged_diagnostic_rerun_survives_export() {
             repeated.stdout
         );
     }
+}
+
+#[test]
+fn a_file_only_announced_to_the_index_is_absent_from_the_staged_check() {
+    let (_temp, root) = observing("[test, '!', -e, src/announced.txt]");
+    write(&root, "src/announced.txt", "text\n");
+    git(&root, &["add", "-N", "src/announced.txt"]);
+    staged(&root, 0);
+}
+
+#[test]
+fn a_staged_check_sees_the_files_a_sparse_checkout_leaves_out() {
+    let (_temp, root) = observing("[test, -e, src/text.txt]");
+    let sparse = ["sparse-checkout", "set", "--no-cone", "/*", "!/src/"];
+    git(&root, &sparse);
+    assert!(!root.join(TEXT).exists());
+    staged(&root, 0);
+}
+
+#[test]
+fn a_staged_check_reads_text_by_the_staged_attributes() {
+    let (_temp, root) = observing("[cmp, src/text.txt, src/unconverted.md]");
+    write(&root, "src/unconverted.md", "text\n");
+    git(&root, &["add", "."]);
+    write(&root, ".gitattributes", "*.txt text eol=crlf\n");
+    staged(&root, 0);
+    git(&root, &["add", ".gitattributes"]);
+    fs::remove_file(root.join(".gitattributes")).unwrap();
+    staged(&root, 1);
+}
+
+#[test]
+fn a_file_that_a_check_adds_to_its_export_is_refused_unless_the_export_ignores_it() {
+    let (_temp, root) = observing("[sh, -c, 'echo text > src/added.txt']");
+    let refused = staged(&root, 2);
+    let changed = "checked index inputs changed";
+    assert!(refused.stderr.contains(changed), "{}", refused.stderr);
+    write(&root, ".gitignore", "added.txt\n");
+    staged(&root, 2);
+    git(&root, &["add", ".gitignore"]);
+    staged(&root, 0);
+    git(&root, &["commit", "-qm", "ignored"]);
+    for (revision, code) in [("HEAD~1", 2), ("HEAD", 0)] {
+        let result = invoke(&root, &["check", "--revision", revision]);
+        assert_eq!(result.code, Some(code), "{revision}: {}", result.output());
+    }
+}
+
+#[test]
+fn an_index_with_an_unresolved_conflict_is_refused() {
+    let (_temp, root) = observing("[test, -e, guides]");
+    for branch in ["ours", "theirs"] {
+        git(&root, &["checkout", "-q", "-b", branch, "trunk"]);
+        write(&root, TEXT, branch);
+        git(&root, &["commit", "-qam", branch]);
+    }
+    assert_eq!(git_run(&root, &["merge", "ours"]).code, Some(1));
+    let refused = staged(&root, 2);
+    assert!(refused.stderr.contains("unmerged"), "{}", refused.stderr);
 }

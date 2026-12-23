@@ -2,7 +2,7 @@
 use super::input::text;
 use serde_json::Value;
 
-const PASSIVE: [&str; 43] = [
+const PASSIVE: [&str; 45] = [
     "Agent",
     "AskUserQuestion",
     "CronList",
@@ -22,6 +22,7 @@ const PASSIVE: [&str; 43] = [
     "ScheduleWakeup",
     "SendMessage",
     "SendUserFile",
+    "StructuredOutput",
     "SubagentHandback",
     "TaskCreate",
     "TaskGet",
@@ -33,6 +34,7 @@ const PASSIVE: [&str; 43] = [
     "WaitForMcpServers",
     "WebFetch",
     "WebSearch",
+    "Workflow",
     "close_agent",
     "grep_files",
     "list_dir",

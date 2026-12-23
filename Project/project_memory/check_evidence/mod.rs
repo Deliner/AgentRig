@@ -43,7 +43,7 @@ pub enum Input {
     Index(String),
     Revision(String),
 }
-// DECISION: D154
+// DECISION: D284
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Source {

@@ -2,26 +2,36 @@
 use crate::shared::console;
 use crate::shared::project_model::Git;
 use crate::shared::vcs::Repository;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
-#[derive(Clone, Copy)]
 enum Replacement {
     FastForward,
-    Lease,
+    Sent(String),
 }
 
 struct Push<'a> {
     remote: &'a str,
     branch: &'a str,
-    replacement: Replacement,
 }
 
 impl Push<'_> {
-    fn arguments(&self) -> Vec<String> {
-        let reference = format!("refs/heads/{}", self.branch);
-        let lease = match self.replacement {
+    fn reference(&self) -> String {
+        format!("refs/heads/{}", self.branch)
+    }
+
+    fn record(&self) -> String {
+        format!(
+            "refs/agentrig/pushed/{remote}/{branch}",
+            remote = self.remote,
+            branch = self.branch
+        )
+    }
+
+    fn arguments(&self, replacement: &Replacement) -> Vec<String> {
+        let reference = self.reference();
+        let lease = match replacement {
             Replacement::FastForward => None,
-            Replacement::Lease => Some(format!("--force-with-lease={reference}")),
+            Replacement::Sent(sent) => Some(format!("--force-with-lease={reference}:{sent}")),
         };
         let target = [self.remote.to_owned(), format!("{reference}:{reference}")];
         ["push".to_owned()]
@@ -31,17 +41,45 @@ impl Push<'_> {
             .collect()
     }
 
-    fn run(&self, repository: &Repository<'_>) -> Result<(), String> {
-        let arguments = self.arguments();
+    fn send(&self, repository: &Repository<'_>, replacement: &Replacement) -> Result<()> {
+        let arguments = self.arguments(replacement);
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         repository.run(&arguments).map(drop).map_err(|error| {
-            format!(
+            anyhow::anyhow!(
                 "{branch} not pushed to {remote}: {error:#}\nretry: git {retry}",
                 branch = self.branch,
                 remote = self.remote,
                 retry = shell_words::join(&arguments)
             )
         })
+    }
+
+    fn send_feature(&self, repository: &Repository<'_>) -> Result<()> {
+        let tip = repository.resolve(&self.reference())?;
+        let sent = self.sent(repository)?;
+        self.send(repository, &Replacement::FastForward)
+            .or_else(|refused| match sent {
+                Some(sent) => self.send(repository, &Replacement::Sent(sent)),
+                None => Err(refused),
+            })?;
+        repository
+            .run(&["update-ref", &self.record(), &tip])
+            .with_context(|| {
+                format!(
+                    "{branch} pushed to {remote}, but the pushed revision was not recorded",
+                    branch = self.branch,
+                    remote = self.remote
+                )
+            })?;
+        Ok(())
+    }
+
+    fn sent(&self, repository: &Repository<'_>) -> Result<Option<String>> {
+        let record = self.record();
+        let found = repository.run(&["for-each-ref", "--format=%(objectname)", &record])?;
+        let revision = String::from_utf8(found)?.trim().to_owned();
+        let recorded = !revision.is_empty();
+        Ok(recorded.then_some(revision))
     }
 }
 
@@ -52,21 +90,26 @@ pub(super) fn merged(repository: &Repository<'_>, settings: &Git, feature: &str)
     let base = Push {
         remote,
         branch: &settings.base,
-        replacement: Replacement::FastForward,
     };
     let feature = Push {
         remote,
         branch: feature,
-        replacement: Replacement::Lease,
     };
+    let outcomes = [
+        (
+            base.branch,
+            base.send(repository, &Replacement::FastForward),
+        ),
+        (feature.branch, feature.send_feature(repository)),
+    ];
     let mut pushed = Vec::new();
     let mut failed = false;
-    for push in [base, feature] {
-        match push.run(repository) {
-            Ok(()) => pushed.push(push.branch),
+    for (branch, outcome) in outcomes {
+        match outcome {
+            Ok(()) => pushed.push(branch),
             Err(failure) => {
                 failed = true;
-                console::stderr(format!("merge kept; {failure}"));
+                console::stderr(format!("merge kept; {failure:#}"));
             }
         }
     }
@@ -89,14 +132,13 @@ pub(super) fn committed(repository: &Repository<'_>, settings: &Git) -> Result<i
     let push = Push {
         remote,
         branch: &branch,
-        replacement: Replacement::Lease,
     };
-    let Err(failure) = push.run(repository) else {
+    let Err(failure) = push.send_feature(repository) else {
         console::stdout(format!("pushed {branch} to {remote}"));
         return Ok(0);
     };
     console::stderr(format!(
-        "WARNING: commit kept; {failure}\nthe next commit or feature-merge pushes it again"
+        "WARNING: commit kept; {failure:#}\nthe next commit or feature-merge pushes it again"
     ));
     Ok(1)
 }

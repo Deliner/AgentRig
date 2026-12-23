@@ -1,9 +1,10 @@
 // DECISION: D246
 use super::{committed, installed, read, start};
 use crate::shared::testing::tests::{
-    RECORD, configure, decide, edit_yaml, git, invoke, synchronize,
+    RECORD, configure, decide, edit_yaml, git, invoke, run, runtime, synchronize,
 };
 use serde_json::{Value, json};
+use std::os::unix::fs::symlink;
 use std::{fs, path::Path};
 
 type Edit = fn(&mut Value);
@@ -24,12 +25,12 @@ const KEPT: [&str; 7] = [
     ".codex/config.toml",
 ];
 
-fn switched(root: &Path, mode: &str) {
+pub fn switched(root: &Path, mode: &str) {
     let switched = invoke(root, &[mode]);
     assert_eq!(switched.code, Some(0), "{}", switched.output());
 }
 
-fn excepted(root: &Path) {
+pub fn excepted(root: &Path) {
     let listed = "\n## Исключения\n\n[exception panic-path](../../probe.yaml)\n";
     let record = format!("{RECORD}{listed}");
     decide(&root.join("Ledger"));
@@ -38,7 +39,7 @@ fn excepted(root: &Path) {
     fs::write(root.join("probe.yaml"), probe).unwrap();
 }
 
-fn approved(root: &Path) {
+pub fn approved(root: &Path) {
     let approved = invoke(root, &["approve"]);
     assert_eq!(approved.code, Some(0), "{}", approved.output());
     let accepted = committed(root, "approved");
@@ -62,19 +63,107 @@ fn in_master_a_new_lint_exception_commits_only_with_the_users_approval() {
     approved(&root);
 }
 
+// DECISION: D286
+#[test]
+fn a_committed_lint_exception_repeated_elsewhere_in_its_file_needs_an_approval_of_its_own() {
+    let (_temp, root) = installed();
+    start(&root, "repeating");
+    excepted(&root);
+    approved(&root);
+    let probe = read(&root, "probe.yaml");
+    fs::write(root.join("probe.yaml"), probe.repeat(2)).unwrap();
+    let refused = committed(&root, "repeated");
+    assert_eq!(refused.code, Some(1), "{}", refused.output());
+    assert!(
+        refused.stderr.contains("probe.yaml:3"),
+        "{}",
+        refused.stderr
+    );
+}
+
+// DECISION: D286
+#[test]
+fn an_excepted_unsafe_block_needs_a_new_approval_when_its_body_changes() {
+    let (_temp, root) = installed();
+    start(&root, "unsafe");
+    let marker = "    // DECISION: D001 unsafe-justification\n";
+    let block = "unsafe {\n        pointer.read()\n    }";
+    let first = format!("fn first(pointer: *const u8) -> u8 {{\n{marker}    {block}\n}}\n");
+    let second =
+        format!("fn second(pointer: *const u8) -> u8 {{\n    sum(\n{marker}    1, {block})\n}}\n");
+    let excepted = first + &second;
+    fs::write(root.join("guard.rs"), &excepted).unwrap();
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    git(&root, &["add", "."]);
+    unhooked(&root, "excepted");
+    let changed = excepted.replace("read()", "read_volatile()");
+    fs::write(root.join("guard.rs"), changed).unwrap();
+    let refused = committed(&root, "changed");
+    assert_eq!(refused.code, Some(1), "{}", refused.output());
+    for named in ["guard.rs:2 D001", "guard.rs:9 D001", "read_volatile"] {
+        assert!(refused.stderr.contains(named), "{}", refused.stderr);
+    }
+}
+
+#[test]
+fn no_mode_is_switched_inside_a_catalog_command() {
+    let (_temp, root) = installed();
+    for mode in ["master", "slave"] {
+        let mut inside = runtime(&root, &[mode]);
+        let refused = run(inside.env("WORKER_CATALOG_ROOT", &root), "");
+        assert_ne!(refused.code, Some(0), "{mode}: {}", refused.output());
+        let named = refused.stderr.contains("only the user switches the mode");
+        assert!(named, "{mode}: {}", refused.stderr);
+        assert!(!root.join(".cache/runtime/records/mode").exists(), "{mode}");
+    }
+}
+
+pub fn repointed(root: &Path, name: &str, path: &str) {
+    edit_yaml(&root.join(PROJECT), |project: &mut Value| {
+        project["paths"][name] = json!(path);
+    });
+}
+
 // DECISION: D261
 #[test]
-fn in_master_moving_or_disabling_the_lint_setting_commits_only_with_the_users_approval() {
+fn in_both_modes_lint_settings_replaced_by_a_link_to_weaker_ones_need_the_users_approval() {
+    let (_temp, root) = installed();
+    let weaker = root.join("weaker.yaml");
+    fs::copy(root.join(LINT), &weaker).unwrap();
+    edit_yaml(&weaker, |lint: &mut Value| {
+        rules(lint).retain(|rule| rule["id"] != "file-size");
+    });
+    git(&root, &["add", "."]);
+    unhooked(&root, "weaker");
+    start(&root, "linking");
+    for mode in ["slave", "master"] {
+        switched(&root, mode);
+        fs::remove_file(root.join(LINT)).unwrap();
+        symlink("../weaker.yaml", root.join(LINT)).unwrap();
+        let refused = committed(&root, "linked");
+        assert_eq!(refused.code, Some(1), "{mode}: {}", refused.output());
+        for named in [LINT, UNAPPROVED] {
+            assert!(refused.stderr.contains(named), "{mode}: {}", refused.stderr);
+        }
+        git(&root, &["reset", "-q", "--hard"]);
+    }
+}
+
+// DECISION: D261
+#[test]
+fn in_master_moving_guarded_paths_or_disabling_lint_commits_only_with_the_users_approval() {
     let (_temp, root) = installed();
     start(&root, "repointing");
     switched(&root, "master");
-    fs::copy(root.join(LINT), root.join("other-lint.yaml")).unwrap();
-    let repointings: [fn(&Path); 2] = [
+    let repointings: [fn(&Path); 5] = [
         |root| {
-            edit_yaml(&root.join(PROJECT), |project: &mut Value| {
-                project["paths"]["lint"] = json!("other-lint.yaml");
-            });
+            fs::rename(root.join(LINT), root.join("other-lint.yaml")).unwrap();
+            repointed(root, "lint", "other-lint.yaml");
         },
+        |root| repointed(root, "memory", "Records"),
+        |root| repointed(root, "runtime", ".cache/other"),
+        |root| repointed(root, "service", "Service"),
         |root| {
             edit_yaml(&root.join(CHECKS), |checks: &mut Value| {
                 let all = checks.as_array_mut().unwrap();
@@ -150,7 +239,7 @@ fn rules(lint: &mut Value) -> &mut Vec<Value> {
     lint["rules"].as_array_mut().unwrap()
 }
 
-fn rule<'a>(lint: &'a mut Value, id: &str) -> &'a mut Value {
+pub fn rule<'a>(lint: &'a mut Value, id: &str) -> &'a mut Value {
     rules(lint)
         .iter_mut()
         .find(|rule| rule["id"] == id)
@@ -163,12 +252,13 @@ fn settled(root: &Path) {
         let size = rule(lint, "file-size");
         listed(&mut size["exclude"]).push(json!(GONE));
         size["overrides"] = json!([
-            {"include": ["docs/**"], "warning": 1000, "error": 2000},
-            {"include": ["tight/**"], "warning": 5, "error": 10},
+            {"include": ["docs/**"], "empty": ["docs/**"], "warning": 1000, "error": 2000},
+            {"include": ["tight/**"], "empty": ["tight/**"], "warning": 5, "error": 10},
         ]);
         let skill = size["error_skill"].clone();
         rules(lint).push(json!({"id": "layout", "kind": "directory-architecture",
-            "target": "directory", "include": ["nowhere/**"], "extensions": [".rs"],
+            "target": "directory", "include": ["nowhere/**"],
+            "empty": ["nowhere/**"], "extensions": [".rs"],
             "level": "error", "warning_skill": skill, "error_skill": skill,
             "architecture": {"fan_out": 5, "disallowed": [{"path": "std::fs",
                 "reason": "owned", "replacement": "owner", "allow": ["a/**", "b/**"]}]}}));
@@ -177,12 +267,12 @@ fn settled(root: &Path) {
     unhooked(root, "settled");
 }
 
-fn unhooked(root: &Path, message: &str) {
+pub fn unhooked(root: &Path, message: &str) {
     let silenced = ["-c", "core.hooksPath=/dev/null"];
     git(root, &[&silenced[..], &["commit", "-qm", message]].concat());
 }
 
-fn weakenings() -> [Edit; 12] {
+fn weakenings() -> [Edit; 13] {
     [
         |lint| rules(lint).retain(|rule| rule["id"] != "file-size"),
         |lint| rule(lint, "file-size")["enabled"] = json!(false),
@@ -204,6 +294,12 @@ fn weakenings() -> [Edit; 12] {
             let layout = rule(lint, "layout");
             let allow = &mut layout["architecture"]["disallowed"][0]["allow"];
             allow.as_array_mut().unwrap().push(json!("c/**"));
+        },
+        |lint| {
+            let mut added = rule(lint, "layout").clone();
+            added["id"] = json!("added-layout");
+            added["architecture"] = json!({"external": {"rust": ["own"], "python": []}});
+            rules(lint).push(added);
         },
     ]
 }

@@ -1,3 +1,4 @@
+use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{Config, FILE, Paths, module};
 use anyhow::{Result, ensure};
 use serde::de::DeserializeOwned;
@@ -7,11 +8,29 @@ use std::path::{Path, PathBuf};
 const MODULES: [&str; 7] = [
     "git", "commands", "checks", "hooks", "oracles", "tools", "rust",
 ];
+const DIRECTORY: &str = ".agentrig";
 
 fn yaml<T: DeserializeOwned>(path: &Path) -> Result<T> {
     crate::shared::strict_yaml::read(path, |path| {
         crate::shared::fs_with_context::read_to_string(path)
     })
+}
+fn refuse_unread(root: &Path, settings: &str) -> Result<()> {
+    for entry in fs::read_dir(root.join(DIRECTORY))? {
+        let name = entry?.file_name();
+        let path = format!("{DIRECTORY}/{name}", name = name.to_string_lossy());
+        let yaml = Path::new(&name)
+            .extension()
+            .is_some_and(|extension| extension == "yaml" || extension == "yml");
+        let read = path == FILE || MODULES.iter().any(|section| module(section) == path);
+        let named = settings.contains(&path);
+        ensure!(
+            !yaml || read || named,
+            "{path} has no effect: it is no configuration module and no setting names it; give it the name of a module ({modules}) or ask the user to remove it",
+            modules = MODULES.join(", ")
+        );
+    }
+    Ok(())
 }
 pub fn read(root: &Path) -> Result<Config> {
     let mut sections: serde_json::Map<String, serde_json::Value> = yaml(&root.join(FILE))?;
@@ -21,11 +40,13 @@ pub fn read(root: &Path) -> Result<Config> {
             !sections.contains_key(section),
             "{FILE}: move {section} to {path}"
         );
-        let present = root.join(&path).is_file();
+        let file = root.join(&path);
+        let present = fs::present(fs::symlink_metadata(&file))?.is_some();
         if present {
-            sections.insert(section.into(), yaml(&root.join(&path))?);
+            sections.insert(section.into(), yaml(&file)?);
         }
     }
+    refuse_unread(root, &serde_json::to_string(&sections)?)?;
     serde_path_to_error::deserialize(serde_json::Value::Object(sections)).map_err(|error| {
         let field = error.path().to_string();
         let section = field.split(['.', '[']).next().unwrap_or_default();

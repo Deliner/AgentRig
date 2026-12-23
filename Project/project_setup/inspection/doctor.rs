@@ -27,6 +27,7 @@ pub fn run(context: &Context) -> Result<i32> {
         platform = env::consts::OS
     ));
     let mut failed = !installed_binary(context);
+    failed |= !runtime_storage(context);
     failed |= !command_availability(context)?;
     failed |= !rust_toolchain(context)?;
     failed |= !sandbox_availability(context);
@@ -71,6 +72,18 @@ fn installed_binary(context: &Context) -> bool {
         }
     ));
     matches
+}
+fn runtime_storage(context: &Context) -> bool {
+    match bundle::runtime_storable(context) {
+        Ok(()) => {
+            console::stdout("runtime in Git: accepted");
+            true
+        }
+        Err(error) => {
+            console::stdout(format!("runtime in Git: REFUSED; {error:#}"));
+            false
+        }
+    }
 }
 fn command_availability(context: &Context) -> Result<bool> {
     let mut failed = false;
@@ -136,7 +149,7 @@ fn vcs_registration(context: &Context) -> Result<bool> {
         if registered {
             "registered"
         } else {
-            "NOT REGISTERED OR CHANGED; verify VCS registration, adapter contents and executable permissions"
+            "NOT REGISTERED OR CHANGED; run `just sync` to register them in this clone, then verify adapter contents and executable permissions"
         }
     ));
     Ok(registered)

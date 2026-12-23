@@ -115,7 +115,7 @@ fn declared(context: &Context, entry: &Entry<'_>, tools: &[String]) {
         console::stdout(format!("  doc: {doc}"));
     }
 }
-// DECISION: D252
+// DECISION: D288
 fn parameters(command: &Command) -> &'static str {
     match (command.argv.is_empty(), command.accepts_args.accepted()) {
         (true, _) => " -- PROGRAM ARGS",

@@ -1,11 +1,12 @@
-// DECISION: D233
-use super::removal::{Removal, remove_ignored};
-use super::{approval, compaction, proposal};
+// DECISION: D287
+use super::proposal;
+use super::removal::{Care, Removal, remove_ignored};
+use crate::change_delivery::gate;
 use crate::command_runner::jobs;
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
-use crate::shared::project_model::Context;
+use crate::shared::project_model::{Agent, Context, Mode, kept_values};
 use crate::shared::vcs::Repository;
 use anyhow::Result;
 use globset::GlobSet;
@@ -25,9 +26,8 @@ pub(super) fn ignored(context: &Context, repository: &Repository<'_>) -> i32 {
             return 1;
         }
     };
-    let kept = |path: &Path| plan.kept.holds(path);
-    let runs = remove_ignored(&plan.runs, &kept);
-    let entries = remove_ignored(&plan.entries, &kept);
+    let runs = remove_ignored(&plan.runs, &|path| plan.kept.care_in_runs(path));
+    let entries = remove_ignored(&plan.entries, &|path| plan.kept.care(path));
     let mut lines = Vec::new();
     let count = runs.removed.len();
     let pruned = count > 0;
@@ -43,7 +43,9 @@ pub(super) fn ignored(context: &Context, repository: &Repository<'_>) -> i32 {
         name: plan.kept.relative(&removed.path),
         bytes: removed.bytes,
     }));
-    report(&lines, [runs, entries])
+    freed(&lines);
+    plan.kept.remaining([&runs, &entries]);
+    failed([runs, entries])
 }
 
 struct Plan {
@@ -57,17 +59,17 @@ impl Plan {
     fn of(context: &Context, repository: &Repository<'_>) -> Result<Self> {
         let runtime = fs::relative(&context.root, &context.config.paths.runtime)?;
         let jobs = jobs::directory(&runtime);
-        let paths = vec![
-            approval::record_path(context)?,
-            crate::project_config::runtime_records::mode_record(context)?,
+        let mut paths = installed(context);
+        paths.extend([
+            context.root.join(context.git_operation()),
             proposal::mirror(context)?,
-            compaction::location(context)?,
+            gate::staged_lock(&runtime),
             jobs.clone(),
-        ];
+        ]);
         let kept = Kept {
             root: context.root.clone(),
             paths,
-            revision: pinned(context, repository)?,
+            revisions: pinned(context, repository)?,
             patterns: globs(&context.config.git.keep)?,
         };
         let entries: Vec<PathBuf> = repository
@@ -84,27 +86,103 @@ impl Plan {
     }
 }
 
-fn pinned(context: &Context, repository: &Repository<'_>) -> Result<Option<String>> {
+fn installed(context: &Context) -> Vec<PathBuf> {
+    let paths = &context.config.paths;
+    let configured = [&paths.service, &paths.memory, &paths.skills, &paths.lint];
+    let listed = &context.config.hooks.protected;
+    let protected = context
+        .protection
+        .closed(Mode::Slave)
+        .filter(|closed| !listed.iter().any(|path| closed.path == Path::new(path)));
+    kept_values(paths)
+        .into_iter()
+        .chain(configured.into_iter().cloned())
+        .map(PathBuf::from)
+        .chain(protected.map(|closed| closed.path.to_owned()))
+        .map(|path| context.root.join(path))
+        .collect()
+}
+
+fn pinned(context: &Context, repository: &Repository<'_>) -> Result<Vec<String>> {
     let Some(pin) = context.protection.pin() else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
-    let committed = String::from_utf8(repository.read("HEAD", pin)?)?;
-    Ok(Some(committed.trim().to_owned()))
+    let committed = |revision: &str| -> Result<String> {
+        let pinned = String::from_utf8(repository.read(revision, pin)?)?;
+        Ok(pinned.trim().to_owned())
+    };
+    let mut revisions = vec![committed("HEAD")?];
+    let unmerged = repository.run(&[
+        "for-each-ref",
+        "--format=%(objectname)",
+        "--no-merged=HEAD",
+        "refs/heads",
+    ])?;
+    for tip in String::from_utf8(unmerged)?.lines() {
+        let tracked = repository.tree(tip)?.contains_key(&*pin.to_string_lossy());
+        if tracked {
+            revisions.push(committed(tip)?);
+        }
+    }
+    Ok(revisions)
 }
 
 struct Kept {
     root: PathBuf,
     paths: Vec<PathBuf>,
-    revision: Option<String>,
+    revisions: Vec<String>,
     patterns: GlobSet,
 }
 
 impl Kept {
+    fn care_in_runs(&self, path: &Path) -> Care {
+        let configured = self.configured(path);
+        if configured {
+            Care::Everything
+        } else {
+            Care::Nothing
+        }
+    }
+
+    fn care(&self, path: &Path) -> Care {
+        let held = self.holds(path);
+        let relative = path.trim_prefix(&self.root);
+        let mut directories = Agent::ALL.into_iter().flat_map(Agent::directories);
+        let of_an_agent = directories.any(|directory| relative.starts_with(directory));
+        match (held, of_an_agent) {
+            (true, _) => Care::Everything,
+            (false, true) => Care::Files,
+            (false, false) => Care::Nothing,
+        }
+    }
+
     fn holds(&self, path: &Path) -> bool {
         let installed = |revision: &String| path.file_name() == Some(OsStr::new(revision));
-        self.paths.iter().any(|kept| kept == path)
-            || self.revision.as_ref().is_some_and(installed)
-            || self.patterns.is_match(path.trim_prefix(&self.root))
+        self.paths.iter().any(|kept| path.starts_with(kept))
+            || self.revisions.iter().any(installed)
+            || self.configured(path)
+    }
+
+    fn configured(&self, path: &Path) -> bool {
+        let mut enclosing = path.trim_prefix(&self.root).ancestors();
+        enclosing.any(|path| self.patterns.is_match(path))
+    }
+
+    fn remaining(&self, removals: [&Removal; 2]) {
+        let repositories = removals.iter().flat_map(|removal| &removal.repositories);
+        self.name("kept nested repositories and worktrees", repositories);
+        let busy = removals.iter().flat_map(|removal| &removal.busy);
+        self.name("kept directories whose lock another process holds", busy);
+    }
+
+    fn name<'a>(&self, reason: &str, paths: impl Iterator<Item = &'a PathBuf>) {
+        let paths: Vec<String> = paths
+            .map(|path| format!("  {}", self.relative(path)))
+            .collect();
+        let any = !paths.is_empty();
+        if any {
+            console::stdout(format!("{reason}:\n{}", paths.join("\n")));
+        }
     }
 
     fn relative(&self, path: &Path) -> String {
@@ -117,7 +195,7 @@ struct Line {
     bytes: u64,
 }
 
-fn report(lines: &[Line], removals: [Removal; 2]) -> i32 {
+fn freed(lines: &[Line]) {
     let any = !lines.is_empty();
     if any {
         let freed = size(lines.iter().map(|line| line.bytes).sum());
@@ -132,6 +210,9 @@ fn report(lines: &[Line], removals: [Removal; 2]) -> i32 {
         let listed = listed.join("\n");
         console::stdout(format!("removed ignored files, freeing {freed}:\n{listed}"));
     }
+}
+
+fn failed(removals: [Removal; 2]) -> i32 {
     let failures: Vec<String> = removals
         .into_iter()
         .flat_map(|removal| removal.failures)
