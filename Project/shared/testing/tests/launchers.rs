@@ -9,8 +9,11 @@ use std::{
 const REVISION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const LAUNCHER_ENVIRONMENT: [&str; 2] = ["WORKER_BINARY", "WORKER_SOURCE_ROOT"];
 // DECISION: D173
-const RESOURCES: [&str; 4] = [
+const RESOURCES: [&str; 7] = [
     "cli_dispatch/main.rs",
+    "clippy.toml",
+    "shared/mods/self-compact/hooks/register.ts",
+    "shared/source_parsers/tree-sitter-rust/src/parser.c",
     "shared/architecture.yaml",
     "shared/skills/repair/SKILL.md",
     "../rust-toolchain.toml",
@@ -28,6 +31,52 @@ printf '#!/bin/sh\necho %s\n' "$(cat "${manifest%/*}/RESOURCE")" > "$target/rele
 chmod +x "$target/release/agentrig"
 echo build >> "$target/builds"
 "#;
+const COMPILE: &str = "mkdir -p \"$target/release\"\n";
+const EDIT: &str = r#"mkdir -p "$target/release"
+if [ ! -e "$target/builds" ]; then printf TWO > "${manifest%/*}/RESOURCE"; fi
+"#;
+const RESTORE: &str = "printf ONE > \"${manifest%/*}/RESOURCE\"\n";
+
+struct Candidate {
+    root: PathBuf,
+    build: PathBuf,
+    payload: PathBuf,
+}
+
+impl Candidate {
+    fn compiled_by(temp: &Path, cargo: &str, resource: &str) -> Self {
+        let root = temp.canonicalize().unwrap();
+        let build = launcher(&root, "build");
+        let payload = root.join("Project").join(resource);
+        fs::create_dir_all(payload.parent().unwrap()).unwrap();
+        fs::write(root.join("Project/Cargo.toml"), "manifest").unwrap();
+        fs::write(root.join("rust-toolchain.toml"), "toolchain").unwrap();
+        fs::write(&payload, "ONE").unwrap();
+        let program = root.join("bin/cargo");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(&program, cargo.replace("RESOURCE", resource)).unwrap();
+        fs::set_permissions(&program, fs::metadata(&build).unwrap().permissions()).unwrap();
+        Self {
+            root,
+            build,
+            payload,
+        }
+    }
+
+    fn output(&self) -> String {
+        let mut command = development(&self.build);
+        command
+            .env("PATH", search_path(self.root.join("bin")))
+            .env("CARGO_TARGET_DIR", self.root.join("target"));
+        let result = run(&mut command, "");
+        assert_eq!(result.code, Some(0), "{}", result.output());
+        result.stdout.trim().to_owned()
+    }
+
+    fn builds(&self) -> String {
+        fs::read_to_string(self.root.join("target/builds")).unwrap()
+    }
+}
 
 fn launcher(root: &Path, name: &str) -> PathBuf {
     let copy = root.join("tooling/worker").join(name);
@@ -81,38 +130,32 @@ fn installed_binary(installed: &Path) -> PathBuf {
 fn candidate_build_rebuilds_changed_content_even_with_an_old_mtime() {
     for resource in RESOURCES {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().canonicalize().unwrap();
-        let build = launcher(&root, "build");
-        let payload = root.join("Project").join(resource);
-        fs::create_dir_all(payload.parent().unwrap()).unwrap();
-        fs::write(root.join("Project/Cargo.toml"), "manifest").unwrap();
-        fs::write(root.join("rust-toolchain.toml"), "toolchain").unwrap();
-        fs::write(&payload, "ONE").unwrap();
-        let written = fs::metadata(&payload).unwrap().modified().unwrap();
-        let cargo = root.join("bin/cargo");
-        fs::create_dir_all(cargo.parent().unwrap()).unwrap();
-        fs::write(&cargo, FAKE_CARGO.replace("RESOURCE", resource)).unwrap();
-        fs::set_permissions(&cargo, fs::metadata(&build).unwrap().permissions()).unwrap();
-        let target = root.join("target");
-        let path = search_path(root.join("bin"));
+        let candidate = Candidate::compiled_by(temp.path(), FAKE_CARGO, resource);
+        let payload = &candidate.payload;
+        let written = fs::metadata(payload).unwrap().modified().unwrap();
         let mut outputs = Vec::new();
         for value in ["ONE", "ONE", "TWO"] {
-            let changed = fs::read_to_string(&payload).unwrap() != value;
+            let changed = fs::read_to_string(payload).unwrap() != value;
             if changed {
-                fs::write(&payload, value).unwrap();
-                let file = fs::File::options().write(true).open(&payload).unwrap();
+                fs::write(payload, value).unwrap();
+                let file = fs::File::options().write(true).open(payload).unwrap();
                 file.set_modified(written).unwrap();
             }
-            let mut command = development(&build);
-            command.env("PATH", &path).env("CARGO_TARGET_DIR", &target);
-            let result = run(&mut command, "");
-            assert_eq!(result.code, Some(0), "{resource}: {}", result.output());
-            outputs.push(result.stdout.trim().to_owned());
+            outputs.push(candidate.output());
         }
         assert_eq!(outputs, ["ONE", "ONE", "TWO"], "{resource}");
-        let builds = fs::read_to_string(target.join("builds")).unwrap();
-        assert_eq!(builds, "build\nbuild\n", "{resource}");
+        assert_eq!(candidate.builds(), "build\nbuild\n", "{resource}");
     }
+}
+
+#[test]
+fn a_candidate_built_while_its_source_was_edited_and_restored_is_built_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let edited = FAKE_CARGO.replace(COMPILE, EDIT) + RESTORE;
+    let candidate = Candidate::compiled_by(temp.path(), &edited, RESOURCES[0]);
+    assert_eq!(candidate.output(), "TWO");
+    assert_eq!(fs::read_to_string(&candidate.payload).unwrap(), "ONE");
+    assert_eq!(candidate.output(), "ONE");
 }
 
 #[test]

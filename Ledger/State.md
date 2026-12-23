@@ -2,27 +2,29 @@
 
 ## Focus
 
-RIG-240: a merge keeps other people's work and lets only checked and approved changes into the base. This VAC puts the
-agreed card and the whole audit into Plan and saves the draft RIG-239.
+RIG-240, VAC 1: the candidate is rebuilt whenever anything it compiles changed, also during the build (p17.3, p27.1,
+p27.20).
 
 ## Workspace
 
-Branch: feature/RIG-240-safe-merge, started from 39b134f, the head of feature/RIG-235-project-structure, on the user's
-word. RIG-235 is not merged; its finished part enters the base with this card. Project/target/ is not from this work.
+Branch: feature/RIG-240-safe-merge
+Revision: ea3fe29
+The working tree also holds the repair of the other findings, which is the next VAC and is not staged here.
 
 ## Progress
 
-The card is agreed: blind reading 1 is in results/, the user accepted the proposed readings and skipped a second one.
-No finding is repaired yet.
+The build signature covers every file of Project and the toolchain file; a source changed since the build started
+leaves no reusable signature. The launcher tests cover both.
 
 ## Verification
 
-The ledger and lint checks passed on the card before the move to Plan.
+On the whole working tree: 854 tests and 2 of grammar_names pass, candidate lint and config-check pass.
 
 ## Blockers
 
-None. Until AC1 is repaired and installed, feature-merge deletes ignored content such as .cache/audit.
+None.
 
 ## Next action
 
-Repair the 95 findings with parallel agents divided by files, then build, test and verify every finding alone.
+Commit the repair of the remaining findings, then record the acceptance and pin the runtime. Merge only on the user's
+word.

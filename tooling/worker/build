@@ -5,23 +5,41 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 source_dir="$root/Project"
+toolchain="$root/rust-toolchain.toml"
 target="$(printenv CARGO_TARGET_DIR || true)"
 if [[ -z "$target" ]]; then target="$root/.cache/worker"; fi
 binary="$target/release/agentrig"
+recorded="$target/source-signature"
+started="$target/build-started"
 export CARGO_TARGET_DIR="$target"
 export WORKER_BINARY="$binary"
 export WORKER_SOURCE_ROOT="${WORKER_SOURCE_ROOT:-$root}"
 export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$root/.cache/venv}"
-signature="$( { (cd "$source_dir" && find . -type f \( -path './shared/skills/*' -o -name '*.rs' -o -name '*.txt' -o -name '*.json' -o -name '*.yaml' -o -name '*.yml' -o -name Cargo.toml -o -name Cargo.lock \) -print0 | sort -z | xargs -0 sha256sum); (cd "$root" && sha256sum rust-toolchain.toml); } | sha256sum)"
-saved=""
-if [[ -f "$target/source-signature" ]]; then read -r saved < "$target/source-signature"; fi
-if [[ ! -x "$binary" || "$saved" != "$signature" ]]; then
+signature() {
+    { (cd "$source_dir" && find . -name target -prune -o -type f -print0 | sort -z | xargs -0 sha256sum); sha256sum < "$toolchain"; } | sha256sum
+}
+changed_since_start() {
+    find "$source_dir" "$toolchain" -name target -prune -o -cnewer "$started" -print
+}
+built() {
+    local saved=""
+    if [[ -f "$recorded" ]]; then read -r saved < "$recorded"; fi
+    [[ -x "$binary" && "$saved" == "$1" ]]
+}
+current="$(signature)"
+if ! built "$current"; then
     mkdir -p "$target"
     (
         flock 9
-        cd "$root"
-        cargo build --manifest-path "$source_dir/Cargo.toml" --target-dir "$target" --release --locked >&2
-        printf '%s\n' "$signature" > "$target/source-signature"
+        touch "$started"
+        current="$(signature)"
+        if ! built "$current"; then
+            rm -f "$recorded"
+            cd "$root"
+            cargo build --manifest-path "$source_dir/Cargo.toml" --target-dir "$target" --release --locked >&2
+            changed="$(changed_since_start || echo unknown)"
+            if [[ -z "$changed" ]]; then printf '%s\n' "$current" > "$recorded"; fi
+        fi
     ) 9>"$target/build.lock"
 fi
 exec "$binary" "$@"
