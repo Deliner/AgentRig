@@ -2,29 +2,25 @@
 
 ## Focus
 
-RIG-235, repair of the gate errors 1-6 before the `lint` rules of the card. This VAC: error 5, the last of them.
+RIG-235, repair of the gate errors 1-6 before the `lint` rules of the card. This VAC: the pin that puts the repaired
+gate to work in this repository.
 
 ## Workspace
 
 Branch: feature/RIG-235-project-structure
-Revision: a34ae558235d167bf4c6076bd7a5c035e75a7815
-Uncommitted: the repair of error 5 with its test, the gate README and the outcome in the card's `results/meaning.md`.
+Revision: 1749b80c0979a5cbf3f309e299e97f2546f89cf0
+Uncommitted: `tooling/distribution/stable.txt`, moved from `f55dd78` to that revision.
 
 ## Progress
 
-- Repaired before this VAC: 1 and 2 in `9781b6a`, 3 and 6 in `34af169`, 4 in `a34ae55` with D283. Error 7 stays by the
-  user's word.
-- Error 5: a staged run that leaves `tools` to the merge is saved as selective, so its evidence claims no full pass. A
-  check without selected files still leaves the pass full, since the full gate skips it too.
+- Errors 1-6 are repaired: 1 and 2 in `9781b6a`, 3 and 6 in `34af169`, 4 in `a34ae55` with D283, 5 in `1749b80`. Error 7
+  stays by the user's word.
+- `just propose-pin HEAD` installed that revision and pinned it. This commit is the first one the repaired gate judges.
 
 ## Verification
 
-- `change_delivery::gate::`, `command_runner::tool_registry::`, `project_memory::check_evidence::`: 34 tests passed. The
-  new test failed on the earlier code with `full_gate_passed: true`.
-- `f4_skipped_tools.sh` of `.cache/review/scripts` on the candidate: `selective: true`, `full_gate_passed: false`.
-- `matrix.sh` (61 commands) and `merge_matrix.sh` (26 commands) against the runtime from before the card: the logs
-  differ only where a repaired error showed and in what follows from it.
-- Candidate lint and rustfmt: no findings.
+- The branch gate of `propose-pin`: every check passed, `tools` too, with 746 Rust tests.
+- The candidate's `check --staged` on this repository: every check passed, 20 s with all builds anew.
 
 ## Blockers
 
@@ -32,6 +28,6 @@ None.
 
 ## Next action
 
-Run the candidate's `check --staged` on this repository, then `just propose-pin HEAD`, so that the repaired gate judges
-the rest of the card. Then report to the user, who has not yet answered two questions: RIG-237 as a card and the `Path`
-methods in AC5. No `lint` rule of the card is written before the user has seen the result.
+Report to the user with one question that decides the next VAC: whether AC5 also closes the `Path` methods that reach
+the disk without naming `std::fs`, such as `exists` and `is_file`, about 30 calls in the rig. After the answer, the
+`lint` rules of the card. Whether RIG-237 becomes a card is a later question.
