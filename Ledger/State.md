@@ -2,33 +2,27 @@
 
 ## Focus
 
-Maintenance in the branch of RIG-235: the pin that puts the hook with the allowed `Workflow` tool to work. In parallel
-the audit of the rig's code by many agents. Both are the user's requests.
+RIG-240: a merge keeps other people's work and lets only checked and approved changes into the base. This VAC puts the
+agreed card and the whole audit into Plan and saves the draft RIG-239.
 
 ## Workspace
 
-Branch: feature/RIG-235-project-structure
-Revision: 2525fdd38f9f9294512df6a321d786a5281e8a67
-Uncommitted: `tooling/distribution/stable.txt`, moved from `1749b80` to that revision.
+Branch: feature/RIG-240-safe-merge, started from 39b134f, the head of feature/RIG-235-project-structure, on the user's
+word. RIG-235 is not merged; its finished part enters the base with this card. Project/target/ is not from this work.
 
 ## Progress
 
-- `2525fdd` lets `Workflow` and `StructuredOutput` through; `just propose-pin HEAD` installed and pinned it.
-- Audit: brief, 106 tasks, results and `status.py` are in `.cache/audit`, ignored by Git. 16 agents were started: 10
-  results are written, not yet verified by others, and 5 agents still run. The other tasks go through `Workflow`.
-- `sandbox-a` was stopped by the safeguards of the model and has no result. `t-bypass-shell`, `t-bypass-edit` and
-  `t-bypass-gate` are held back for the same reason. The user is told; these gaps go in the report.
+The card is agreed: blind reading 1 is in results/, the user accepted the proposed readings and skipped a second one.
+No finding is repaired yet.
 
 ## Verification
 
-- The branch gate of `propose-pin`: every check passed.
-- A trial workflow after the pin: its agent returned a structured result, and the hook refused its direct shell command.
+The ledger and lint checks passed on the card before the move to Plan.
 
 ## Blockers
 
-None.
+None. Until AC1 is repaired and installed, feature-merge deletes ignored content such as .cache/audit.
 
 ## Next action
 
-Wait for the audit agents, merge the findings, have other agents verify them and report. The user has not yet answered
-whether AC5 of RIG-235 also closes the `Path` methods that reach the disk, and whether RIG-237 becomes a card.
+Repair the 95 findings with parallel agents divided by files, then build, test and verify every finding alone.
