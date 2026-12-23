@@ -2,27 +2,23 @@
 
 ## Focus
 
-RIG-240, VAC 2: every remaining finding of the card. A merge and the rig's Git commands keep other people's work, and
-the base receives only what the gate checked and, where needed, the user approved. The parts share types and do not
-compile apart, so they are one VAC.
+RIG-240, VAC 3: the acceptance of the card is recorded by criterion row and by finding, and the card is archived.
 
 ## Workspace
 
 Branch: feature/RIG-240-safe-merge
-Revision: 29649da
+Revision: 8638634
 Project/target, build output left by an agent's cargo call, was moved to .cache/stray-project-target.
 
 ## Progress
 
-92 findings are closed here, 3 were closed by VAC 1; p06.20 is closed for agents, while a user's own direct
-`git commit --amend` can still store the empty State. Five outdated decisions are replaced by D284 to D288.
-The wording of D179 and D191 is slightly behind the code; the Git hook with their marks is closed to agents.
+All 14 criteria are met. Of 95 findings 94 are closed; p06.20 is closed for agents, while a user's own direct
+`git commit --amend` can still store the empty State.
 
 ## Verification
 
-Before the decision marks moved: 854 tests and 2 of grammar_names passed. After: candidate lint and ledger pass. In a
-throwaway workspace a commit breaking the test of a crate outside Project was refused, a sound one passed, and a direct
-commit on the base was refused.
+The gate of 8638634 passed with 854 tests and 2 of grammar_names. In throwaway projects a commit breaking a neighbour
+crate's test, a direct commit on the base and six forms of an include entry that selects nothing were refused.
 
 ## Blockers
 
@@ -30,4 +26,4 @@ None.
 
 ## Next action
 
-Record the acceptance of each criterion, archive the card, then pin the runtime. Merge only on the user's word.
+Run `just propose-pin HEAD`, commit the pin and report. Merge only on the user's word.
