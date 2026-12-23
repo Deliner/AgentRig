@@ -2,14 +2,17 @@
 
 `check` runs the configured checks over the worktree, `--staged` over the exported index and `--revision REV` over a
 commit; `--only ID` selects one check. The pre-commit hook runs `check --staged`, and `feature-merge` runs the gate on
-the integration candidate. Lint, memory and other non-command checks always run in full.
+the integration candidate. Lint, memory and other non-command checks always run in full. A run over an export ends
+with code 2 when its inputs changed meanwhile: the index or HEAD moved, or a check edited the export.
 
 A staged run keeps cargo builds between commits. It moves its export to the temporary path the previous staged run used,
 so paths compiled into reused builds stay valid, and takes a new path when that one is unknown or already exists. At the
 same path, each exported file whose staged content is unchanged since the previous staged run gets that run's
 modification time; any other file gets the current time. The commands build into `<runtime>/staged/target` through
 `CARGO_TARGET_DIR`; worktree builds never write there, so an old time always means the content that target was built
-from. Staged runs of one project wait for each other, and each removes its tree before the next one starts.
+from. A run takes the record of path and times at its start and leaves its own only when it ended on unchanged inputs,
+so after an interrupted or refused run the next one builds anew. Staged runs of one project wait for each other, and
+each removes its tree before the next one starts.
 
 A command check runs its whole command unless it declares `affected` groups:
 

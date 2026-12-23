@@ -128,6 +128,7 @@ fn integration_rejects_mutated_gate_inputs() {
     start(&root, "mutating-check");
     approve_commands(&root, MUTATING_COMMAND);
     commit(&root, "product.txt", "verified");
+    git(&root, &["commit", "-qm", "reset State"]);
     let feature = git(&root, &["rev-parse", "HEAD"]);
     let base = git(&root, &["rev-parse", "trunk"]);
     let mutated = run(
@@ -144,7 +145,7 @@ fn integration_rejects_mutated_gate_inputs() {
         git(&root, &["branch", "--show-current"]),
         "task/mutating-check"
     );
-    assert_eq!(git(&root, &["rev-parse", "HEAD^"]), feature);
+    assert_eq!(git(&root, &["rev-parse", "HEAD"]), feature);
     assert_eq!(git(&root, &["rev-parse", "trunk"]), base);
     assert_eq!(read(&root, "product.txt"), "changed\n");
 }

@@ -16,6 +16,10 @@ use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
+const CHANGED_INDEX: &str = "checked index inputs changed during the run; repeat it, and if they change again, repair the check that edits its export";
+const CHANGED_REVISION: &str =
+    "checked revision inputs changed; repair the check so it preserves its source inputs";
+
 pub fn branch(root: &Path, base: &str) -> Result<i32> {
     let source = Source::Branch { base };
     selected(root, Options { source, only: None })
@@ -26,24 +30,29 @@ pub fn selected(root: &Path, options: Options<'_>) -> Result<i32> {
     let (mut snapshot, input) = prepare(root, source)?;
     let tree = snapshot.as_ref().map(|dir| dir.path()).unwrap_or(root);
     let mut context = crate::project_config::settings_load::load(tree)?;
-    context.runtime = fs::relative(root, &context.config.paths.runtime)?;
-    context.caller.root = root.to_owned();
-    let export = snapshot.take_if(|_| source.staged());
-    let _staged = export
-        .map(|export| staged::reuse(root, export, &mut context))
-        .transpose()?;
     ensure!(
         only.is_none_or(|id| context.config.checks.iter().any(|check| check.id == id)),
         "unknown check {}",
         only.unwrap_or_default()
     );
+    context.runtime = fs::relative(root, &context.config.paths.runtime)?;
+    context.caller.root = root.to_owned();
+    let export = snapshot.take_if(|_| source.staged());
+    let staged = export
+        .map(|export| staged::reuse(root, export, &mut context))
+        .transpose()?;
     let mut attempt = Attempt::start(&context, root, input, only)?;
     let code = execute_checks(&context, root, &mut attempt, options)?;
     let stable = attempt.finish(&context, root, code)?;
-    ensure!(
-        stable || attempt.exported_revision().is_none(),
-        "checked revision inputs changed; repair the check so it preserves its source inputs"
-    );
+    let changed = match source {
+        Source::Worktree | Source::Branch { .. } => return Ok(code),
+        Source::Index => CHANGED_INDEX,
+        Source::Revision(_) => CHANGED_REVISION,
+    };
+    ensure!(stable, changed);
+    if let Some(staged) = staged {
+        staged.record()?;
+    }
     Ok(code)
 }
 

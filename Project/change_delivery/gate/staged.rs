@@ -28,6 +28,15 @@ struct Stamp {
 pub(super) struct Staged {
     _tree: TempDir,
     _lock: fs::File,
+    manifest: PathBuf,
+    stamps: Stamps,
+}
+
+impl Staged {
+    pub(super) fn record(self) -> Result<()> {
+        fs::write(&self.manifest, serde_json::to_vec(&self.stamps)?)?;
+        Ok(())
+    }
 }
 
 pub(super) fn export(root: &Path) -> Result<TempDir> {
@@ -46,7 +55,7 @@ pub(super) fn reuse(root: &Path, export: TempDir, context: &mut Context) -> Resu
     fs::create_dir_all(&directory)?;
     let lock = fs::lock(directory.join("lock"))?;
     let manifest = directory.join("stamps.json");
-    let previous = recorded(&manifest)?;
+    let previous = taken(&manifest)?;
     let tree = placed(&previous.tree, export)?;
     let runtime = context.runtime.clone();
     let caller = context.caller.clone();
@@ -68,11 +77,12 @@ pub(super) fn reuse(root: &Path, export: TempDir, context: &mut Context) -> Resu
         tree: tree_path,
         files,
     };
-    fs::write(&manifest, serde_json::to_vec(&stamps)?)?;
     context.cargo_target = Some(directory.join("target"));
     Ok(Staged {
         _tree: tree,
         _lock: lock,
+        manifest,
+        stamps,
     })
 }
 
@@ -101,12 +111,12 @@ fn stamped(
     Ok(files)
 }
 
-fn recorded(manifest: &Path) -> Result<Stamps> {
-    match fs::read(manifest) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
-        Err(error) if error.missing() => Ok(Stamps::default()),
-        Err(error) => Err(error.into()),
-    }
+fn taken(manifest: &Path) -> Result<Stamps> {
+    let Some(bytes) = fs::present(fs::read(manifest))? else {
+        return Ok(Stamps::default());
+    };
+    fs::remove_file(manifest)?;
+    Ok(serde_json::from_slice(&bytes).unwrap_or_default())
 }
 
 fn placed(recorded: &Path, export: TempDir) -> Result<TempDir> {

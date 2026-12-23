@@ -2,27 +2,29 @@
 
 ## Focus
 
-RIG-235, trial of a new reader: its outcome is recorded and waits for the user's reading.
+RIG-235, repair of the gate errors 1-6 before the `lint` rules of the card. This VAC: errors 1 and 2.
 
 ## Workspace
 
 Branch: feature/RIG-235-project-structure
-Revision: 870c8af0dd997597a3b689d27718b3bf8dfe3bf0
-Uncommitted: this State and the two new sections of the card's `results/meaning.md`.
+Revision: 2c932611b0bbeaaa195f66bd9a60226432c02e5a
+Uncommitted: the repair of errors 1 and 2 with its tests and the gate README.
 
 ## Progress
 
-- The gate conversion is committed as 870c8af.
-- A new agent read `git diff ef6b2d4 870c8af -- Project`: no error came with the change, seven are older. The table, the
-  cost, the assignment and the places where the standard is unclear are in `results/meaning.md`.
-- None of the seven is repaired. Its scripts and a trial patch for the first two lie in `.cache/review/scripts`, outside
-  Git, with the runtimes `.cache/agentrig-before` and `.cache/agentrig-after`.
+- The errors are numbered in the card's `results/meaning.md`. The user agreed to repair 1-6 in separate commits of this
+  branch and to leave 7.
+- Errors 1 and 2: a run over the index takes the record of its builds at the start, ends with code 2 when its inputs
+  changed, and leaves its own record only after unchanged inputs. An unknown check is refused before the lock is taken.
+- The tests of reused builds moved to `gate/tests/staged_builds.rs`.
 
 ## Verification
 
-- Commit gate of 870c8af: all checks passed, 738 Rust tests.
-- All seven errors repeated on both runtimes when their scripts were run again; the trial patch refuses the broken code
-  of the first two.
+- `change_delivery::`, `project_memory::check_evidence::`, `project_setup::tests::delivery::`: 78 tests passed. The two
+  new ones failed on the earlier code, and the second half of each failed with the refusal alone.
+- `f1_two_runs.sh`, `f5_commit_race.sh`, `f5b_fixing_check.sh` and `f5c_commit_forms.sh` of `.cache/review/scripts` on
+  the candidate: the broken code is refused in every case; the runtime from before the card still accepts it.
+- Candidate lint and rustfmt: no findings.
 
 ## Blockers
 
@@ -30,5 +32,6 @@ None.
 
 ## Next action
 
-Show the user the converted gate and the outcome, and ask whether to repair the errors before the `lint` rules of the
-card. RIG-237 and the gap of AC5, methods of `Path`, need the user's word too. No `lint` rule is written before it.
+Errors 3 and 6: export the tree that `git write-tree` names, for the gate and for the commit guard of generated files,
+and take the build record from that tree. Then error 4: links and `.gitattributes` in the record. Then error 5: skipped
+`tools` as selective evidence. Then report to the user; no `lint` rule of the card is written before that.

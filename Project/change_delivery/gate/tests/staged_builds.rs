@@ -1,0 +1,148 @@
+use super::evidence;
+use crate::shared::testing::tests::{REPAIR, Run, git, project, run, runtime, write};
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant, SystemTime},
+};
+use tempfile::TempDir;
+
+const COMMANDS: &str = "edit:
+  argv: [sh, -c, 'test ! -e edited.rs || cp edited.rs crate/src/main.rs']
+value:
+  argv: [cargo, run, --offline, --manifest-path, crate/Cargo.toml]
+";
+const MANIFEST: &str = "[package]\nname = \"value\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+const MAIN: &str = "crate/src/main.rs";
+const CHANGED: &str = "checked index inputs changed";
+
+fn cargo_project() -> (TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let check = |id| format!("- id: {id}\n  kind: command\n  command: {id}\n  skill: {REPAIR}\n");
+    project(&root, COMMANDS, &["edit", "value"].map(check).concat());
+    write(&root, "crate/Cargo.toml", MANIFEST);
+    write(&root, MAIN, &program(0));
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "."]);
+    (temp, root)
+}
+
+fn program(value: i32) -> String {
+    format!(
+        "fn main() {{
+    let manifest = env!(\"CARGO_MANIFEST_DIR\");
+    println!(\"manifest {{manifest}}\");
+    let present = std::path::Path::new(manifest).join(\"Cargo.toml\").exists();
+    std::process::exit(if present {{ {value} }} else {{ 7 }});
+}}
+"
+    )
+}
+
+fn stage(root: &Path, path: &str, text: &str) {
+    write(root, path, text);
+    git(root, &["add", path]);
+}
+
+fn staged_check(root: &Path, temporary: &Path) -> Run {
+    let mut command = runtime(root, &["check", "--staged"]);
+    run(command.env("TMPDIR", temporary), "")
+}
+
+fn rebuilt(result: &Run, code: i32) {
+    assert_eq!(result.code, Some(code), "{}", result.output());
+    assert!(
+        result.output().contains("Compiling value"),
+        "{}",
+        result.output()
+    );
+}
+
+fn refused(result: &Run) {
+    assert_eq!(result.code, Some(2), "{}", result.output());
+    assert!(result.stderr.contains(CHANGED), "{}", result.stderr);
+}
+
+fn other_run(root: &Path) -> File {
+    let directory = root.join(".runtime/staged");
+    fs::create_dir_all(&directory).unwrap();
+    let lock = File::create(directory.join("lock")).unwrap();
+    lock.lock().unwrap();
+    lock
+}
+
+fn exported(temporary: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        let mut directories = fs::read_dir(temporary).unwrap();
+        let present = directories.any(|entry| entry.unwrap().path().join(MAIN).exists());
+        if present {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    panic!("the run did not export its index");
+}
+
+// DECISION: D160
+// DECISION: D161
+#[test]
+fn staged_cargo_check_reuses_unchanged_builds_and_checks_only_staged_code() {
+    let (_temp, root) = cargo_project();
+    let first = tempfile::tempdir().unwrap();
+    rebuilt(&staged_check(&root, first.path()), 0);
+    stage(&root, "notes.md", "note\n");
+    write(&root, MAIN, &program(3));
+    let reused = staged_check(&root, first.path());
+    assert_eq!(reused.code, Some(0), "{}", reused.output());
+    assert!(
+        !reused.output().contains("Compiling"),
+        "{}",
+        reused.output()
+    );
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    let file = File::options().write(true).open(root.join(MAIN)).unwrap();
+    file.set_modified(old).unwrap();
+    git(&root, &["add", MAIN]);
+    let changed = staged_check(&root, first.path());
+    assert_eq!(changed.code, Some(3), "{}", changed.output());
+    first.close().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    let moved = staged_check(&root, second.path());
+    rebuilt(&moved, 3);
+    let output = moved.output();
+    let (_, printed) = output.split_once("manifest ").unwrap();
+    let manifest = Path::new(printed.lines().next().unwrap());
+    fs::create_dir(manifest.parent().unwrap()).unwrap();
+    rebuilt(&staged_check(&root, second.path()), 3);
+}
+
+#[test]
+fn a_change_staged_while_a_run_waits_is_refused_and_judged_by_the_next_run() {
+    let (_temp, root) = cargo_project();
+    let temporary = tempfile::tempdir().unwrap();
+    let waited = thread::scope(|scope| {
+        let other_run = other_run(&root);
+        let waiting = scope.spawn(|| staged_check(&root, temporary.path()));
+        exported(temporary.path());
+        stage(&root, MAIN, &program(3));
+        drop(other_run);
+        waiting.join().unwrap()
+    });
+    refused(&waited);
+    assert_eq!(evidence(&root)["status"], "inputs-changed");
+    rebuilt(&staged_check(&root, temporary.path()), 3);
+}
+
+#[test]
+fn a_check_that_edits_its_export_is_refused_and_its_builds_are_not_reused() {
+    let (_temp, root) = cargo_project();
+    let temporary = tempfile::tempdir().unwrap();
+    stage(&root, "edited.rs", &program(0));
+    stage(&root, MAIN, &program(3));
+    refused(&staged_check(&root, temporary.path()));
+    git(&root, &["rm", "-q", "--cached", "edited.rs"]);
+    rebuilt(&staged_check(&root, temporary.path()), 3);
+}

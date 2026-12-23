@@ -3,6 +3,7 @@ mod outcomes;
 mod revision;
 mod revision_export;
 mod staged;
+mod staged_builds;
 
 use crate::shared::testing::tests::{FAIL, GATE, git, project};
 use serde_json::Value;
