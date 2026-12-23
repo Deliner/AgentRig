@@ -2,25 +2,27 @@
 
 ## Focus
 
-Maintenance the user asked for in the branch of RIG-235: the hook allows the `Workflow` tool. In parallel the audit of
-the rig's code by many agents, also the user's request.
+Maintenance in the branch of RIG-235: the pin that puts the hook with the allowed `Workflow` tool to work. In parallel
+the audit of the rig's code by many agents. Both are the user's requests.
 
 ## Workspace
 
 Branch: feature/RIG-235-project-structure
-Revision: 60e455828b451852dcf714ec696debb4a4af4d55
-Uncommitted: `Project/agent_hooks/tools.rs` and its test.
+Revision: 2525fdd38f9f9294512df6a321d786a5281e8a67
+Uncommitted: `tooling/distribution/stable.txt`, moved from `1749b80` to that revision.
 
 ## Progress
 
-- `Workflow` and `StructuredOutput`, through which its agents return results, are in the list of passive tools. D200
-  stays: the list is closed and an unknown tool is refused. Commands and edits of the agents reach the hook themselves.
-- Audit: brief, 106 tasks, results and `status.py` are in `.cache/audit`, ignored by Git. 16 agents are started, no
-  result is read yet.
+- `2525fdd` lets `Workflow` and `StructuredOutput` through; `just propose-pin HEAD` installed and pinned it.
+- Audit: brief, 106 tasks, results and `status.py` are in `.cache/audit`, ignored by Git. 16 agents were started: 10
+  results are written, not yet verified by others, and 5 agents still run. The other tasks go through `Workflow`.
+- `sandbox-a` was stopped by the safeguards of the model and has no result. `t-bypass-shell`, `t-bypass-edit` and
+  `t-bypass-gate` are held back for the same reason. The user is told; these gaps go in the report.
 
 ## Verification
 
-- `agent_hooks::tests::tools`: 5 tests passed.
+- The branch gate of `propose-pin`: every check passed.
+- A trial workflow after the pin: its agent returned a structured result, and the hook refused its direct shell command.
 
 ## Blockers
 
@@ -28,6 +30,5 @@ None.
 
 ## Next action
 
-`just propose-pin HEAD`, commit the pin, then try a small workflow. Then run the remaining audit tasks, merge the
-findings, have other agents verify them and report. The user has not yet answered whether AC5 of RIG-235 also closes the
-`Path` methods that reach the disk, and whether RIG-237 becomes a card.
+Wait for the audit agents, merge the findings, have other agents verify them and report. The user has not yet answered
+whether AC5 of RIG-235 also closes the `Path` methods that reach the disk, and whether RIG-237 becomes a card.
