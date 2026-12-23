@@ -5,6 +5,10 @@ commit; `--only ID` selects one check. The pre-commit hook runs `check --staged`
 the integration candidate. Lint, memory and other non-command checks always run in full. A run over an export ends
 with code 2 when its inputs changed meanwhile: the index or HEAD moved, or a check edited the export.
 
+The exported index holds what a commit of it would hold: a file only announced by `git add -N` is absent, a file that a
+sparse checkout leaves out is present, and line endings and filters follow the staged `.gitattributes`. An index with
+unresolved conflicts is refused.
+
 A staged run keeps cargo builds between commits. It moves its export to the temporary path the previous staged run used,
 so paths compiled into reused builds stay valid, and takes a new path when that one is unknown or already exists. At the
 same path, each exported file whose staged content is unchanged since the previous staged run gets that run's

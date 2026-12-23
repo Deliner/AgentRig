@@ -1,11 +1,36 @@
 use super::{gated, stage_an_oversized_source};
-use crate::shared::testing::tests::{FAIL, GATE, REPAIR, git, invoke, project, rerun};
-use std::{fs, path::Path};
+use crate::shared::testing::tests::{
+    FAIL, GATE, REPAIR, Run, commit_identity, git, git_run, invoke, project, rerun, write,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use tempfile::TempDir;
 
-const NOISY: &str = "noisy:
-  argv: [sh, -c, 'echo hidden; echo shown; exit 3']
-  output: {failure: {tail: 1}}
-";
+const NOISY: &str = "[sh, -c, 'echo hidden; echo shown; exit 3']
+  output: {failure: {tail: 1}}";
+const TEXT: &str = "src/text.txt";
+
+fn observing(command: &str) -> (TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let commands = format!("observe:\n  argv: {command}\n");
+    let check = format!("- id: observe\n  kind: command\n  command: observe\n  skill: {REPAIR}\n");
+    project(&root, &commands, &check);
+    write(&root, TEXT, "text\n");
+    git(&root, &["init", "-q", "-b", "trunk"]);
+    commit_identity(&root);
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-qm", "initial"]);
+    (temp, root)
+}
+
+fn staged(root: &Path, code: i32) -> Run {
+    let result = invoke(root, &["check", "--staged"]);
+    assert_eq!(result.code, Some(code), "{}", result.output());
+    result
+}
 
 #[test]
 fn staged_gate_uses_staged_configuration() {
@@ -25,15 +50,9 @@ fn staged_gate_uses_staged_configuration() {
 
 #[test]
 fn staged_command_log_outlives_the_exported_index() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().canonicalize().unwrap();
-    let check = format!("- id: noisy\n  kind: command\n  command: noisy\n  skill: {REPAIR}\n");
-    project(&root, NOISY, &check);
-    git(&root, &["init", "-q"]);
-    git(&root, &["add", "."]);
-    let result = invoke(&root, &["check", "--staged", "--only", "noisy"]);
-    assert_eq!(result.code, Some(3), "{}", result.output());
-    let (_, status) = result.stdout.split_once("noisy: exit 3; log: ").unwrap();
+    let (_temp, root) = observing(NOISY);
+    let result = staged(&root, 3);
+    let (_, status) = result.stdout.split_once("observe: exit 3; log: ").unwrap();
     let log = Path::new(status.lines().next().unwrap());
     assert!(log.starts_with(root.join(".runtime")), "{}", log.display());
     let output = fs::read_to_string(log.join("stdout.log")).unwrap();
@@ -73,4 +92,46 @@ fn staged_diagnostic_rerun_survives_export() {
             repeated.stdout
         );
     }
+}
+
+#[test]
+fn a_file_only_announced_to_the_index_is_absent_from_the_staged_check() {
+    let (_temp, root) = observing("[test, '!', -e, src/announced.txt]");
+    write(&root, "src/announced.txt", "text\n");
+    git(&root, &["add", "-N", "src/announced.txt"]);
+    staged(&root, 0);
+}
+
+#[test]
+fn a_staged_check_sees_the_files_a_sparse_checkout_leaves_out() {
+    let (_temp, root) = observing("[test, -e, src/text.txt]");
+    let sparse = ["sparse-checkout", "set", "--no-cone", "/*", "!/src/"];
+    git(&root, &sparse);
+    assert!(!root.join(TEXT).exists());
+    staged(&root, 0);
+}
+
+#[test]
+fn a_staged_check_reads_text_by_the_staged_attributes() {
+    let (_temp, root) = observing("[cmp, src/text.txt, src/unconverted.md]");
+    write(&root, "src/unconverted.md", "text\n");
+    git(&root, &["add", "."]);
+    write(&root, ".gitattributes", "*.txt text eol=crlf\n");
+    staged(&root, 0);
+    git(&root, &["add", ".gitattributes"]);
+    fs::remove_file(root.join(".gitattributes")).unwrap();
+    staged(&root, 1);
+}
+
+#[test]
+fn an_index_with_an_unresolved_conflict_is_refused() {
+    let (_temp, root) = observing("[test, -e, guides]");
+    for branch in ["ours", "theirs"] {
+        git(&root, &["checkout", "-q", "-b", branch, "trunk"]);
+        write(&root, TEXT, branch);
+        git(&root, &["commit", "-qam", branch]);
+    }
+    assert_eq!(git_run(&root, &["merge", "ours"]).code, Some(1));
+    let refused = staged(&root, 2);
+    assert!(refused.stderr.contains("unmerged"), "{}", refused.stderr);
 }

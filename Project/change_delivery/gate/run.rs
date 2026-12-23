@@ -7,6 +7,7 @@ use super::checked_files::{files, included};
 use super::options::{Options, Source};
 use super::revision_export::export_revision;
 use super::staged;
+use crate::project_config::settings_load::load;
 use crate::project_memory::{Attempt, Input, native_index};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
@@ -14,7 +15,6 @@ use crate::shared::project_model::{Check, CheckKind, Context};
 use crate::shared::vcs::Repository;
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
-use tempfile::TempDir;
 
 const CHANGED_INDEX: &str = "checked index inputs changed during the run; repeat it, and if they change again, repair the check that edits its export";
 const CHANGED_REVISION: &str =
@@ -26,50 +26,62 @@ pub fn branch(root: &Path, base: &str) -> Result<i32> {
 }
 
 pub fn selected(root: &Path, options: Options<'_>) -> Result<i32> {
-    let Options { source, only } = options;
-    let (mut snapshot, input) = prepare(root, source)?;
-    let tree = snapshot.as_ref().map(|dir| dir.path()).unwrap_or(root);
-    let mut context = crate::project_config::settings_load::load(tree)?;
+    match options.source {
+        Source::Worktree | Source::Branch { .. } => worktree(root, options),
+        Source::Index => index(root, options),
+        Source::Revision(reference) => revision(root, reference, options),
+    }
+}
+
+fn worktree(root: &Path, options: Options<'_>) -> Result<i32> {
+    let context = checkable(load(root)?, root, options.only)?;
+    let verdict = judged(&context, root, Input::Worktree, options)?;
+    Ok(verdict.code)
+}
+
+fn index(root: &Path, options: Options<'_>) -> Result<i32> {
+    let input = Input::Index(native_index(root)?);
+    let export = staged::export(root)?;
+    let mut context = checkable(load(export.path())?, root, options.only)?;
+    let staged = staged::reuse(export, &mut context)?;
+    let verdict = judged(&context, root, input, options)?;
+    ensure!(verdict.stable, CHANGED_INDEX);
+    staged.record()?;
+    Ok(verdict.code)
+}
+
+fn revision(root: &Path, reference: &str, options: Options<'_>) -> Result<i32> {
+    let repository = Repository::require(root, "revision checking")?;
+    let revision = repository.resolve(reference)?;
+    let export = export_revision(&repository, &revision)?;
+    let context = checkable(load(export.path())?, root, options.only)?;
+    let verdict = judged(&context, root, Input::Revision(revision), options)?;
+    ensure!(verdict.stable, CHANGED_REVISION);
+    Ok(verdict.code)
+}
+
+fn checkable(mut context: Context, root: &Path, only: Option<&str>) -> Result<Context> {
+    let mut checks = context.config.checks.iter();
     ensure!(
-        only.is_none_or(|id| context.config.checks.iter().any(|check| check.id == id)),
+        only.is_none_or(|id| checks.any(|check| check.id == id)),
         "unknown check {}",
         only.unwrap_or_default()
     );
     context.runtime = fs::relative(root, &context.config.paths.runtime)?;
     context.caller.root = root.to_owned();
-    let export = snapshot.take_if(|_| source.staged());
-    let staged = export
-        .map(|export| staged::reuse(root, export, &mut context))
-        .transpose()?;
-    let mut attempt = Attempt::start(&context, root, input, only)?;
-    let code = execute_checks(&context, root, &mut attempt, options)?;
-    let stable = attempt.finish(&context, root, code)?;
-    let changed = match source {
-        Source::Worktree | Source::Branch { .. } => return Ok(code),
-        Source::Index => CHANGED_INDEX,
-        Source::Revision(_) => CHANGED_REVISION,
-    };
-    ensure!(stable, changed);
-    if let Some(staged) = staged {
-        staged.record()?;
-    }
-    Ok(code)
+    Ok(context)
 }
 
-fn prepare(root: &Path, source: Source<'_>) -> Result<(Option<TempDir>, Input)> {
-    match source {
-        Source::Worktree | Source::Branch { .. } => Ok((None, Input::Worktree)),
-        Source::Index => {
-            let index = native_index(root)?;
-            Ok((Some(staged::export(root)?), Input::Index(index)))
-        }
-        Source::Revision(reference) => {
-            let repository = Repository::require(root, "revision checking")?;
-            let revision = repository.resolve(reference)?;
-            let snapshot = export_revision(&repository, &revision)?;
-            Ok((Some(snapshot), Input::Revision(revision)))
-        }
-    }
+struct Verdict {
+    code: i32,
+    stable: bool,
+}
+
+fn judged(context: &Context, root: &Path, input: Input, options: Options<'_>) -> Result<Verdict> {
+    let mut attempt = Attempt::start(context, root, input, options.only)?;
+    let code = execute_checks(context, root, &mut attempt, options)?;
+    let stable = attempt.finish(context, root, code)?;
+    Ok(Verdict { code, stable })
 }
 
 fn execute_checks(

@@ -180,11 +180,23 @@ pub(super) fn index_entries(root: &Path) -> Result<Vec<u8>> {
     run(root, &["ls-files", "--stage", "-z"])
 }
 
-pub(super) fn export_index(root: &Path) -> Result<tempfile::TempDir> {
+pub(super) fn staged_tree(root: &Path) -> Result<String> {
+    let tree = String::from_utf8(run(root, &["write-tree"])?)?;
+    Ok(tree.trim().into())
+}
+
+pub(super) fn export(root: &Path, tree: &str) -> Result<tempfile::TempDir> {
+    let export = tempfile::tempdir()?;
     let directory = tempfile::tempdir()?;
-    let prefix = format!("--prefix={}/", directory.path().display());
-    run(root, &["checkout-index", "--all", &prefix])?;
-    Ok(directory)
+    let index = directory.path().join("index");
+    let run = |args: &[&str]| {
+        let mut command = command(root, args);
+        command.env("GIT_INDEX_FILE", &index);
+        finish(command.env("GIT_WORK_TREE", export.path()))
+    };
+    run(&["read-tree", tree])?;
+    run(&["checkout-index", "--all"])?;
+    Ok(export)
 }
 
 pub(super) fn changes(root: &Path, revisions: Revisions<'_>) -> Result<Vec<u8>> {

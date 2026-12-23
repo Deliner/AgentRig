@@ -49,21 +49,6 @@ fn heads_distinguish_unborn_repositories_from_committed_revisions() {
 }
 
 #[test]
-fn index_export_preserves_staged_content() {
-    let root = tempfile::tempdir().unwrap();
-    revisions(root.path());
-    fs::write(root.path().join("new name"), "staged").unwrap();
-    command(root.path(), "git", &["add", "new name"]);
-    fs::write(root.path().join("new name"), "unstaged").unwrap();
-    let repository = Repository::new(root.path());
-    let before = repository.index_entries().unwrap();
-    let export = repository.export_index().unwrap();
-    assert_eq!(fs::read(export.path().join("new name")).unwrap(), b"staged");
-    assert_eq!(fs::read(root.path().join("new name")).unwrap(), b"unstaged");
-    assert_eq!(repository.index_entries().unwrap(), before);
-}
-
-#[test]
 fn revision_parents_include_both_merge_sides_and_omit_null_roots() {
     {
         let root = tempfile::tempdir().unwrap();

@@ -7,7 +7,7 @@ files:
   checked_files.rs: List the project files checks read and those one check includes
   affected_checks.rs: Map changed paths to configured affected check targets
   revision_export.rs: Export one revision's validated repository tree into an isolated directory
-  staged.rs: Export the index and move it to a reused temporary path with reusable modification times and a cargo target
+  staged.rs: Export the tree a commit of the index would have and move it to a reused temporary path with reusable modification times and a cargo target
   README.md: Gate inputs and affected-test selection guide
 directories:
   tests: Verify working, staged and revision check selection and diagnostics

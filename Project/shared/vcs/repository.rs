@@ -145,8 +145,12 @@ impl<'a> Repository<'a> {
         git::stageable(self.root, staging)
     }
 
-    pub fn export_index(&self) -> Result<tempfile::TempDir> {
-        git::export_index(self.root)
+    pub fn staged_tree(&self) -> Result<String> {
+        validate_revision(git::staged_tree(self.root)?)
+    }
+
+    pub fn export(&self, tree: &str) -> Result<tempfile::TempDir> {
+        git::export(self.root, tree)
     }
 }
 

@@ -25,6 +25,17 @@ struct Stamp {
     modified: fs::Modified,
 }
 
+pub(super) struct Export {
+    directory: TempDir,
+    entries: BTreeMap<String, Entry>,
+}
+
+impl Export {
+    pub(super) fn path(&self) -> &Path {
+        self.directory.path()
+    }
+}
+
 pub(super) struct Staged {
     _tree: TempDir,
     _lock: fs::File,
@@ -39,24 +50,26 @@ impl Staged {
     }
 }
 
-pub(super) fn export(root: &Path) -> Result<TempDir> {
+pub(super) fn export(root: &Path) -> Result<Export> {
     let repository = Repository::require(root, "index export")?;
-    let directory = repository.export_index()?;
+    let tree = repository.staged_tree()?;
+    let directory = repository.export(&tree)?;
     ensure!(
         directory.path().join(project_model::FILE).is_file(),
         "stage {} before checking the index",
         project_model::FILE
     );
-    Ok(directory)
+    let entries = repository.tree(&tree)?;
+    Ok(Export { directory, entries })
 }
 
-pub(super) fn reuse(root: &Path, export: TempDir, context: &mut Context) -> Result<Staged> {
+pub(super) fn reuse(export: Export, context: &mut Context) -> Result<Staged> {
     let directory = context.runtime.join("staged");
     fs::create_dir_all(&directory)?;
     let lock = fs::lock(directory.join("lock"))?;
     let manifest = directory.join("stamps.json");
     let previous = taken(&manifest)?;
-    let tree = placed(&previous.tree, export)?;
+    let tree = placed(&previous.tree, export.directory)?;
     let runtime = context.runtime.clone();
     let caller = context.caller.clone();
     *context = Context {
@@ -70,8 +83,7 @@ pub(super) fn reuse(root: &Path, export: TempDir, context: &mut Context) -> Resu
     } else {
         BTreeMap::new()
     };
-    let index = Repository::new(root).index()?;
-    let files = stamped(index, &context.root, &earlier)?;
+    let files = stamped(export.entries, &context.root, &earlier)?;
     let tree_path = context.root.clone();
     let stamps = Stamps {
         tree: tree_path,
@@ -87,13 +99,13 @@ pub(super) fn reuse(root: &Path, export: TempDir, context: &mut Context) -> Resu
 }
 
 fn stamped(
-    index: BTreeMap<String, Entry>,
+    entries: BTreeMap<String, Entry>,
     tree: &Path,
     earlier: &BTreeMap<String, Stamp>,
 ) -> Result<BTreeMap<String, Stamp>> {
     let now = fs::Modified::now();
     let mut files = BTreeMap::new();
-    for (path, entry) in index {
+    for (path, entry) in entries {
         let stamped = match entry.kind {
             FileKind::File | FileKind::Executable => true,
             FileKind::Symlink | FileKind::Submodule => false,

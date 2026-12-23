@@ -50,7 +50,8 @@ fn update(context: &Context, files: Files) -> Result<()> {
 }
 // DECISION: D264
 pub fn guard(context: &Context, load: fn(&Path) -> Result<Context>) -> Result<i32> {
-    let export = Repository::require(&context.root, "commit guard")?.export_index()?;
+    let repository = Repository::require(&context.root, "commit guard")?;
+    let export = repository.export(&repository.staged_tree()?)?;
     let staged = load(export.path())?;
     let drifted: Vec<String> = stale(&staged, justfiles(&staged)?)?.into_keys().collect();
     let matching = drifted.is_empty();
