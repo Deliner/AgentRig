@@ -4,8 +4,11 @@ mod revision;
 mod revision_export;
 mod staged;
 mod staged_builds;
+mod test_map;
 
-use crate::shared::testing::tests::{FAIL, GATE, git, project};
+use crate::shared::testing::tests::{
+    FAIL, GATE, Run, commit_identity, configure, git, invoke, project,
+};
 use serde_json::Value;
 use std::{
     fs,
@@ -23,6 +26,31 @@ fn gated() -> (TempDir, PathBuf) {
     let root = temp.path().canonicalize().unwrap();
     project(&root, FAIL, GATE);
     (temp, root)
+}
+
+fn on_a_feature_branch(commands: &str, checks: &str) -> (TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    project(&root, commands, checks);
+    // DECISION: D287
+    configure(&root, "git", "keep: [.runtime/checks.json]\n");
+    fs::write(root.join(".gitignore"), ".runtime/\n").unwrap();
+    fs::create_dir(root.join("notes")).unwrap();
+    git(&root, &["init", "-q", "-b", "task/selection"]);
+    commit_identity(&root);
+    let reset = invoke(&root, &["state-reset"]);
+    assert_eq!(reset.code, Some(0), "{}", reset.output());
+    (temp, root)
+}
+
+fn staged(root: &Path) -> Run {
+    invoke(root, &["check", "--staged"])
+}
+
+fn merge(root: &Path) -> Run {
+    git(root, &["branch", "trunk"]);
+    git(root, &["commit", "-qm", "feature"]);
+    invoke(root, &["feature-merge"])
 }
 
 fn large(root: &Path, lines: usize) {

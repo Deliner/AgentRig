@@ -2,7 +2,9 @@ mod adapters;
 mod assets;
 mod claude;
 mod contents;
+mod git_hooks;
 mod lint;
+mod project_files;
 mod recipes;
 mod registrations;
 mod runtime;
@@ -15,10 +17,12 @@ pub use adapters::{hooks_registered, vcs_hooks};
 use anyhow::{Result, ensure};
 pub use claude::{mod_files, registration as claude_registration};
 pub use contents::{Files, Links, skill_links};
+pub use git_hooks::{register as register_git_hooks, registrable as registrable_git_hooks};
 pub use recipes::justfiles;
 pub use registrations::outdated_registrations;
-pub use runtime::add as runtime_add;
+pub use runtime::{add as runtime_add, storable as runtime_storable};
 pub use settings::outdated_settings;
+use std::path::PathBuf;
 pub use template::{Scaffold, options, scaffold};
 
 pub fn files(scaffold: &Scaffold) -> Result<Files> {
@@ -37,8 +41,8 @@ pub fn files(scaffold: &Scaffold) -> Result<Files> {
             source.into_bytes(),
         );
     }
-    add_policy(&mut files, scaffold)?;
     add_runtime(&mut files, config)?;
+    add_policy(&mut files, scaffold)?;
     Ok(files)
 }
 
@@ -75,9 +79,10 @@ fn add_policy(files: &mut Files, scaffold: &Scaffold) -> Result<()> {
     let rust_project = scaffold.clippy.is_some();
     let language = if rust_project { "rust" } else { "python" };
     if config.capabilities.lint {
+        let installed: Vec<PathBuf> = files.keys().map(PathBuf::from).collect();
         files.insert(
             config.paths.lint.clone(),
-            lint::template(config, &scaffold.rust, language)?.into_bytes(),
+            lint::template(scaffold, language, installed)?.into_bytes(),
         );
     }
     if let Some(path) = &config.hooks.reminder {
@@ -92,7 +97,10 @@ fn add_policy(files: &mut Files, scaffold: &Scaffold) -> Result<()> {
 fn add_runtime(files: &mut Files, config: &Config) -> Result<()> {
     let generated = adapters::generated(config)?;
     // DECISION: D189
-    files.insert(format!("{}/.gitignore", template::CACHE), b"*\n".to_vec());
+    files.insert(
+        format!("{}/.gitignore", project_files::CACHE),
+        b"*\n".to_vec(),
+    );
     files.extend(runtime::files(config)?);
     for justfile in recipes::justfiles(config)? {
         files.insert(justfile.path, justfile.source.into_bytes());

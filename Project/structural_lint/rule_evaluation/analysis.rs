@@ -4,8 +4,10 @@ use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture;
 use crate::structural_lint::clippy::Clippy;
 use crate::structural_lint::rule_identities::{Kind, Structure};
+use crate::structural_lint::rule_set::lint_config::Config;
 use crate::structural_lint::targeting::{file_discovery, lint_targets};
-use anyhow::Result;
+use anyhow::{Result, ensure};
+use std::path::Path;
 
 #[derive(Clone, Copy)]
 pub enum Mode<'a> {
@@ -31,14 +33,7 @@ pub fn analyze(location: Location<'_>, mode: Mode<'_>) -> Result<Vec<Diagnostic>
     let root = location.root;
     location.load().and_then(|config| match mode {
         Mode::ConfigCheck => {
-            let inventory = file_discovery::maintained_inventory(root, &globs(&config.exclude)?)?;
-            for rule in &config.rules {
-                lint_targets::select(rule, &inventory)?;
-                let architecture = rule.kind == Kind::Structure(Structure::DirectoryArchitecture);
-                if architecture {
-                    architecture::validate(rule, &inventory)?;
-                }
-            }
+            check_selection(root, &config)?;
             Ok(Vec::new())
         }
         Mode::Lint { clippy } => {
@@ -50,6 +45,21 @@ pub fn analyze(location: Location<'_>, mode: Mode<'_>) -> Result<Vec<Diagnostic>
             Ok(found)
         }
     })
+}
+
+fn check_selection(root: &Path, config: &Config) -> Result<()> {
+    let inventory = file_discovery::maintained_inventory(root, &globs(&config.exclude)?)?;
+    let mut faults = Vec::new();
+    for rule in &config.rules {
+        lint_targets::select(rule, &inventory)?;
+        let architecture = rule.kind == Kind::Structure(Structure::DirectoryArchitecture);
+        if architecture {
+            architecture::validate(rule, &inventory)?;
+        }
+        faults.extend(lint_targets::entry_faults(rule, &inventory)?);
+    }
+    ensure!(faults.is_empty(), "{}", faults.join("\n"));
+    Ok(())
 }
 
 pub fn error_count(location: Location<'_>) -> Result<usize> {

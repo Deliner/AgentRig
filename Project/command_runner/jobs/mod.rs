@@ -15,10 +15,11 @@ mod streams;
 pub use bounded::{Bounded, Ended, Invocation, bounded};
 pub use cleanup::run as clean_jobs;
 pub use job::{Job, Launch, owner};
-pub use process::{Capture, execute, exit_code, streamed};
+pub use process::{Capture, Interruption, execute, exit_code, streamed};
 pub use report::print as print_report;
 pub use storage::directory;
 
+use crate::shared::project_model::Context;
 use anyhow::Result;
 use job::now;
 use pid_reuse_guard::Identity;
@@ -36,7 +37,7 @@ pub fn list(runtime: &Path) -> Result<Vec<Value>> {
 pub fn status(runtime: &Path, id: &str) -> Result<Value> {
     Ok(observe(runtime, &storage::load(runtime, id)?)?.value)
 }
-// DECISION: D233
+// DECISION: D287
 pub fn finished(runtime: &Path) -> Result<Vec<PathBuf>> {
     let mut finished = Vec::new();
     for record in storage::list(runtime)? {
@@ -55,9 +56,10 @@ pub enum Command {
     Stop,
     Cleanup,
 }
-pub fn cli(runtime: &Path, command: Command, args: &[String]) -> Result<i32> {
+pub fn cli(context: &Context, command: Command, args: &[String]) -> Result<i32> {
+    let runtime = &context.runtime;
     let value = match command {
-        Command::Cleanup => return cleanup_cli(runtime, args),
+        Command::Cleanup => return cleanup_cli(context, args),
         Command::List => {
             anyhow::ensure!(args.is_empty(), "jobs takes no arguments");
             json!(list(runtime)?)
@@ -72,20 +74,20 @@ pub fn cli(runtime: &Path, command: Command, args: &[String]) -> Result<i32> {
         }
         Command::Stop => {
             anyhow::ensure!(args.len() == 1, "job-stop RUN_ID");
-            stop::run(runtime, &args[0])?;
+            stop::run(context, &args[0])?;
             status(runtime, &args[0])?
         }
     };
     console::stdout(value);
     Ok(0)
 }
-fn cleanup_cli(runtime: &Path, args: &[String]) -> Result<i32> {
+fn cleanup_cli(context: &Context, args: &[String]) -> Result<i32> {
     let branch = match args {
         [] => None,
         [flag, branch] if flag == "--branch" => Some(branch.as_str()),
         _ => anyhow::bail!("job-cleanup [--branch BRANCH]"),
     };
-    let result = cleanup::run(runtime, branch)?;
+    let result = cleanup::run(context, branch)?;
     let failed = result["errors"]
         .as_array()
         .is_some_and(|errors| !errors.is_empty());

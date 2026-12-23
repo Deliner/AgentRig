@@ -15,7 +15,7 @@ use std::{
 const QUESTIONS: usize = 9;
 const KEY: usize = 6;
 const CONFIRMATION: &str = "Install this environment?";
-const CHANGE: &str = "User change after preview.\n";
+const CHANGE: &str = "# User change after preview.\n";
 const COMPARED: [&str; 11] = [
     ".agentrig/project.yaml",
     ".agentrig/git.yaml",
@@ -179,11 +179,10 @@ fn interactive_selects_layout_and_checks() {
     installed(&root.join("wizard rig/bin/agentrig"), &root);
 }
 
-#[test]
-fn interactive_preserves_changes_after_preview() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().canonicalize().unwrap();
-    let mut child = wizard(&root, &root)
+fn change_after_preview(root: &Path, language: &str, changed: &str) {
+    let mut answers = answered();
+    answers[1] = language;
+    let mut child = wizard(root, root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -191,13 +190,13 @@ fn interactive_preserves_changes_after_preview() {
         .unwrap();
     let mut stdin = child.stdin.take().unwrap();
     stdin
-        .write_all(lines(&answered()[..QUESTIONS - 1]).as_bytes())
+        .write_all(lines(&answers[..QUESTIONS - 1]).as_bytes())
         .unwrap();
     let (shown, reader) = preview(child.stdout.take().unwrap());
     let waited = shown.recv_timeout(Duration::from_secs(10));
     waited.expect("the wizard shows the confirmation prompt");
-    let note = root.join("AGENTS.md");
-    fs::write(&note, CHANGE).unwrap();
+    let changed = root.join(changed);
+    fs::write(&changed, CHANGE).unwrap();
     stdin.write_all(b"yes\n").unwrap();
     drop(stdin);
     let finished = child.wait_with_output().unwrap();
@@ -205,7 +204,22 @@ fn interactive_preserves_changes_after_preview() {
     let stderr = String::from_utf8_lossy(&finished.stderr);
     assert_eq!(finished.status.code(), Some(2), "{stdout}{stderr}");
     assert!(stderr.contains("collision"), "{stderr}");
-    assert_eq!(fs::read_to_string(&note).unwrap(), CHANGE);
+    assert_eq!(fs::read_to_string(&changed).unwrap(), CHANGE);
     assert!(!root.join(".git").exists());
-    assert!(!root.join(".agentrig/project.yaml").exists());
+    assert!(!root.join(".agentrig").exists());
+}
+
+#[test]
+fn interactive_preserves_a_file_created_after_preview() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    change_after_preview(&root, "python", "AGENTS.md");
+}
+
+#[test]
+fn interactive_preserves_clippy_settings_edited_after_preview() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::write(root.join("clippy.toml"), "# Read by the preview.\n").unwrap();
+    change_after_preview(&root, "rust", "clippy.toml");
 }

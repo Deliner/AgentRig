@@ -7,20 +7,26 @@ use super::checked_files::{files, included};
 use super::options::{Options, Source};
 use super::revision_export::export_revision;
 use super::staged;
+use super::test_map;
 use crate::project_config::settings_load::load;
 use crate::project_memory::{Attempt, Input, native_index};
 use crate::shared::console;
 use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Check, CheckKind, Context};
+use crate::shared::project_model::{Check, CheckKind, Context, module};
 use crate::shared::vcs::Repository;
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
 
-const CHANGED_INDEX: &str = "checked index inputs changed during the run; repeat it, and if they change again, repair the check that edits its export";
-const CHANGED_REVISION: &str =
-    "checked revision inputs changed; repair the check so it preserves its source inputs";
+const CHANGED_INDEX: &str = "checked index inputs changed during the run; repeat it, and if they change again, repair the check that edits its export, or commit or ignore the file it adds there";
+const CHANGED_REVISION: &str = "checked revision inputs changed; repair the check so it preserves its source inputs, or commit or ignore the file it adds";
 
 pub fn branch(root: &Path, base: &str) -> Result<i32> {
+    let skipped = Repository::require(root, "merge checking")?.skipped_files()?;
+    ensure!(
+        skipped.is_empty(),
+        "the working tree leaves out files of the branch, so its checks would not see them: {}; run `git sparse-checkout disable` and retry",
+        skipped.join(", ")
+    );
     let source = Source::Branch { base };
     selected(root, Options { source, only: None })
 }
@@ -61,6 +67,12 @@ fn revision(root: &Path, reference: &str, options: Options<'_>) -> Result<i32> {
 }
 
 fn checkable(mut context: Context, root: &Path, only: Option<&str>) -> Result<Context> {
+    let unchecked = context.config.checks.is_empty();
+    ensure!(
+        !unchecked,
+        "{} configures no check, so nothing would be checked; configure at least one",
+        module("checks")
+    );
     let mut checks = context.config.checks.iter();
     ensure!(
         only.is_none_or(|id| checks.any(|check| check.id == id)),
@@ -69,6 +81,11 @@ fn checkable(mut context: Context, root: &Path, only: Option<&str>) -> Result<Co
     );
     context.runtime = fs::relative(root, &context.config.paths.runtime)?;
     context.caller.root = root.to_owned();
+    let reconciled = test_map::reconciled(&context, only)?;
+    ensure!(
+        reconciled,
+        "the includes and affected groups of the checks do not fit the project; correct the findings above and repeat"
+    );
     Ok(context)
 }
 

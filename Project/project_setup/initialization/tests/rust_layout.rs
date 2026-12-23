@@ -42,7 +42,7 @@ prost-build = "1"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 "#;
-const ROOT_TESTS: &str = "[cargo, test, --manifest-path, Cargo.toml]";
+const ROOT_TESTS: &str = "[cargo, test, --manifest-path, Cargo.toml, --workspace]";
 
 fn rust(root: &Path, args: &[&str]) {
     let args = [&["--key", "RIG", "--language", "rust"][..], args].concat();
@@ -66,6 +66,18 @@ fn architecture(root: &Path) -> Value {
     let rules = lint["rules"].as_sequence().unwrap();
     let rule = rules.iter().find(|rule| rule["id"] == "architecture");
     rule.unwrap()["architecture"].clone()
+}
+
+fn checked(root: &Path) -> Value {
+    let checks = yaml(&root.join(".agentrig/checks.yaml"));
+    let checks = checks.as_sequence().unwrap();
+    let [format, tests] = ["rustfmt", "rust-test"].map(|id| {
+        let check = checks.iter().find(|check| check["id"] == id).unwrap();
+        assert!(check.get("empty").is_none(), "{check:?}");
+        check["include"].clone()
+    });
+    assert_eq!(format, tests);
+    tests
 }
 
 fn assert_layout(root: &Path, roots: &str, crates: &str, tests: &str) {
@@ -140,8 +152,22 @@ fn rust_init_keeps_the_agentrig_layout() {
     fs::write(root.join("Project/Cargo.toml"), AGENTRIG).unwrap();
     rust(&root, &[]);
     let roots = format!("[{}]", roots.join(", "));
-    let tests = "[cargo, test, --manifest-path, Project/Cargo.toml]";
+    let tests = "[cargo, test, --manifest-path, Project/Cargo.toml, --workspace]";
     assert_layout(&root, &roots, "{agentrig: Project/lib.rs}", tests);
+    assert_eq!(checked(&root), flow("[Project/**]"));
+}
+
+#[test]
+fn rust_init_checks_changes_of_crates_outside_the_source_directory() {
+    let (_temp, root) = consumer();
+    package(&root, "tool", "lib.rs");
+    package(&root.join("crates/a"), "a", "lib.rs");
+    let manifest = root.join("Cargo.toml");
+    let workspace = "[workspace]\nmembers = [\"crates/*\"]\n";
+    let text = fs::read_to_string(&manifest).unwrap() + workspace;
+    fs::write(&manifest, text).unwrap();
+    rust(&root, &[]);
+    assert_eq!(checked(&root), flow("['**']"));
 }
 
 #[test]

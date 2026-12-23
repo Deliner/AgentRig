@@ -1,5 +1,5 @@
 // DECISION: D034
-use crate::command_runner::jobs::{self, Capture, Job};
+use crate::command_runner::jobs::{self, Capture, Interruption, Job};
 use crate::shared::fs_with_context::{canonicalize as canonical, create_dir_all};
 use crate::shared::project_model::Access;
 use anyhow::{Context, Result, ensure};
@@ -15,9 +15,10 @@ use tempfile::TempDir;
 pub struct Sandboxing<'a> {
     pub access: Access,
     pub capture: Capture,
+    pub interruption: Interruption,
     pub cargo_target: Option<&'a Path>,
     pub rustflags: &'a [String],
-    // DECISION: D252
+    // DECISION: D288
     pub denied: &'a [PathBuf],
     // DECISION: D254
     pub project: &'a Path,
@@ -28,6 +29,7 @@ impl<'a> Sandboxing<'a> {
         Self {
             access: Access::Unconfined,
             capture: Capture::Collect,
+            interruption: Interruption::SetsCode,
             cargo_target: None,
             rustflags,
             denied: &[],
@@ -36,9 +38,19 @@ impl<'a> Sandboxing<'a> {
         }
     }
 }
-// DECISION: D204
+const GIT_LOCATION: [&str; 8] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+];
+// DECISION: D285
 pub const CATALOG_ROOT: &str = "WORKER_CATALOG_ROOT";
-// DECISION: D204
+// DECISION: D285
 pub fn catalog_run(root: &Path) -> Result<bool> {
     let Some(marked) = std::env::var_os(CATALOG_ROOT) else {
         return Ok(false);
@@ -46,7 +58,7 @@ pub fn catalog_run(root: &Path) -> Result<bool> {
     Ok(Path::new(&marked) == canonical(root)?)
 }
 // DECISION: D203
-// DECISION: D252
+// DECISION: D288
 // DECISION: D254
 enum Confinement<'a> {
     Reading,
@@ -87,7 +99,7 @@ fn listed<'a>(options: Sandboxing<'a>) -> Result<Confinement<'a>> {
         denied: options.denied,
     }))
 }
-// DECISION: D252
+// DECISION: D288
 fn ancestors<'a>(root: &Path, denied: &'a [PathBuf]) -> BTreeSet<&'a Path> {
     denied
         .iter()
@@ -192,14 +204,17 @@ fn launch(
     job: Option<&mut Job>,
 ) -> Result<Output> {
     command.current_dir(root);
-    // DECISION: D204
-    command.env(CATALOG_ROOT, canonical(root)?);
+    for variable in GIT_LOCATION {
+        command.env_remove(variable);
+    }
+    // DECISION: D285
+    command.env(CATALOG_ROOT, canonical(options.project)?);
     compile_with(&mut command, options.rustflags);
     // DECISION: D160
     if let Some(target) = options.cargo_target {
         command.env("CARGO_TARGET_DIR", target);
     }
-    jobs::execute(&mut command, options.capture, job)
+    jobs::execute(&mut command, options.capture, options.interruption, job)
 }
 pub fn available() -> bool {
     let probe = tempfile::tempdir().and_then(|scratch| {
@@ -226,7 +241,7 @@ fn sandbox(
         Confinement::Writing { denied } => {
             isolate(&mut command, root);
             command.arg("--bind").arg(root).arg(root);
-            // DECISION: D252
+            // DECISION: D288
             refuse(&mut command, &canonical(root)?, denied);
         }
         // DECISION: D254
@@ -282,15 +297,30 @@ fn bind_listed(command: &mut Command, scratch: &TempDir, listed: &Listed<'_>) ->
     Ok(())
 }
 
-// DECISION: D252
+// DECISION: D288
 #[cfg(target_os = "linux")]
 fn refuse(command: &mut Command, root: &Path, denied: &[PathBuf]) {
-    for ancestor in ancestors(root, denied) {
+    for ancestor in ancestors(root, denied)
+        .into_iter()
+        .filter(|path| bindable(path))
+    {
         command.arg("--bind").arg(ancestor).arg(ancestor);
     }
-    for path in denied {
+    for path in denied.iter().filter_map(|path| barrier(root, path)) {
         command.arg("--ro-bind").arg(path).arg(path);
     }
+}
+
+// DECISION: D288
+#[cfg(target_os = "linux")]
+fn barrier<'a>(root: &Path, path: &'a Path) -> Option<&'a Path> {
+    let mut below_the_root = path.ancestors().take_while(|found| *found != root);
+    below_the_root.find(|found| bindable(found))
+}
+
+#[cfg(target_os = "linux")]
+fn bindable(path: &Path) -> bool {
+    path.exists() && !path.is_symlink()
 }
 
 // DECISION: D203
@@ -358,7 +388,7 @@ fn listing(scratch: &str, listed: &Listed<'_>) -> Result<String> {
     Ok(profile + &refused)
 }
 
-// DECISION: D252
+// DECISION: D288
 #[cfg(target_os = "macos")]
 fn refusal(root: &Path, denied: &[PathBuf]) -> String {
     let nothing = denied.is_empty();

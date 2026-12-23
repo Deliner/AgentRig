@@ -10,10 +10,32 @@ pub(super) fn mirror(context: &Context) -> Result<PathBuf> {
     Ok(fs::relative(&context.root, &context.config.paths.runtime)?.join("proposal"))
 }
 
+pub(super) fn bases(context: &Context) -> Result<PathBuf> {
+    Ok(crate::project_config::runtime_records::records(context)?.join("proposed"))
+}
+
+pub(super) fn overlay(context: &Context) -> Result<Overlay> {
+    let runtimes = [&context.config.paths.runtime, &context.committed.runtime];
+    let [current, committed] = runtimes.map(|runtime| fs::relative(&context.root, runtime));
+    Ok(Overlay {
+        mirror: mirror(context)?,
+        root: context.root.clone(),
+        bases: bases(context)?,
+        closed: vec![current?, committed?],
+    })
+}
+
+pub fn track(context: &Context, written: &[PathBuf]) -> Result<()> {
+    let overlay = overlay(context)?;
+    written
+        .iter()
+        .try_for_each(|path| overlay.track(&context.root.join(path)))
+}
+
 // DECISION: D266
 pub(super) fn run_operation(
     context: &Context,
-    overlay: &Overlay<'_>,
+    overlay: &Overlay,
     alone: impl FnOnce() -> Result<bool>,
 ) -> Result<Option<i32>> {
     let named = context.git_operation();

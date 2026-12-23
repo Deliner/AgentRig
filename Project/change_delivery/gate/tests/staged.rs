@@ -124,6 +124,23 @@ fn a_staged_check_reads_text_by_the_staged_attributes() {
 }
 
 #[test]
+fn a_file_that_a_check_adds_to_its_export_is_refused_unless_the_export_ignores_it() {
+    let (_temp, root) = observing("[sh, -c, 'echo text > src/added.txt']");
+    let refused = staged(&root, 2);
+    let changed = "checked index inputs changed";
+    assert!(refused.stderr.contains(changed), "{}", refused.stderr);
+    write(&root, ".gitignore", "added.txt\n");
+    staged(&root, 2);
+    git(&root, &["add", ".gitignore"]);
+    staged(&root, 0);
+    git(&root, &["commit", "-qm", "ignored"]);
+    for (revision, code) in [("HEAD~1", 2), ("HEAD", 0)] {
+        let result = invoke(&root, &["check", "--revision", revision]);
+        assert_eq!(result.code, Some(code), "{revision}: {}", result.output());
+    }
+}
+
+#[test]
 fn an_index_with_an_unresolved_conflict_is_refused() {
     let (_temp, root) = observing("[test, -e, guides]");
     for branch in ["ours", "theirs"] {

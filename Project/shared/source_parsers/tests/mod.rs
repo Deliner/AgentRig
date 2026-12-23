@@ -15,7 +15,8 @@ const OWNERS: [&str; 3] = [
     "shared/source_parsers/tree-sitter-rust",
     "shared/source_parsers/tests",
 ];
-const IO_ERROR_KINDS: [&str; 4] = [
+const IO_ERROR_KINDS: [&str; 5] = [
+    "shared/atomic_files/replaced_file.rs",
     "command_runner/sandbox/mod.rs",
     "command_runner/jobs/streams.rs",
     "shared/fs_with_context/path_errors.rs",

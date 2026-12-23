@@ -9,7 +9,7 @@ use signal_hook::{
 use std::{
     io::IsTerminal,
     os::unix::process::{CommandExt, ExitStatusExt},
-    process::{Command, Output, Stdio},
+    process::{Command, ExitStatus, Output, Stdio},
 };
 
 #[derive(Clone, Copy)]
@@ -25,6 +25,19 @@ impl Capture {
         }
     }
 }
+#[derive(Clone, Copy)]
+pub enum Interruption {
+    KeepsCode,
+    SetsCode,
+}
+impl Interruption {
+    fn applied(self, status: ExitStatus, signal: Option<i32>) -> ExitStatus {
+        match self {
+            Self::KeepsCode => status,
+            Self::SetsCode => signal.map_or(status, ExitStatus::from_raw),
+        }
+    }
+}
 pub fn exit_code(output: &Output) -> i32 {
     output
         .status
@@ -32,9 +45,15 @@ pub fn exit_code(output: &Output) -> i32 {
         .unwrap_or_else(|| 128 + output.status.signal().unwrap_or(1))
 }
 pub fn streamed(command: &mut Command) -> Result<i32> {
-    execute(command, Capture::Stream, None).map(|output| exit_code(&output))
+    let interruption = Interruption::KeepsCode;
+    execute(command, Capture::Stream, interruption, None).map(|output| exit_code(&output))
 }
-pub fn execute(command: &mut Command, capture: Capture, job: Option<&mut Job>) -> Result<Output> {
+pub fn execute(
+    command: &mut Command,
+    capture: Capture,
+    interruption: Interruption,
+    job: Option<&mut Job>,
+) -> Result<Output> {
     if let Some(job) = job.as_ref() {
         command
             .env("WORKER_OWNER", &job.record().owner)
@@ -54,14 +73,14 @@ pub fn execute(command: &mut Command, capture: Capture, job: Option<&mut Job>) -
     let status = child.wait();
     readers.mark_exited();
     handle.close();
-    forwarding.join().map_err(|payload| {
+    let signal = forwarding.join().map_err(|payload| {
         anyhow::anyhow!(
             "signal forwarding thread panicked: {}",
             streams::panic_text(payload.as_ref())
         )
     })?;
     restore_default_signals();
-    readers.finish(status)
+    readers.finish(status.map(|status| interruption.applied(status, signal)))
 }
 // DECISION: D095
 fn restore_default_signals() {
@@ -108,14 +127,17 @@ fn forward_signals(
     mut signals: Signals,
     pid: i32,
     grouping: Grouping,
-) -> std::thread::JoinHandle<()> {
+) -> std::thread::JoinHandle<Option<i32>> {
     std::thread::spawn(move || {
+        let mut forwarded = None;
         for signal in signals.forever() {
             // DECISION: D113 unsafe-justification
             unsafe {
                 libc::kill(grouping.target(pid), signal);
             }
+            forwarded = Some(signal);
         }
+        forwarded.or_else(|| signals.pending().next())
     })
 }
 

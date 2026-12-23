@@ -86,10 +86,29 @@ fn directory(
         let prior: serde_json::Value =
             crate::shared::strict_yaml::decode(&read(repository, revision, Path::new(FILE))?)
                 .with_context(|| format!("committed {FILE}"))?;
-        return Ok(prior["paths"]["memory"]
+        let named = prior["paths"]["memory"]
             .as_str()
-            .context("committed paths.memory required")?
-            .into());
+            .context("committed paths.memory required")?;
+        return Ok(stored(tree, named));
     }
     Ok(context.config.paths.memory.clone())
+}
+
+fn stored(tree: &BTreeMap<String, Entry>, named: &str) -> String {
+    let parts: Vec<&str> = named
+        .split('/')
+        .filter(|part| !matches!(*part, "" | "."))
+        .collect();
+    let named = parts.join("/");
+    let exact = tree.keys().any(|path| Path::new(path).starts_with(&named));
+    if exact {
+        return named;
+    }
+    let folded = named.to_lowercase();
+    let otherwise_cased = tree.keys().find_map(|path| {
+        let (directory, rest) = path.split_at_checked(named.len())?;
+        let same = rest.starts_with('/') && directory.to_lowercase() == folded;
+        same.then(|| directory.to_owned())
+    });
+    otherwise_cased.unwrap_or(named)
 }

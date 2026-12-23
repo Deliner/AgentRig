@@ -9,6 +9,7 @@ use std::{
 use tempfile::TempDir;
 
 const MANIFEST: &str = "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+const THRESHOLDS: &str = include_str!("../../clippy.toml");
 const RUST: &str = "rustflags: []\nmanifest: Cargo.toml\n";
 const JUSTIFIED: &str = "- id: allow-justification
   kind: allow-justification
@@ -96,6 +97,7 @@ fn rust_project(sources: &[(&str, &str)]) -> (TempDir, PathBuf) {
     fs::write(lint, rules).unwrap();
     write(&root, ".agentrig/rust.yaml", RUST);
     write(&root, "Cargo.toml", MANIFEST);
+    write(&root, "clippy.toml", THRESHOLDS);
     for (path, text) in sources {
         write(&root, path, text);
     }

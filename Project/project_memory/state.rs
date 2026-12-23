@@ -25,6 +25,8 @@ pub fn reset_state(path: &Path) -> Result<()> {
 }
 // DECISION: D191
 pub fn state_holds_notes(path: &Path, committed: &[u8]) -> Result<bool> {
-    let working = fs::read(path)?;
+    let Some(working) = fs::present(fs::read(path))? else {
+        return Ok(false);
+    };
     Ok(working != state_template().as_bytes() && working != committed)
 }

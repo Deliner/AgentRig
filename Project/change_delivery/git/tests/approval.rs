@@ -1,11 +1,16 @@
 // DECISION: D213
-use super::{committed, installed, read, start};
+use super::modes::{approved, unhooked};
+use super::{committed, installed, merge, read, start};
 use crate::shared::testing::tests::{
-    RECORD, configure, decide, edit_yaml, git, invoke, synchronize,
+    RECORD, configure, decide, describe_state, edit_yaml, git, invoke, run, runtime, synchronize,
 };
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use tempfile::TempDir;
 
 const CATALOG: &str = ".agentrig/commands.yaml";
 const PROPOSAL: &str = ".cache/runtime/proposal";
@@ -48,6 +53,76 @@ fn a_change_of_enforcement_commits_only_with_the_content_the_user_approved() {
 }
 
 #[test]
+fn a_protected_change_committed_around_the_hook_is_not_merged_until_the_user_approves_it() {
+    let (_temp, root) = installed();
+    start(&root, "around");
+    configure(&root, "commands", ADDED);
+    synchronize(&root);
+    describe_state(&root, "A test VAC.");
+    git(&root, &["add", "."]);
+    unhooked(&root, "around");
+    let base = git(&root, &["rev-parse", "trunk"]);
+    let refused = invoke(&root, &["feature-merge"]);
+    assert_ne!(refused.code, Some(0), "{}", refused.output());
+    for named in [CATALOG, "has not approved", "Nothing was merged"] {
+        assert!(refused.stderr.contains(named), "{}", refused.stderr);
+    }
+    assert_eq!(git(&root, &["rev-parse", "trunk"]), base);
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    for named in ["already committed on this branch", CATALOG] {
+        assert!(approved.stdout.contains(named), "{}", approved.stdout);
+    }
+    merge(&root);
+}
+
+fn guarded(name: &str, text: &str) -> (TempDir, PathBuf) {
+    let (temp, root) = installed();
+    configure(&root, "hooks", &format!("protected: [{name}]\n"));
+    synchronize(&root);
+    fs::write(root.join(name), text).unwrap();
+    git(&root, &["add", "."]);
+    unhooked(&root, "guarded");
+    (temp, root)
+}
+
+#[test]
+fn an_approved_commit_merges_after_a_rebase_over_another_change_of_the_same_file() {
+    let guarded_file = "guarded.txt";
+    let (_temp, root) = guarded(guarded_file, "one\ntwo\nthree\nfour\nfive\n");
+    let edits = [("first", "one"), ("last", "five")];
+    for (branch, line) in edits {
+        start(&root, branch);
+        let edited = read(&root, guarded_file).replace(line, branch);
+        fs::write(root.join(guarded_file), edited).unwrap();
+        approved(&root);
+        git(&root, &["switch", "-q", "trunk"]);
+    }
+    for (branch, _) in edits {
+        git(&root, &["switch", "-q", &format!("task/{branch}")]);
+        merge(&root);
+    }
+    let merged = "first\ntwo\nthree\nfour\nlast\n";
+    assert_eq!(read(&root, guarded_file), merged);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_protected_file_stored_under_a_decomposed_name_waits_for_the_users_approval() {
+    let (_temp, root) = guarded("\u{439}.txt", "one\n");
+    let decomposed = root.join("\u{438}\u{306}.txt");
+    fs::remove_file(&decomposed).unwrap();
+    fs::write(&decomposed, "one\n").unwrap();
+    start(&root, "decomposed");
+    fs::write(&decomposed, "two\n").unwrap();
+    let refused = committed(&root, "unapproved");
+    assert_eq!(refused.code, Some(1), "{}", refused.output());
+    let named = refused.stderr.contains("has not approved");
+    assert!(named, "{}", refused.stderr);
+    approved(&root);
+}
+
+#[test]
 fn the_north_star_of_an_initialized_project_commits_only_after_the_user_approves_it() {
     let (_temp, root) = installed();
     start(&root, "purpose");
@@ -76,7 +151,7 @@ fn refuses_a_waiting_operation(root: &Path, excepted: &Path) {
     fs::remove_file(operation).unwrap();
 }
 
-// DECISION: D220
+// DECISION: D286
 #[test]
 fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
     let (_temp, root) = installed();
@@ -106,11 +181,88 @@ fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
         edited.stderr
     );
     fs::write(&probe, "key: changed\n").unwrap();
-    let unlisted = read(&root, "Ledger/Decisions/001.md").replace("exception panic-path", "file");
-    fs::write(root.join("Ledger/Decisions/001.md"), unlisted).unwrap();
+    fs::write(root.join("Ledger/Decisions/001.md"), RECORD).unwrap();
     fs::write(root.join("mark.yaml"), "# DECISION: D001\n").unwrap();
     let removed = committed(&root, "removed");
     assert_eq!(removed.code, Some(0), "{}", removed.output());
+}
+
+fn propose(root: &Path, name: &str, content: &str) {
+    let file = root.join(PROPOSAL).join(name);
+    let event = json!({"hook_event_name": "PreToolUse", "tool_name": "Write",
+        "tool_input": {"file_path": file}, "cwd": root});
+    let mut hook = runtime(root, &["hook", "--agent", "claude-code"]);
+    let answered = run(&mut hook, &event.to_string());
+    assert_eq!(answered.code, Some(0), "{}", answered.output());
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, content).unwrap();
+}
+
+#[test]
+fn approve_keeps_a_change_made_after_the_agent_wrote_its_proposal() {
+    let (_temp, root) = installed();
+    start(&root, "newer");
+    let original = read(&root, CATALOG);
+    propose(&root, CATALOG, &format!("{original}{ADDED}"));
+    let newer = format!("{original}# A note of the user\n");
+    fs::write(root.join(CATALOG), &newer).unwrap();
+    propose(&root, CATALOG, &format!("{original}{ADDED}\n"));
+    let refused = invoke(&root, &["approve"]);
+    assert_ne!(refused.code, Some(0), "{}", refused.output());
+    let named = format!("{CATALOG} changed after its proposal was made");
+    assert!(refused.stderr.contains(&named), "{}", refused.stderr);
+    assert_eq!(read(&root, CATALOG), newer);
+    fs::remove_file(root.join(PROPOSAL).join(CATALOG)).unwrap();
+    propose(&root, CATALOG, &format!("{newer}{ADDED}"));
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    let applied = format!("applied from the proposal: {CATALOG}");
+    assert!(approved.stdout.contains(&applied), "{}", approved.stdout);
+    assert_eq!(read(&root, CATALOG), format!("{newer}{ADDED}"));
+}
+
+#[test]
+fn an_approval_that_cannot_be_recorded_restores_the_files_and_can_be_repeated() {
+    let (_temp, root) = installed();
+    start(&root, "unrecorded");
+    let original = read(&root, CATALOG);
+    let extended = format!("{original}{ADDED}");
+    propose(&root, CATALOG, &extended);
+    let record = root.join(APPROVED);
+    let kept = record.with_extension("kept");
+    fs::rename(&record, &kept).unwrap();
+    fs::create_dir(&record).unwrap();
+    let failed = invoke(&root, &["approve"]);
+    assert_ne!(failed.code, Some(0), "{}", failed.output());
+    assert!(failed.stderr.contains("restored"), "{}", failed.stderr);
+    assert_eq!(read(&root, CATALOG), original);
+    fs::remove_dir(&record).unwrap();
+    fs::rename(&kept, &record).unwrap();
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    assert_eq!(read(&root, CATALOG), extended);
+    let accepted = committed(&root, "recorded");
+    assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+}
+
+#[test]
+fn approve_refuses_a_whole_proposal_that_reaches_git_or_the_records() {
+    let (_temp, root) = installed();
+    start(&root, "smuggled");
+    let original = read(&root, CATALOG);
+    let settings = read(&root, ".git/config");
+    let mode = ".cache/runtime/records/mode";
+    for name in [mode, ".git/config"] {
+        propose(&root, CATALOG, &format!("{original}{ADDED}"));
+        propose(&root, name, "\"master\"");
+        let refused = invoke(&root, &["approve"]);
+        assert_ne!(refused.code, Some(0), "{name}: {}", refused.output());
+        assert!(refused.stderr.contains(name), "{}", refused.stderr);
+        assert_eq!(read(&root, CATALOG), original, "{name}");
+        assert_eq!(read(&root, ".git/config"), settings, "{name}");
+        assert!(!root.join(mode).exists(), "{name}");
+        fs::remove_file(root.join(PROPOSAL).join(name)).unwrap();
+    }
 }
 
 #[test]
@@ -123,8 +275,7 @@ fn approve_applies_a_valid_proposal_and_restores_the_files_after_an_invalid_one(
     let mode = || fs::metadata(&catalog).unwrap().permissions().mode();
     let permissions = mode();
     let proposed = root.join(PROPOSAL).join(CATALOG);
-    fs::create_dir_all(proposed.parent().unwrap()).unwrap();
-    fs::write(&proposed, "read:\n  argv: []\n").unwrap();
+    propose(&root, CATALOG, "read:\n  argv: []\n");
     let before = fs::File::open(&catalog).unwrap();
     let invalid = invoke(&root, &["approve"]);
     assert_ne!(invalid.code, Some(0), "{}", invalid.output());
@@ -155,9 +306,8 @@ fn approve_refuses_a_proposal_the_generator_refuses_and_keeps_a_hand_edited_reci
     let original = read(&root, CATALOG);
     let recipes = read(&root, PROJECT_RECIPES);
     let proposed = root.join(PROPOSAL).join(CATALOG);
-    fs::create_dir_all(proposed.parent().unwrap()).unwrap();
     let clashing = "check:\n  purpose: Take a rig name\n  argv: [sh, -c, 'true']\n";
-    fs::write(&proposed, format!("{original}{clashing}")).unwrap();
+    propose(&root, CATALOG, &format!("{original}{clashing}"));
     let refused = invoke(&root, &["approve"]);
     assert_ne!(refused.code, Some(0), "{}", refused.output());
     for named in ["restored", "check"] {
@@ -242,7 +392,7 @@ fn a_change_of_check_settings_commits_only_with_the_users_approval() {
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
 
-const BASELINE: &str = ".agentrig/lint-baseline.yaml";
+const BASELINE: &str = "lint-baseline.yaml";
 
 #[test]
 fn a_leftover_lint_baseline_needs_no_approval_and_accepts_no_error() {
@@ -253,6 +403,12 @@ fn a_leftover_lint_baseline_needs_no_approval_and_accepts_no_error() {
     let added = committed(&root, "added");
     assert_eq!(added.code, Some(0), "{}", added.output());
     fs::write(root.join("README.md"), format!("{}\n", "x".repeat(130))).unwrap();
+    edit_yaml(&root.join(".agentrig/lint.yaml"), |lint: &mut Value| {
+        let rules = lint["rules"].as_array_mut().unwrap().iter_mut();
+        for empty in rules.filter_map(|rule| rule.get_mut("empty")?.as_array_mut()) {
+            empty.retain(|entry| entry != "**/README.md");
+        }
+    });
     let wide = committed(&root, "wide");
     assert_eq!(wide.code, Some(1), "{}", wide.output());
     assert!(

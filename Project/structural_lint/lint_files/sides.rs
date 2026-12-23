@@ -1,5 +1,6 @@
 // DECISION: D261
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
 pub(super) struct Sides<'a> {
@@ -24,13 +25,21 @@ impl<'a> Sides<'a> {
     }
 
     pub(super) fn each_field(self, holds: impl Fn(&str, Self) -> bool) -> bool {
+        self.loosened(holds).is_empty()
+    }
+
+    pub(super) fn loosened(self, holds: impl Fn(&str, Self) -> bool) -> Vec<String> {
         let (Some(Value::Object(committed)), Some(Value::Object(staged))) =
             (self.committed, self.staged)
         else {
-            return self.unchanged();
+            let changed = !self.unchanged();
+            return changed.then(|| "value".to_owned()).into_iter().collect();
         };
-        let mut keys = committed.keys().chain(staged.keys());
-        keys.all(|key| holds(key, self.field(key)))
+        let keys: BTreeSet<&String> = committed.keys().chain(staged.keys()).collect();
+        keys.into_iter()
+            .filter(|key| !holds(key, self.field(key)))
+            .cloned()
+            .collect()
     }
 
     pub(super) fn lists(self) -> Option<Lists<'a>> {
@@ -67,6 +76,11 @@ impl<'a> Sides<'a> {
 pub(super) struct Lists<'a> {
     pub(super) committed: &'a [Value],
     pub(super) staged: &'a [Value],
+}
+
+pub(super) fn identity(entry: &Value) -> &str {
+    let id = entry.get("id").and_then(Value::as_str);
+    id.unwrap_or("unnamed")
 }
 
 fn listed(side: Option<&Value>) -> Option<&[Value]> {

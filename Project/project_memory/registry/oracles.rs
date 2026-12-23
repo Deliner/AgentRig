@@ -1,4 +1,4 @@
-use super::source::{Invariant, Source};
+use super::source::{Function, Invariant, Source, Sources};
 use crate::command_runner::catalog_commands;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
@@ -14,6 +14,7 @@ pub struct Discovery<'a> {
     id: &'a str,
     command: &'a str,
     oracle: &'a Oracle,
+    file: PathBuf,
 }
 
 pub struct Linked<'a> {
@@ -85,6 +86,7 @@ pub fn validate<'a>(
         id: configured,
         command,
         oracle,
+        file: source.strip_prefix(&context.root)?.to_owned(),
     })
 }
 fn command<'a>(context: &'a Context, oracle: &Oracle) -> Result<&'a str> {
@@ -187,17 +189,58 @@ pub fn marked(
                     file.display()
                 )
             })?;
-            linked.source.marked_function(id, |name| {
-                modules
-                    .iter()
-                    .any(|module| qualified(module, name) == target)
-            })
+            let marked = linked.source.marked_function(id, at(modules, target));
+            marked.is_some_and(Function::tests)
         }
         Runner::Pytest => {
             let function = target.split_once("::").map_or("", |(_, function)| function);
-            linked.source.marked_function(id, |name| name == function)
+            let marked = linked.source.marked_function(id, |name| name == function);
+            marked.is_some()
         }
     })
+}
+
+pub fn unshared(
+    context: &Context,
+    discovery: &Discovery<'_>,
+    crates: &mut CrateModules<'_>,
+    sources: &mut Sources,
+) -> Result<()> {
+    let Discovery {
+        id,
+        command,
+        oracle,
+        file,
+    } = discovery;
+    let modules = match oracle.runner {
+        Runner::Cargo => crates.of(context, command)?,
+        Runner::Pytest => return Ok(()),
+    };
+    let target = oracle.target.as_str();
+    let reaching = modules.iter().filter(|(other, modules)| {
+        let enclosing = modules
+            .iter()
+            .any(|module| target.starts_with(&qualified(module, "")));
+        *other != file && enclosing
+    });
+    for (other, modules) in reaching {
+        let source = sources.inspect(&context.root.join(other))?;
+        let shared = source.is_some_and(|source| source.has_test(at(modules, target)));
+        ensure!(
+            !shared,
+            "{id}: {} holds another test at the path {target}, so discovery cannot tell which of them runs; rename one of them",
+            other.display()
+        );
+    }
+    Ok(())
+}
+
+fn at(modules: &[Vec<String>], target: &str) -> impl Fn(&str) -> bool {
+    move |name| {
+        modules
+            .iter()
+            .any(|module| qualified(module, name) == target)
+    }
 }
 
 fn qualified(module: &[String], name: &str) -> String {

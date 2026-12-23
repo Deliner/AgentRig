@@ -1,6 +1,6 @@
-use super::consumer::{append, committed};
+use super::consumer::{LEDGER, accepts, append, committed, edit, rejects};
 use crate::shared::testing::tests::{RECORD, git, invoke, listed};
-use std::{fs, path::Path};
+use std::{fs, os::unix::fs::symlink, path::Path};
 
 const REWRITTEN: &str = "a committed choice or rule is not rewritten";
 
@@ -58,6 +58,71 @@ fn revision_memory_rejects_a_number_that_skips_the_next_one() {
     assert_eq!(result.code, Some(2), "{}", result.output());
     let named = result.stderr.contains("the new record must be D002");
     assert!(named, "{}", result.stderr);
+}
+
+#[test]
+fn a_branch_may_not_keep_a_number_that_its_base_issued_and_cancelled() {
+    let (_temp, root) = committed();
+    let index = root.join("notes/Decisions.md");
+    git(&root, &["branch", "-M", "trunk"]);
+    listed(&index, "", "D003");
+    candidate(&root);
+    git(&root, &["switch", "-qc", "task/choice"]);
+    append(&index, "| D002 | Second | алгоритм | простота |\n");
+    let record = RECORD.replace("D001", "D002");
+    fs::write(root.join("notes/Decisions/002.md"), record).unwrap();
+    append(&root.join("src/lib.rs"), "\n// DECISION: D002\n");
+    git(&root, &["add", "."]);
+    candidate(&root);
+    append(&root.join("src/lib.rs"), "\n// later work\n");
+    let tip = candidate(&root);
+    let reissued = "D002: the base already issued this number";
+    rejects(&root, &["check", "--revision", &tip], reissued);
+}
+
+#[test]
+fn committed_choices_are_kept_however_the_memory_directory_is_spelled() {
+    for spelled in ["./notes", "notes/", "notes//."] {
+        let (_temp, root) = committed();
+        let settings = root.join(".agentrig/project.yaml");
+        edit(&settings, "memory: notes", &format!("memory: {spelled}"));
+        candidate(&root);
+        accepts(&root);
+        edit(
+            &root.join("notes/Decisions.md"),
+            "| Choice |",
+            "| Changed |",
+        );
+        rejects(&root, LEDGER, REWRITTEN);
+    }
+}
+
+#[test]
+fn committed_choices_are_kept_after_the_memory_directory_was_named_in_another_case() {
+    let (_temp, root) = committed();
+    let settings = root.join(".agentrig/project.yaml");
+    edit(&settings, "memory: notes", "memory: Notes");
+    candidate(&root);
+    edit(&settings, "memory: Notes", "memory: notes");
+    accepts(&root);
+    edit(
+        &root.join("notes/Decisions.md"),
+        "| Choice |",
+        "| Changed |",
+    );
+    rejects(&root, LEDGER, REWRITTEN);
+}
+
+#[test]
+fn a_registry_file_reached_through_a_symbolic_link_is_refused() {
+    for name in ["Decisions.md", "Decisions/001.md", "Decisions"] {
+        let (_temp, root) = committed();
+        let stored = root.join("notes").join(name);
+        let moved = root.join("notes/moved");
+        fs::rename(&stored, &moved).unwrap();
+        symlink(&moved, &stored).unwrap();
+        rejects(&root, LEDGER, "not reached through a symbolic link");
+    }
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use super::symlinks::resolve;
+use super::symlinks::{Trace, resolve, trace};
 use anyhow::{Context, Result, ensure};
 use std::path::{Component, Path, PathBuf};
 
@@ -20,6 +20,19 @@ pub fn granted(root: &Path, value: &str) -> Result<PathBuf> {
         return resolve(named);
     }
     relative(root, value)
+}
+
+pub fn traced(root: &Path, value: &str) -> Result<Trace> {
+    let Trace { links, file } = trace(&root.join(value))?;
+    let inside = links.iter().filter(|link| link.starts_with(root));
+    let file = file.strip_prefix(root);
+    let file = file.with_context(|| format!("path escapes project: {value}"))?;
+    Ok(Trace {
+        links: inside
+            .map(|link| link.trim_prefix(root).to_owned())
+            .collect(),
+        file: file.to_owned(),
+    })
 }
 
 pub fn relative(root: &Path, value: &str) -> Result<PathBuf> {

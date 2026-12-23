@@ -1,7 +1,8 @@
+use super::check_entries::check_entries;
 use crate::shared::{
     diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
     fs_with_context as fs,
-    paths::globs,
+    paths::{IncludeEntries, globs, literal},
     project_model::{
         Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module, rig_command,
     },
@@ -58,7 +59,7 @@ impl Config {
             "{}: git.install must name a catalog command",
             module("git")
         );
-        // DECISION: D233
+        // DECISION: D287
         globs(&self.git.keep).with_context(|| format!("{}: git.keep", module("git")))?;
         self.validate_checks(root)
             .with_context(|| module("checks"))?;
@@ -155,6 +156,9 @@ impl Config {
                 .with_context(|| format!("checks.{}.skill", check.id))?;
             check.validate_command(&self.commands)?;
             check.validate_affected(&self.commands)?;
+            check_entries(check)
+                .try_for_each(IncludeEntries::validate_empty)
+                .with_context(|| format!("checks.{}", check.id))?;
         }
         Ok(())
     }
@@ -224,6 +228,13 @@ impl Hooks {
         }
         self.validate_order()?;
         self.validate_project_names()?;
+        for path in &self.protected {
+            let plain = literal(path) == Path::new(path);
+            ensure!(
+                plain,
+                "hooks.protected: {path} is a pattern, and only plain paths are protected; name the directory or each file"
+            );
+        }
         if let Some(path) = &self.discipline_skill {
             validate_named_skill(skills, path).context("hooks.discipline_skill")?;
         }

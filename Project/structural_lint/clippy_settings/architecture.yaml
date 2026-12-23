@@ -1,0 +1,6 @@
+purpose: Hold the thresholds AgentRig requires of the Clippy settings and find the one settings file Clippy reads
+files:
+  mod.rs: Offer the search for the settings file and the comparison of its thresholds
+  thresholds.rs: The thresholds AgentRig requires, the direction in which each Clippy threshold is stricter and the required ones a settings file lacks or weakens
+  settings_file.rs: Find the one settings file Clippy reads and refuse a missing or weaker one and a second one of a package
+directories: {}

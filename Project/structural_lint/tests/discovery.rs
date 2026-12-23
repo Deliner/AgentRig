@@ -108,6 +108,7 @@ fn example_validates(kind: &str) {
     ] {
         copy_skill(&root, skill);
     }
+    write(&root, "src/unit/file.rs", "");
     assert_eq!(check(&root), (Some(0), Vec::new()), "{kind}");
 }
 

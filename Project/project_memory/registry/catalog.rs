@@ -3,6 +3,11 @@ use crate::shared::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use std::{collections::HashSet, path::Path};
 
+pub struct Heading<'a> {
+    pub line: &'a str,
+    pub id: &'a str,
+}
+
 #[derive(Clone, Copy)]
 pub enum Catalog {
     Decisions,
@@ -44,6 +49,14 @@ impl Catalog {
     pub fn detail(self, id: &str) -> String {
         let digits = id.trim_prefix(self.prefix());
         format!("{}/{digits}.md", self.directory())
+    }
+    pub fn heads(self, heading: Heading<'_>) -> bool {
+        let written = heading.line.strip_prefix("# ");
+        let title = written.and_then(|written| written.strip_prefix(heading.id));
+        title.is_some_and(|title| match self {
+            Self::Decisions => title.is_empty(),
+            Self::Invariants => title.is_empty() || title.starts_with(" — "),
+        })
     }
 }
 

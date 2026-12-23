@@ -4,6 +4,7 @@ use crate::structural_lint::rule_identities::{Kind, Reference};
 use yaml_rust2::parser::{Event, Parser};
 
 const LOWERING: [&str; 4] = ["-A", "--allow", "--cap-lints", "--force-warn"];
+const SWITCHES: [char; 5] = ['g', 'O', 'v', 'V', 'h'];
 
 enum Slot {
     Key,
@@ -110,5 +111,8 @@ fn advance<'a>(slots: &'a mut [Slot], scalar: &str) -> Role<'a> {
     }
 }
 fn lowering(flag: &str) -> bool {
-    LOWERING.iter().any(|prefix| flag.starts_with(prefix))
+    let bundled = flag
+        .strip_prefix('-')
+        .is_some_and(|letters| letters.trim_start_matches(SWITCHES).starts_with('A'));
+    bundled || LOWERING.iter().any(|prefix| flag.starts_with(prefix))
 }

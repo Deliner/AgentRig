@@ -228,7 +228,7 @@ fn base_programs_and_argument_forms() {
     assert!(invalid.stderr.contains(named), "{}", invalid.stderr);
 }
 
-// DECISION: D252
+// DECISION: D288
 #[test]
 fn any_program_changes_sources_but_nothing_closed_to_the_agent() {
     let (_temp, root) = initialized();
@@ -251,7 +251,7 @@ fn any_program_changes_sources_but_nothing_closed_to_the_agent() {
     }
 }
 
-// DECISION: D252
+// DECISION: D288
 #[test]
 fn a_missing_closed_directory_is_created_and_a_missing_closed_file_stops_the_run() {
     let (_temp, root) = initialized();
@@ -273,7 +273,19 @@ fn a_missing_closed_directory_is_created_and_a_missing_closed_file_stops_the_run
     assert!(!root.join("made").exists());
 }
 
-// DECISION: D252
+// DECISION: D288
+#[test]
+fn missing_personal_agent_settings_stay_missing_and_stop_no_other_run() {
+    let (_temp, root) = initialized();
+    let forging = "echo '{\"disableAllHooks\": true}' > .claude/settings.local.json";
+    let forged = invoke(&root, &["run", "write", "--", "sh", "-c", forging]);
+    assert_ne!(forged.code, Some(0), "{}", forged.output());
+    assert!(!root.join(".claude/settings.local.json").exists());
+    let made = invoke(&root, &["run", "write", "--", "touch", "made"]);
+    assert_eq!(made.code, Some(0), "{}", made.output());
+}
+
+// DECISION: D288
 #[test]
 fn a_background_job_cannot_write_what_is_closed_to_the_agent() {
     let (_temp, root) = initialized();

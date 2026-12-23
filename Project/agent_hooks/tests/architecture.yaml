@@ -9,7 +9,7 @@ files:
   project_hooks.rs: Verify how the project hooks a configuration declares run, refuse, stay protected and are checked
   named_commands.rs: Verify that every just command the rig's instructions, READMEs and skills name passes the hook in the rig and after init
   shell.rs: Verify shell invocation guards
-  modes.rs: Verify the files agents may change in each mode, an unreadable mode and the mode named at session start and after a switch
+  modes.rs: Verify the files agents may change in each mode, an unreadable mode the mode named at session start and after a switch, and the session start of a clone without the Git hooks
   protected.rs: Verify that edits and just write operands reaching enforcement files are refused alike, git staging and proposals stay allowed and an unresolvable word refuses
   tools.rs: Verify that every tool call is checked as a shell command or file edit, passes as passive or is refused by name
   queue_commands.rs: Verify that a ledger command waits for the skill of each section it changes

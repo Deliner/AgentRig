@@ -1,8 +1,8 @@
-use super::catalog::Row;
+use super::catalog::{Catalog, Heading, Row, exception_links};
 use super::mentions::mentioned;
 use crate::project_memory::documents::sections_of;
 use crate::shared::fs_with_context as fs;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use std::path::Path;
 
 const AREAS: [&str; 8] = [
@@ -81,8 +81,53 @@ fn layout(source: &str) -> Vec<&'static str> {
     required
 }
 
+pub fn headed(source: &str, row: &Row, catalog: Catalog) -> Result<()> {
+    let id = &row.id;
+    let mut preamble = lines(source)
+        .take_while(|line| line.section.is_empty())
+        .map(|line| line.text);
+    let named = preamble
+        .next()
+        .is_some_and(|line| catalog.heads(Heading { line, id }));
+    ensure!(
+        named,
+        "{id}: the first line of {} must be `# {id}`",
+        row.detail
+    );
+    if let Some(stray) = preamble.find(|text| !text.trim().is_empty()) {
+        bail!(
+            "{id}: only empty lines stand between the heading of {} and its first section, not «{stray}»",
+            row.detail
+        );
+    }
+    Ok(())
+}
+
+fn excepting(source: &str) -> Result<()> {
+    let mut listed = Record(source)
+        .section(EXCEPTIONS)
+        .map(|line| line.trim().trim_prefix("- "))
+        .filter(|line| !line.is_empty());
+    let prose = listed.find(|line| {
+        let links = exception_links(line);
+        let mut written = links.iter().map(|link| {
+            format!(
+                "[exception {name}]({path})",
+                name = link.name,
+                path = link.path
+            )
+        });
+        !written.any(|link| link == *line)
+    });
+    if let Some(prose) = prose {
+        bail!("«{EXCEPTIONS}» holds only lines `[exception RULE](FILE)`, not «{prose}»");
+    }
+    Ok(())
+}
+
 pub fn check(path: &Path, row: &Row) -> Result<()> {
     let source = fs::read_to_string(path)?;
+    headed(&source, row, Catalog::Decisions)?;
     let shown = path.display();
     for (name, known, indexed) in [
         (AREA, AREAS, &row.cells[2]),
@@ -104,6 +149,7 @@ pub fn check(path: &Path, row: &Row) -> Result<()> {
         );
     }
     sections_of(&source, path, &layout(&source))?;
+    excepting(&source).with_context(|| row.id.clone())?;
     let outside = lines(&source)
         .filter(|line| !line.section.is_empty() && line.section != WHY)
         .find(|line| mentioned(line.text).next().is_some());

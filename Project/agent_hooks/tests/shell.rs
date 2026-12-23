@@ -14,7 +14,7 @@ const BYPASSES: [&str; 7] = [
     "just list write echo bypass",
 ];
 const LISTINGS: [&str; 11] = [
-    // DECISION: D252
+    // DECISION: D288
     "just run write -- sh -c 'echo made > src/made'",
     "just read -- python3 tool.py",
     "just --list",
@@ -53,7 +53,7 @@ const UNRESOLVED_RECIPES: [&str; 6] = [
 ];
 
 // DECISION: D202
-// DECISION: D204
+// DECISION: D285
 const DENIED_SPELLINGS: [&str; 6] = [
     "just write -- git rebase --exe=id main",
     "just write -- git rebase --exec id main",

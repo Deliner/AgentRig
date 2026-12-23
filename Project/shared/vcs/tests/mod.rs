@@ -36,6 +36,36 @@ fn revisions_are_read_exactly_and_preserve_worktrees() {
 }
 
 #[test]
+fn a_moved_submodule_is_a_change_even_when_the_project_tells_git_to_ignore_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let modules = "[submodule \"library\"]\n\tpath = library\n\turl = ./library\n\tignore = all\n";
+    initialize(root);
+    fs::write(root.join(".gitmodules"), modules).unwrap();
+    let first = commit(root);
+    let repository = Repository::new(root);
+    let link = |revision: &str| {
+        let entry = format!("160000,{revision},library");
+        command(
+            root,
+            "git",
+            &["update-index", "--add", "--cacheinfo", &entry],
+        );
+        let staged = repository.staged_changes().unwrap();
+        command(root, "git", &["commit", "-qm", "library"]);
+        assert_eq!(staged, ["library"]);
+        repository.resolve("HEAD").unwrap()
+    };
+    let base = link(&first);
+    let moved = link(&base);
+    let range = Revisions {
+        from: &base,
+        to: &moved,
+    };
+    assert_eq!(repository.changed_paths(range).unwrap(), ["library"]);
+}
+
+#[test]
 fn heads_distinguish_unborn_repositories_from_committed_revisions() {
     {
         let root = tempfile::tempdir().unwrap();

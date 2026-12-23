@@ -4,7 +4,8 @@
 commit; `--only ID` selects one check. The pre-commit hook runs `check --staged`, and `feature-merge` runs the gate on
 the integration candidate. Lint, ledger and `tools` checks always run in full, but a staged run leaves `tools` to the
 merge. A run over an export ends with code 2 when its inputs changed meanwhile: the index or HEAD moved, or a check
-edited the export.
+edited the export or added a file to it that the exported ignore rules do not cover. A signal ends a run after the
+check it reached, whatever code that check returns. A merge refuses a tree whose sparse checkout leaves files out.
 
 The exported index holds what a commit of it would hold: a file only announced by `git add -N` is absent, a file that a
 sparse checkout leaves out is present, and line endings and filters follow the staged `.gitattributes`. An index with
@@ -16,8 +17,8 @@ same path and with the same links and `.gitattributes` files, each exported file
 the previous staged run gets that run's modification time; any other file gets the current time. The commands build into
 `<runtime>/staged/target` through `CARGO_TARGET_DIR`; worktree builds never write there, so an old time always means the
 content that target was built from. A run takes this record at its start and leaves its own only when it ended on
-unchanged inputs, so after an interrupted or refused run the next one builds anew. Staged runs of one project wait for
-each other, and each removes its tree before the next one starts.
+unchanged inputs, so after an interrupted or refused run, or one that a clock set back shows as later, the next one
+builds anew. Staged runs of one project wait for each other, and each removes its tree before the next one starts.
 
 A command check runs its whole command unless it declares `affected` groups:
 
@@ -50,13 +51,18 @@ strings.
 Keep pytest targets nonoverlapping: a file together with a node inside it narrows collection to that node, and
 directory and file overlaps can drop cases.
 
-`config-check` reports, as errors, the gaps a map leaves for a check whose command runs `cargo … test` or `pytest`;
-other commands are not inspected. Among the inventory files with that language's extension (`.rs` or `.py`) that the
-check's include matches, it names
-each file that matches only groups without targets, because changing it selects no tests, and each test that no target
-selects: a `test_*.py` file outside every target path, resolved from the command's working directory, or a Rust file
-containing `#[test]` whose module path neither contains a target nor ends in whole segments that begin one. The path
-follows `mod` declarations and `#[path]` from the crate roots of the manifest the command names, so `game::tests::`
-selects the tests of `native::host::game`; a file that no crate root reaches is not reported. Repair by adding the
-path to a group whose targets exercise it, or by mapping it to `::` or `.` when its consumers are unknown. A file that
-matches no group is not reported, since it already runs the whole command.
+`config-check`, and every gate before its first check, refuse an entry of `include`, of a check or of a group, that
+selects no file of the project. An entry whose files do not exist yet is listed under `empty` beside its `include`, and
+is refused there once it selects a file. The lint check of a gate refuses such entries of the lint rules the same way.
+
+They also refuse the gaps a map leaves for a check whose command runs `cargo … test` or `pytest`; for another command
+they print `UNCHECKED [id]`. Among the inventory files with that language's extension (`.rs` or `.py`) that the check's
+include matches, they name each file that matches only groups without targets and each test that no target of the groups
+matching it selects: a `test_*.py` or `*_test.py` file outside those target paths, resolved from the command's working
+directory, or a Rust function marked `#[test]`, `#[rstest]` or a path ending in `test`, such as `#[tokio::test]`, whose
+full path contains no target and is not the function whose case a target names. So `::` selects no function outside a
+module of a crate root. The full path follows `mod` declarations and `#[path]` from the crate roots of the manifest the
+command names, so `game::tests::` selects the tests of `native::host::game`; a file that no crate root reaches is not
+reported, nor is a test inside a macro call other than `proptest!`. A target that names no module, test or path of the
+project is refused too. Repair by adding the path to a group whose targets exercise it, or by mapping it to `::` or `.`
+when its consumers are unknown. A file that matches no group is not reported, since it already runs the whole command.

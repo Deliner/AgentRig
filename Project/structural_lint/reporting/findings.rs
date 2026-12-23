@@ -41,16 +41,19 @@ pub fn check(
     rerun: &str,
     clippy: Option<Clippy<'_>>,
 ) -> Result<i32> {
-    run_output(
-        location,
-        Output {
-            format: Format::Text,
-            warnings: false,
-            mode: Mode::Lint { clippy },
-            rerun: Some(rerun),
-            caller,
-        },
-    )
+    let output = |mode| Output {
+        format: Format::Text,
+        warnings: false,
+        mode,
+        rerun: Some(rerun),
+        caller,
+    };
+    let settings = run_output(location, output(Mode::ConfigCheck))?;
+    let refused = settings != 0;
+    if refused {
+        return Ok(settings);
+    }
+    run_output(location, output(Mode::Lint { clippy }))
 }
 // DECISION: D188
 pub(super) fn run_output(location: Location<'_>, output: Output<'_>) -> Result<i32> {

@@ -2,7 +2,7 @@ use super::path_errors::{Result, at};
 use serde::{Deserialize, Serialize};
 use std::{fs::OpenOptions, path::Path, time::SystemTime};
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, PartialEq, PartialOrd, Serialize)]
 pub struct Modified(SystemTime);
 impl Modified {
     pub fn now() -> Self {

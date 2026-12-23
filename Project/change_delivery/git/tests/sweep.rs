@@ -1,8 +1,11 @@
-// DECISION: D233
+// DECISION: D287
 use super::{approve_commands, commit, installed, start};
-use crate::shared::testing::tests::{Run, configure, git, git_run, invoke, run, runtime};
+use crate::shared::testing::tests::{
+    Run, commit_identity, configure, git, git_run, invoke, run, runtime, write,
+};
 use serde_json::Value;
 use std::{
+    collections::BTreeSet,
     fs::{self, Permissions},
     mem::DropGuard,
     os::unix::fs::{PermissionsExt, symlink},
@@ -10,13 +13,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-const IGNORED: &str = "build/\n.env*\n";
+const IGNORED: &str = "build/\ndata/\n.env*\n";
 const WAIT: &str = r#"wait:
   purpose: Wait as a task job
   argv: [sh, -c, 'echo ready; exec sleep 60']
 "#;
 const OWNER: &str = "other-owner";
-const STATE: [&str; 4] = [
+const OPERATION: &str = ".cache/runtime/git-operation.json";
+const SESSION: &str = ".cache/runtime/records/reminders/neighbour.json";
+const STATE: [&str; 7] = [
+    OPERATION,
+    SESSION,
+    ".cache/runtime/staged/lock",
     ".cache/runtime/records/approved",
     ".cache/runtime/records/mode",
     ".cache/runtime/proposal/stable.txt",
@@ -88,10 +96,29 @@ fn built(root: &Path, outside: &Path) {
 }
 
 fn pending(root: &Path) {
-    fs::create_dir_all(root.join(".cache/runtime/records")).unwrap();
-    fs::write(root.join(".cache/runtime/records/mode"), "\"slave\"").unwrap();
-    fs::create_dir_all(root.join(".cache/runtime/proposal")).unwrap();
-    fs::write(root.join(".cache/runtime/proposal/stable.txt"), "proposed").unwrap();
+    write(root, ".cache/runtime/records/mode", "\"slave\"");
+    write(root, ".cache/runtime/proposal/stable.txt", "proposed");
+    write(root, OPERATION, r#"["reset", "--hard"]"#);
+    write(root, SESSION, "{}");
+}
+
+fn worktree(root: &Path, tree: &str) {
+    let unhooked = ["-c", "core.hooksPath=/dev/null"];
+    let added = ["worktree", "add", "-q", "--detach", tree];
+    git(root, &[&unhooked[..], &added].concat());
+}
+
+fn nested(root: &Path, name: &str) -> [String; 2] {
+    let tree = format!("build/{name}-tree");
+    worktree(root, &tree);
+    let repository = format!("build/{name}-repository");
+    write(root, &format!("{repository}/shared.txt"), "committed");
+    let separate = root.join(&repository);
+    git(&separate, &["init", "-q"]);
+    commit_identity(&separate);
+    git(&separate, &["add", "."]);
+    git(&separate, &["commit", "-qm", "own"]);
+    [tree, repository]
 }
 
 #[test]
@@ -133,46 +160,126 @@ fn merge_removes_ignored_files_and_finished_runs_but_keeps_state_tracked_and_out
 }
 
 #[test]
+fn nested_worktrees_and_repositories_survive_by_name_and_the_output_beside_them_goes() {
+    let (_temp, root) = installed();
+    start(&root, "nested");
+    fs::write(root.join(".gitignore"), IGNORED).unwrap();
+    commit(&root, "work.txt", "feature");
+    let clean = nested(&root, "clean");
+    let dirty = nested(&root, "dirty");
+    for name in &dirty {
+        write(&root, &format!("{name}/shared.txt"), "unsaved");
+    }
+    write(&root, "build/out.bin", "output");
+    let merged = succeeded(&root);
+    let (_, kept) = merged
+        .stdout
+        .split_once("kept nested repositories and worktrees:")
+        .unwrap();
+    for name in clean.iter().chain(&dirty) {
+        assert!(kept.contains(&format!("  {name}\n")), "{name}: {kept}");
+        assert!(root.join(name).join(".git").exists(), "{name}");
+    }
+    for name in &clean {
+        assert_eq!(git(&root.join(name), &["status", "--porcelain"]), "");
+    }
+    for name in &dirty {
+        let text = fs::read_to_string(root.join(name).join("shared.txt")).unwrap();
+        assert_eq!(text, "unsaved", "{name}");
+    }
+    assert!(!root.join("build/out.bin").exists());
+}
+
+#[test]
+fn an_ignored_agent_directory_stays_whole_and_the_worktree_in_it_is_named() {
+    let (_temp, root) = installed();
+    fs::write(root.join(".gitignore"), ".claude/\n").unwrap();
+    git(&root, &["rm", "-rq", "--cached", ".claude"]);
+    unhooked(&root, "ignore the agent directory");
+    let own = ".claude/commands/own.md";
+    write(&root, own, "written by the user");
+    let tree = ".claude/worktrees/neighbour";
+    worktree(&root, tree);
+    start(&root, "agent");
+    commit(&root, "work.txt", "feature");
+    let merged = succeeded(&root);
+    for name in [".claude/settings.json", ".claude/skills", own, tree] {
+        assert!(root.join(name).exists(), "{name}");
+    }
+    let named = format!("kept nested repositories and worktrees:\n  {tree}\n");
+    assert!(merged.stdout.contains(&named), "{}", merged.stdout);
+}
+
+#[test]
+fn a_directory_whose_lock_is_held_stays_by_name() {
+    let (_temp, root) = installed();
+    for name in ["held", "free"] {
+        write(&root, &format!(".cache/{name}/build.lock"), "");
+        write(&root, &format!(".cache/{name}/partial"), "partial");
+    }
+    let lock = fs::File::open(root.join(".cache/held/build.lock")).unwrap();
+    lock.lock().unwrap();
+    start(&root, "locks");
+    commit(&root, "work.txt", "feature");
+    let merged = succeeded(&root);
+    let named = "kept directories whose lock another process holds:\n  .cache/held\n";
+    assert!(merged.stdout.contains(named), "{}", merged.stdout);
+    assert!(root.join(".cache/held/build.lock").exists());
+    assert!(root.join(".cache/held/partial").exists());
+    assert!(!root.join(".cache/free").exists());
+}
+
+#[test]
 fn a_kept_path_survives_until_it_leaves_the_list() {
     let (_temp, root) = installed();
     start(&root, "keep");
     fs::write(root.join(".gitignore"), IGNORED).unwrap();
-    configure(&root, "git", "keep: ['.env*']\n");
+    configure(&root, "git", "keep: ['.env*', 'data/']\n");
     approve(&root);
     fs::write(root.join(".env"), "TOKEN=local\n").unwrap();
+    write(&root, "data/local.db", "rows");
     commit(&root, "work.txt", "feature");
     succeeded(&root);
     assert!(root.join(".env").exists());
+    assert!(root.join("data/local.db").exists());
     start(&root, "forget");
     configure(&root, "git", "keep: []\n");
     approve(&root);
     commit(&root, "more.txt", "more");
     let merged = succeeded(&root);
     assert!(!root.join(".env").exists());
+    assert!(!root.join("data").exists());
     assert!(merged.stdout.contains("  .env ("), "{}", merged.stdout);
 }
 
 #[test]
-fn only_the_pinned_runtime_remains() {
+fn only_the_runtimes_pinned_at_the_base_and_at_unmerged_branches_remain() {
     let (_temp, root) = installed();
     configure(&root, "git", "pin: stable.txt\n");
+    configure(&root, "hooks", "protected: [.cache/development]\n");
     let pinned = git(&root, &["rev-parse", "HEAD"]);
     fs::write(root.join("stable.txt"), format!("{pinned}\n")).unwrap();
     unhooked(&root, "pin");
+    let waiting = "1".repeat(40);
+    start(&root, "waiting");
+    fs::write(root.join("stable.txt"), format!("{waiting}\n")).unwrap();
+    unhooked(&root, "another pin");
+    git(&root, &["switch", "-q", "trunk"]);
     let development = root.join(".cache/development");
     let older = "0".repeat(40);
-    for name in [pinned.as_str(), older.as_str(), "build"] {
+    for name in [pinned.as_str(), &waiting, &older, "build"] {
         fs::create_dir_all(development.join(name).join("bin")).unwrap();
         fs::write(development.join(name).join("bin/agentrig"), name).unwrap();
     }
     start(&root, "runtime");
     commit(&root, "work.txt", "feature");
     succeeded(&root);
-    let remaining: Vec<PathBuf> = fs::read_dir(&development)
+    let remaining: BTreeSet<PathBuf> = fs::read_dir(&development)
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect();
-    assert_eq!(remaining, [development.join(&pinned)]);
+    let expected = [&pinned, &waiting].map(|name| development.join(name));
+    assert_eq!(remaining, BTreeSet::from(expected));
 }
 
 #[test]

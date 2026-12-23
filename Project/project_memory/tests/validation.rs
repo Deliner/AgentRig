@@ -55,6 +55,32 @@ fn a_record_is_refused_without_its_sections_or_with_an_unknown_area() {
 }
 
 #[test]
+fn a_record_names_its_own_number_and_holds_no_text_outside_its_sections() {
+    let (_temp, root) = consumer();
+    record(&root);
+    mark(&root);
+    let detail = root.join("notes/Decisions/001.md");
+    let excepting = "## Исключения\n\nIt no longer holds for tests.\n";
+    for (text, diagnostic) in [
+        (
+            RECORD.replace("# D001", "# D002"),
+            "the first line of Decisions/001.md must be `# D001`",
+        ),
+        (
+            RECORD.replace("## Область", "It no longer holds.\n\n## Область"),
+            "not «It no longer holds.»",
+        ),
+        (
+            format!("{RECORD}\n{excepting}"),
+            "not «It no longer holds for tests.»",
+        ),
+    ] {
+        fs::write(&detail, text).unwrap();
+        rejects(&root, LEDGER, diagnostic);
+    }
+}
+
+#[test]
 fn resume_reports_a_stale_snapshot_without_writing() {
     let (_temp, root) = consumer();
     accepts(&root);

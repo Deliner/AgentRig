@@ -5,7 +5,8 @@ mod rust_layout;
 mod wizard;
 
 use super::init;
-use crate::shared::testing::tests::{git, repository};
+use crate::shared::fs_with_context::{Permissions, PermissionsExt};
+use crate::shared::testing::tests::{git, invoke, repository, snapshot, write};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::{
@@ -155,6 +156,96 @@ fn init_refuses_an_existing_hook_registration_and_keeps_it() {
         assert_eq!(error, refusal);
         assert_eq!(git(&root, &["config", "core.hooksPath"]), registered);
         assert!(!root.join(".agentrig").exists(), "{registered}");
+    }
+}
+
+fn refused(root: &Path) -> String {
+    let before = snapshot(root);
+    let refused = initialize(root, &["--key", "RIG"]).unwrap_err();
+    assert_eq!(snapshot(root), before);
+    refused.to_string()
+}
+
+#[test]
+fn init_refuses_to_disable_the_hooks_git_already_runs() {
+    let (_temp, root) = consumer();
+    git(&root, &["init", "-q"]);
+    let hook = root.join(".git/hooks/pre-push");
+    write(&root, ".git/hooks/pre-push", "#!/bin/sh\nexit 0\n");
+    fs::set_permissions(&hook, Permissions::from_mode(0o755)).unwrap();
+    let refusal = refused(&root);
+    assert!(refusal.contains(hook.to_str().unwrap()), "{refusal}");
+    assert!(!refusal.contains(".sample"), "{refusal}");
+    fs::set_permissions(&hook, Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+}
+
+#[test]
+fn init_refuses_ignore_rules_that_keep_the_runtime_out_of_git() {
+    for versioned in [true, false] {
+        let (_temp, root) = consumer();
+        if versioned {
+            git(&root, &["init", "-q"]);
+        }
+        write(&root, ".gitignore", "target/\nbin/\n");
+        let refusal = refused(&root);
+        for named in [".agentrig/bin/agentrig by bin/", ".gitignore:2"] {
+            assert!(refusal.contains(named), "{named}: {refusal}");
+        }
+    }
+}
+
+#[test]
+fn init_marks_the_include_entries_that_select_nothing_yet() {
+    let marks = |root: &Path| {
+        let marked = |module: &str, entries: fn(&Value) -> &Value| {
+            let settings = yaml(&root.join(".agentrig").join(module));
+            let entries = entries(&settings).as_sequence().unwrap();
+            let marks = entries
+                .iter()
+                .filter_map(|entry| Some((text(&entry["id"]), entry.get("empty")?.clone())));
+            marks.collect::<BTreeMap<_, _>>()
+        };
+        let checks = marked("checks.yaml", |settings| settings);
+        (checks, marked("lint.yaml", |settings| &settings["rules"]))
+    };
+    let (_temp, blank) = consumer();
+    assert_eq!(initialize(&blank, &["--key", "RIG"]).unwrap(), 0);
+    let (checks, rules) = marks(&blank);
+    let waiting = BTreeMap::from([("tests".to_owned(), flow("[Project/**]"))]);
+    assert_eq!(checks, waiting);
+    assert_eq!(rules["architecture"], flow("[Project, Project/**]"));
+    let checked = invoke(&blank, &["config-check"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+    let (_temp, started) = consumer();
+    write(&started, "Project/unit/main.py", "value = 1\n");
+    assert_eq!(initialize(&started, &["--key", "RIG"]).unwrap(), 0);
+    let (checks, rules) = marks(&started);
+    assert_eq!(checks, BTreeMap::new());
+    assert!(!rules.contains_key("architecture"), "{rules:?}");
+}
+
+#[test]
+fn python_init_tests_code_outside_the_source_directory() {
+    let layouts = [
+        (
+            "Project/unit.py",
+            "[Project/**]",
+            "[python3, -m, pytest, Project]",
+        ),
+        ("unit/main.py", "['**']", "[python3, -m, pytest]"),
+    ];
+    for (path, include, argv) in layouts {
+        let (_temp, root) = consumer();
+        write(&root, path, "value = 1\n");
+        assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+        let checks = yaml(&root.join(".agentrig/checks.yaml"));
+        let mut checks = checks.as_sequence().unwrap().iter();
+        let tests = checks.find(|check| check["id"] == "tests").unwrap();
+        assert!(tests.get("empty").is_none(), "{tests:?}");
+        let commands = yaml(&root.join(".agentrig/commands.yaml"));
+        let found = (&tests["include"], &commands["test"]["argv"]);
+        assert_eq!(found, (&flow(include), &flow(argv)), "{path}");
     }
 }
 

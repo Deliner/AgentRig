@@ -2,14 +2,17 @@ purpose: Verify Git feature delivery and transaction guards through the runtime 
 files:
   mod.rs: Install a project on its base branch and start, merge and read its features
   guards.rs: Commit and reference transaction guard verdicts
-  approval.rs: The user's approval of enforcement files and its proposal at the commit guard
-  modes.rs: Protected changes, new lint exceptions and weakened or tightened lint settings at the commit guard in mode master and slave
-  pin.rs: A pin proposal with its changed sources, its install at the user's approval, the approved forward pin at the commit guard and the pin set in mode master
-  integration.rs: Feature integration, rebase, conflicts and refusals that preserve branches
+  base.rs: Refusals to copy or rename a branch, to move the base from a subdirectory and to delete a merged branch named in another case
+  isolation.rs: Commits from a linked worktree and of all changes whose check works in a repository of its own
+  approval.rs: The user's approval of enforcement files and its proposal at the commit guard, and at the merge for changes committed around the hook or rebased
+  modes.rs: Protected changes, new, repeated and changed lint exceptions and weakened or tightened lint settings at the commit guard in mode master and slave
+  pin.rs: A pin proposal with its changed sources and the settings that waiting proposals weaken, its install at the user's approval, the approved forward pin at the commit guard and the pin set in mode master
+  integration.rs: Feature integration of exactly the checked commit, rebase, conflicts and refusals that preserve branches and local files
   cleanup.rs: Post-merge cleanup of owned runs
   compaction.rs: The compaction a merge requires, the agent hook refusals until a renewed context and an unreadable requirement
-  push.rs: Pushes to a configured remote after commits and merges, and their failures
+  push.rs: Pushes to a configured remote after commits and merges, in a clone of one branch too, and their failures and refusals to overwrite another clone
   start.rs: Feature start from the base carrying pending changes and its refusals
-  state.rs: State reset after feature commits and the empty State that integration brings to the base
-  sweep.rs: Removal of ignored files and finished runs after a merge, the kept state, paths and pinned runtime, and refusals that keep files
+  state.rs: State reset after feature commits and a series of picks, later notes kept, refusals of an amend without State and of the previous State, and the empty State that integration brings to the base
+  sweep.rs: Removal of ignored files and finished runs after a merge, the kept state, installed files, paths, nested repositories, locked directories and pinned runtimes, and refusals that keep files
+  weakening.rs: A weaker lint check, another Cargo manifest and weaker Clippy settings wait for the user's approval in both modes while stricter Clippy settings commit freely; a weakening also waits when it was committed around the hook, returns after an undo, hides behind an unstaged move of the settings or marks an entry that may select nothing; an exception committed around the hook waits at the merge, and a move of the runtime directory changes neither the user's mode nor the closed records
 directories: {}

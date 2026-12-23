@@ -1,40 +1,87 @@
 // DECISION: D261
+use super::clippy_settings::{Revisions as ClippyRevisions, Settings};
 use super::sides::Sides;
-use crate::shared::vcs::Repository;
-use anyhow::{Context as _, Result};
+use super::{checks, marks, rules};
 use serde_json::Value;
-use std::path::Path;
 
-pub fn only_tightens(repository: &Repository<'_>, relative: &Path) -> Result<bool> {
-    let committed = settings(repository, "HEAD", relative)?;
-    let staged = settings(repository, "", relative)?;
+const PATHS: [&str; 4] = ["lint", "memory", "runtime", "service"];
+const UNREADABLE: &str = "settings that cannot be read";
+
+#[derive(Clone, Copy)]
+pub enum Marks {
+    Free,
+    Weaken,
+}
+
+#[derive(Clone, Copy)]
+pub struct Revised<'a> {
+    pub committed: &'a str,
+    pub staged: &'a str,
+    pub marks: Marks,
+}
+
+pub fn weakened_lint(revised: Revised<'_>) -> Vec<String> {
+    judged(revised, |whole| {
+        let mut weakened = whole.loosened(|key, field| match key {
+            "rules" => true,
+            "exclude" => field.shrunk(),
+            _ => field.unchanged(),
+        });
+        weakened.extend(rules::weakened(whole.field("rules")));
+        weakened
+    })
+}
+
+pub fn weakened_checks(revised: Revised<'_>) -> Vec<String> {
+    judged(revised, checks::weakened)
+}
+
+pub fn weakened_project(revised: Revised<'_>) -> Vec<String> {
+    judged(revised, |whole| {
+        let paths = whole.field("paths");
+        let moved = PATHS.iter().filter(|name| !paths.field(name).unchanged());
+        let mut weakened: Vec<String> = moved.map(|name| format!("paths.{name}")).collect();
+        let lint = whole.field("capabilities").field("lint");
+        let enabled = lint.staged == Some(&Value::Bool(true));
+        let disabled = !enabled && !lint.unchanged();
+        if disabled {
+            weakened.push("capabilities.lint".to_owned());
+        }
+        weakened
+    })
+}
+
+pub fn weakened_rust(revised: Revised<'_>) -> Vec<String> {
+    judged(revised, |whole| {
+        let manifest = whole.field("manifest");
+        let kept = manifest.committed.is_none() || manifest.unchanged();
+        let weakened = (!kept).then(|| "manifest".to_owned());
+        weakened.into_iter().collect()
+    })
+}
+
+pub fn weakened_clippy(revised: Revised<'_>) -> Vec<String> {
+    let sides = [revised.committed, revised.staged].map(Settings::read);
+    let [Some(committed), Some(staged)] = sides else {
+        return vec![UNREADABLE.to_owned()];
+    };
+    ClippyRevisions { committed, staged }.weakened()
+}
+
+fn judged(revised: Revised<'_>, judge: impl FnOnce(Sides<'_>) -> Vec<String>) -> Vec<String> {
+    let decode = crate::shared::strict_yaml::decode::<Value>;
+    let sides = [decode(revised.committed), decode(revised.staged)];
+    let [Ok(committed), Ok(staged)] = sides else {
+        return vec![UNREADABLE.to_owned()];
+    };
     let whole = Sides {
         committed: Some(&committed),
         staged: Some(&staged),
     };
-    Ok(whole.each_field(|key, field| match key {
-        "rules" => super::rules::every_rule_kept(field),
-        "exclude" => field.shrunk(),
-        _ => field.unchanged(),
-    }))
-}
-
-pub fn keeps_lint_selected(repository: &Repository<'_>, project: &Path) -> Result<bool> {
-    let committed = settings(repository, "HEAD", project)?;
-    let staged = settings(repository, "", project)?;
-    let whole = Sides {
-        committed: Some(&committed),
-        staged: Some(&staged),
-    };
-    let disabled = whole.field("capabilities").field("lint");
-    let enabled = disabled.staged == Some(&Value::Bool(true));
-    let kept_enabled = enabled || disabled.unchanged();
-    let selected = whole.field("paths").field("lint").unchanged();
-    Ok(selected && kept_enabled)
-}
-
-fn settings(repository: &Repository<'_>, revision: &str, relative: &Path) -> Result<Value> {
-    let source = String::from_utf8(repository.read(revision, relative)?)?;
-    crate::shared::strict_yaml::decode(&source)
-        .with_context(|| format!("settings {revision}:{}", relative.display()))
+    let mut weakened = judge(whole);
+    match revised.marks {
+        Marks::Free => {}
+        Marks::Weaken => weakened.extend(marks::added(whole)),
+    }
+    weakened
 }

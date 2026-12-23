@@ -1,7 +1,7 @@
 purpose: Initialize configured agent environments, keeping existing consumer file contents
 files:
   mod.rs: Expose initialization and choose the interactive or the declarative one
-  no_overwrite_init.rs: Create a new environment after collision and generated bundle validation
+  no_overwrite_init.rs: Create a new environment after checking collisions, existing Git hooks, Git ignore rules and the generated bundle
   wizard.rs: Collect interactive initialization settings and confirm the shown installation
 directories:
   tests: Verify environment initialization while preserving existing consumer files

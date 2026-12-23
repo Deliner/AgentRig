@@ -60,7 +60,7 @@ const CARGO: Runner = Runner {
     valid: "// INVARIANT: I001\n#[test]\nfn doubles() {}\n",
     misbound: &["// INVARIANT: I001\nfn unrelated() {}\n"],
     missing: "marked oracle function",
-    undiscoverable: "// INVARIANT: I001\nfn doubles() {}\n",
+    undiscoverable: "#[cfg(any())]\n// INVARIANT: I001\n#[test]\nfn doubles() {}\n",
     undiscovered: "was not discovered",
     discovery: "--list",
 };
@@ -235,6 +235,49 @@ fn cargo_oracle_rejects_another_scope_a_partial_segment_and_a_repeated_name() {
         let (_temp, root) = project(&CARGO, &tests);
         rejected(&root, "marked oracle function");
     }
+}
+
+#[test]
+fn cargo_oracle_rejects_a_marked_function_named_like_a_test_of_another_crate() {
+    let (_temp, root) = project(&CARGO, "// INVARIANT: I001\nfn doubles() {}\n");
+    let whole = COMMAND.replace("--lib", "--workspace, --lib");
+    configure(&root, "commands", &whole);
+    let twin = MANIFEST.replace("sample", "twin");
+    let workspace = format!("{MANIFEST}\n[workspace]\nmembers = [\"twin\"]\n");
+    let tested = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn doubles() {}\n}\n";
+    for (path, text) in [
+        ("Project/Cargo.toml", workspace.as_str()),
+        ("Project/twin/Cargo.toml", twin.as_str()),
+        ("Project/twin/src/lib.rs", "mod feature;\n"),
+        ("Project/twin/src/feature.rs", tested),
+    ] {
+        crate::shared::testing::tests::write(&root, path, text);
+    }
+    rejected(&root, "without a test attribute");
+    write(&root, &CARGO, CARGO.undiscoverable);
+    let shared = "Project/twin/src/feature.rs holds another test at the path";
+    rejected(&root, shared);
+    write(&root, &CARGO, CARGO.valid);
+    let renamed = tested.replace("doubles", "triples");
+    crate::shared::testing::tests::write(&root, "Project/twin/src/feature.rs", &renamed);
+    let checked = ledger_check(&root);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+}
+
+#[test]
+fn an_invariant_keeps_the_title_it_was_committed_with() {
+    let (_temp, root) = project(&PYTEST, PYTEST.valid);
+    let detail = root.join("Ledger/Invariants/001.md");
+    let titled = DETAIL.replace("# I001", "# I001 — Doubling holds");
+    fs::write(&detail, &titled).unwrap();
+    fork(&root);
+    let checked = ledger_check(&root);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+    fs::write(&detail, titled.replace("holds", "is void")).unwrap();
+    rejected(&root, "I001: a committed choice or rule is not rewritten");
+    let caveat = titled.replace("## Predicate", "Void since spring.\n\n## Predicate");
+    fs::write(&detail, caveat).unwrap();
+    rejected(&root, "only empty lines stand between the heading");
 }
 
 #[test]

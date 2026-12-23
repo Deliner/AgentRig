@@ -64,8 +64,13 @@ fn registered(config: &Config, agent: Agent, installed: &Value) -> Result<Value>
         let target = settings.entry(key.clone()).or_insert_with(|| json!({}));
         let target = object(target).with_context(|| key.clone())?;
         let hooks = key == HOOKS;
+        let choices = key == claude::ENABLED;
         if hooks {
             route(target, entries, &rig)?;
+        } else if choices {
+            for (name, choice) in entries {
+                target.entry(name).or_insert(choice);
+            }
         } else {
             target.extend(entries);
         }

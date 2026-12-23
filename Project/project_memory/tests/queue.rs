@@ -1,7 +1,7 @@
 // DECISION: D282
 use super::consumer::{accepts, card, committed, consumer, edit, rejects};
 use crate::shared::testing::tests::{git, invoke, write};
-use std::{fs, path::Path};
+use std::{fs, path::Path, thread};
 
 const OPEN: &str = "\n## Open\n\nWhich checks count as slow?\n";
 
@@ -15,6 +15,57 @@ fn changes(root: &Path, args: &[&str]) -> String {
     let output = shows(root, args);
     assert!(output.contains("PASS [ledger]"), "{output}");
     output
+}
+
+fn changes_at_once(root: &Path, requests: &[[&str; 3]]) {
+    thread::scope(|scope| {
+        let running: Vec<_> = requests
+            .iter()
+            .map(|request| scope.spawn(move || changes(root, request)))
+            .collect();
+        for request in running {
+            request.join().unwrap();
+        }
+    });
+}
+
+#[test]
+fn drafts_created_at_once_all_stay_under_their_own_numbers() {
+    let (_temp, root) = committed();
+    let titles = ["Fifth", "First", "Fourth", "Second", "Sixth", "Third"];
+
+    changes_at_once(&root, &titles.map(|title| ["ledger", "new", title]));
+
+    let mut kept: Vec<String> = (1..=titles.len())
+        .map(|number| {
+            let name = format!("RIG-{number}");
+            let path = root.join("notes/Drafts").join(format!("{name}.md"));
+            let text = fs::read_to_string(path).unwrap();
+            let title = text.strip_prefix(&format!("# {name} — ")).unwrap();
+            title.trim_end().to_owned()
+        })
+        .collect();
+    kept.sort();
+    assert_eq!(kept, titles);
+}
+
+#[test]
+fn cards_moved_at_once_keep_every_link_to_them() {
+    let (_temp, root) = consumer();
+    let names = ["RIG-1", "RIG-2", "RIG-3", "RIG-4", "RIG-5", "RIG-6"];
+    for name in names {
+        card(&root, &format!("notes/Drafts/{name}.md"), "");
+    }
+    let links = |section: &str| {
+        let lines = names.map(|name| format!("[{name}]({section}/{name}.md)\n"));
+        lines.concat()
+    };
+    write(&root, "notes/Notes.md", &links("Drafts"));
+
+    changes_at_once(&root, &names.map(|name| ["ledger", "accept", name]));
+
+    let kept = fs::read_to_string(root.join("notes/Notes.md")).unwrap();
+    assert_eq!(kept, links("Backlog"));
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D284
+Next: D289
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -51,7 +51,6 @@ Next: D284
 | D146 | Flag test edges when built and filter in the budget, instead of dropping them at extraction | модель данных | корректность |
 | D148 | Find panics in macro_rules bodies by token patterns, not by re-parsing them as Rust | алгоритм | корректность |
 | D150 | Commit one runtime per platform behind a constant POSIX launcher | хранение | кроссплатформенность |
-| D154 | Complete the one Clippy file the project's manifest reads with thresholds embedded from the rig's file | сборка | внешнее ограничение |
 | D156 | Keep foreign std enum comparisons as equality under an exception instead of full matches | структура | простота |
 | D159 | Build the latency measurement as a cargo example that the gate's Clippy compiles | сборка | качество результата |
 | D160 | Reuse staged builds through recorded file times and a cargo target used only by staged runs | хранение | производительность |
@@ -75,12 +74,10 @@ Next: D284
 | D201 | Guard shell text by quoting, resolve recipes from the generated table and pin --root first | алгоритм | безопасность |
 | D202 | Parse denied flags into typed forms matching parser spellings; allow operand-only arguments | модель данных | безопасность |
 | D203 | Model command access as one enum enforced by the platform sandbox, with Git unconfined | исполнение | безопасность |
-| D204 | Mark catalog processes by environment so the reference guard refuses their base updates | исполнение | безопасность |
 | D206 | Emit canonical classifications per file and compare them across files in rule evaluation | алгоритм | корректность |
 | D213 | Agents propose enforcement changes; the user approves content, which the commit guard compares | хранение | безопасность |
 | D217 | The rig is linted by both the installed pinned runtime and the candidate | сборка | корректность |
 | D218 | Approval installs a proposed runtime first and writes the pin only after success | исполнение | корректность |
-| D220 | An approved lint exception is identified by file, decision, rule and the line beneath | модель данных | безопасность |
 | D221 | Keep libc's deprecated Mach timebase binding for macOS CPU time | зависимость | простота |
 | D222 | One owner outside the detectors lifts findings and reports unused exceptions | структура | корректность |
 | D225 | File-use rules read the dependencies the architecture rules resolve | структура | простота |
@@ -89,7 +86,6 @@ Next: D284
 | D230 | Required compaction is a working-copy record: merge writes, hook refuses, session start clears | исполнение | внешнее ограничение |
 | D231 | The Claude Code mod ships as a project plugin marketplace, installed as a protected copy | сборка | внешнее ограничение |
 | D232 | The release profile compiles incrementally | сборка | производительность |
-| D233 | Post-merge cleanup walks Git's ignored list file by file instead of git clean or recursive removal | алгоритм | корректность |
 | D238 | A cargo oracle is bound to its file by a module walk shared with the configuration check | алгоритм | корректность |
 | D239 | The Clippy profile is one list inside the runtime, run by lint itself | структура | корректность |
 | D240 | Each Clippy profile entry names its own repair skill | структура | корректность |
@@ -98,7 +94,6 @@ Next: D284
 | D248 | One builder in shared diagnostics words every demand to read a skill | структура | простота |
 | D250 | The commit guard returns reasons and the command dispatch words the refusal | структура | простота |
 | D251 | A complexity checkpoint is answered by a command, not read from the conversation record | обмен | внешнее ограничение |
-| D252 | Read and write run any program under the sandbox instead of program lists; direct Git is listed | исполнение | безопасность |
 | D253 | Runtime records closed to agents lie in one records directory | хранение | корректность |
 | D254 | The sandbox, not command-line reading, refuses undeclared writes under routed paths | исполнение | безопасность |
 | D261 | Lint settings are compared structurally; only recognized tightening passes without approval | алгоритм | безопасность |
@@ -117,3 +112,8 @@ Next: D284
 | D281 | Keep the registry as the current state and tie it to code only by marks | хранение | цена для агента |
 | D282 | A card's state is the directory it lies in; no index lists cards | хранение | простота |
 | D283 | Drop the recorded file times of a staged export when its links or attribute files change | хранение | корректность |
+| D284 | Complete the project's one Clippy file with the rig's thresholds and refuse weaker values and a second file | сборка | внешнее ограничение |
+| D285 | Mark catalog processes for the reference guard and refuse branch copies and renames by their flags | исполнение | безопасность |
+| D286 | An approved lint exception is identified by the line beneath, for unsafe code by the whole construct | модель данных | безопасность |
+| D287 | Post-merge cleanup walks Git's ignored list file by file and keeps what has another owner | алгоритм | корректность |
+| D288 | Read and write run any program under the sandbox; a file the project may lack is held absent | исполнение | безопасность |

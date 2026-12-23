@@ -1,6 +1,7 @@
 use super::finding::{Finding, Findings};
 use super::removal_records;
 use super::tool_files::tools;
+use crate::shared::fs_with_context as fs;
 use crate::shared::paths::globs;
 use crate::shared::project_model::Check;
 use crate::shared::project_model::{Context, module};
@@ -28,7 +29,7 @@ pub fn run(
     let tools = tools(context, &files)?;
     let mut findings = Findings::new();
     placement(context, &tools, &mut findings)?;
-    catalog(context, &mut findings);
+    catalog(context, &files, &mut findings);
     removal_records::removed(context, &repository, &files, &mut findings);
     let skill = context.caller.skill(&check.skill);
     let diagnostics: Vec<_> = findings
@@ -87,7 +88,7 @@ fn placement(context: &Context, tools: &[String], findings: &mut Findings) -> Re
     }
     Ok(())
 }
-fn catalog(context: &Context, findings: &mut Findings) {
+fn catalog(context: &Context, files: &[String], findings: &mut Findings) {
     for (name, command) in &context.config.commands {
         let undescribed = command.purpose.trim().is_empty();
         if undescribed {
@@ -99,15 +100,24 @@ fn catalog(context: &Context, findings: &mut Findings) {
         let references = command.argv.iter().filter(|argument| path_like(argument));
         for reference in references.chain(&command.doc) {
             let target = reference.split('#').next().unwrap_or_default();
-            let missing = !context.root.join(target).exists();
+            let missing = !kept(&context.root, files, target);
             if missing {
                 findings.push(Finding {
                     path: module("commands"),
-                    message: format!("commands.{name}: {target} does not exist"),
+                    message: format!("commands.{name}: {target} does not exist or Git ignores it"),
                 });
             }
         }
     }
+}
+fn kept(root: &Path, files: &[String], target: &str) -> bool {
+    let within = |path: &Path| {
+        let mut files = files.iter().map(Path::new);
+        files.any(|file| file.starts_with(path) || path.starts_with(file))
+    };
+    let named = Path::new(target).trim_prefix(".");
+    let exists = root.join(target).exists();
+    exists && within(named) && fs::rooted(root, target).is_some_and(|real| within(&real))
 }
 fn path_like(argument: &str) -> bool {
     let other_form = argument.starts_with(['-', '/'])

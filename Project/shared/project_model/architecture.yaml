@@ -7,7 +7,7 @@ files:
   capabilities.rs: Enabled capability declarations and their check consistency
   checks.rs: Configured checks, their kinds and the tests each set of changed paths affects
   config.rs: Strict project schema of paths, commands, oracles, tools and Rust flags, its file names and the rig version
-  context.rs: The loaded project with its root, settings, runtime directory, caller and protection
+  context.rs: The loaded project with its root, settings, the paths its last commit names, runtime directory, caller and protection
   flag.rs: Program flags a catalog denies, parsed once, and every spelling the program reads as each flag
   git_settings.rs: The base branch, feature prefix, remote, pin, installer and kept ignored paths
   hooks.rs: The hooks module with its skill routes, reminder, protected files and project hooks, each checked when read

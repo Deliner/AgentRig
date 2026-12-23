@@ -10,6 +10,7 @@ struct Marker<'a> {
 }
 pub struct Exception {
     pub line: usize,
+    pub last_line: usize,
     pub decision: String,
     pub rule: String,
 }
@@ -49,19 +50,35 @@ pub fn tree_exceptions(root: Node<'_>, source: &str) -> Vec<Exception> {
     let mut found = Vec::new();
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
-        let comment = matches!(
-            node.node_name(),
-            node!(rust "line_comment") | node!(python bash "comment")
-        );
-        if comment {
+        let commented = comment(node);
+        if commented {
             let text = source.get(node.byte_range()).unwrap_or_default();
-            found.extend(located(node.start_position().row + 1, text));
+            let exception = located(node.start_position().row + 1, text);
+            found.extend(exception.map(|exception| Exception {
+                last_line: last_line(node).unwrap_or(exception.last_line),
+                ..exception
+            }));
         }
         let mut cursor = node.walk();
         pending.extend(node.named_children(&mut cursor));
     }
     found.sort_by_key(|exception| exception.line);
     found
+}
+fn comment(node: Node<'_>) -> bool {
+    matches!(
+        node.node_name(),
+        node!(rust "line_comment") | node!(python bash "comment")
+    )
+}
+fn last_line(marker: Node<'_>) -> Option<usize> {
+    let below = std::iter::successors(marker.next_named_sibling(), Node::next_named_sibling);
+    let mut constructs = below.filter(|node| !comment(*node));
+    let first = constructs.next()?;
+    let row = first.start_position().row;
+    let beside = constructs.take_while(|node| node.start_position().row == row);
+    let last = beside.last().unwrap_or(first);
+    Some(last.end_position().row + 1)
 }
 pub fn line_exceptions(source: &str) -> Vec<Exception> {
     source
@@ -75,6 +92,7 @@ fn located(line: usize, comment: &str) -> Option<Exception> {
     let rule = marker.rule?;
     Some(Exception {
         line,
+        last_line: line + 1,
         decision: marker.id.to_owned(),
         rule: rule.to_owned(),
     })

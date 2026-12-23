@@ -37,6 +37,9 @@ fn consumer() -> (TempDir, PathBuf) {
     {
         write(&root, crate_root.as_str().unwrap(), "");
     }
+    for selected in ["README.md", ".cargo/config.toml"] {
+        write(&root, selected, "");
+    }
     let args = [
         "init",
         "--key",

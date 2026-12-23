@@ -1,5 +1,5 @@
 use super::{WAIT, background, by_command, command, configured, owned, parsed, pid, ready, status};
-use crate::shared::testing::tests::{configure, git, invoke, worker};
+use crate::shared::testing::tests::{configure, git, hermetic, invoke, run, worker};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -90,6 +90,32 @@ fn background_runs_compile_with_the_rig_flag_list() {
     let logs = parsed(&invoke(&root, &["job-logs", &identifier]));
     assert_eq!(logs["stdout"]["text"], "--cfg\u{1f}rig_flag\nready\n");
     stopped(&root, owner, &identifier);
+}
+
+#[test]
+fn a_copied_project_leaves_the_runs_of_the_original() {
+    let owner = "copied-project-owner";
+    let (_temp, root) = configured(&command("wait", &["sh", "-c", DESCENDANT]));
+    let identifier = background(&root, owner);
+    ready(&root, &identifier);
+    let copied = tempfile::tempdir().unwrap();
+    let copy = copied.path().canonicalize().unwrap();
+    let mut duplicate = hermetic("cp");
+    duplicate.args(["-R", "."]).arg(&copy).current_dir(&root);
+    let duplicated = run(&mut duplicate, "");
+    assert_eq!(duplicated.code, Some(0), "{}", duplicated.output());
+    let project = format!("the project in {}", root.display());
+    let refused = owned(&copy, owner, &["job-stop", &identifier]);
+    assert_eq!(refused.code, Some(2), "{}", refused.output());
+    assert!(refused.stderr.contains(&project), "{}", refused.stderr);
+    let cleanup = parsed(&owned(&copy, owner, &["job-cleanup"]));
+    assert_eq!(cleanup["stopped"], json!([]), "{cleanup}");
+    let retained = &cleanup["retained"][0];
+    assert_eq!(retained["run_id"], json!(identifier), "{cleanup}");
+    let reason = retained["reason"].as_str().unwrap();
+    assert!(reason.contains(&project), "{cleanup}");
+    assert_eq!(status(&root, &identifier)["state"], "running");
+    emptied(&stopped(&root, owner, &identifier));
 }
 
 #[test]

@@ -6,7 +6,8 @@ use super::flag::Flag;
 use super::git_settings::Git;
 use super::hooks::Hooks;
 use super::key::Key;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -49,7 +50,21 @@ pub struct Config {
 pub struct Rust {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manifest: Option<String>,
+    #[serde(deserialize_with = "readable_flags")]
     pub rustflags: Vec<String>,
+}
+// DECISION: D182
+fn readable_flags<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    let flags = Vec::<String>::deserialize(deserializer)?;
+    let hidden = flags
+        .iter()
+        .find(|flag| flag.starts_with('@') || flag.contains('\u{1f}'));
+    match hidden {
+        Some(flag) => Err(D::Error::custom(format!(
+            "rustflags item {flag:?} hides other flags from the lint; list each flag as its own item"
+        ))),
+        None => Ok(flags),
+    }
 }
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -72,7 +87,7 @@ pub struct Removed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Paths {
     #[serde(default = "service")]
@@ -87,8 +102,24 @@ impl Paths {
     pub fn service_path(&self, path: &str) -> String {
         format!("{}/{path}", self.service)
     }
+    #[must_use]
+    pub fn recorded_in(&self, settings: &Value) -> Self {
+        let recorded = |name: &str| settings["paths"][name].as_str().map(str::to_owned);
+        let sources = settings["paths"]["sources"].as_array().map(|sources| {
+            let named = sources.iter().filter_map(Value::as_str);
+            named.map(str::to_owned).collect()
+        });
+        Self {
+            service: recorded("service").unwrap_or_else(service),
+            memory: recorded("memory").unwrap_or_else(|| self.memory.clone()),
+            runtime: recorded("runtime").unwrap_or_else(|| self.runtime.clone()),
+            sources: sources.unwrap_or_else(|| self.sources.clone()),
+            skills: self.skills.clone(),
+            lint: recorded("lint").unwrap_or_else(|| self.lint.clone()),
+        }
+    }
 }
-fn service() -> String {
+pub fn service() -> String {
     ".agentrig".into()
 }
 #[derive(Deserialize, Serialize)]

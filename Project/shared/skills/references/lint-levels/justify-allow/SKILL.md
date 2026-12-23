@@ -9,7 +9,8 @@ A broad `#[allow(...)]` or `#![allow(...)]` switches a compiler or Clippy lint
 off for its scope, and `#[expect(...)]` silences it the same way, adding only an
 error once the lint stops firing. A conditional `#[cfg_attr(cond, allow(...))]`,
 `#[cfg_attr(cond, expect(...))]` or `#[cfg_attr(cond, ignore)]` is the same
-suppression behind a configuration predicate, and a lint set to `"allow"` or
+suppression behind a configuration predicate, `#[cfg(not(clippy))]` hides the
+code from Clippy altogether, and a lint set to `"allow"` or
 `{ level = "allow" }` under `[lints.*]` or `[workspace.lints.*]` in Cargo.toml
 silences it for a whole package. An item starting with `-A`, `--allow`,
 `--cap-lints` or `--force-warn` in the `rustflags` list of the rig's
@@ -56,8 +57,8 @@ string, or by widening the rule.
 
 ## Clippy profile
 
-The rig's Clippy profile denies `clippy::allow_attributes` in the library,
-binaries and examples of the configured Cargo manifest; tests are outside the
+The rig's Clippy profile denies `clippy::allow_attributes` in the libraries,
+binaries and examples of the configured Cargo workspace; tests are outside the
 profile. Clippy reports every outer `#[allow(..)]`, not an inner
 `#![allow(..)]`, and the lint check reports each message as an error naming
 this skill. Remove the suppression and fix the finding, or write a required
@@ -69,10 +70,12 @@ keeps an `#[allow]`; do not weaken the profile merely to pass.
 The measurement flags every Rust `#[allow(...)]`, `#![allow(...)]`,
 `#[expect(...)]` or `#![expect(...)]` attribute, every `#[cfg_attr(...)]` whose
 direct argument after a comma is `allow`, `expect` or `ignore` (a conditional
-`ignore` reports under disabled-test), and every lint set to `"allow"` or
-`{ level = "allow" }` under a `[lints.*]` or `[workspace.lints.*]` table of a
-TOML manifest, and every item starting with `-A`, `--allow`, `--cap-lints` or
-`--force-warn` of a YAML `rustflags` sequence. An exception naming this rule on
+`ignore` reports under disabled-test), every `cfg` or `cfg_attr` attribute and
+`cfg!` or `cfg_select!` macro whose condition names `clippy`, every lint set to
+`"allow"` or `{ level = "allow" }` under a `[lints.*]` or `[workspace.lints.*]`
+table of a TOML manifest, and every item starting with `-A`, `--allow`,
+`--cap-lints` or `--force-warn`, or bundling `-A` behind short switches such as
+`-gA`, of a YAML `rustflags` sequence. An exception naming this rule on
 the line directly above the attribute, the key or the item lifts the finding.
 The flag list is read only when the rule selects `.agentrig/rust.yaml` and the
 `.yaml` extension. No other comment and no

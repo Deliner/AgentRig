@@ -114,6 +114,19 @@ fn recovery_does_not_trust_a_saved_pid() {
     assert!(signal(child, "KILL"));
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_run_is_tied_to_the_boot_session_that_clock_corrections_do_not_change() {
+    let (_temp, root) = configured("");
+    assert_eq!(invoke(&root, &["run", "fail"]).code, Some(23));
+    let session = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "kern.bootsessionuuid"])
+        .output()
+        .unwrap();
+    let session = String::from_utf8(session.stdout).unwrap();
+    assert_eq!(jobs(&root)[0]["supervisor"]["boot"], json!(session.trim()));
+}
+
 #[test]
 fn spawn_failure_is_recorded() {
     let missing = command("missing", &["/missing-worker-test-binary"]);

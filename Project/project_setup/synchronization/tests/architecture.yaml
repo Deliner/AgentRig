@@ -1,6 +1,6 @@
 purpose: Verify through the CLI which files sync writes and refuses to write
 files:
-  mod.rs: Test declared, removed and refused commands, restored rig recipes, refused drifted commits and unconfigured rig commands
+  mod.rs: Test declared, removed and refused commands, Git hooks registered in a clone, restored rig recipes, refused drifted commits and unconfigured rig commands
   rig_files.rs: Test which skills, mods and agent skill links sync brings and what of the project it leaves
-  registrations.rs: Test the agent hook registrations sync replaces or refuses and that a changed one waits for approval
+  registrations.rs: Test the agent hook registrations sync replaces or refuses, that a mod the user switched off stays off and that a changed one waits for approval
   settings.rs: Test the settings and version sync adds to the modules and the settings it refuses

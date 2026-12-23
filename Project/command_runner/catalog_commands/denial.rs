@@ -1,6 +1,7 @@
-// DECISION: D252
+// DECISION: D288
 // DECISION: D254
 use super::writes::{allowed, declared_writes};
+use crate::command_runner::jobs::Interruption;
 use crate::project_config::shell_areas::{Area, shell_areas};
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::{Access, Command, Route};
@@ -13,6 +14,14 @@ use std::path::{Path, PathBuf};
 pub(super) enum Requester {
     Agent,
     Rig,
+}
+impl Requester {
+    pub fn interruption(self) -> Interruption {
+        match self {
+            Self::Agent => Interruption::KeepsCode,
+            Self::Rig => Interruption::SetsCode,
+        }
+    }
 }
 
 pub(super) struct Run<'a> {
@@ -161,7 +170,7 @@ fn refused(context: &Context, specified: &Specified<'_>, covered: Covered<'_>) -
     )?;
     Ok(Routed { prefix, skill })
 }
-// DECISION: D252
+// DECISION: D288
 fn closed(context: &Context, specified: &Specified<'_>) -> Result<Vec<PathBuf>> {
     let Specified { run, command } = specified;
     let chosen_by_the_caller = command.argv.is_empty();
@@ -190,7 +199,7 @@ fn closed(context: &Context, specified: &Specified<'_>) -> Result<Vec<PathBuf>> 
         })
         .collect()
 }
-// DECISION: D252
+// DECISION: D288
 fn present(context: &Context, missing: Missing<'_>) -> Result<PathBuf> {
     let path = context.root.join(missing.path);
     let exists = fs::try_exists(&path)?;
@@ -201,6 +210,7 @@ fn present(context: &Context, missing: Missing<'_>) -> Result<PathBuf> {
         Kind::Directory => {
             fs::create_dir_all(&path).with_context(|| format!("{} is not run", missing.name))?
         }
+        Kind::OptionalFile => {}
         Kind::File => bail!("{} is not run: {}", missing.name, missing.refusal),
     }
     Ok(path)

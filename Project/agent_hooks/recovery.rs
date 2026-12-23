@@ -2,9 +2,10 @@ use super::input::{paths, target, text};
 use super::responses::{context, deny};
 use super::shell_guard;
 use super::tools::{self, Tool};
-use crate::project_config::settings_load;
+use crate::project_config::runtime_records::mode_in;
+use crate::project_config::settings_load::{self, GuardedPaths};
 use crate::shared::diagnostics;
-use crate::shared::project_model::{self, Agent, HookEvent, Mode};
+use crate::shared::project_model::{Agent, HookEvent, Mode, fixed_values};
 use anyhow::Result;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -64,33 +65,37 @@ struct Rights {
     unread: Option<anyhow::Error>,
 }
 
+struct Closed {
+    paths: Vec<PathBuf>,
+    unread: Option<anyhow::Error>,
+}
+
 fn rights(root: &Path, sources: &[PathBuf]) -> Rights {
-    let (kept, unread) = match closed_in_mode(root) {
-        Ok(kept) => (kept, None),
-        Err(error) => (closed_in_slave(), Some(error)),
-    };
+    let kept = closed_in_mode(root).unwrap_or_else(|error| Closed {
+        paths: fixed_values().into_iter().map(PathBuf::from).collect(),
+        unread: Some(error),
+    });
     let sources = sources.iter().cloned();
     let (closed, editable) =
-        sources.partition(|source| kept.iter().any(|path| source.starts_with(path)));
+        sources.partition(|source| kept.paths.iter().any(|path| source.starts_with(path)));
     Rights {
         closed,
         editable,
-        unread,
-    }
-}
-
-fn closed_in_mode(root: &Path) -> Result<Vec<PathBuf>> {
-    let settings = settings_load::path_settings(root)?;
-    match crate::project_config::runtime_records::mode_in(root, &settings.runtime)? {
-        Mode::Master => settings_load::kept_paths(root, &settings),
-        Mode::Slave => Ok(closed_in_slave()),
+        unread: kept.unread,
     }
 }
 
 // DECISION: D213
-fn closed_in_slave() -> Vec<PathBuf> {
-    let protected = project_model::protected_configuration();
-    protected.into_iter().map(PathBuf::from).collect()
+fn closed_in_mode(root: &Path) -> Result<Closed> {
+    let guarded = GuardedPaths::read(root)?;
+    let (mode, unread) = match mode_in(root, guarded.runtime()) {
+        Ok(mode) => (mode, None),
+        Err(error) => (Mode::Slave, Some(error)),
+    };
+    Ok(Closed {
+        paths: guarded.closed(root, mode)?,
+        unread,
+    })
 }
 
 fn listed(paths: &[PathBuf]) -> String {

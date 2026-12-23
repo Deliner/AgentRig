@@ -12,7 +12,7 @@ pub struct Observation {
     pub operation: Option<Operation>,
 }
 
-// DECISION: D154
+// DECISION: D284
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Operation {
@@ -23,7 +23,8 @@ pub enum Operation {
 impl Repository<'_> {
     pub fn observe(&self) -> Result<Observation> {
         let branch = String::from_utf8(git::run(self.root, &["branch", "--show-current"])?)?;
-        let status = String::from_utf8(git::run(self.root, &["status", "--short"])?)?;
+        let listing = ["status", "--short", "--untracked-files=normal"];
+        let status = String::from_utf8(git::run(self.root, &listing)?)?;
         let merge = self.git_operation("MERGE_HEAD")?;
         let rebase = self.git_operation("rebase-merge")? || self.git_operation("rebase-apply")?;
         let operation = match (rebase, merge) {

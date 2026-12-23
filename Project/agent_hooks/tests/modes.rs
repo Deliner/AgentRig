@@ -1,6 +1,6 @@
 // DECISION: D246
 use super::{edit, pre_tool, project, respond, shell};
-use crate::shared::testing::tests::invoke;
+use crate::shared::testing::tests::{commit_identity, git, invoke};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -49,6 +49,7 @@ fn in_master_agents_change_protected_files_except_the_mode_and_standards_files()
         ".agentrig/hooks/pre-commit",
         ".agentrig/hooks.yaml",
         ".claude/settings.json",
+        ".claude/settings.local.json",
         ".codex/hooks.json",
         ".codex/config.toml",
         ".agentrig/just/mode.just",
@@ -88,6 +89,11 @@ fn an_invalid_configuration_keeps_the_edit_rights_of_the_mode() {
     assert_ne!(aimed, settings);
     fs::write(&project, aimed).unwrap();
     assert!(edit(&root, "CLAUDE.md").contains("ask the user"));
+    let unlocated = fs::read_to_string(&project).unwrap();
+    let unlocated = unlocated.replace("  memory: Ledger\n", "");
+    assert!(!unlocated.contains("memory:"), "{unlocated}");
+    fs::write(&project, unlocated).unwrap();
+    assert!(edit(&root, "CLAUDE.md").contains("ask the user"));
     fs::write(&project, settings).unwrap();
     fs::write(root.join(MODE), "{").unwrap();
     let unknown = edit(&root, ".agentrig/checks.yaml");
@@ -99,12 +105,57 @@ fn an_invalid_configuration_keeps_the_edit_rights_of_the_mode() {
     }
 }
 
+// DECISION: D276
+#[test]
+fn an_uncommitted_move_of_the_memory_or_the_records_leaves_the_former_files_closed() {
+    let (_temp, root) = project();
+    commit_identity(&root);
+    git(&root, &["add", "."]);
+    let unhooked = ["-c", "core.hooksPath=/dev/null"];
+    let commit = ["commit", "-qm", "installed"];
+    git(&root, &[&unhooked[..], &commit].concat());
+    switched(&root, "master");
+    let path = root.join(".agentrig/project.yaml");
+    let settings = fs::read_to_string(&path).unwrap();
+    let moved = settings
+        .replace("memory: Ledger", "memory: Moved")
+        .replace("runtime: .cache/runtime", "runtime: .cache/moved");
+    assert!(moved.contains("Moved") && moved.contains(".cache/moved"));
+    for invalid in ["", "unknown: true\n"] {
+        fs::write(&path, format!("{moved}{invalid}")).unwrap();
+        for path in [
+            "Ledger/NorthStar.md",
+            "Moved/NorthStar.md",
+            MODE,
+            ".cache/moved/records/mode",
+        ] {
+            assert_ne!(edit(&root, path), "", "{invalid}{path}");
+        }
+        let open = edit(&root, ".agentrig/commands.yaml");
+        assert!(!open.contains(REFUSAL), "{invalid}{open}");
+    }
+}
+
 #[test]
 fn an_unreadable_mode_refuses_changes_of_files() {
     let (_temp, root) = project();
     fs::write(root.join(MODE), "{").unwrap();
     let refused = edit(&root, "README.md");
     assert!(refused.contains("could not read the mode"), "{refused}");
+}
+
+#[test]
+fn the_session_start_of_a_clone_without_the_git_hooks_says_that_commits_skip_the_gate() {
+    let (_temp, root) = project();
+    let start = json!({"hook_event_name": "SessionStart", "source": "startup"});
+    let skipping = "a commit skips the gate";
+    let registered = in_session(&root, start.clone());
+    assert!(!registered.contains(skipping), "{registered}");
+    git(&root, &["config", "--unset", "core.hooksPath"]);
+    let cloned = in_session(&root, start);
+    for expected in [skipping, "`just sync`"] {
+        assert!(cloned.contains(expected), "{expected}: {cloned}");
+    }
 }
 
 #[test]

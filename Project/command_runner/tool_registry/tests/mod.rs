@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{configure, edit_yaml, git, initialized, invoke};
+use crate::shared::testing::tests::{configure, edit_yaml, git, initialized, invoke, write};
 use serde_yaml_ng::{Mapping, Value};
 use std::{
     fs,
@@ -231,6 +231,23 @@ fn tools_check_reports_structure_before_merge() {
     let staged = invoke(&root, &["check", "--staged", "--only", "tools"]);
     let skipped = staged.stdout.contains("SKIP [tools]: checked before merge");
     assert!(skipped, "{}", staged.output());
+}
+
+#[test]
+fn tools_check_refuses_a_command_on_a_file_that_git_ignores() {
+    let (_temp, root) = consumer();
+    commit(&root);
+    let check = || invoke(&root, &["check", "--only", "tools"]);
+    let kept = check();
+    assert_eq!(kept.code, Some(0), "{}", kept.output());
+    write(&root, "tools/.gitignore", "local.py\n");
+    write(&root, "tools/local.py", "print()\n");
+    let local = "local:\n  purpose: Run a local file\n  argv: [python3, ./tools/local.py]\n";
+    configure(&root, "commands", local);
+    let ignored = check();
+    assert_eq!(ignored.code, Some(1), "{}", ignored.output());
+    let finding = "commands.local: ./tools/local.py does not exist or Git ignores it";
+    assert!(ignored.stdout.contains(finding), "{}", ignored.stdout);
 }
 
 #[test]

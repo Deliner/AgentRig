@@ -1,12 +1,15 @@
-use super::template::{CACHE, SOURCE};
+use super::project_files;
+use super::template::{SOURCE, Scaffold};
 use crate::project_memory::{CARD_DIRECTORIES, GLOSSARY, NORTH_STAR, STORED_MATERIALS};
-use crate::shared::project_model::{Config, Paths};
+use crate::shared::paths::IncludeEntries;
+use crate::shared::project_model::Paths;
 use crate::structural_lint::architecture::CargoLayout;
 use crate::structural_lint::rule_identities::{Kind, RUST_SEED, Structure};
 use crate::structural_lint::rule_set::capabilities::{RULE_KINDS, example_rule};
+use crate::structural_lint::targeting::inventory::Inventory;
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, path::PathBuf};
 
 // DECISION: D189
 const FILE_EXTENSIONS: [&str; 15] = [
@@ -15,22 +18,21 @@ const FILE_EXTENSIONS: [&str; 15] = [
 ];
 const MEMORY_REGISTRIES: [&str; 2] = ["Decisions", "Invariants"];
 
-pub fn template(settings: &Config, rust: &CargoLayout, language: &str) -> Result<String> {
-    let paths = &settings.paths;
+pub fn template(scaffold: &Scaffold, language: &str, installed: Vec<PathBuf>) -> Result<String> {
+    let paths = &scaffold.config.paths;
+    let exclude = project_files::unread(&paths.skills);
+    let inventory = project_files::installed(&scaffold.existing, installed, &exclude)?;
     let mut rules: Vec<Value> = RULE_KINDS
         .iter()
         .filter(|kind| cataloged(**kind))
         .map(|kind| example(*kind, paths))
         .collect();
-    rules.push(architecture(&paths.skills, rust));
+    rules.push(architecture(&paths.skills, &scaffold.rust));
     rules.push(program_language(paths, language));
     rules.extend(markdown(paths));
-    let skipped = [".git", CACHE, "**/__pycache__", "**/.venv", "**/target"];
-    let exclude: Vec<String> = skipped
-        .into_iter()
-        .chain([paths.skills.as_str()])
-        .flat_map(|path| [path.to_owned(), format!("{path}/**")])
-        .collect();
+    for rule in &mut rules {
+        mark_empty(rule, &inventory)?;
+    }
     let config = json!({
         "version": 1,
         "config_skill": format!("{}/repair/SKILL.md", paths.skills),
@@ -38,6 +40,26 @@ pub fn template(settings: &Config, rust: &CargoLayout, language: &str) -> Result
         "rules": rules,
     });
     crate::shared::strict_yaml::encode(&config)
+}
+
+fn mark_empty(rule: &mut Value, inventory: &Inventory) -> Result<()> {
+    let include: Vec<String> = serde_json::from_value(rule["include"].clone())?;
+    let entries = IncludeEntries {
+        include: &include,
+        empty: &[],
+    };
+    let file_rule = rule["target"] == "file";
+    let idle = if file_rule {
+        entries.selecting_nothing(&inventory.files)?
+    } else {
+        let directories: Vec<&PathBuf> = inventory.directories.keys().collect();
+        entries.selecting_nothing(&directories)?
+    };
+    let waiting = !idle.is_empty();
+    if waiting {
+        rule["empty"] = json!(idle);
+    }
+    Ok(())
 }
 
 fn tree() -> Value {

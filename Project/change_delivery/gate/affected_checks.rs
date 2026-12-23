@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-// DECISION: D154
+// DECISION: D284
 pub enum Scope<T> {
     Full,
     Only(Vec<T>),
@@ -20,10 +20,13 @@ pub fn changes(root: &Path, source: Source<'_>) -> Result<Scope<PathBuf>> {
     let changes = match source {
         Source::Worktree | Source::Revision(_) => return Ok(Scope::Full),
         Source::Index => repository(root)?.staged_changes()?,
-        Source::Branch { base } => repository(root)?.changed_paths(Revisions {
-            from: base,
-            to: "HEAD",
-        })?,
+        Source::Branch { base } => {
+            let repository = repository(root)?;
+            repository.changed_paths(Revisions {
+                from: &repository.tip(base)?,
+                to: "HEAD",
+            })?
+        }
     };
     Ok(Scope::Only(
         changes.into_iter().map(PathBuf::from).collect(),

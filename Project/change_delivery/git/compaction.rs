@@ -12,7 +12,7 @@ const INSTRUCTION: &str = concat!(
     include_str!("../../shared/mods/self-compact/summary-rule.txt")
 );
 
-pub(super) fn location(context: &Context) -> Result<PathBuf> {
+fn location(context: &Context) -> Result<PathBuf> {
     Ok(crate::project_config::runtime_records::records(context)?.join(RECORD))
 }
 

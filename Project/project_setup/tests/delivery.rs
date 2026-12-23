@@ -274,7 +274,7 @@ fn repair_skill_prints_under_a_broken_configuration(root: &Path) {
     fs::write(&config, valid).unwrap();
 }
 
-// DECISION: D233
+// DECISION: D287
 fn generated(root: &Path) -> Vec<String> {
     let listing = [
         "ls-files",

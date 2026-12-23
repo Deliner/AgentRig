@@ -1,5 +1,6 @@
 use super::evidence;
 use crate::shared::testing::tests::{REPAIR, Run, git, project, run, runtime, write};
+use serde_json::Value;
 use std::{
     fs::{self, File},
     os::unix::fs::symlink,
@@ -29,6 +30,7 @@ fn cargo_project() -> (TempDir, PathBuf) {
     let root = temp.path().canonicalize().unwrap();
     let check = |id| format!("- id: {id}\n  kind: command\n  command: {id}\n  skill: {REPAIR}\n");
     project(&root, COMMANDS, &["edit", "value"].map(check).concat());
+    write(&root, ".gitignore", "Cargo.lock\n");
     write(&root, "crate/Cargo.toml", MANIFEST);
     write(&root, MAIN, &program(0));
     git(&root, &["init", "-q"]);
@@ -161,6 +163,48 @@ fn a_build_is_reused_until_staged_attributes_convert_an_unchanged_file() {
     rebuilt(&staged_check(&root, temporary.path()), 0);
     reused(&staged_check(&root, temporary.path()));
     stage(&root, "crate/.gitattributes", "*.txt text eol=crlf\n");
+    rebuilt(&staged_check(&root, temporary.path()), 3);
+}
+
+fn hour_ahead(value: &mut Value) {
+    const TIME: &str = "secs_since_epoch";
+    for (key, inner) in value.as_object_mut().into_iter().flatten() {
+        let time = (key == TIME).then(|| inner.as_u64()).flatten();
+        match time {
+            Some(seconds) => *inner = Value::from(seconds + 3600),
+            None => hour_ahead(inner),
+        }
+    }
+}
+
+fn touch_hour_ahead(directory: &Path) {
+    for entry in fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        let nested = path.is_dir();
+        if nested {
+            touch_hour_ahead(&path);
+        } else {
+            let file = File::options().append(true).open(&path).unwrap();
+            let written = file.metadata().unwrap().modified().unwrap();
+            file.set_modified(written + Duration::from_secs(3600))
+                .unwrap();
+        }
+    }
+}
+
+// DECISION: D160
+#[test]
+fn a_change_staged_after_the_clock_was_set_back_is_built() {
+    let (_temp, root) = cargo_project();
+    let temporary = tempfile::tempdir().unwrap();
+    rebuilt(&staged_check(&root, temporary.path()), 0);
+    let staged = root.join(".runtime/staged");
+    let record = staged.join("stamps.json");
+    let mut times: Value = serde_json::from_str(&fs::read_to_string(&record).unwrap()).unwrap();
+    hour_ahead(&mut times);
+    fs::write(&record, times.to_string()).unwrap();
+    touch_hour_ahead(&staged.join("target"));
+    stage(&root, MAIN, &program(3));
     rebuilt(&staged_check(&root, temporary.path()), 3);
 }
 

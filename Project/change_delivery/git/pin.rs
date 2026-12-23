@@ -1,4 +1,5 @@
 // DECISION: D218
+use super::approved_changes::requested_weakening;
 use crate::command_runner::catalog_commands;
 use crate::shared::atomic_files::Overlay;
 use crate::shared::console;
@@ -16,27 +17,36 @@ pub(super) fn propose(context: &Context, reference: &str) -> Result<i32> {
     let repository = Repository::require(&context.root, "propose-pin")?;
     let revision = repository.resolve(reference)?;
     let pinned = descending(&repository, pin, &revision)?;
-    let mirror = super::proposal::mirror(context)?;
-    let overlay = Overlay {
-        mirror: &mirror,
-        root: &context.root,
-    };
+    let overlay = super::proposal::overlay(context)?;
     overlay.propose(pin, format!("{revision}\n").as_bytes())?;
     let revisions = Revisions {
         from: &pinned,
         to: &revision,
     };
     let listed = listed(&sources(context, &repository, revisions)?);
+    let weakened = weakened(&requested_weakening(context, &repository, &overlay)?);
     console::stdout(format!(
-        "Prepared the pin {revision}.\nSource files changed since the pinned {pinned}:\n  {listed}\nAsk the user to type `! just approve` in Claude Code or to run `just approve` in a terminal: it installs {revision} and only then pins it."
+        "Prepared the pin {revision}.\nSource files changed since the pinned {pinned}:\n  {listed}\n{weakened}Ask the user to type `! just approve` in Claude Code or to run `just approve` in a terminal: it installs {revision} and only then pins it."
     ));
     Ok(0)
+}
+
+fn weakened(weakening: &[String]) -> String {
+    let nothing = weakening.is_empty();
+    if nothing {
+        String::new()
+    } else {
+        format!(
+            "The same approval would accept these weakened settings, name each one to the user:\n  {}\n",
+            weakening.join("\n  ")
+        )
+    }
 }
 
 pub(super) fn install(
     context: &Context,
     repository: &Repository<'_>,
-    overlay: &Overlay<'_>,
+    overlay: &Overlay,
 ) -> Result<()> {
     let pin = context.protection.pin();
     let installer = context.config.git.install.as_deref();

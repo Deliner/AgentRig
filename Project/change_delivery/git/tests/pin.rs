@@ -1,6 +1,8 @@
 // DECISION: D218
+use super::modes::rule;
 use super::{PROBE_CHECK, commit, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, git, invoke, run, runtime, synchronize};
+use crate::shared::testing::tests::{configure, edit_yaml, git, invoke, run, runtime, synchronize};
+use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -170,6 +172,24 @@ fn in_master_propose_pin_refuses_another_revision_a_dirty_tree_and_a_failed_gate
         blocked.stderr
     );
     assert_eq!(read(&root, PIN).trim(), first);
+}
+
+// DECISION: D261
+#[test]
+fn propose_pin_names_the_settings_a_waiting_proposal_weakens() {
+    let (_temp, root) = installed();
+    pinned(&root, "pin: stable.txt\n");
+    start(&root, "pin");
+    let lint = root.join(".cache/runtime/proposal/.agentrig/lint.yaml");
+    fs::create_dir_all(lint.parent().unwrap()).unwrap();
+    fs::copy(root.join(".agentrig/lint.yaml"), &lint).unwrap();
+    edit_yaml(&lint, |lint: &mut Value| {
+        rule(lint, "file-size")["error"] = json!(100_000);
+    });
+    let proposed = invoke(&root, &["propose-pin", "HEAD"]);
+    assert_eq!(proposed.code, Some(0), "{}", proposed.output());
+    let named = ".agentrig/lint.yaml: rules.file-size.error";
+    assert!(proposed.stdout.contains(named), "{}", proposed.stdout);
 }
 
 // DECISION: D246

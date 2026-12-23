@@ -17,6 +17,7 @@ pub fn sync(context: &Context) -> Result<i32> {
     stale.extend(bundle::outdated_registrations(context)?);
     stale.extend(bundle::outdated_settings(context)?);
     let links = installed_files::missing_links(context)?;
+    register_hooks(context)?;
     let current = stale.is_empty() && links.is_empty();
     if current {
         console::stdout("the generated files match the configuration");
@@ -24,6 +25,19 @@ pub fn sync(context: &Context) -> Result<i32> {
     update(context, stale)?;
     installed_files::restore(context, links)?;
     Ok(0)
+}
+fn register_hooks(context: &Context) -> Result<()> {
+    let Some(repository) = Repository::discover(&context.root)? else {
+        return Ok(());
+    };
+    let directory = context.config.paths.service_path("hooks");
+    let registered = repository.hooks_registered(&directory)?;
+    if registered {
+        return Ok(());
+    }
+    bundle::register_git_hooks(&repository, &directory)?;
+    console::stdout(format!("registered the Git hooks of {directory}"));
+    Ok(())
 }
 pub fn renewal(context: &Context) -> Result<fn(&Context) -> Result<()>> {
     let followed = stale(context, justfiles(context)?)?.is_empty();

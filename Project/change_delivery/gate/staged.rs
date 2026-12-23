@@ -14,8 +14,11 @@ use std::{
 };
 use tempfile::TempDir;
 
+const BUILDS: &str = "target";
+
 #[derive(Default, Deserialize, Serialize)]
 struct Stamps {
+    latest: Option<fs::Modified>,
     conditions: Conditions,
     files: BTreeMap<String, Stamp>,
 }
@@ -52,8 +55,12 @@ pub(super) struct Staged {
 
 impl Staged {
     pub(super) fn record(self) -> Result<()> {
-        fs::write(&self.manifest, serde_json::to_vec(&self.stamps)?)?;
-        Ok(())
+        let latest = Some(fs::Modified::now());
+        let ended = Stamps {
+            latest,
+            ..self.stamps
+        };
+        save(&self.manifest, &ended)
     }
 }
 
@@ -70,12 +77,24 @@ pub(super) fn export(root: &Path) -> Result<Export> {
     Ok(Export { directory, entries })
 }
 
+fn builds(runtime: &Path) -> PathBuf {
+    runtime.join("staged")
+}
+
+fn stamps_file(directory: &Path) -> PathBuf {
+    directory.join("stamps.json")
+}
+
+pub fn lock_file(runtime: &Path) -> PathBuf {
+    builds(runtime).join("lock")
+}
+
 pub(super) fn reuse(export: Export, context: &mut Context) -> Result<Staged> {
-    let directory = context.runtime.join("staged");
+    let directory = builds(&context.runtime);
     fs::create_dir_all(&directory)?;
-    let lock = fs::lock(directory.join("lock"))?;
-    let manifest = directory.join("stamps.json");
-    let previous = taken(&manifest)?;
+    let lock = fs::lock(lock_file(&context.runtime))?;
+    let started = fs::Modified::now();
+    let previous = taken(&directory, started)?;
     let tree = placed(&previous.conditions.tree, export.directory)?;
     let runtime = context.runtime.clone();
     let caller = context.caller.clone();
@@ -94,13 +113,17 @@ pub(super) fn reuse(export: Export, context: &mut Context) -> Result<Staged> {
     } else {
         BTreeMap::new()
     };
-    let files = stamped(export.entries, &context.root, &earlier)?;
-    let stamps = Stamps { conditions, files };
-    context.cargo_target = Some(directory.join("target"));
+    let files = stamped(export.entries, &context.root, &earlier, started)?;
+    let stamps = Stamps {
+        latest: Some(started),
+        conditions,
+        files,
+    };
+    context.cargo_target = Some(directory.join(BUILDS));
     Ok(Staged {
         _tree: tree,
         _lock: lock,
-        manifest,
+        manifest: stamps_file(&directory),
         stamps,
     })
 }
@@ -120,8 +143,8 @@ fn stamped(
     entries: BTreeMap<String, Entry>,
     tree: &Path,
     earlier: &BTreeMap<String, Stamp>,
+    now: fs::Modified,
 ) -> Result<BTreeMap<String, Stamp>> {
-    let now = fs::Modified::now();
     let mut files = BTreeMap::new();
     for (path, entry) in entries {
         let stamped = match entry.kind {
@@ -141,12 +164,36 @@ fn stamped(
     Ok(files)
 }
 
-fn taken(manifest: &Path) -> Result<Stamps> {
-    let Some(bytes) = fs::present(fs::read(manifest))? else {
-        return Ok(Stamps::default());
+fn taken(directory: &Path, started: fs::Modified) -> Result<Stamps> {
+    let manifest = &stamps_file(directory);
+    let bytes = fs::present(fs::read(manifest))?.unwrap_or_default();
+    let previous: Stamps = serde_json::from_slice(&bytes).unwrap_or_default();
+    let builds_are_older = previous.latest.is_some_and(|latest| latest < started);
+    let usable = if builds_are_older {
+        previous
+    } else {
+        discard_builds(directory)?;
+        Stamps::default()
     };
-    fs::remove_file(manifest)?;
-    Ok(serde_json::from_slice(&bytes).unwrap_or_default())
+    let unfinished = Stamps {
+        latest: Some(started),
+        ..Stamps::default()
+    };
+    save(manifest, &unfinished)?;
+    Ok(usable)
+}
+
+fn save(manifest: &Path, stamps: &Stamps) -> Result<()> {
+    fs::write(manifest, serde_json::to_vec(stamps)?)?;
+    Ok(())
+}
+
+fn discard_builds(directory: &Path) -> Result<()> {
+    let discarded = tempfile::tempdir_in(directory)?;
+    let from = &directory.join(BUILDS);
+    let to = &discarded.path().join(BUILDS);
+    fs::present(fs::rename(fs::Move { from, to }))?;
+    Ok(())
 }
 
 fn placed(recorded: &Path, export: TempDir) -> Result<TempDir> {

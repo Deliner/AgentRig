@@ -30,3 +30,8 @@ pub struct Entry {
     pub kind: FileKind,
     pub object: String,
 }
+
+pub struct Replaced {
+    pub before: Option<Entry>,
+    pub after: Option<Entry>,
+}

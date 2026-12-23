@@ -1,7 +1,8 @@
 pub(crate) mod actionable_findings;
 pub(crate) mod architecture;
 pub mod clippy;
-mod languages;
+pub(crate) mod clippy_settings;
+pub(crate) mod languages;
 pub(crate) mod lint_files;
 pub mod reporting;
 pub mod rule_evaluation;

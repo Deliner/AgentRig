@@ -4,11 +4,11 @@ files:
   catalog.rs: The two catalogs, their numbers, index tables with the next number, earlier indexes and exception lists
   consistency.rs: Check the current records, indexes, marks, exceptions and invariant tests together
   exceptions.rs: Match the lint exceptions in files with the exception lists of their decisions
-  history.rs: Keep numbers growing and committed choices and rules unwritten over, and name the cards parent revisions list
+  history.rs: Keep numbers growing and those the base issued out of reach, committed choices and rules unwritten over, and name the cards parent revisions list
   lookup.rs: Show a record with the records it stands on and those standing on it
   marks.rs: Require that every mark names a recorded entry and every decision has a mark in code
   mentions.rs: Find the numbers files mention and refuse a cancelled one outside cards and test data
   oracles.rs: Bind invariant markers to configured executable test discovery
-  record.rs: Check the sections, area, motive and links of a decision record
-  revision_memory.rs: Read a committed memory file, list the entries of a committed memory directory and locate the memory directory configured at a revision
-  source.rs: Inspect supported source syntax for decision and invariant markers
+  record.rs: Check the heading of a record and the sections, area, motive, links and exception list of a decision record
+  revision_memory.rs: Read a committed memory file, list the entries of a committed memory directory and locate the memory directory configured at a revision under the name its tree holds
+  source.rs: Inspect supported source syntax for decision and invariant markers and test attributes

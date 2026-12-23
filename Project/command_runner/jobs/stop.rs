@@ -2,14 +2,21 @@ use super::job::owner;
 use super::pid_reuse_guard::Identity;
 use super::{group, storage};
 use crate::shared::fs_with_context::{self as fs, OpenOptions};
+use crate::shared::project_model::Context;
 use anyhow::{Result, ensure};
 use std::{
     path::Path,
     time::{Duration, Instant},
 };
 
-pub fn run(runtime: &Path, id: &str) -> Result<()> {
+pub fn run(context: &Context, id: &str) -> Result<()> {
+    let runtime = &context.runtime;
     let record = storage::load(runtime, id)?;
+    ensure!(
+        record.project == context.root,
+        "run belongs to the project in {}; stop it there",
+        record.project.display()
+    );
     ensure!(
         owner().as_ref() == Some(&record.owner),
         "run belongs to another owner; set WORKER_OWNER to its recorded owner explicitly"
@@ -22,7 +29,7 @@ pub fn run(runtime: &Path, id: &str) -> Result<()> {
         request(runtime, id)?;
         let adopted = storage::load(runtime, id)?.group.is_some();
         if adopted {
-            return run(runtime, id);
+            return run(context, id);
         }
         return Ok(());
     };
@@ -31,6 +38,9 @@ pub fn run(runtime: &Path, id: &str) -> Result<()> {
         return Ok(());
     }
     request(runtime, id)?;
+    terminate(leader)
+}
+fn terminate(leader: &Identity) -> Result<()> {
     group::signal(leader, group::Stop::Graceful)?;
     let stopped = wait(leader);
     if stopped {

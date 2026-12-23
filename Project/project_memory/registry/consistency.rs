@@ -15,6 +15,9 @@ pub fn check(context: &Context, searched: &Searched<'_>) -> Result<()> {
     let files = searched.files;
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let numbers = Numbers::read(&memory)?;
+    for catalog in Catalog::ALL {
+        own(&memory, &catalog.index())?;
+    }
     let decisions = catalog::index(&memory, Catalog::Decisions)?.rows;
     for row in &decisions {
         let path = detail(context, &memory, row, Catalog::Decisions)?;
@@ -37,7 +40,17 @@ fn detail(context: &Context, memory: &Path, row: &Row, catalog: Catalog) -> Resu
         "{}: detail path does not match ID",
         row.id
     );
-    target(context, memory, &row.detail)
+    target(context, memory, &row.detail)?;
+    own(memory, &row.detail)
+}
+
+fn own(memory: &Path, name: &str) -> Result<PathBuf> {
+    let path = memory.join(name);
+    ensure!(
+        fs::resolve(&path)? == path,
+        "{name}: a registry file is stored in the memory directory under exactly this name, not reached through a symbolic link"
+    );
+    Ok(path)
 }
 
 fn reject_unindexed(memory: &Path, catalog: Catalog, rows: &[Row]) -> Result<()> {
@@ -71,7 +84,8 @@ fn invariants(context: &Context, memory: &Path, files: &[PathBuf]) -> Result<()>
     let rows = catalog::index(memory, Catalog::Invariants)?.rows;
     for row in &rows {
         let path = detail(context, memory, row, Catalog::Invariants)?;
-        sections(&path, &["Predicate", "Oracle", record::WHY])?;
+        let source = sections(&path, &["Predicate", "Oracle", record::WHY])?;
+        record::headed(&source, row, Catalog::Invariants)?;
     }
     reject_unindexed(memory, Catalog::Invariants, &rows)?;
     let mut sources = Sources::default();
@@ -90,13 +104,15 @@ fn invariants(context: &Context, memory: &Path, files: &[PathBuf]) -> Result<()>
         };
         ensure!(
             oracles::marked(context, id, linked, &mut crates)?,
-            "{}: marked oracle function {} missing or ambiguous",
+            "{}: marked oracle function {} missing, ambiguous or, in Rust, without a test attribute",
             row.id,
             oracle.name
         );
         let function = &oracle.name;
         let invariant = Invariant { id, function };
-        discoveries.push(oracles::validate(context, invariant, &path)?);
+        let discovery = oracles::validate(context, invariant, &path)?;
+        oracles::unshared(context, &discovery, &mut crates, &mut sources)?;
+        discoveries.push(discovery);
     }
     oracles::discover(context, &discoveries)
 }

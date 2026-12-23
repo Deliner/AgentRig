@@ -1,9 +1,12 @@
-purpose: Compare the lint settings of the committed and staged revisions and decide whether the staged ones only tighten
+purpose: Compare lint, check, Rust, Clippy and project settings between two revisions and name every setting that weakens the lint
 files:
-  mod.rs: Declaration of the admission of staged lint settings
-  revisions.rs: Read the lint configuration and the project settings at both revisions and judge their whole fields
+  mod.rs: Declaration of the comparison of lint settings between revisions
+  revisions.rs: Read both revisions of the lint configuration, the checks, the Rust module, the Clippy settings and the project settings and judge their whole fields
   sides.rs: One setting at both revisions and the ways it may change, lowered, shrunk, grown or unchanged
-  rules.rs: Every committed rule is kept with thresholds, level, exclusions and enablement no weaker
+  rules.rs: Name every committed rule that is removed or whose thresholds, level, exclusions or enablement are weaker and every new one that declares external crates
+  checks.rs: Name every committed lint check that is removed, selects less or only warns
+  clippy_settings.rs: Name every Clippy setting whose threshold is weaker, whose prohibitions shrink or whose change is not known to tighten
+  marks.rs: Name the include entries newly marked as selecting nothing
   overrides.rs: Threshold overrides are lowered or removed only where the removal loosens nothing
   dependency_settings.rs: Disallowed paths keep their entries without wider allowances and the fan-out limit does not rise
 directories: {}

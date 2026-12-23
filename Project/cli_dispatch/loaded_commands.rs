@@ -12,7 +12,7 @@ pub(super) fn run_runner(context: &Context, command: Runner, args: &[String]) ->
     match command {
         Runner::JobStart => catalog_commands::background(context, args),
         Runner::JobRun => catalog_commands::background_run(context, args),
-        Runner::Jobs(job) => jobs::cli(&context.runtime, job, args),
+        Runner::Jobs(job) => jobs::cli(context, job, args),
     }
 }
 
@@ -56,8 +56,8 @@ pub(super) fn configured_command(
 fn ledger(context: &Context, args: &[String]) -> Result<i32> {
     let request = Request::parse(&context.config.key, forwarded(args))?;
     let outcome = project_memory::queue(context, &request)?;
-    console::stdout(outcome.report);
-    match outcome.ledger {
+    console::stdout(outcome.report());
+    match outcome.ledger() {
         Ledger::Changed => checked(context),
         Ledger::Unchanged => Ok(0),
     }

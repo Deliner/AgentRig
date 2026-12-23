@@ -7,8 +7,9 @@ mod repository;
 #[cfg(test)]
 mod tests;
 mod tree_entry;
-pub use git::{Revisions, Staging, branch_name, context_text as git_context};
+pub use exclusion::ensure_storable;
+pub use git::{PathHistory, Revisions, Staging, branch_name, context_text as git_context};
 pub use hooks::{Generation, generate};
 pub use observation::Observation;
 pub use repository::{Repository, initialize};
-pub use tree_entry::{Entry, FileKind, validate_entry_path};
+pub use tree_entry::{Entry, FileKind, Replaced, validate_entry_path};

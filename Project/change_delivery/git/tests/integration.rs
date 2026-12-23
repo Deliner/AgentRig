@@ -1,6 +1,6 @@
 use super::{MARK, STATE, approve_commands, commit, installed, merge, read, start};
 use crate::shared::testing::tests::{
-    RECORD, decide, describe_state, git, git_run, invoke, run, runtime,
+    RECORD, configure, decide, describe_state, git, git_run, invoke, run, runtime,
 };
 use std::{fs, path::Path};
 
@@ -14,6 +14,7 @@ fn diverged(root: &Path) -> String {
     commit(root, "product.txt", "product");
     git(root, &["switch", "-c", "task/product-side"]);
     commit(root, "side.txt", "side");
+    git(root, &["restore", "--staged", "--worktree", STATE]);
     git(root, &["switch", "task/product"]);
     commit(root, "main.txt", "main");
     git(root, &["restore", "--staged", "--worktree", STATE]);
@@ -44,8 +45,9 @@ fn divergent_rebase_preserves_merge_history() {
     merge(&root);
     assert_eq!(git(&root, &["branch", "--show-current"]), "trunk");
     let tip = git(&root, &["rev-parse", "task/product"]);
-    let rebased = git(&root, &["rev-list", "--parents", "-1", &tip]);
-    assert_eq!(rebased.split_whitespace().count(), 3, "{rebased}");
+    let rebased = format!("{base}..{tip}");
+    let merges = git(&root, &["rev-list", "--count", "--merges", &rebased]);
+    assert_eq!(merges, "1");
     let integrated = git(&root, &["rev-list", "--parents", "-1", "trunk"]);
     let parents: Vec<_> = integrated.split_whitespace().skip(1).collect();
     assert_eq!(parents, [base.as_str(), tip.as_str()]);
@@ -150,6 +152,13 @@ fn integration_rejects_mutated_gate_inputs() {
     assert_eq!(read(&root, "product.txt"), "changed\n");
 }
 
+fn restored(root: &Path, hook: &str, generated: &str) {
+    fs::write(root.join(hook), generated).unwrap();
+    let approved = invoke(root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    commit(root, hook, generated);
+}
+
 #[test]
 fn refused_switch_to_base_keeps_the_feature_tree() {
     let (_temp, root) = installed();
@@ -163,7 +172,7 @@ fn refused_switch_to_base_keeps_the_feature_tree() {
         &root,
         &[&unhooked[..], &["switch", "-c", "task/product"]].concat(),
     );
-    commit(&root, hook, &generated);
+    restored(&root, hook, &generated);
     let feature = git(&root, &["rev-parse", "HEAD"]);
     let refused = invoke(&root, &["feature-merge"]);
     assert_eq!(refused.code, Some(2), "{}", refused.output());
@@ -176,6 +185,140 @@ fn refused_switch_to_base_keeps_the_feature_tree() {
     assert_eq!(git(&root, &["rev-parse", "HEAD^"]), feature);
     assert_eq!(git(&root, &["status", "--porcelain"]), "");
     assert_eq!(read(&root, hook), generated);
+}
+
+#[test]
+fn a_switch_refused_for_a_local_edit_keeps_the_edit_and_the_base() {
+    let (_temp, root) = installed();
+    start(&root, "product");
+    commit(&root, "shared.txt", "product\n");
+    let base = git(&root, &["rev-parse", "trunk"]);
+    git(&root, &["update-index", "--assume-unchanged", "shared.txt"]);
+    fs::write(root.join("shared.txt"), "local edit\n").unwrap();
+    let refused = invoke(&root, &["feature-merge"]);
+    assert_eq!(refused.code, Some(2), "{}", refused.output());
+    let named = refused.stderr.contains("shared.txt");
+    assert!(named, "{}", refused.stderr);
+    assert_eq!(read(&root, "shared.txt"), "local edit\n");
+    assert_eq!(git(&root, &["branch", "--show-current"]), "task/product");
+    assert_eq!(git(&root, &["rev-parse", "trunk"]), base);
+}
+
+fn keep_untracked_key(root: &Path) {
+    fs::write(root.join("local/.gitignore"), "key\n").unwrap();
+    git(root, &["rm", "-q", "--cached", "local/key"]);
+    configure(root, "git", "keep: [local/]\n");
+    let approved = invoke(root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    commit(root, "work.txt", "work");
+    fs::write(root.join("local/key"), "own\n").unwrap();
+}
+
+#[test]
+fn a_kept_file_that_the_branch_stopped_tracking_is_not_overwritten() {
+    let (_temp, root) = installed();
+    fs::create_dir(root.join("local")).unwrap();
+    fs::write(root.join("local/key"), "tracked\n").unwrap();
+    git(&root, &["add", "local/key"]);
+    let unhooked = ["-c", "core.hooksPath=/dev/null"];
+    git(
+        &root,
+        &[&unhooked[..], &["commit", "-qm", "tracked"]].concat(),
+    );
+    start(&root, "untrack");
+    keep_untracked_key(&root);
+    let feature = git(&root, &["rev-parse", "HEAD"]);
+    let refused = invoke(&root, &["feature-merge"]);
+    assert_eq!(refused.code, Some(2), "{}", refused.output());
+    let named = refused
+        .stderr
+        .contains("tracks: local/key; move them aside");
+    assert!(named, "{}", refused.stderr);
+    assert_eq!(read(&root, "local/key"), "own\n");
+    assert_eq!(git(&root, &["rev-parse", "HEAD"]), feature);
+    fs::remove_file(root.join("local/key")).unwrap();
+    merge(&root);
+    assert_eq!(git(&root, &["ls-files", "local/key"]), "");
+}
+
+#[test]
+fn a_kept_file_that_only_the_branch_tracked_survives_a_merge_without_a_rebase() {
+    let (_temp, root) = installed();
+    start(&root, "untrack");
+    fs::create_dir(root.join("local")).unwrap();
+    commit(&root, "local/key", "tracked\n");
+    keep_untracked_key(&root);
+    merge(&root);
+    assert_eq!(read(&root, "local/key"), "own\n");
+}
+
+#[test]
+fn tags_named_like_the_branches_do_not_replace_them() {
+    let (_temp, root) = installed();
+    let initial = git(&root, &["rev-parse", "trunk"]);
+    start(&root, "product");
+    commit(&root, "product.txt", "product");
+    git(&root, &["switch", "trunk"]);
+    start(&root, "concurrent");
+    commit(&root, "concurrent.txt", "concurrent");
+    merge(&root);
+    let base = git(&root, &["rev-parse", "trunk"]);
+    git(&root, &["switch", "task/product"]);
+    git(&root, &["tag", "trunk", "HEAD"]);
+    git(&root, &["tag", "task/product", &initial]);
+    merge(&root);
+    let tip = git(&root, &["rev-parse", "refs/heads/task/product"]);
+    let parents = git(&root, &["log", "-1", "--format=%P", "refs/heads/trunk"]);
+    assert_eq!(parents, format!("{base} {tip}"));
+    assert_eq!(read(&root, "product.txt"), "product");
+}
+
+#[test]
+fn an_untracked_file_is_refused_by_name_even_when_git_hides_it() {
+    let (_temp, root) = installed();
+    start(&root, "product");
+    commit(&root, "product.txt", "product");
+    let base = git(&root, &["rev-parse", "trunk"]);
+    git(&root, &["config", "status.showUntrackedFiles", "no"]);
+    fs::create_dir(root.join("fresh")).unwrap();
+    fs::write(root.join("fresh/forgotten.txt"), "forgotten").unwrap();
+    let refused = invoke(&root, &["feature-merge"]);
+    assert_eq!(refused.code, Some(2), "{}", refused.output());
+    let named = refused.stderr.contains("fresh/forgotten.txt");
+    assert!(named, "{}", refused.stderr);
+    assert_eq!(git(&root, &["rev-parse", "trunk"]), base);
+}
+
+const LATE_COMMIT_HOOK: &str = r#"#!/bin/sh
+test "$1" = committed || exit 0
+branch=refs/heads/task/product
+tip=$(git rev-parse "$branch")
+test "$(git log -1 --format=%s "$tip")" != late || exit 0
+late=$(git commit-tree "$tip^{tree}" -p "$tip" -m late)
+git -c core.hooksPath=/dev/null update-ref "$branch" "$late"
+"#;
+
+#[test]
+fn a_commit_added_after_the_gate_stays_on_the_branch() {
+    let (_temp, root) = installed();
+    let hook = ".agentrig/hooks/reference-transaction";
+    let generated = read(&root, hook);
+    fs::write(root.join(hook), LATE_COMMIT_HOOK).unwrap();
+    let unhooked = ["-c", "core.hooksPath=/dev/null"];
+    let late = ["commit", "-qam", "base hook adds a commit to the feature"];
+    git(&root, &[&unhooked[..], &late].concat());
+    git(
+        &root,
+        &[&unhooked[..], &["switch", "-c", "task/product"]].concat(),
+    );
+    restored(&root, hook, &generated);
+    merge(&root);
+    let subject = git(&root, &["log", "-1", "--format=%s", "task/product"]);
+    assert_eq!(subject, "late");
+    let checked = git(&root, &["rev-parse", "task/product~1"]);
+    assert_eq!(git(&root, &["rev-parse", "trunk^2"]), checked);
+    let merged = git(&root, &["log", "-1", "--format=%s", "trunk"]);
+    assert_eq!(merged, "Merge branch 'task/product'");
 }
 
 #[test]

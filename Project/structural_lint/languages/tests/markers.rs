@@ -108,6 +108,62 @@ fn skipped() {}
     assert_eq!(disabled_findings("source.rs", source), [14, 17]);
 }
 
+// DECISION: D098
+#[test]
+fn rust_flags_conditions_that_hide_code_from_clippy() {
+    let source = "#[cfg(not(clippy))]
+fn hidden() {}
+#[cfg(all(unix, not(clippy)))]
+fn nested() {}
+#[cfg_attr(clippy, path = \"stub.rs\")]
+mod replaced;
+fn branches() -> bool {
+    cfg!(not(clippy))
+}
+std::cfg_select! {
+    not(clippy) => { fn chosen() {} }
+    _ => {}
+}
+macro_rules! hiding {
+    () => {
+        #[cfg(not(clippy))]
+        fn expanded() {}
+    };
+}
+fn passed() {
+    println!(\"{}\", cfg!(clippy));
+}
+#[cfg_attr(clippy, allow(dead_code))]
+fn once() {}
+macro_rules! repeated {
+    ($($name:ident)*) => {
+        $(let $name = cfg!(clippy);)*
+        std::cfg_select! { clippy => {} _ => {} }
+    };
+}
+";
+    let expected = [1, 3, 5, 8, 10, 16, 21, 23, 27, 28];
+    assert_eq!(allow_findings("source.rs", source), expected);
+}
+
+#[test]
+fn rust_leaves_other_uses_of_the_name_clippy() {
+    let source = "#[cfg(feature = \"clippy\")]
+fn feature() {}
+#[cfg_attr(test, deny(clippy::all))]
+fn denied() {}
+#[cfg(not(windows))]
+fn platform() {}
+mod clippy;
+fn call() {
+    clippy::run();
+    println!(\"{}\", clippy);
+}
+";
+    let expected: [usize; 0] = [];
+    assert_eq!(allow_findings("source.rs", source), expected);
+}
+
 fn debug_findings(path: &str, source: &str) -> Vec<usize> {
     let analysis = analyze(Path::new(path), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);

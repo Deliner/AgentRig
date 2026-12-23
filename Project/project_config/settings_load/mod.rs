@@ -1,7 +1,11 @@
+mod check_entries;
 mod config_files;
+mod guarded_paths;
 mod loading;
 #[cfg(test)]
 mod tests;
 mod validation;
-pub use config_files::{files, path_settings, read, sources};
-pub use loading::{kept_paths, load, load_adopting};
+pub use check_entries::check_entries;
+pub use config_files::{files, read, sources};
+pub use guarded_paths::GuardedPaths;
+pub use loading::{load, load_adopting};

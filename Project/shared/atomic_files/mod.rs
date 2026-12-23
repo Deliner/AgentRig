@@ -1,6 +1,7 @@
 mod atomic_json;
 mod fingerprint;
 mod overlay;
+mod replaced_file;
 mod replacement;
 #[cfg(test)]
 mod tests;

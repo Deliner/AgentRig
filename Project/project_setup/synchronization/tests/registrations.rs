@@ -1,5 +1,7 @@
 // DECISION: D271
-use crate::shared::testing::tests::{describe_state, git, initialized, invoke, synchronize};
+use crate::shared::testing::tests::{
+    commit_identity, describe_state, git, initialized, invoke, synchronize,
+};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -66,6 +68,22 @@ fn sync_replaces_the_rig_registrations_and_keeps_the_projects_entries() {
 }
 
 #[test]
+fn sync_leaves_a_mod_the_user_switched_off_and_renews_its_source() {
+    let (_temp, root) = initialized();
+    let mut expected = read(&root, CLAUDE);
+    let plugins = expected["enabledPlugins"].as_object_mut().unwrap();
+    assert!(!plugins.is_empty());
+    for choice in plugins.values_mut() {
+        *choice = json!(false);
+    }
+    let mut settings = expected.clone();
+    settings["extraKnownMarketplaces"]["agentrig"] = json!({"source": "moved"});
+    write(&root, CLAUDE, &settings);
+    synchronize(&root);
+    assert_eq!(read(&root, CLAUDE), expected);
+}
+
+#[test]
 fn sync_refuses_a_registration_it_cannot_read_and_writes_nothing() {
     let (_temp, root) = initialized();
     forget_tool_event(&root, CLAUDE);
@@ -77,17 +95,26 @@ fn sync_refuses_a_registration_it_cannot_read_and_writes_nothing() {
     assert_eq!(read(&root, CLAUDE), outdated);
 }
 
+fn unhooked(root: &Path, message: &str) {
+    git(root, &["add", "."]);
+    let silenced = ["-c", "core.hooksPath=/dev/null"];
+    git(root, &[&silenced[..], &["commit", "-qm", message]].concat());
+}
+
 #[test]
 fn in_both_modes_a_changed_registration_waits_for_the_users_approval() {
     for mode in ["slave", "master"] {
         let (_temp, root) = initialized();
         git(&root, &["switch", "-qc", "feature/RIG-1-registrations"]);
-        describe_state(&root, "A test VAC.");
+        commit_identity(&root);
+        unhooked(&root, "installed");
         forget_tool_event(&root, CLAUDE);
         for args in [["approve"], [mode]] {
             let run = invoke(&root, &args);
             assert_eq!(run.code, Some(0), "{mode}: {}", run.output());
         }
+        unhooked(&root, "outdated");
+        describe_state(&root, "A test VAC.");
         synchronize(&root);
         git(&root, &["add", "."]);
         let refused = invoke(&root, &["guard-commit"]);

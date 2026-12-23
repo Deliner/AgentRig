@@ -1,11 +1,12 @@
 use super::calling_agent::Caller;
-use super::config::Config;
+use super::config::{Config, Paths};
 use super::protection::Protection;
 use std::path::PathBuf;
 
 pub struct Context {
     pub root: PathBuf,
     pub config: Config,
+    pub committed: Paths,
     pub runtime: PathBuf,
     pub cargo_target: Option<PathBuf>,
     pub caller: Caller,

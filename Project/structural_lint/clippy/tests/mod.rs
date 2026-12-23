@@ -1,4 +1,6 @@
 // DECISION: D240
+mod coverage;
+
 use super::profile::{denials, skill};
 use crate::shared::testing::tests::repository;
 use std::fs;

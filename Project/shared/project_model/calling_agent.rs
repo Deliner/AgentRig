@@ -15,6 +15,12 @@ impl Agent {
             Self::ClaudeCode => "claude-code",
         }
     }
+    pub fn directories(self) -> &'static [&'static str] {
+        match self {
+            Self::Codex => &[".agents", ".codex"],
+            Self::ClaudeCode => &[".claude"],
+        }
+    }
     pub fn skills(self) -> &'static str {
         match self {
             Self::Codex => ".agents/skills",

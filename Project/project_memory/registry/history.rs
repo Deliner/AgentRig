@@ -1,11 +1,11 @@
-use super::catalog::{self, Catalog, Earlier, Entry, NEXT, Row};
+use super::catalog::{self, Catalog, Earlier, Entry, Heading, NEXT, Row};
 use super::mentions::{Numbers, mentioned};
 use super::record;
 use super::revision_memory::Snapshot;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;
 use crate::shared::vcs::{Repository, Revisions};
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use std::{
     collections::{BTreeSet, HashSet},
     path::{Path, PathBuf},
@@ -22,6 +22,14 @@ struct Issued {
     next: Option<u32>,
 }
 
+impl Issued {
+    fn add(&mut self, earlier: Earlier) {
+        self.next = self.next.max(Some(earlier.next));
+        self.ids
+            .extend(earlier.entries.into_iter().map(|entry| entry.id));
+    }
+}
+
 pub struct Candidate<'a> {
     pub root: &'a Path,
     pub revision: Option<&'a str>,
@@ -33,6 +41,12 @@ struct Current {
 }
 
 impl Current {
+    fn read(context: &Context) -> Result<Self> {
+        let memory = fs::relative(&context.root, &context.config.paths.memory)?;
+        let numbers = Numbers::read(&memory)?;
+        Ok(Self { memory, numbers })
+    }
+
     fn cancels(&self, line: &str) -> bool {
         mentioned(line).any(|id| self.numbers.cancelled(id))
     }
@@ -49,25 +63,24 @@ pub fn check(
     };
     let Checked { parents, fork } = revisions(context, &repository, candidate.revision)?;
     let unlisted = fork.as_ref().filter(|fork| !parents.contains(fork));
-    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
-    let numbers = Numbers::read(&memory)?;
-    let current = Current { memory, numbers };
+    let current = Current::read(context)?;
     let mut issued = Catalog::ALL.map(|_| Issued::default());
     let mut named = BTreeSet::new();
     for revision in parents.iter().chain(unlisted) {
         let mut prior = Snapshot::load(context, &repository, revision)?;
         let parent = parents.contains(revision);
+        let forked = fork.as_ref() == Some(revision);
         'catalogs: for (catalog, issued) in Catalog::ALL.into_iter().zip(&mut issued) {
             let Some(text) = prior.text(&prior.path(&catalog.index()))? else {
                 continue 'catalogs;
             };
             let earlier = catalog::earlier(&text, catalog);
             preserved(&current, &mut prior, catalog, &earlier)?;
+            if forked {
+                unspent(&current.memory, catalog, &earlier)?;
+            }
             if parent {
-                issued.next = issued.next.max(Some(earlier.next));
-                issued
-                    .ids
-                    .extend(earlier.entries.into_iter().map(|entry| entry.id));
+                issued.add(earlier);
             }
         }
         if parent {
@@ -100,6 +113,27 @@ fn revisions(
         None => None,
     };
     Ok(Checked { parents, fork })
+}
+
+fn unspent(memory: &Path, catalog: Catalog, base: &Earlier) -> Result<()> {
+    let known: HashSet<&str> = base.entries.iter().map(|entry| entry.id.as_str()).collect();
+    let rows = catalog::index(memory, catalog)?.rows;
+    let issued = |row: &&Row| {
+        let number = catalog.number(&row.id);
+        number.is_some_and(|number| number < base.next)
+    };
+    let reissued = rows
+        .iter()
+        .filter(|row| !known.contains(row.id.as_str()))
+        .find(issued);
+    if let Some(row) = reissued {
+        bail!(
+            "{id}: the base already issued this number, and a cancelled one is not issued again; the new record must be {next} or later",
+            id = row.id,
+            next = catalog.id(base.next)
+        );
+    }
+    Ok(())
 }
 
 fn numbered(memory: &Path, catalog: Catalog, issued: &Issued) -> Result<()> {
@@ -196,8 +230,18 @@ impl Versions<'_> {
                     .zip(&after)
                     .all(|(old, new)| old == new || current.cancels(old))
         });
-        let preserved = phrased && worded;
+        let preserved = phrased && worded && self.titled(current, catalog);
         converted || preserved
+    }
+
+    fn titled(&self, current: &Current, catalog: Catalog) -> bool {
+        let [before, after] =
+            [self.before, self.after].map(|detail| detail.lines().next().unwrap_or_default());
+        let misnamed = !catalog.heads(Heading {
+            line: before,
+            id: &self.earlier.id,
+        });
+        before == after || misnamed || current.cancels(before)
     }
 }
 

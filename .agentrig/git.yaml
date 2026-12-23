@@ -5,3 +5,5 @@ remote: origin
 pin: tooling/distribution/stable.txt
 # DECISION: D218
 install: bootstrap
+# DECISION: D287
+keep: [.cache/development/bootstrap.lock, .cache/worker/build.lock]
