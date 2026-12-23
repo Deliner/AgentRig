@@ -118,6 +118,19 @@ fn reported(root: &Path) -> Value {
 }
 
 #[test]
+fn a_staged_run_that_leaves_tools_to_the_merge_is_not_a_full_pass() {
+    let (_temp, root) = affected_project();
+    let tools = format!("- id: tools\n  kind: tools\n  skill: {REPAIR}\n");
+    configure(&root, "checks", &tools);
+    unknown(&root);
+    let result = staged(&root);
+    assert_eq!(result.code, Some(0), "{}", result.output());
+    let report = reported(&root);
+    assert_eq!(report["current"], true, "{report}");
+    assert_eq!(report["full_gate_passed"], false, "{report}");
+}
+
+#[test]
 fn affected_groups_select_commit_and_merge_targets() {
     for (name, change, check, targets) in CASES {
         let (_temp, root) = affected_project();

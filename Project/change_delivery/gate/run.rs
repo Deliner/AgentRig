@@ -98,8 +98,8 @@ fn execute_checks(
         .iter()
         .filter(|check| options.only.is_none_or(|id| check.id == id))
     {
-        if let Some(reason) = skip_reason(check, &files, options.source)? {
-            console::stdout(format!("SKIP [{}]: {reason}", check.id));
+        let skipped = skipped(check, &files, options.source, attempt)?;
+        if skipped {
             continue;
         }
         let targets = match affected(check, &changes, attempt)? {
@@ -131,22 +131,28 @@ fn affected(
     Ok(scope)
 }
 
-fn skip_reason(
+fn skipped(
     check: &Check,
     files: &[PathBuf],
     source: Source<'_>,
-) -> Result<Option<&'static str>> {
+    attempt: &mut Attempt,
+) -> Result<bool> {
     let applies = included(check, files)?.next().is_some();
     let merge_check = match check.kind {
         CheckKind::Tools => true,
         CheckKind::Command | CheckKind::Lint | CheckKind::Ledger => false,
     };
     let commit_of_merge_check = source.staged() && merge_check;
-    Ok(match (applies, commit_of_merge_check) {
-        (false, _) => Some("no selected files"),
-        (true, true) => Some("checked before merge"),
-        (true, false) => None,
-    })
+    let reason = match (applies, commit_of_merge_check) {
+        (false, _) => "no selected files",
+        (true, true) => {
+            attempt.selective()?;
+            "checked before merge"
+        }
+        (true, false) => return Ok(false),
+    };
+    console::stdout(format!("SKIP [{}]: {reason}", check.id));
+    Ok(true)
 }
 
 struct Selected<'a> {

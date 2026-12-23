@@ -2,8 +2,9 @@
 
 `check` runs the configured checks over the worktree, `--staged` over the exported index and `--revision REV` over a
 commit; `--only ID` selects one check. The pre-commit hook runs `check --staged`, and `feature-merge` runs the gate on
-the integration candidate. Lint, memory and other non-command checks always run in full. A run over an export ends
-with code 2 when its inputs changed meanwhile: the index or HEAD moved, or a check edited the export.
+the integration candidate. Lint, ledger and `tools` checks always run in full, but a staged run leaves `tools` to the
+merge. A run over an export ends with code 2 when its inputs changed meanwhile: the index or HEAD moved, or a check
+edited the export.
 
 The exported index holds what a commit of it would hold: a file only announced by `git add -N` is absent, a file that a
 sparse checkout leaves out is present, and line endings and filters follow the staged `.gitattributes`. An index with
@@ -41,9 +42,10 @@ interpreted from its working directory, and an empty union skips the command. An
 the full command; `check` and `check --revision` always do. This is an explicit impact map, not dependency or coverage
 analysis: include consumer tests when a change can affect them.
 
-The console prints `SELECT [id]` with the chosen targets. Narrowed or skipped evidence is saved with `selective: true`
-and never sets `full_gate_passed`; `feature-merge` needs only its selected gate to pass on unchanged inputs. The command
-must accept arguments, includes must be nonempty valid globs and targets nonempty NUL-free strings.
+The console prints `SELECT [id]` with the chosen targets. A run that narrows a check or leaves one to the merge is saved
+with `selective: true` and never sets `full_gate_passed`; `feature-merge` needs only its selected gate to pass on
+unchanged inputs. The command must accept arguments, includes must be nonempty valid globs and targets nonempty NUL-free
+strings.
 
 Keep pytest targets nonoverlapping: a file together with a node inside it narrows collection to that node, and
 directory and file overlaps can drop cases.
