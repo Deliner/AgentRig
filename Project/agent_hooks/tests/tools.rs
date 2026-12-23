@@ -54,6 +54,8 @@ fn tools_that_neither_run_commands_nor_write_files_pass() {
     let tools = [
         ("Read", json!({"file_path": "Ledger/State.md"})),
         ("Agent", json!({"prompt": "work"})),
+        ("Workflow", json!({"script": "await agent('work')"})),
+        ("StructuredOutput", json!({"files": 1})),
         ("update_plan", json!({"plan": []})),
     ];
     for (tool, input) in tools {

@@ -2,25 +2,25 @@
 
 ## Focus
 
-RIG-235, repair of the gate errors 1-6 before the `lint` rules of the card. This VAC: the pin that puts the repaired
-gate to work in this repository.
+Maintenance the user asked for in the branch of RIG-235: the hook allows the `Workflow` tool. In parallel the audit of
+the rig's code by many agents, also the user's request.
 
 ## Workspace
 
 Branch: feature/RIG-235-project-structure
-Revision: 1749b80c0979a5cbf3f309e299e97f2546f89cf0
-Uncommitted: `tooling/distribution/stable.txt`, moved from `f55dd78` to that revision.
+Revision: 60e455828b451852dcf714ec696debb4a4af4d55
+Uncommitted: `Project/agent_hooks/tools.rs` and its test.
 
 ## Progress
 
-- Errors 1-6 are repaired: 1 and 2 in `9781b6a`, 3 and 6 in `34af169`, 4 in `a34ae55` with D283, 5 in `1749b80`. Error 7
-  stays by the user's word.
-- `just propose-pin HEAD` installed that revision and pinned it. This commit is the first one the repaired gate judges.
+- `Workflow` and `StructuredOutput`, through which its agents return results, are in the list of passive tools. D200
+  stays: the list is closed and an unknown tool is refused. Commands and edits of the agents reach the hook themselves.
+- Audit: brief, 106 tasks, results and `status.py` are in `.cache/audit`, ignored by Git. 16 agents are started, no
+  result is read yet.
 
 ## Verification
 
-- The branch gate of `propose-pin`: every check passed, `tools` too, with 746 Rust tests.
-- The candidate's `check --staged` on this repository: every check passed, 20 s with all builds anew.
+- `agent_hooks::tests::tools`: 5 tests passed.
 
 ## Blockers
 
@@ -28,6 +28,6 @@ None.
 
 ## Next action
 
-Report to the user with one question that decides the next VAC: whether AC5 also closes the `Path` methods that reach
-the disk without naming `std::fs`, such as `exists` and `is_file`, about 30 calls in the rig. After the answer, the
-`lint` rules of the card. Whether RIG-237 becomes a card is a later question.
+`just propose-pin HEAD`, commit the pin, then try a small workflow. Then run the remaining audit tasks, merge the
+findings, have other agents verify them and report. The user has not yet answered whether AC5 of RIG-235 also closes the
+`Path` methods that reach the disk, and whether RIG-237 becomes a card.
