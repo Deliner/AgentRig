@@ -2,23 +2,21 @@
 
 ## Focus
 
-RIG-246: each card has `.tmp/KEY-N/` for temporary files. Selected set after it, in this order: RIG-213, 237, 238,
+RIG-246: pin the runtime that gives each card `.tmp/KEY-N/`. Selected set after it, in this order: RIG-213, 237, 238,
 211, 212, 239, 234, 207.
 
 ## Workspace
 
 Branch: feature/RIG-246-card-scratch
-Revision: 07efb74 (base)
+Revision: 1176d68
 
 ## Progress
 
-`feature-start` opens the directory, `feature-merge` removes it, the sweep keeps those of other cards and
-`ledger delete` removes the one of the deleted card. Owner: `Project/project_memory/cards/scratch.rs`.
-The blind readings of the selected cards lie in `.tmp/RIG-207/readings/`, each to be copied into its card's results/.
+The card is archived with its acceptance and blind reading. This commit carries only the pin.
 
 ## Verification
 
-Start, sweep, state and queue tests passed (31) before a type annotation and formatting; the gate reruns them.
+`just propose-pin HEAD` passed the branch gate at 1176d68, installed and pinned it.
 
 ## Blockers
 
@@ -26,4 +24,5 @@ None.
 
 ## Next action
 
-Commit, pin the revision with `just propose-pin HEAD`, commit the pin, `just feature-merge`, then start RIG-213.
+`just feature-merge`, then start RIG-213 by the design in `.tmp/RIG-213/design.md`; the blind readings of the
+remaining cards lie in `.tmp/RIG-207/readings/`.
