@@ -1,5 +1,5 @@
 use super::confinement::{Confinement, Listed, Network, ancestors, standing};
-use crate::shared::fs_with_context::canonicalize as canonical;
+use crate::system_access::fs_with_context::canonicalize as canonical;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;

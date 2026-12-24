@@ -1,7 +1,7 @@
 use super::job::owner;
 use super::stored_jobs::Record;
 use super::{group, stop, stored_jobs};
-use crate::shared::project_model::{Context, Lifetime};
+use crate::settings_model::project_model::{Context, Lifetime};
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 use std::path::Path;

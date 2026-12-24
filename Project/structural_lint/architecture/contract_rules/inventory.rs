@@ -2,9 +2,9 @@ use super::{
     issue::Issue,
     policy::{Declaration, Rooted},
 };
-use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
 use crate::structural_lint::targeting::inventory::Inventory;
+use crate::system_access::fs_with_context as fs;
 use std::{collections::BTreeMap, path::Path};
 
 #[derive(Clone, Copy)]

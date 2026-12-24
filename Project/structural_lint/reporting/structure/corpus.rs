@@ -1,6 +1,6 @@
 use super::clusters::{self, IDENTIFIERS};
 use super::words::{split, stem};
-use crate::shared::source_parsers;
+use crate::structural_lint::source_parsers;
 use crate::structural_lint::source_reading::{Code, in_test_context, text};
 use anyhow::Result;
 use grammar_names::{NodeName, Syntax, field, node};

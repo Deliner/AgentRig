@@ -2,7 +2,7 @@ use super::job::Job;
 use super::pid_reuse_guard::Identity;
 use super::stored_jobs;
 use super::stored_jobs::Record;
-use crate::shared::fs_with_context::{self as fs, OpenOptions};
+use crate::system_access::fs_with_context::{self as fs, OpenOptions};
 use anyhow::{Result, ensure};
 use std::{
     os::unix::process::CommandExt,

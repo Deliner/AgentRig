@@ -1,5 +1,5 @@
 use super::{GENERATED, example, installed_runtime};
-use crate::shared::testing::tests::{
+use crate::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, hermetic, invoke, launch,
     listed, python_path, run, worker,
 };
@@ -257,7 +257,7 @@ fn reassessments(root: &Path) {
     assert!(refused, "{}", blank.output());
 }
 
-// DECISION: D248
+// DECISION: D293
 fn repair_skill_prints_under_a_broken_configuration(root: &Path) {
     let config = root.join(".agentrig/oracles.yaml");
     let valid = fs::read_to_string(&config).unwrap();

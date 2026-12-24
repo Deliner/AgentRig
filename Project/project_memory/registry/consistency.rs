@@ -3,8 +3,8 @@ use super::mentions::{Numbers, Searched, refuse_cancelled};
 use super::source::{Invariant, Sources};
 use super::{exceptions, marks, oracles, record};
 use crate::project_memory::documents::{link, sections, target};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use std::{
     collections::HashSet,

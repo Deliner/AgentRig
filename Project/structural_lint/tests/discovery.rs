@@ -1,6 +1,6 @@
 use super::consumer::{check, consumer};
-use crate::shared::testing::tests::{Run, hermetic, repository, run, worker, write};
 use crate::structural_lint::rule_set::capabilities;
+use crate::tests::{Run, hermetic, repository, run, worker, write};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs, path::Path};
 

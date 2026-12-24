@@ -2,9 +2,9 @@ use super::catalog::{self, Catalog, Earlier, Entry, Heading, NEXT, Row};
 use super::mentions::{Numbers, mentioned};
 use super::record;
 use super::revision_memory::Snapshot;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::{Repository, Revisions};
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::{Repository, Revisions};
 use anyhow::{Result, bail, ensure};
 use std::{
     collections::{BTreeSet, HashSet},

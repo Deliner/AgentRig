@@ -1,13 +1,13 @@
 use super::scope::Scope;
-use crate::shared::fs_with_context as fs;
-use crate::shared::parallel_map::in_parallel;
-use crate::shared::paths::globs;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::architecture::{
     contract_rules::{Dependency, Issue, Relation, Rooted},
     extraction::{self, Reference, References, Target},
     resolution::{python::Python, resolved::Resolved, rust::Rust},
 };
 use crate::structural_lint::rule_identities::{Settings, TEST_CODE};
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::parallel_map::in_parallel;
 use anyhow::{Result, ensure};
 use globset::GlobSet;
 use std::{

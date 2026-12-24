@@ -1,6 +1,6 @@
 // DECISION: D196
 use super::{project, read_skill, shell};
-use crate::shared::testing::tests::write;
+use crate::tests::write;
 
 const CARD: &str = "# RIG-1 — Explain slow checks\n";
 

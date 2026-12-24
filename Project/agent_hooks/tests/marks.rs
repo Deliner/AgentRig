@@ -1,6 +1,6 @@
 // DECISION: D281
 use super::{hook, pre_tool, project, reason, respond, shell};
-use crate::shared::testing::tests::{decide, listed};
+use crate::tests::{decide, listed};
 use serde_json::{Value, json};
 use std::{fs, path::Path, path::PathBuf};
 

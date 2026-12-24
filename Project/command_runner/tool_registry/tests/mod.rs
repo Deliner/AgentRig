@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{configure, edit_yaml, git, initialized, invoke, write};
+use crate::tests::{configure, edit_yaml, git, initialized, invoke, write};
 use serde_yaml_ng::{Mapping, Value};
 use std::{
     fs,

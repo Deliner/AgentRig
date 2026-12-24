@@ -1,8 +1,8 @@
 use super::input_fingerprint;
 use super::record::{Record, ResultRecord, Source, read};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Check;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Check;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::{
     path::{Path, PathBuf},
@@ -74,7 +74,7 @@ impl Attempt {
         if let Some(revision) = self.exported_revision() {
             args.extend(["--revision".into(), revision.into()]);
         }
-        crate::shared::diagnostics::rerun_command::rerun(root, &args)
+        crate::settings_model::diagnostics::rerun_command::rerun(root, &args)
     }
     pub fn checked(&mut self, check: &Check, code: i32, rerun: String) -> Result<()> {
         let prior = self
@@ -126,6 +126,6 @@ impl Attempt {
             .parent()
             .ok_or_else(|| anyhow::anyhow!("runtime file has no parent"))?;
         fs::create_dir_all(directory)?;
-        crate::shared::atomic_files::save_json(&self.path, &self.record)
+        crate::system_access::atomic_files::save_json(&self.path, &self.record)
     }
 }

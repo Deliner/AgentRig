@@ -1,15 +1,15 @@
 use super::project_files::{self, CACHE};
 use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN};
 use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, clippy_settings};
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::IncludeEntries;
-use crate::shared::project_model::Agent;
-use crate::shared::project_model::{
+use crate::settings_model::paths::IncludeEntries;
+use crate::settings_model::project_model::Agent;
+use crate::settings_model::project_model::{
     Access, Announcement, Arguments, Check, CheckKind, Command, Config, Flag, Git, Hooks, Key,
     Paths, Program, Route, RouteEvent, Rust, Tools, View, Views,
 };
 use crate::structural_lint::architecture::{CargoLayout, cargo_layout};
 use crate::structural_lint::targeting::inventory::Inventory;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{
     collections::BTreeMap,
@@ -119,7 +119,7 @@ pub fn scaffold(root: &Path, options: &Options<'_>) -> Result<Scaffold> {
 }
 // DECISION: D189
 fn remote(root: &Path) -> Result<Option<String>> {
-    let Some(repository) = crate::shared::vcs::Repository::discover(root)? else {
+    let Some(repository) = crate::system_access::vcs::Repository::discover(root)? else {
         return Ok(None);
     };
     let remotes = String::from_utf8(repository.run(&["remote"])?)?;
@@ -143,8 +143,8 @@ fn config(
     let code = placed(options, rust, existing);
     Ok(Config {
         version: 1,
-        capabilities: crate::shared::project_model::Capabilities::default(),
-        runtime: crate::shared::project_model::VERSION.into(),
+        capabilities: crate::settings_model::project_model::Capabilities::default(),
+        runtime: crate::settings_model::project_model::VERSION.into(),
         key,
         config_skill: repair.clone(),
         paths: paths(options),
@@ -309,7 +309,7 @@ fn command(purpose: &str, argv: Vec<String>, access: Access) -> Command {
     Command {
         purpose: purpose.into(),
         doc: None,
-        lifetime: crate::shared::project_model::Lifetime::Task,
+        lifetime: crate::settings_model::project_model::Lifetime::Task,
         argv,
         cwd: ".".into(),
         accepts_args: Arguments::Any,

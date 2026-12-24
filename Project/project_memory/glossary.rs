@@ -1,5 +1,5 @@
 use super::briefing::GLOSSARY;
-use crate::shared::fs_with_context as fs;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, ensure};
 use std::collections::HashMap;
 use std::path::Path;

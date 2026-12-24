@@ -1,6 +1,6 @@
 use super::branch_moves;
-use crate::shared::project_model::Context;
-use crate::shared::project_model::{Access, Arguments, Command, Program, rig_command};
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::{Access, Arguments, Command, Program, rig_command};
 use anyhow::{Context as _, Error, Result, bail, ensure};
 use std::collections::BTreeMap;
 

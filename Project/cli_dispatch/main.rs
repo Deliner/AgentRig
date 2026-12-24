@@ -3,14 +3,14 @@
 use agentrig::agent_hooks;
 use agentrig::cli_dispatch::{commands::Command, dispatch};
 use agentrig::command_runner::catalog_commands;
-use agentrig::shared::console;
-use agentrig::shared::diagnostics;
-use agentrig::shared::fs_with_context as fs;
-use agentrig::shared::project_model::{Agent, Caller};
-use agentrig::shared::shared_options::take_option;
+use agentrig::settings_model::diagnostics;
+use agentrig::settings_model::project_model::{Agent, Caller};
 use agentrig::structural_lint::clippy::Clippy;
 use agentrig::structural_lint::reporting;
 use agentrig::structural_lint::rule_evaluation::{Location, Mode};
+use agentrig::system_access::console;
+use agentrig::system_access::fs_with_context as fs;
+use agentrig::system_access::program_options::take_option;
 use anyhow::{Result, bail};
 use std::{
     env,
@@ -50,7 +50,7 @@ fn immediate(command: &str) -> Option<Result<i32>> {
         "--version" => {
             console::stdout(format!(
                 "agentrig {}",
-                agentrig::shared::project_model::VERSION
+                agentrig::settings_model::project_model::VERSION
             ));
             Ok(0)
         }
@@ -68,9 +68,11 @@ fn project_root(args: &mut Vec<String>, command: &str) -> Result<PathBuf> {
     };
     let initializing = command == "init";
     if initializing {
-        return agentrig::shared::fs_with_context::resolve(&env::current_dir()?.join(root));
+        return agentrig::system_access::fs_with_context::resolve(&env::current_dir()?.join(root));
     }
-    Ok(agentrig::shared::fs_with_context::canonicalize(&root)?)
+    Ok(agentrig::system_access::fs_with_context::canonicalize(
+        &root,
+    )?)
 }
 fn print_help() {
     console::stdout(
@@ -102,11 +104,11 @@ struct Settings {
 }
 // DECISION: D239
 struct RustProject {
-    context: agentrig::shared::project_model::Context,
+    context: agentrig::settings_model::project_model::Context,
     manifest: PathBuf,
 }
 impl RustProject {
-    fn of(context: agentrig::shared::project_model::Context) -> Result<Option<Self>> {
+    fn of(context: agentrig::settings_model::project_model::Context) -> Result<Option<Self>> {
         let configured = context.config.rust.manifest.as_deref();
         let resolve = |path| fs::relative(&context.root, path);
         let manifest = configured.map(resolve).transpose()?;
@@ -145,7 +147,9 @@ fn run_lint(root: &Path, args: &mut Vec<String>, command: &str) -> Result<i32> {
     reporting::execute(location, &caller, args, mode)
 }
 fn settings(root: &Path, explicit: Option<String>, command: &str) -> Result<Settings> {
-    let configured = root.join(agentrig::shared::project_model::FILE).is_file();
+    let configured = root
+        .join(agentrig::settings_model::project_model::FILE)
+        .is_file();
     let linted = command == "lint";
     let needed = explicit.is_none() || linted;
     let loaded = configured && needed;
@@ -172,14 +176,16 @@ fn unresolved(
     let invocation: Vec<String> = std::iter::once(command.to_owned())
         .chain(args.iter().cloned())
         .collect();
-    let path = caller.root.join(agentrig::shared::project_model::FILE);
+    let path = caller
+        .root
+        .join(agentrig::settings_model::project_model::FILE);
     let location = Location {
         root: &caller.root,
         config: &path,
     };
     reporting::failure(location, caller, error, &invocation)
 }
-fn project_lint(context: &agentrig::shared::project_model::Context) -> Result<PathBuf> {
+fn project_lint(context: &agentrig::settings_model::project_model::Context) -> Result<PathBuf> {
     anyhow::ensure!(
         context.config.capabilities.lint,
         "capabilities.lint is disabled"

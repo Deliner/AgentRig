@@ -1,10 +1,10 @@
 // DECISION: D262
 use super::installed_files;
 use crate::project_setup::bundle::{self, Files};
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::{Context as _, Result};
 use std::path::Path;
 

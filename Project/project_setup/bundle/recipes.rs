@@ -1,4 +1,6 @@
-use crate::shared::project_model::{Command, Config, RIG_GROUPS, RigCommand, Target, rig_command};
+use crate::settings_model::project_model::{
+    Command, Config, RIG_GROUPS, RigCommand, Target, rig_command,
+};
 use anyhow::{Result, ensure};
 
 // DECISION: D262

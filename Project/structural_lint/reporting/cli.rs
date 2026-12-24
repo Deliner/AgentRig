@@ -1,10 +1,10 @@
 use super::findings::{Format, Output, configuration_error, run_output};
-use crate::shared::console;
-use crate::shared::project_model::{Agent, Caller};
-use crate::shared::shared_options::take_option;
+use crate::settings_model::project_model::{Agent, Caller};
 use crate::structural_lint::rule_evaluation::{Location, Mode};
 use crate::structural_lint::rule_identities::{self, Structure};
 use crate::structural_lint::rule_set::capabilities;
+use crate::system_access::console;
+use crate::system_access::program_options::take_option;
 use anyhow::{Result, ensure};
 use std::{env, path::PathBuf};
 
@@ -55,7 +55,8 @@ pub fn failure(
         return Err(error);
     }
     let mut finding = configuration_error(location.config, caller, error);
-    finding.rerun = crate::shared::diagnostics::rerun_command::rerun(location.root, invocation);
+    finding.rerun =
+        crate::settings_model::diagnostics::rerun_command::rerun(location.root, invocation);
     console::stdout(serde_json::to_string(&[finding])?);
     Ok(2)
 }
@@ -84,7 +85,7 @@ pub fn standalone(mut args: Vec<String>) -> Result<i32> {
         Some(value) => PathBuf::from(value),
         None => env::current_dir()?,
     };
-    let root = crate::shared::fs_with_context::canonicalize(root)?;
+    let root = crate::system_access::fs_with_context::canonicalize(root)?;
     let config = take_option(&mut args, "--config")?.unwrap_or_else(|| "lint.yaml".into());
     let config = root.join(config);
     let location = Location {
@@ -95,7 +96,7 @@ pub fn standalone(mut args: Vec<String>) -> Result<i32> {
         return inspect(location, &args);
     }
     // DECISION: D188
-    let caller = crate::shared::diagnostics::guidance::caller(&root, Agent::calling());
+    let caller = crate::settings_model::diagnostics::guidance::caller(&root, Agent::calling());
     execute(location, &caller, &args, Mode::of(&command))
 }
 
@@ -121,7 +122,7 @@ pub fn discovery(command: &str, args: &[String]) -> Result<i32> {
     if example {
         let value = serde_json::json!({"version": 1, "config_skill": ".agentrig/skills/repair/SKILL.md",
             "rules": [capabilities::example_rule(kind, ".agentrig/skills", &["src/**".into()])]});
-        console::stdout(crate::shared::strict_yaml::encode(&value)?);
+        console::stdout(crate::settings_model::strict_yaml::encode(&value)?);
     } else if json {
         console::stdout(capabilities::describe(kind));
     } else {

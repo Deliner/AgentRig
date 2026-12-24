@@ -2,7 +2,7 @@
 
 `agentrig init` installs the runtime into a consumer project configured by the `.agentrig/` modules. Consumers need
 Git, Just, their own configured tools and a sandbox (bubblewrap on Linux, sandbox-exec on macOS); they do not
-compile the worker or run its tests; see the [independent examples](../shared/testing/examples/README.md). A distributor
+compile the worker or run its tests; see the [independent examples](../tests/examples/README.md). A distributor
 builds both executables with `cargo build --release --locked --manifest-path Project/Cargo.toml`.
 
 ## Installation
@@ -47,7 +47,7 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 Configuration is strict YAML in `.agentrig/`; unknown fields or files and paths out of the root are errors. The required
 `project.yaml` holds `version: 1`, the exact `runtime`, the queue `key`, `config_skill`, `paths` (sources, service
 files, memory, skills, lint settings, runtime data) and `capabilities.lint`, off only without lint checks. Each optional
-module holds one section as its whole content, never in `project.yaml`; see [lint settings](../README.md#lint).
+module, such as [`lint.yaml`](../cli_dispatch/README.md#lint), holds one section as its whole content.
 
 - `git.yaml`: base branch, feature prefix, optional `remote` receiving branches, `keep` globs of ignored paths to keep.
 - `commands.yaml`: per name, `purpose`, `doc`, `argv`, `cwd`, `accepts_args` (`operands` refuses words starting with
@@ -69,7 +69,7 @@ module holds one section as its whole content, never in `project.yaml`; see [lin
   nothing; a session start receives their output. Files `argv` or its shell command names from the root are protected.
 - `oracles.yaml`: per invariant, check, runner (`pytest` or `cargo`) and target, for cargo the test's module path.
 - `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs, without `@file` items; init copies
-  `build.rustflags` there. An optional `manifest` names the `Cargo.toml` lint checks with [Clippy](../README.md#lint).
+  `build.rustflags` there. An optional `manifest` names the `Cargo.toml` that lint checks with Clippy.
 
 ## Delivery and memory
 

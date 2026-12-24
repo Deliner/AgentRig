@@ -1,5 +1,5 @@
-use crate::shared::paths::globs;
-use crate::shared::project_model::{Check, Context};
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::{Check, Context};
 use crate::structural_lint::targeting::file_discovery;
 use anyhow::Result;
 use std::path::PathBuf;

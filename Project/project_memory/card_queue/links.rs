@@ -1,10 +1,10 @@
 use super::change::{Relocation, Writing};
 use super::open_queue::Queue;
 use crate::project_memory::registry::Catalog;
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::globs;
-use crate::shared::project_model::kept_values;
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::kept_values;
 use crate::structural_lint::targeting::file_discovery;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::borrow::Cow;
 use std::path::{Component, Path, PathBuf};

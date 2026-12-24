@@ -1,6 +1,6 @@
 use super::{expected, path, sources};
-use crate::shared::testing::tests::write;
 use crate::structural_lint::architecture::resolution::rust::Rust;
+use crate::tests::write;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,

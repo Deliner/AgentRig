@@ -1,4 +1,4 @@
-use crate::shared::source_parsers;
+use crate::structural_lint::source_parsers;
 use crate::structural_lint::source_reading::{Code, text};
 use anyhow::{Context as _, Result};
 use grammar_names::{Syntax, field, node};

@@ -1,19 +1,20 @@
 use super::approval;
-use super::compaction;
 use super::integration;
 use super::mode;
 use super::pin;
 use super::push::{committed, merged};
 use super::sweep;
+use crate::change_delivery::compaction;
 use crate::change_delivery::gate;
 use crate::command_runner::jobs;
-use crate::shared::console;
-use crate::shared::project_model::{Context, Mode};
+use crate::settings_model::project_model::{Context, Mode};
+use crate::system_access::console;
 use anyhow::{Result, ensure};
 
 pub fn start(context: &Context, name: &str) -> Result<i32> {
     let settings = &context.config.git;
-    let repository = crate::shared::vcs::Repository::require(&context.root, "feature-start")?;
+    let repository =
+        crate::system_access::vcs::Repository::require(&context.root, "feature-start")?;
     let branch = integration::start(&repository, settings, name)?;
     console::stdout(branch);
     Ok(0)
@@ -22,7 +23,7 @@ pub fn start(context: &Context, name: &str) -> Result<i32> {
 // DECISION: D230
 pub fn merge(context: &Context) -> Result<i32> {
     let settings = &context.config.git;
-    let repository = crate::shared::vcs::Repository::require(&context.root, "integration")?;
+    let repository = crate::system_access::vcs::Repository::require(&context.root, "integration")?;
     let (feature, code) = integration::integrate(
         &repository,
         context,
@@ -46,7 +47,7 @@ pub fn merge(context: &Context) -> Result<i32> {
 }
 
 pub fn push(context: &Context) -> Result<i32> {
-    let repository = crate::shared::vcs::Repository::require(&context.root, "feature-push")?;
+    let repository = crate::system_access::vcs::Repository::require(&context.root, "feature-push")?;
     committed(&repository, &context.config.git)
 }
 

@@ -2,8 +2,8 @@
 // DECISION: D247
 use super::{hook, pre_tool, project, read_skill, respond, skill_block};
 use crate::agent_hooks::dispatch;
-use crate::shared::project_model::Agent;
-use crate::shared::testing::tests::configure;
+use crate::settings_model::project_model::Agent;
+use crate::tests::configure;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -110,7 +110,7 @@ fn in_order(message: &str, parts: &[&str]) {
     assert!(positions.is_sorted(), "{parts:?}: {message}");
 }
 
-// DECISION: D248
+// DECISION: D293
 #[test]
 fn a_stop_says_what_it_stopped_why_which_skills_and_what_to_do() {
     let (_temp, root) = project();

@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context::{self as fs, Permissions, PermissionsExt};
-use crate::shared::vcs::{Entry, FileKind, Repository, validate_entry_path};
+use crate::system_access::fs_with_context::{self as fs, Permissions, PermissionsExt};
+use crate::system_access::vcs::{Entry, FileKind, Repository, validate_entry_path};
 use anyhow::{Context, Result, bail};
 use std::{
     collections::BTreeMap,

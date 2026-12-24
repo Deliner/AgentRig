@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Config, FILE, Paths, module};
+use crate::settings_model::project_model::{Config, FILE, Paths, module};
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
@@ -11,8 +11,8 @@ const MODULES: [&str; 7] = [
 const DIRECTORY: &str = ".agentrig";
 
 fn yaml<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    crate::shared::strict_yaml::read(path, |path| {
-        crate::shared::fs_with_context::read_to_string(path)
+    crate::settings_model::strict_yaml::read(path, |path| {
+        crate::system_access::fs_with_context::read_to_string(path)
     })
 }
 fn refuse_unread(root: &Path, settings: &str) -> Result<()> {
@@ -74,7 +74,7 @@ pub fn sources(root: &Path) -> Vec<PathBuf> {
             .as_ref()
             .and_then(|document| document.pointer(pointer))
             .and_then(serde_json::Value::as_str)
-            .and_then(|path| crate::shared::fs_with_context::relative(root, path).ok())
+            .and_then(|path| crate::system_access::fs_with_context::relative(root, path).ok())
             .and_then(|path| path.strip_prefix(root).ok().map(Path::to_owned));
         sources.extend(referenced);
     }
@@ -95,15 +95,15 @@ pub fn files(config: &Config) -> Result<Vec<ModuleFile>> {
             .ok_or_else(|| anyhow::anyhow!("missing configuration section {section}"))?;
         files.push(ModuleFile {
             path: module(section),
-            source: crate::shared::strict_yaml::encode(&value)?,
+            source: crate::settings_model::strict_yaml::encode(&value)?,
         });
     }
     files.push(ModuleFile {
         path: FILE.into(),
-        source: crate::shared::strict_yaml::encode(&sections)?,
+        source: crate::settings_model::strict_yaml::encode(&sections)?,
     });
     Ok(files)
 }
 pub fn project_root(path: &Path) -> Result<PathBuf> {
-    Ok(crate::shared::fs_with_context::canonicalize(path)?)
+    Ok(crate::system_access::fs_with_context::canonicalize(path)?)
 }

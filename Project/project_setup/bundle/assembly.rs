@@ -10,7 +10,7 @@ use super::runtime;
 use super::skills;
 use super::template::Scaffold;
 use crate::project_setup::rust::Version;
-use crate::shared::project_model::Config;
+use crate::settings_model::project_model::Config;
 use anyhow::{Result, ensure};
 use std::path::PathBuf;
 
@@ -80,10 +80,8 @@ fn add_policy(files: &mut Files, scaffold: &Scaffold) -> Result<()> {
     if let Some(path) = &config.hooks.reminder {
         files.insert(
             path.clone(),
-            include_bytes!(
-                "../../shared/skills/discipline/complexity-discipline/context-reminder.json"
-            )
-            .to_vec(),
+            include_bytes!("../skills/discipline/complexity-discipline/context-reminder.json")
+                .to_vec(),
         );
     }
     Ok(())

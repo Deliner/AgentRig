@@ -115,11 +115,11 @@ const DUMPNAME: Descriptor = Descriptor {
     default_id: "dump-name",
     exclude: &[],
     target: "directory",
-    metric: "a directory whose name is a generic dumping ground: utils, helpers, misc or common; shared is allowed",
+    metric: "a directory whose name is a generic dumping ground: utils, helpers, misc, common or shared",
     skill: "refactor-large-directory",
     parameters: Parameters::Level {
         default: Severity::Error,
-        violation: "a directory named for a generic dumping ground hides mixed responsibilities; name it for what it owns or distribute its contents to cohesive owners; shared is for genuine cross-feature leaves",
+        violation: "a directory named for a generic dumping ground hides mixed responsibilities; name it for what it owns or distribute its contents to cohesive owners",
     },
     accepts_exception: false,
 };

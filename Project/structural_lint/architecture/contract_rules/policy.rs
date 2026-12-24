@@ -1,7 +1,7 @@
 // DECISION: D028
 // DECISION: D043
-use crate::shared::fs_with_context as fs;
 use crate::structural_lint::rule_identities::CONTRACT_FILENAME;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use serde::Deserialize;
 use std::{
@@ -106,7 +106,7 @@ impl Rooted<'_> {
             "contract escapes project root"
         );
         let declaration: Declaration =
-            crate::shared::strict_yaml::read(&path, |path| fs::read_to_string(path))?;
+            crate::settings_model::strict_yaml::read(&path, |path| fs::read_to_string(path))?;
         let purpose = declaration.purpose.trim();
         ensure!(
             !purpose.is_empty() && !declaration.purpose.contains(['\n', '\r']),

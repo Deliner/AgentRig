@@ -1,4 +1,4 @@
-use crate::shared::project_model::{Context, HookEvent};
+use crate::settings_model::project_model::{Context, HookEvent};
 use serde_json::{Value, json};
 
 pub fn context(event: HookEvent, message: &str) -> Value {

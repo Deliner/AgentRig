@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
 
@@ -80,7 +80,7 @@ pub fn target(context: &Context, base: &Path, value: &str) -> Result<PathBuf> {
         !Path::new(value).is_absolute(),
         "memory link must be relative: {value}"
     );
-    let path = crate::shared::fs_with_context::resolve(&base.join(value))?;
+    let path = crate::system_access::fs_with_context::resolve(&base.join(value))?;
     ensure!(
         path.starts_with(&context.root) && path.is_file(),
         "missing or escaping memory link: {value}"

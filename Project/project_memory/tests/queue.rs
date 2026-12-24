@@ -1,6 +1,6 @@
 // DECISION: D282
 use super::consumer::{accepts, card, committed, consumer, edit, rejects};
-use crate::shared::testing::tests::{git, invoke, write};
+use crate::tests::{git, invoke, write};
 use std::{fs, path::Path, thread};
 
 const OPEN: &str = "\n## Open\n\nWhich checks count as slow?\n";

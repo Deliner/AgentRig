@@ -3,11 +3,11 @@ use super::proposal;
 use super::removal::{Care, Removal, remove_ignored};
 use crate::change_delivery::gate;
 use crate::command_runner::jobs;
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::globs;
-use crate::shared::project_model::{Agent, Context, Mode, kept_values};
-use crate::shared::vcs::Repository;
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::{Agent, Context, Mode, kept_values};
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 use globset::GlobSet;
 use std::{

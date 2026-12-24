@@ -1,9 +1,9 @@
-use crate::shared::fs_with_context as fs;
-use crate::shared::parallel_map::in_parallel;
 use crate::structural_lint::languages::{self, Analysis, Context};
 use crate::structural_lint::rule_identities::{CONTRACT_FILENAME, Kind, Structure};
 use crate::structural_lint::rule_set::lint_config;
 use crate::structural_lint::targeting::{inventory::Inventory, lint_targets};
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::parallel_map::in_parallel;
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,7 +22,7 @@ pub(super) fn syntax_analyses<'a>(
 
 type Measures = Vec<(Option<usize>, usize)>;
 
-const DUMP_NAMES: &[&str] = &["utils", "helpers", "misc", "common"];
+const DUMP_NAMES: &[&str] = &["utils", "helpers", "misc", "common", "shared"];
 pub(super) fn structural_measurements(
     root: &Path,
     rule: &lint_config::Rule,

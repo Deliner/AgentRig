@@ -120,7 +120,7 @@ mod tests {
     assert_eq!(found, expected);
 }
 
-// DECISION: D112
+// DECISION: D291
 #[test]
 fn rust_flags_panic_paths_beside_primitive_named_macros_and_lifetimes_first_after_dyn() {
     let source =

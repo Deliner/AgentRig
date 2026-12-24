@@ -1,5 +1,5 @@
 use super::threshold_overrides::{Selected, effective};
-use crate::shared::paths::globs;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::rule_set::lint_config::{Rule, extension_matches};
 use crate::structural_lint::targeting::inventory::Inventory;
 use anyhow::Result;

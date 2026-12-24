@@ -21,7 +21,7 @@ fn found(source: &str) -> Vec<(String, Option<usize>)> {
         )
     });
     let text = format!("version: 1\nconfig_skill: s\nrules:\n{}", rules.concat());
-    let config: Config = crate::shared::strict_yaml::decode(&text).unwrap();
+    let config: Config = crate::settings_model::strict_yaml::decode(&text).unwrap();
     let mut found: Vec<_> = evaluate(root.path(), &config)
         .unwrap()
         .into_iter()
@@ -38,7 +38,7 @@ fn finding(rule: &str, line: usize) -> (String, Option<usize>) {
 #[test]
 fn an_exception_lifts_only_the_rule_it_names_on_the_line_below() {
     let source = "fn read(text: &str) -> u32 {
-    // DECISION: D042 panic-path
+    // DECISION: D289 panic-path
     format!(\"{} {}\", text, text).parse().unwrap()
 }
 // DECISION: D123
@@ -50,7 +50,7 @@ fn first(items: &[u32]) -> u32 {
     items.first().copied().unwrap()
 }
 fn trace(value: u32) -> u32 {
-    // DECISION: D042 debug-artifact
+    // DECISION: D289 debug-artifact
     dbg!(value)
 }
 ";
@@ -69,7 +69,7 @@ fn trace(value: u32) -> u32 {
 #[test]
 fn an_exception_whose_line_was_fixed_is_reported_by_the_comment_rule() {
     let excepted = "fn first(items: &[u32]) -> u32 {
-    // DECISION: D042 panic-path
+    // DECISION: D289 panic-path
     items.first().copied().unwrap()
 }
 ";

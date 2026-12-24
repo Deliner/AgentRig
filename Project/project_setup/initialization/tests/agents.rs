@@ -1,9 +1,7 @@
 // DECISION: D188
 use crate::project_setup::initialization::init;
-use crate::shared::project_model::Agent;
-use crate::shared::testing::tests::{
-    hermetic, initialized, repository, run, runtime, snapshot, write,
-};
+use crate::settings_model::project_model::Agent;
+use crate::tests::{hermetic, initialized, repository, run, runtime, snapshot, write};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::{fs, path::Path};
@@ -80,7 +78,7 @@ fn json(path: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
-// DECISION: D231
+// DECISION: D292
 #[test]
 fn init_enables_the_compaction_mod_that_its_marketplace_ships() {
     let (_temp, root) = initialized();

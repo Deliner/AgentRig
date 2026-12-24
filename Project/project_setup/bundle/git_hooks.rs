@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context::{self as fs, PermissionsExt};
-use crate::shared::vcs::Repository;
+use crate::system_access::fs_with_context::{self as fs, PermissionsExt};
+use crate::system_access::vcs::Repository;
 use anyhow::{Result, ensure};
 
 pub fn registrable(repository: &Repository<'_>, directory: &str) -> Result<String> {

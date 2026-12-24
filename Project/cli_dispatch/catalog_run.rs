@@ -1,12 +1,8 @@
-use crate::shared::project_model::Context;
-use crate::{
-    command_runner::catalog_commands,
-    shared::{
-        console,
-        diagnostics::{guidance::Guidance, rerun_command::rerun},
-        shared_options::forwarded,
-    },
-};
+use crate::command_runner::catalog_commands;
+use crate::settings_model::diagnostics::{guidance::Guidance, rerun_command::rerun};
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::program_options::forwarded;
 use anyhow::Result;
 
 pub fn run_command(context: &Context, args: &[String]) -> Result<i32> {

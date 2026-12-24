@@ -1,8 +1,10 @@
 use super::config_files::path_settings;
-use crate::shared::fs_with_context::{self as fs, Trace};
-use crate::shared::project_model::{FILE, Located, Mode, Paths, enforced_values, kept_values};
-use crate::shared::strict_yaml;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::{
+    FILE, Located, Mode, Paths, enforced_values, kept_values,
+};
+use crate::settings_model::strict_yaml;
+use crate::system_access::fs_with_context::{self as fs, Trace};
+use crate::system_access::vcs::Repository;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 

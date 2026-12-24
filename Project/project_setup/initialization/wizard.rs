@@ -1,7 +1,7 @@
 use crate::project_setup::bundle::{self, Files, Scaffold};
 use crate::project_setup::inspection;
-use crate::shared::console;
-use crate::shared::project_model::Config;
+use crate::settings_model::project_model::Config;
+use crate::system_access::console;
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeSet,
@@ -22,7 +22,7 @@ pub fn run(root: &Path) -> Result<i32> {
     console::stdout(format!(
         "Configuration for {root}:\n{config}\nFiles:\n{files}",
         root = root.display(),
-        config = crate::shared::strict_yaml::encode(config)?,
+        config = crate::settings_model::strict_yaml::encode(config)?,
         files = listing(&root, &scaffold, &files)
     ));
     let Some(answer) = ask("Install this environment? yes/no", "no".into())? else {
@@ -56,11 +56,14 @@ fn selection(root: &Path) -> Result<Option<(PathBuf, Scaffold)>> {
     let Some(target) = ask("Project directory", root.to_string_lossy().into_owned())? else {
         return Ok(None);
     };
-    let root = crate::shared::fs_with_context::resolve(&std::env::current_dir()?.join(target))?;
+    let root =
+        crate::system_access::fs_with_context::resolve(&std::env::current_dir()?.join(target))?;
     ensure!(
-        !root.join(crate::shared::project_model::FILE).exists(),
+        !root
+            .join(crate::settings_model::project_model::FILE)
+            .exists(),
         "project already has {}",
-        crate::shared::project_model::FILE
+        crate::settings_model::project_model::FILE
     );
     let Some(mut scaffold) = project_config(&root)? else {
         return Ok(None);

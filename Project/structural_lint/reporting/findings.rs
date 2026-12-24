@@ -1,10 +1,10 @@
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Caller;
+use crate::settings_model::project_model::Caller;
 use crate::structural_lint::actionable_findings::{Diagnostic, print_diagnostics};
 use crate::structural_lint::clippy::Clippy;
 use crate::structural_lint::rule_evaluation::{Location, Mode, analyze};
 use crate::structural_lint::rule_identities::Level;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::path::Path;
 
@@ -75,10 +75,9 @@ pub(super) fn run_output(location: Location<'_>, output: Output<'_>) -> Result<i
     diagnostics.retain(|item| output.warnings || item.level.blocking());
     let args = rerun_args(command, path, &output);
     for item in &mut diagnostics {
-        item.rerun = output
-            .rerun
-            .map(str::to_owned)
-            .unwrap_or_else(|| crate::shared::diagnostics::rerun_command::rerun(root, &args));
+        item.rerun = output.rerun.map(str::to_owned).unwrap_or_else(|| {
+            crate::settings_model::diagnostics::rerun_command::rerun(root, &args)
+        });
     }
     let failed = diagnostics.iter().any(|item| item.level.blocking());
     match output.format {
@@ -129,7 +128,7 @@ pub(super) fn configuration_error(
 }
 fn configuration_skill(path: &Path) -> Option<String> {
     let source = fs::read_to_string(path).ok()?;
-    let value: serde_json::Value = crate::shared::strict_yaml::decode(&source).ok()?;
+    let value: serde_json::Value = crate::settings_model::strict_yaml::decode(&source).ok()?;
     let skill = value.get("config_skill")?.as_str()?;
     match value.get("skill_root").and_then(serde_json::Value::as_str) {
         Some(root) => {

@@ -1,6 +1,6 @@
 // DECISION: D254
-use crate::shared::paths::literal;
-use crate::shared::project_model::{Kind, Route, RouteEvent};
+use crate::settings_model::paths::literal;
+use crate::settings_model::project_model::{Kind, Route, RouteEvent};
 use std::path::{Path, PathBuf};
 
 pub struct Area {

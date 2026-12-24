@@ -2,7 +2,7 @@
 // DECISION: D286
 use super::content::Change;
 use super::exceptions::Key;
-use crate::shared::atomic_files::{load_json, save_json_creating_parent};
+use crate::system_access::atomic_files::{load_json, save_json_creating_parent};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

@@ -3,8 +3,8 @@ use super::observation::list;
 use super::observation::status;
 use super::stop;
 use super::stored_jobs;
-use crate::shared::console;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
 use anyhow::Result;
 use serde_json::json;
 

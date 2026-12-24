@@ -1,6 +1,6 @@
 // DECISION: D284
 // DECISION: D182
-use crate::shared::testing::tests::{FAIL, GATE, invoke, project, write};
+use crate::tests::{FAIL, GATE, invoke, project, write};
 use serde_json::Value;
 use std::{
     fs,

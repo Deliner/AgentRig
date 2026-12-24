@@ -1,6 +1,6 @@
 // DECISION: D013
 use super::consumer::{LEDGER, consumer};
-use crate::shared::testing::tests::invoke;
+use crate::tests::invoke;
 use std::fs;
 
 const SNAPSHOT: &str = "# State

@@ -12,7 +12,6 @@ files:
   sweep.rs: Remove after a merge the finished runs and every file Git ignores except the rig's working state and installed files, the files in the agents' directories, the runtimes pinned at the base and at unmerged branches and the kept paths, and report what was freed, left or could not be removed
   feature_delivery.rs: Start, push and merge feature branches and propose the pin of a checked revision
   git_hook_calls.rs: Guard commits and reference changes and reset State when the Git hooks call
-  compaction.rs: Record after a merge that the agent must compact its conversation, report whether that is due and lift it
 directories:
   approved_changes: Decide which changes of protected files and new lint exceptions wait for the user, record what the user approved and count each approval for one introduction on the branch
   tests: Verify Git feature delivery and transaction guards through the runtime process in installed projects

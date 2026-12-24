@@ -1,6 +1,6 @@
 use super::open_queue::Queue;
 use crate::project_memory::cards::{Shelf, parse};
-use crate::shared::vcs::Repository;
+use crate::system_access::vcs::Repository;
 use anyhow::{Context as _, Result};
 use std::path::Path;
 

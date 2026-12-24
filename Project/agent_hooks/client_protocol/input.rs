@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context as fs;
-use crate::shared::fs_with_context::resolve;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::fs_with_context::resolve;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 

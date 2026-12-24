@@ -1,6 +1,6 @@
 use super::evaluation::evaluate;
-use crate::shared::testing::tests::write;
 use crate::structural_lint::rule_set::lint_config::Config;
+use crate::tests::write;
 
 mod entry_code;
 mod lifting;
@@ -14,7 +14,7 @@ fn findings(files: &[(&str, &str)], rule: &str) -> Vec<(String, Option<usize>, O
     let source = format!(
         "version: 1\nconfig_skill: s\nrules:\n- {{{rule}, warning_skill: s, error_skill: s}}\n"
     );
-    let config: Config = crate::shared::strict_yaml::decode(&source).unwrap();
+    let config: Config = crate::settings_model::strict_yaml::decode(&source).unwrap();
     evaluate(root.path(), &config)
         .unwrap()
         .into_iter()
@@ -54,6 +54,7 @@ fn dump_name_reports_only_generic_dumping_ground_directories() {
     assert_eq!(
         found,
         [
+            ("Project/feature/shared".into(), None, Some(1)),
             ("Project/feature/utils".into(), None, Some(1)),
             ("Project/helpers".into(), None, Some(1)),
         ]
@@ -90,7 +91,7 @@ impl tokio::Verifier for Strict {
 ";
     let root = tempfile::tempdir().unwrap();
     write(root.path(), "src/verify.rs", source);
-    let config: Config = crate::shared::strict_yaml::decode(
+    let config: Config = crate::settings_model::strict_yaml::decode(
         "version: 1\nconfig_skill: s\nrules:\n\
          - {id: architecture, kind: directory-architecture, target: directory, include: [none], \
          level: error, architecture: {external: {rust: [std, rustls]}}, warning_skill: s, \
@@ -136,7 +137,7 @@ impl local::Verifier for Strict {
              - {{id: parameters, kind: parameter-count, target: file, include: ['**'], \
              extensions: [.rs], error: 4, warning_skill: s, error_skill: s}}\n"
         );
-        let config: Config = crate::shared::strict_yaml::decode(&source).unwrap();
+        let config: Config = crate::settings_model::strict_yaml::decode(&source).unwrap();
         let lines: Vec<_> = evaluate(root.path(), &config)
             .unwrap()
             .into_iter()
@@ -155,7 +156,7 @@ fn a_rule_named_syntax_does_not_hide_a_file_that_cannot_be_parsed() {
         "src/broken.rs",
         "fn first() {}\nfn broken( {\n",
     );
-    let config: Config = crate::shared::strict_yaml::decode(
+    let config: Config = crate::settings_model::strict_yaml::decode(
         "version: 1\nconfig_skill: s\nrules:\n\
          - {id: syntax, kind: nonblank-lines, target: file, include: ['**'], extensions: [.rs], \
          warning: 1, warning_skill: s, error_skill: s}\n\
@@ -195,7 +196,7 @@ class Unresolved(Guessed):
         "import logging\n\nclass Channel(logging.Logger):\n    pass\n",
     );
     write(root.path(), "src/app/recorder.py", source);
-    let config: Config = crate::shared::strict_yaml::decode(
+    let config: Config = crate::settings_model::strict_yaml::decode(
         "version: 1\nconfig_skill: s\nrules:\n\
          - {id: architecture, kind: directory-architecture, target: directory, include: [none], \
          level: error, architecture: {python_root: src, external: {python: [logging, typing]}}, \

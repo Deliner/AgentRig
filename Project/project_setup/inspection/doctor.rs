@@ -1,10 +1,10 @@
 use crate::command_runner::sandbox;
 use crate::project_setup::bundle;
 use crate::project_setup::rust::Requirement;
-use crate::shared::console;
-use crate::shared::fs_with_context::{self as fs, PermissionsExt};
-use crate::shared::project_model::Agent;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Agent;
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::fs_with_context::{self as fs, PermissionsExt};
 use anyhow::Result;
 use std::{env, path::Path};
 
@@ -23,7 +23,7 @@ fn available(program: &str, cwd: &Path) -> bool {
 pub fn run(context: &Context) -> Result<i32> {
     console::stdout(format!(
         "runtime {version}: compatible; platform {platform}",
-        version = crate::shared::project_model::VERSION,
+        version = crate::settings_model::project_model::VERSION,
         platform = env::consts::OS
     ));
     let mut failed = !installed_binary(context);
@@ -35,9 +35,11 @@ pub fn run(context: &Context) -> Result<i32> {
     failed |= !codex_registration(context);
     failed |= !bundle::claude_registration(context);
     if failed {
-        let rerun =
-            crate::shared::diagnostics::rerun_command::rerun(&context.root, &["doctor".into()]);
-        console::stderr(crate::shared::diagnostics::guidance::Guidance {
+        let rerun = crate::settings_model::diagnostics::rerun_command::rerun(
+            &context.root,
+            &["doctor".into()],
+        );
+        console::stderr(crate::settings_model::diagnostics::guidance::Guidance {
             level: "ERROR",
             id: "doctor",
             location: &context.root.display().to_string(),
@@ -61,7 +63,7 @@ fn installed_binary(context: &Context) -> bool {
     let matches = installed.is_ok_and(|output| {
         output.status.success()
             && String::from_utf8_lossy(&output.stdout).trim()
-                == format!("agentrig {}", crate::shared::project_model::VERSION)
+                == format!("agentrig {}", crate::settings_model::project_model::VERSION)
     });
     console::stdout(format!(
         "installed binary: {}",
@@ -135,7 +137,7 @@ fn sandbox_availability(context: &Context) -> bool {
     !failed
 }
 fn vcs_registration(context: &Context) -> Result<bool> {
-    let registered = crate::shared::vcs::Repository::new(&context.root)
+    let registered = crate::system_access::vcs::Repository::new(&context.root)
         .hooks_registered(&context.config.paths.service_path("hooks"))?;
     let registered = registered
         && bundle::vcs_hooks(&context.config)?

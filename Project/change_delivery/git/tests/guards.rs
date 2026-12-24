@@ -1,6 +1,6 @@
 use super::{MARK, STATE, commit, committed, installed, read, start, written};
 use crate::project_memory::state_template;
-use crate::shared::testing::tests::{
+use crate::tests::{
     RECORD, configure, decide, describe_state, git, git_run, hermetic, invoke, run, runtime,
 };
 use std::{fs, path::Path};

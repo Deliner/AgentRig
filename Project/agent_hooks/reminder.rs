@@ -1,8 +1,8 @@
 use super::client_protocol::{self, object, text};
 use super::skill_requirements::WINDOW;
-use crate::shared::atomic_files::digest;
-use crate::shared::fs_with_context::{self as fs, File, OpenOptions};
-use crate::shared::project_model::Mode;
+use crate::settings_model::project_model::Mode;
+use crate::system_access::content_digest::digest;
+use crate::system_access::fs_with_context::{self as fs, File, OpenOptions};
 use anyhow::{Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};

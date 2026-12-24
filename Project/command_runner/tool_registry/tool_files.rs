@@ -1,7 +1,7 @@
-use crate::shared::fs_with_context::{self as fs, PermissionsExt};
-use crate::shared::paths::globs;
-use crate::shared::project_model::Command;
-use crate::shared::project_model::Context;
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::Command;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context::{self as fs, PermissionsExt};
 use anyhow::Result;
 use std::{io::Read, path::Path};
 

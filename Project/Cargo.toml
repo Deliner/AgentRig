@@ -3,13 +3,14 @@ name = "agentrig"
 version = "0.3.0"
 edition = "2024"
 default-run = "agentrig"
+autotests = false
 license = "MIT"
 repository = "https://github.com/Deliner/AgentRig"
 description = "Portable environments for agent-native development"
 
 [workspace]
-default-members = [".", "shared/source_parsers/grammar_names", "shared/source_parsers/grammar_names/macros"]
-exclude = ["shared/source_parsers/tree-sitter-rust"]
+default-members = [".", "structural_lint/source_parsers/grammar_names", "structural_lint/source_parsers/grammar_names/macros"]
+exclude = ["structural_lint/source_parsers/tree-sitter-rust"]
 
 [lib]
 path = "lib.rs"
@@ -24,7 +25,7 @@ path = "cli_dispatch/standalone_lint.rs"
 
 [[example]]
 name = "measure"
-path = "shared/testing/examples/measure.rs"
+path = "tests/examples/measure.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -40,9 +41,9 @@ toml = "1"
 serde_yaml_ng = "0.10"
 yaml-rust2 = { version = "0.11", default-features = false }
 tree-sitter = "0.26"
-grammar-names = { path = "shared/source_parsers/grammar_names" }
-# DECISION: D112
-tree-sitter-rust = { path = "shared/source_parsers/tree-sitter-rust" }
+grammar-names = { path = "structural_lint/source_parsers/grammar_names" }
+# DECISION: D291
+tree-sitter-rust = { path = "structural_lint/source_parsers/tree-sitter-rust" }
 tree-sitter-python = "0.25"
 signal-hook = "0.3"
 libc = "0.2"

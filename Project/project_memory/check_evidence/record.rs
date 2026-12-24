@@ -1,6 +1,6 @@
 use super::input_fingerprint;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;

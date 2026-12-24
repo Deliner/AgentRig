@@ -10,10 +10,10 @@ use super::staged;
 use super::test_map;
 use crate::project_config::settings_load::load;
 use crate::project_memory::{Attempt, Input, native_index};
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Check, CheckKind, Context, module};
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::{Check, CheckKind, Context, module};
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
 

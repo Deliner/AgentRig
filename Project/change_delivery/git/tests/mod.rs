@@ -13,7 +13,7 @@ mod state;
 mod sweep;
 mod weakening;
 
-use crate::shared::testing::tests::{
+use crate::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, invoke, synchronize,
 };
 use std::{fs, path::Path, path::PathBuf};

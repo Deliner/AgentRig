@@ -1,6 +1,6 @@
 use super::resume;
-use crate::shared::project_model::Context;
-use crate::shared::testing::tests::{
+use crate::settings_model::project_model::Context;
+use crate::tests::{
     checked_repository, commit_identity, configure, git, hermetic, invoke, run, runtime, snapshot,
     write,
 };

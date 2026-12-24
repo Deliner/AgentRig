@@ -1,6 +1,6 @@
 // DECISION: D285
 use super::{commit, installed, start, written};
-use crate::shared::testing::tests::{configure, git, invoke, run, runtime};
+use crate::tests::{configure, git, invoke, run, runtime};
 use std::fs;
 
 const MOVING: [&str; 7] = [

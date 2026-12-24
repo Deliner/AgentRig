@@ -1,6 +1,6 @@
-use crate::shared::source_parsers;
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Structure};
+use crate::structural_lint::source_parsers;
 use crate::structural_lint::source_reading::{
     Code, attribute_path, attributed, descendants, last_segment, text,
 };

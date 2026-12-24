@@ -1,6 +1,6 @@
 use super::schema::{Config, Override, Rule};
-use crate::shared::diagnostics::named_skills::validate_skill;
-use crate::shared::paths::{IncludeEntries, globs};
+use crate::settings_model::diagnostics::named_skills::validate_skill;
+use crate::settings_model::paths::{IncludeEntries, globs};
 use crate::structural_lint::rule_identities::{ControlFlow, Ownership, Pair, Settings, Structure};
 use crate::structural_lint::rule_set::capabilities;
 use anyhow::{Context, Result, bail};

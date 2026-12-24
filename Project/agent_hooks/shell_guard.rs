@@ -3,11 +3,12 @@ use super::reassessment::stated_reassessment;
 use crate::change_delivery;
 use crate::command_runner::catalog_commands;
 use crate::project_memory;
-use crate::shared::diagnostics::named_skills::{named_skill, proposal};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Context, RigCommand, Target, rig_command};
-use crate::shared::shared_options::forwarded;
-use crate::shared::{fs_with_context::resolve, paths::literal};
+use crate::settings_model::diagnostics::named_skills::{named_skill, proposal};
+use crate::settings_model::paths::literal;
+use crate::settings_model::project_model::{Context, RigCommand, Target, rig_command};
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::fs_with_context::resolve;
+use crate::system_access::program_options::forwarded;
 use anyhow::{Result, bail, ensure};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -229,7 +230,7 @@ fn read_record(context: &Context, command: &str, args: &[String]) -> Result<Opti
     Ok(recorded.then(|| id.clone()))
 }
 // DECISION: D218
-// DECISION: D248
+// DECISION: D293
 fn installing(context: &Context, name: &str, args: &[String]) -> Result<()> {
     let installer = context.config.git.install.as_deref() == Some(name);
     let revision = installer && !args.is_empty();

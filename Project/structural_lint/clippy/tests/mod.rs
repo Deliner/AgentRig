@@ -2,12 +2,12 @@
 mod coverage;
 
 use super::profile::{denials, skill};
-use crate::shared::testing::tests::repository;
+use crate::tests::repository;
 use std::fs;
 
 #[test]
 fn each_profile_lint_leads_to_a_skill_that_names_it() {
-    let skills = repository().join("Project/shared/skills");
+    let skills = repository().join("Project/project_setup/skills");
     let rules = denials()
         .into_iter()
         .filter(|denied| denied.starts_with("clippy::"));

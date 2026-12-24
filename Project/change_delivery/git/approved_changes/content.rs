@@ -1,4 +1,4 @@
-use crate::shared::vcs::{Entry, FileKind, Replaced, Repository};
+use crate::system_access::vcs::{Entry, FileKind, Replaced, Repository};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

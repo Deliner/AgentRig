@@ -1,13 +1,13 @@
 use super::finding::{Finding, Findings};
 use super::removal_records;
 use super::tool_files::tools;
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::globs;
-use crate::shared::project_model::Check;
-use crate::shared::project_model::{Context, module};
-use crate::shared::vcs::Repository;
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::Check;
+use crate::settings_model::project_model::{Context, module};
 use crate::structural_lint::actionable_findings::{Diagnostic, print_diagnostics};
 use crate::structural_lint::rule_identities::Level;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 use std::path::Path;
 

@@ -1,10 +1,10 @@
-use crate::shared::console;
-use crate::shared::paths::globs;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::architecture::{self, Sources};
 use crate::structural_lint::rule_evaluation::Location;
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::rule_set::lint_config;
 use crate::structural_lint::targeting::{file_discovery, inventory::Inventory, lint_targets};
+use crate::system_access::console;
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;

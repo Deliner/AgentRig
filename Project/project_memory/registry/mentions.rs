@@ -1,6 +1,6 @@
 use super::catalog::{self, Catalog, Index};
-use crate::shared::fs_with_context as fs;
-use crate::shared::source_parsers;
+use crate::structural_lint::source_parsers;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeSet,

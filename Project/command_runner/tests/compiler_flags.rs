@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{REPAIR, Run, hermetic, project, run, runtime};
+use crate::tests::{REPAIR, Run, hermetic, project, run, runtime};
 use serde_json::json;
 use std::{
     fs,

@@ -1,0 +1,4 @@
+purpose: Verify the digest of known content
+files:
+  mod.rs: The digest of a known text
+directories: {}

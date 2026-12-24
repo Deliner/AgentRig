@@ -1,5 +1,5 @@
 use super::{merge, on_a_feature_branch, staged};
-use crate::shared::testing::tests::{FAIL, Run, git, write};
+use crate::tests::{FAIL, Run, git, write};
 use std::{
     fs,
     path::{Path, PathBuf},

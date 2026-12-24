@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 // DECISION: D037
 pub fn comment(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let forbidden = crate::shared::source_parsers::reference(text(node, source)).is_none();
+    let forbidden = crate::structural_lint::source_parsers::reference(text(node, source)).is_none();
     if forbidden {
         output.push(Measurement {
             kind: Kind::Reference(Reference::Comment),
@@ -16,7 +16,7 @@ pub fn comment(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) 
 }
 
 pub fn credential(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let found = crate::shared::source_parsers::secret(text(node, source));
+    let found = crate::structural_lint::source_parsers::secret(text(node, source));
     if let Some(name) = found {
         output.push(Measurement {
             kind: Kind::Reference(Reference::HardcodedSecret),

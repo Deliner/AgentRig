@@ -1,11 +1,9 @@
 // DECISION: D160
 // DECISION: D161
 // DECISION: D283
-use crate::shared::project_model::{self, Context};
-use crate::shared::{
-    fs_with_context as fs,
-    vcs::{Entry, FileKind, Repository},
-};
+use crate::settings_model::project_model::{self, Context};
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::{Entry, FileKind, Repository};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{

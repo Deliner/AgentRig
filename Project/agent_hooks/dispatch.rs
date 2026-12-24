@@ -2,7 +2,7 @@ use super::recovery;
 use super::session_start::session_start;
 use super::tool_calls::tool_event;
 use crate::agent_hooks::client_protocol::{Received, text};
-use crate::shared::project_model::Agent;
+use crate::settings_model::project_model::Agent;
 use anyhow::{Result, bail};
 use serde_json::Value;
 use std::path::Path;

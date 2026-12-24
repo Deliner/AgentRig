@@ -22,9 +22,9 @@ exclude:
 - '**/target/**'
 - .agentrig/skills
 - .agentrig/skills/**
-# DECISION: D112
-- Project/shared/source_parsers/tree-sitter-rust
-- Project/shared/source_parsers/tree-sitter-rust/**
+# DECISION: D291
+- Project/structural_lint/source_parsers/tree-sitter-rust
+- Project/structural_lint/source_parsers/tree-sitter-rust/**
 rules:
 - id: file-size
   kind: nonblank-lines
@@ -112,7 +112,7 @@ rules:
   warning_skill: .agentrig/skills/condense-markdown/SKILL.md
   error_skill: .agentrig/skills/condense-markdown/SKILL.md
 # DECISION: D198
-# DECISION: D231
+# DECISION: D292
 - id: program-language
   kind: program-language
   target: file
@@ -122,7 +122,7 @@ rules:
   - .agentrig/hooks/**
   - .agentrig/bin/**
   - .agentrig/mods/**
-  - Project/shared/mods/**
+  - Project/project_setup/mods/**
   allowed_languages:
   - rust
   - shell
@@ -1173,18 +1173,18 @@ rules:
     rust_crates:
       agentrig: Project/lib.rs
     rust_roots:
-    - Project/shared/testing/examples/rust/Project/lib.rs
+    - Project/tests/examples/rust/Project/lib.rs
     - Project/lib.rs
     - Project/cli_dispatch/main.rs
     - Project/cli_dispatch/standalone_lint.rs
-    - Project/shared/testing/examples/measure.rs
-    - Project/shared/source_parsers/grammar_names/lib.rs
-    - Project/shared/source_parsers/grammar_names/macros/lib.rs
+    - Project/tests/examples/measure.rs
+    - Project/structural_lint/source_parsers/grammar_names/lib.rs
+    - Project/structural_lint/source_parsers/grammar_names/macros/lib.rs
     python_root: .
     disallowed:
-    - {path: std::fs, reason: filesystem errors must name the action and the path, replacement: crate::shared::fs_with_context, allow: [Project/shared/fs_with_context/**, '**/tests/**'], methods: [canonicalize, read_dir, metadata, symlink_metadata, read_link, try_exists]}
-    - {path: std::os::unix::fs, reason: filesystem errors must name the action and the path, replacement: crate::shared::fs_with_context, allow: [Project/shared/fs_with_context/**, '**/tests/**']}
-    - {path: std::process::Command, reason: a launched process must have its exit code read by an owner, replacement: crate::shared::vcs::Repository or crate::command_runner, allow: [Project/shared/vcs/**, Project/command_runner/**, Project/shared/testing/examples/measure.rs, '**/tests/**']}
+    - {path: std::fs, reason: filesystem errors must name the action and the path, replacement: crate::system_access::fs_with_context, allow: [Project/system_access/fs_with_context/**, '**/tests/**'], methods: [canonicalize, read_dir, metadata, symlink_metadata, read_link, try_exists]}
+    - {path: std::os::unix::fs, reason: filesystem errors must name the action and the path, replacement: crate::system_access::fs_with_context, allow: [Project/system_access/fs_with_context/**, '**/tests/**']}
+    - {path: std::process::Command, reason: a launched process must have its exit code read by an owner, replacement: crate::system_access::vcs::Repository or crate::command_runner, allow: [Project/system_access/vcs/**, Project/command_runner/**, '**/tests/**']}
   error_skill: .agentrig/skills/refactor-large-directory/SKILL.md
   extensions:
   - .rs

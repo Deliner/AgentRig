@@ -1,6 +1,6 @@
 // DECISION: D179
 use super::{STATE, commit, installed, merge, start};
-use crate::shared::testing::tests::{Run, configure, describe_state, git, git_run, invoke};
+use crate::tests::{Run, configure, describe_state, git, git_run, invoke};
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
 

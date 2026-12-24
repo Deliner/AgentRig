@@ -1,8 +1,6 @@
 // DECISION: D287
 use super::{approve_commands, commit, installed, start};
-use crate::shared::testing::tests::{
-    Run, commit_identity, configure, git, git_run, invoke, run, runtime, write,
-};
+use crate::tests::{Run, commit_identity, configure, git, git_run, invoke, run, runtime, write};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,

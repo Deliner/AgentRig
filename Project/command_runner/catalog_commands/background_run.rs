@@ -6,9 +6,9 @@ use super::execution::failed;
 use super::execution::sandboxing;
 use crate::command_runner::jobs::{self};
 use crate::command_runner::sandbox::tracked;
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 
 pub fn background(context: &Context, args: &[String]) -> Result<i32> {

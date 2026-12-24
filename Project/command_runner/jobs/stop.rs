@@ -1,8 +1,8 @@
 use super::job::owner;
 use super::pid_reuse_guard::Identity;
 use super::{group, stored_jobs};
-use crate::shared::fs_with_context::{self as fs, OpenOptions};
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context::{self as fs, OpenOptions};
 use anyhow::{Result, ensure};
 use std::{
     path::Path,

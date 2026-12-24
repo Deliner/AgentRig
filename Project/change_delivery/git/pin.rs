@@ -1,11 +1,11 @@
 // DECISION: D218
 use super::approved_changes::requested_weakening;
 use crate::command_runner::catalog_commands;
-use crate::shared::atomic_files::Overlay;
-use crate::shared::console;
-use crate::shared::paths::globs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::{Repository, Revisions};
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::Context;
+use crate::system_access::atomic_files::Overlay;
+use crate::system_access::console;
+use crate::system_access::vcs::{Repository, Revisions};
 use anyhow::{Context as _, Result, ensure};
 use std::path::Path;
 

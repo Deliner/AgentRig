@@ -1,7 +1,7 @@
 use super::catalog::{self, Catalog, Row};
 use super::mentions::mentioned;
 use super::record::{self, Record};
-use crate::shared::fs_with_context as fs;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result};
 use std::{collections::BTreeSet, path::Path};
 

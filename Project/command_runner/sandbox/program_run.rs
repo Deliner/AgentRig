@@ -1,7 +1,7 @@
 use super::confinement::{Confinement, Listed, Network};
 use crate::command_runner::jobs::{self, Capture, Interruption, Job};
-use crate::shared::fs_with_context::{canonicalize as canonical, create_dir_all};
-use crate::shared::project_model::Access;
+use crate::settings_model::project_model::Access;
+use crate::system_access::fs_with_context::{canonicalize as canonical, create_dir_all};
 use anyhow::{Context, Result, ensure};
 use std::{
     io::ErrorKind,

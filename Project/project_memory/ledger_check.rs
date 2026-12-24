@@ -4,10 +4,10 @@ use super::documents;
 use super::glossary;
 use super::registry;
 use super::state;
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::globs;
-use crate::shared::project_model::Context;
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::Context;
 use crate::structural_lint::targeting::file_discovery;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 

@@ -1,9 +1,9 @@
 use super::config_files::{project_root, read};
 use super::guarded_paths::{committed_paths, inside, located};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{
+use crate::settings_model::project_model::{
     Agent, Caller, Config, Context, Enforcement, FILE, Named, Protection, VERSION,
 };
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, ensure};
 use std::path::{Path, PathBuf};
 

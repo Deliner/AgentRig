@@ -1,10 +1,10 @@
 use super::findings::finding;
-use crate::shared::fs_with_context as fs;
 use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture::{PackageDirectory, Programs, cargo_programs};
 use crate::structural_lint::languages::declared_modules;
 use crate::structural_lint::rule_set::lint_config::Rule;
 use crate::structural_lint::targeting::{inventory::Inventory, lint_targets};
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result};
 use std::path::Path;
 

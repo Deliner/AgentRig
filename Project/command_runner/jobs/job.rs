@@ -1,9 +1,9 @@
 use super::pid_reuse_guard::Identity;
 use super::stored_jobs::{Grouping, Record};
 use super::{stored_jobs, streams};
-use crate::shared::fs_with_context::{self as fs, OpenOptions};
-use crate::shared::project_model::Context;
-use crate::shared::project_model::{Access, Lifetime};
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::{Access, Lifetime};
+use crate::system_access::fs_with_context::{self as fs, OpenOptions};
 use anyhow::Result;
 use std::{
     path::{Path, PathBuf},
@@ -32,7 +32,7 @@ impl Job {
             .to_string_lossy()
             .into_owned();
         let owner = owner().unwrap_or_else(|| run_id.clone());
-        let branch = crate::shared::vcs::git_context(project, &["branch", "--show-current"])
+        let branch = crate::system_access::vcs::git_context(project, &["branch", "--show-current"])
             .ok()
             .filter(|value| !value.is_empty());
         let record = Record {

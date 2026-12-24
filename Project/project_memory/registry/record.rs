@@ -1,7 +1,7 @@
 use super::catalog::{Catalog, Heading, Row, exception_links};
 use super::mentions::mentioned;
 use crate::project_memory::documents::sections_of;
-use crate::shared::fs_with_context as fs;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, bail, ensure};
 use std::path::Path;
 

@@ -1,8 +1,8 @@
 // DECISION: D251
 use super::{initialized, respond};
 use crate::agent_hooks::dispatch;
-use crate::shared::project_model::Agent;
-use crate::shared::testing::tests::{FAIL, GATE, project};
+use crate::settings_model::project_model::Agent;
+use crate::tests::{FAIL, GATE, project};
 use serde_json::{Value, json};
 use std::{
     fs::{self, OpenOptions},

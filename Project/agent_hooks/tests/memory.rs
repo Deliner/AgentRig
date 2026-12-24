@@ -1,7 +1,7 @@
 // DECISION: D013
 // DECISION: D015
 use super::{initialized, pre_tool, project, respond};
-use crate::shared::testing::tests::{git, run, runtime, snapshot, write};
+use crate::tests::{git, run, runtime, snapshot, write};
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::{fs, path::Path};

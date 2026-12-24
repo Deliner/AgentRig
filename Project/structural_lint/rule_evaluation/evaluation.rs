@@ -4,7 +4,7 @@ use super::foreign_code::Declared;
 use super::lifting;
 use super::program_languages::foreign_programs;
 use super::program_roots::program_roots;
-use crate::shared::paths::globs;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture;
 use crate::structural_lint::languages;

@@ -1,6 +1,6 @@
 // DECISION: D016
 use super::consumer::{CONFIG, EXTENSIONS, SKILL, command, consumer, lint, parsed, prepare};
-use crate::shared::testing::tests::{git, initialized, invoke, replay, write};
+use crate::tests::{git, initialized, invoke, replay, write};
 use serde_json::Value;
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -138,7 +138,7 @@ fn findings_with_one_cause_share_their_action_and_keep_each_location() {
     let shared = "2 locations: one cause, listed below";
     let single = "1 location: one cause, listed below";
     assert_eq!(causes, [shared, single], "{warned}");
-    // DECISION: D248
+    // DECISION: D293
     for demanded in ["\nWhy: ", "Do: run `just skill refactor-large-file`"] {
         assert_eq!(warned.matches(demanded).count(), 1, "{demanded}: {warned}");
     }

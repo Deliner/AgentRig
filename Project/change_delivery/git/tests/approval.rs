@@ -1,7 +1,7 @@
 // DECISION: D213
 use super::modes::{approved, unhooked};
 use super::{committed, installed, merge, read, start};
-use crate::shared::testing::tests::{
+use crate::tests::{
     RECORD, configure, decide, describe_state, edit_yaml, git, invoke, run, runtime, synchronize,
 };
 use serde_json::{Value, json};

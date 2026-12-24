@@ -7,12 +7,12 @@ use super::reminder;
 use crate::agent_hooks::client_protocol::context;
 use crate::agent_hooks::client_protocol::text;
 use crate::command_runner::tool_registry;
-use crate::shared::console;
-use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
-use crate::shared::project_model::Context;
-use crate::shared::project_model::HookEvent;
-use crate::shared::project_model::Mode;
-use crate::shared::vcs::Repository;
+use crate::settings_model::diagnostics::named_skills::{Force, SkillCall, explanation};
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::HookEvent;
+use crate::settings_model::project_model::Mode;
+use crate::system_access::console;
+use crate::system_access::vcs::Repository;
 use crate::{change_delivery, project_memory};
 use anyhow::Result;
 use serde_json::Value;
@@ -126,7 +126,7 @@ fn resumed(configured: &Context, memory: &Path) -> PathBuf {
     }
 }
 
-// DECISION: D248
+// DECISION: D293
 fn introduced(configured: &Context) -> String {
     let discipline = configured.config.hooks.discipline_skill.as_ref();
     discipline

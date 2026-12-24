@@ -2,8 +2,8 @@ use super::client_protocol::{self, Tool, context, deny, paths, target, text};
 use super::shell_guard;
 use crate::project_config::runtime_records::mode_in;
 use crate::project_config::settings_load::{self, GuardedPaths};
-use crate::shared::diagnostics;
-use crate::shared::project_model::{Agent, HookEvent, Mode, fixed_values};
+use crate::settings_model::diagnostics;
+use crate::settings_model::project_model::{Agent, HookEvent, Mode, fixed_values};
 use anyhow::Result;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -47,7 +47,7 @@ pub(super) fn respond(
     }
 }
 
-// DECISION: D248
+// DECISION: D293
 fn repairs(argv: &[String]) -> bool {
     match argv {
         [_, recipe] => recipe == "config-check",
@@ -123,7 +123,7 @@ fn message(error: &anyhow::Error, rights: &Rights, named: Option<&str>) -> Strin
             " The mode counts as slave, because it could not be read: {unread:#}."
         ));
     }
-    // DECISION: D248
+    // DECISION: D293
     if let Some(skill) = named {
         let calls = [diagnostics::named_skills::SkillCall::of(skill)];
         let why = diagnostics::named_skills::explanation(

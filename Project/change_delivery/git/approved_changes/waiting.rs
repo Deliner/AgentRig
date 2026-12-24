@@ -1,15 +1,15 @@
 // DECISION: D246
 // DECISION: D261
 use super::content::Changed;
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::globs;
-use crate::shared::project_model::{Context, FILE as PROJECT, Mode, Protection, module};
-use crate::shared::vcs::{Entry, Repository};
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::{Context, FILE as PROJECT, Mode, Protection, module};
 use crate::structural_lint::clippy_settings::holds_settings;
 use crate::structural_lint::lint_files::{
     Marks, Revised, weakened_checks, weakened_clippy, weakened_lint, weakened_project,
     weakened_rust,
 };
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::{Entry, Repository};
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

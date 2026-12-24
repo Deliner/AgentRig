@@ -37,7 +37,7 @@ pub(super) fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option
     if empty {
         return Ok(None);
     }
-    let root = crate::shared::fs_with_context::canonicalize(root)?;
+    let root = crate::system_access::fs_with_context::canonicalize(root)?;
     let settings = rule
         .architecture
         .as_ref()

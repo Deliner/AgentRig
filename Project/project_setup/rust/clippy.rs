@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context as fs;
 use crate::structural_lint::clippy_settings::{Search, gaps};
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result, ensure};
 use std::path::{Path, PathBuf};
 

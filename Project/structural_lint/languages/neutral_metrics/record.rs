@@ -1,5 +1,5 @@
-use crate::shared::source_parsers::Exception;
 use crate::structural_lint::rule_identities::{Measurement, Pair};
+use crate::structural_lint::source_parsers::Exception;
 use crate::structural_lint::source_reading::Project;
 use std::collections::BTreeSet;
 

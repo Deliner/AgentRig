@@ -1,8 +1,6 @@
 // DECISION: D246
 use super::{committed, installed, read, start};
-use crate::shared::testing::tests::{
-    RECORD, configure, decide, edit_yaml, git, invoke, run, runtime, synchronize,
-};
+use crate::tests::{RECORD, configure, decide, edit_yaml, git, invoke, run, runtime, synchronize};
 use serde_json::{Value, json};
 use std::os::unix::fs::symlink;
 use std::{fs, path::Path};

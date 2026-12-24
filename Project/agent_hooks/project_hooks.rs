@@ -1,6 +1,6 @@
 // DECISION: D280
 use crate::command_runner::jobs::{Bounded, Ended, Invocation, bounded};
-use crate::shared::project_model::{Context, HookEvent, ProjectHook};
+use crate::settings_model::project_model::{Context, HookEvent, ProjectHook};
 use std::{
     path::Path,
     time::{Duration, Instant},

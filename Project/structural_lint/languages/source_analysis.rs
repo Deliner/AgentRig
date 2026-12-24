@@ -2,7 +2,7 @@ use super::neutral_metrics::{Analysis, Context};
 use super::registry;
 use super::registry::handler;
 use super::test_files;
-use crate::shared::source_parsers;
+use crate::structural_lint::source_parsers;
 use crate::structural_lint::source_reading::Code;
 use anyhow::{Context as _, Result};
 use std::path::Path;

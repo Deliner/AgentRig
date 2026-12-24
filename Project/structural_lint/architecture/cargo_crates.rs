@@ -1,7 +1,7 @@
 use super::cargo_manifest::{Manifest, PackageDirectory, Workspace};
 use super::extraction;
 use super::resolution::rust::Rust;
-use crate::shared::fs_with_context as fs;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result};
 use globset::Glob;
 use std::{

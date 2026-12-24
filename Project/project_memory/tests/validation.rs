@@ -1,6 +1,6 @@
 // DECISION: D020
 use super::consumer::{LEDGER, accepts, append, committed, consumer, edit, mark, record, rejects};
-use crate::shared::testing::tests::{RECORD, git, invoke, listed, repository, snapshot};
+use crate::tests::{RECORD, git, invoke, listed, repository, snapshot};
 use serde_json::Value;
 use std::fs;
 
@@ -226,7 +226,11 @@ fn decision_source_markers() {
 // INVARIANT: I008
 #[test]
 fn repository_layout_and_detail_contract() {
-    assert!(repository().join("Project/README.md").is_file());
+    assert!(
+        repository()
+            .join("Project/cli_dispatch/README.md")
+            .is_file()
+    );
     assert!(repository().join("Ledger/Decisions.md").is_file());
     let (_temp, root) = consumer();
     let detail = root.join("notes/Decisions/001.md");

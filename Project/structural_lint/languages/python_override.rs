@@ -1,4 +1,4 @@
-use crate::shared::source_parsers;
+use crate::structural_lint::source_parsers;
 use crate::structural_lint::source_reading::{
     Code, Imported, Project, PythonImport, Source, descendants, text,
 };

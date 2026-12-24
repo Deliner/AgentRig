@@ -1,8 +1,8 @@
 // DECISION: D280
 use super::{edit, pre_tool, project, reason, shell, skill_block};
 use crate::agent_hooks::dispatch;
-use crate::shared::project_model::Agent;
-use crate::shared::testing::tests::invoke;
+use crate::settings_model::project_model::Agent;
+use crate::tests::invoke;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

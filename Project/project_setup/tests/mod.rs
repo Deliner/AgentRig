@@ -1,5 +1,5 @@
 use crate::project_setup::init;
-use crate::shared::testing::tests::{invoke, repository};
+use crate::tests::{invoke, repository};
 use serde_json::Value;
 use std::{
     fs,
@@ -37,7 +37,7 @@ fn copy(from: &Path, to: &Path) {
 }
 
 fn example(language: &str, root: &Path) {
-    let examples = repository().join("Project/shared/testing/examples");
+    let examples = repository().join("Project/tests/examples");
     copy(
         &examples.join(language).join("Project"),
         &root.join("Project"),

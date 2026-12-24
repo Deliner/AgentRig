@@ -1,7 +1,7 @@
 use super::graph::{directory_key, entry};
 use super::{dependency::Dependency, issue::Issue};
-use crate::shared::fs_with_context as fs;
 use crate::structural_lint::languages::{SHEBANG_BYTES, program_language};
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::{
     collections::{BTreeMap, BTreeSet},

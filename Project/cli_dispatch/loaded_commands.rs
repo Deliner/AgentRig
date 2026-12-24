@@ -2,9 +2,9 @@ use super::catalog_run::run_command;
 use super::commands::{Configured, Runner};
 use crate::command_runner::{catalog_commands, jobs, tool_registry};
 use crate::project_memory::{Catalog, Ledger, Request};
-use crate::shared::console;
-use crate::shared::project_model::{CheckKind, Context, Mode};
-use crate::shared::shared_options::forwarded;
+use crate::settings_model::project_model::{CheckKind, Context, Mode};
+use crate::system_access::console;
+use crate::system_access::program_options::forwarded;
 use crate::{change_delivery, project_memory, project_setup};
 use anyhow::Result;
 

@@ -2,5 +2,6 @@ purpose: Gate commits on selected checks and integrate feature branches
 files:
   mod.rs: Delivery module declarations and the check, feature branch, guard, approval and mode functions its parts offer
 directories:
+  compaction: "Require the agent to compact its conversation after a merge and state the rule of its summary"
   gate: Execute configured checks against working, staged or revision inputs and record their results through project_memory check evidence
   git: Coordinate VCS feature branches, checked integration and commit guards

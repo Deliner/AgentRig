@@ -2,10 +2,10 @@ use super::approval;
 use super::approval::Guarded;
 use super::state;
 use crate::command_runner::sandbox::catalog_run;
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::{Revisions, git_context as git};
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::{Revisions, git_context as git};
 use anyhow::Result;
 use std::{
     io::{self, Read},
@@ -14,7 +14,7 @@ use std::{
 
 // DECISION: D191
 pub fn reset_state(context: &Context) -> Result<i32> {
-    let repository = crate::shared::vcs::Repository::require(&context.root, "state-reset")?;
+    let repository = crate::system_access::vcs::Repository::require(&context.root, "state-reset")?;
     let (branch, _) = repository.commit_context()?;
     let feature = branch.starts_with(&context.config.git.prefix);
     let due = feature && !series_continues(context, &repository)?;
@@ -26,7 +26,7 @@ pub fn reset_state(context: &Context) -> Result<i32> {
 
 fn series_continues(
     context: &Context,
-    repository: &crate::shared::vcs::Repository<'_>,
+    repository: &crate::system_access::vcs::Repository<'_>,
 ) -> Result<bool> {
     let path = repository.run(&["rev-parse", "--git-path", "sequencer/todo"])?;
     let path = context.root.join(String::from_utf8(path)?.trim());
@@ -39,7 +39,7 @@ fn series_continues(
 // DECISION: D191
 pub fn guard_commit(context: &Context) -> Result<Guarded> {
     let settings = &context.config.git;
-    let repository = crate::shared::vcs::Repository::require(&context.root, "commit guard")?;
+    let repository = crate::system_access::vcs::Repository::require(&context.root, "commit guard")?;
     let (branch, merge) = repository.commit_context()?;
     let base = settings.base.as_str();
     let prefix = settings.prefix.as_str();
@@ -71,7 +71,10 @@ pub fn guard_reference(root: &Path, phase: &str) -> Result<i32> {
     prepared_references(&context.root, &context.config.git)
 }
 
-fn prepared_references(root: &Path, settings: &crate::shared::project_model::Git) -> Result<i32> {
+fn prepared_references(
+    root: &Path,
+    settings: &crate::settings_model::project_model::Git,
+) -> Result<i32> {
     let catalog = catalog_run(root)?;
     let base = format!("refs/heads/{}", settings.base).to_lowercase();
     let features = format!("refs/heads/{}", settings.prefix).to_lowercase();
@@ -118,7 +121,7 @@ impl Deletion<'_> {
         } else {
             self.old.to_owned()
         };
-        let repository = crate::shared::vcs::Repository::new(root);
+        let repository = crate::system_access::vcs::Repository::new(root);
         repository.ancestor(Revisions {
             from: &tip,
             to: &repository.tip(base)?,
