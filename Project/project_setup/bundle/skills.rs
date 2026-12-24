@@ -7,7 +7,7 @@ const SKILLS: &[(&str, &str)] = &[
     ),
     (
         "complexity-discipline",
-        include_str!("../../shared/skills/complexity-discipline/SKILL.md"),
+        include_str!("../../shared/skills/discipline/complexity-discipline/SKILL.md"),
     ),
     (
         "condense-markdown",
@@ -135,11 +135,11 @@ const SKILLS: &[(&str, &str)] = &[
     ),
     (
         "move-out-of-entry",
-        include_str!("../../shared/skills/refactor/move-out-of-entry/SKILL.md"),
+        include_str!("../../shared/skills/structure/move-out-of-entry/SKILL.md"),
     ),
     (
         "go-through-entry",
-        include_str!("../../shared/skills/refactor/go-through-entry/SKILL.md"),
+        include_str!("../../shared/skills/structure/go-through-entry/SKILL.md"),
     ),
     (
         "use-the-current-form",
@@ -420,11 +420,19 @@ const SKILLS: &[(&str, &str)] = &[
     ),
     (
         "move-into-mod-rs",
-        include_str!("../../shared/skills/refactor/move-into-mod-rs/SKILL.md"),
+        include_str!("../../shared/skills/structure/move-into-mod-rs/SKILL.md"),
     ),
     (
         "use-plain-pub",
         include_str!("../../shared/skills/signature/use-plain-pub/SKILL.md"),
+    ),
+    (
+        "move-into-lib-rs",
+        include_str!("../../shared/skills/structure/move-into-lib-rs/SKILL.md"),
+    ),
+    (
+        "gate-the-tests",
+        include_str!("../../shared/skills/structure/gate-the-tests/SKILL.md"),
     ),
 ];
 pub fn bodies() -> BTreeMap<&'static str, String> {

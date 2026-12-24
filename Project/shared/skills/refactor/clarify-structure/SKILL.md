@@ -75,8 +75,8 @@ of speech or a pattern word, such as gateway, hub or bridge, hides the step.
 
 - `split` on a directory: it has fewer than three parts, so its names cannot show its job. Read its entry file and
   find the cohesive pieces of that job: a type with its impls, or the functions serving one step. Move each piece into
-  its own file named for that piece, declare it with `mod`, and leave the wiring and the directory's main entry point
-  in the entry file. When the entry file holds only one such piece, rename the existing parts or the subdirectories
+  its own file named for that piece, and declare it with `mod`; the entry file keeps only module declarations and
+  `use` lines. When the entry file holds only one such piece, rename the existing parts or the subdirectories
   instead, or undo.
 - `rename` on a directory: its parts do not show its job. Rename the parts whose names are vague or say something
   else, so each one names its piece of the job.
@@ -96,7 +96,7 @@ File lines are secondary. Act on them only inside a directory you are already ed
 
 - Every new file holds real code moved from its source: at least one function or type that other code uses. No empty
   files, no files that only re-export, no code written to fill a name.
-- `lib.rs` and `main.rs` keep all their code and are never split.
+- `lib.rs` and `mod.rs` hold only module declarations and `use` lines. `main.rs` is never split.
 - Loop 2 only groups: a part moves with its name unchanged into a new subdirectory of its own directory. In loop 2 no
   file or directory is renamed, split or merged, and no part moves to another directory.
 - Description text stays verbatim, and so does each file's `//!` documentation in the file that keeps its entry

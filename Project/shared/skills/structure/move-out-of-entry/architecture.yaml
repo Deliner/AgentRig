@@ -1,0 +1,4 @@
+purpose: "Move code out of a directory entry into a file named by its meaning and let the directory's own code use that file, so the entry stays its table of contents"
+files:
+  SKILL.md: "Canonical agent instructions to repair code reported by entry-code or a use reported by entry-use by moving the item to a file named by its meaning"
+directories: {}

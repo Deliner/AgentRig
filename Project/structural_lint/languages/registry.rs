@@ -97,6 +97,8 @@ pub const HANDLERS: &[Handler] = &[
             Kind::Structure(Structure::DirectoryArchitecture),
             Kind::Structure(Structure::TestPlacement),
             Kind::Structure(Structure::TestInCodeFile),
+            Kind::Structure(Structure::EntryCode),
+            Kind::Structure(Structure::TestsInProduct),
         ],
         inspect: Inspect::Tree(rust::inspect),
         test_file: Some(test_files::rust),

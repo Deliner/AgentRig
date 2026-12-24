@@ -3,6 +3,7 @@ files:
   mod.rs: Declarations of the architecture parts and the contract check and Cargo crate layout they offer
   README.md: Rule configuration, contract format and source analysis limits
   cargo_crates.rs: The crate roots, local crates and dependency names of a Cargo manifest and the module paths its crate roots give the Rust files of the manifest a cargo command names
+  cargo_manifest.rs: The parts of a Cargo manifest the crate layout reads and the library and program files its package builds
 directories:
   contract_check: Execute architecture analysis over configured scope and convert measured contract findings into lint diagnostics
   contract_rules: Load directory contracts and check them, cycles, fan-out and entries over resolved dependencies

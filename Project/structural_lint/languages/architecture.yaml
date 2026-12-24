@@ -5,6 +5,7 @@ files:
   mod.rs: Scalar measurement traversal of a parsed source with located results
   registry.rs: Rule and measurement capabilities exposed for supported extensions
   program.rs: Known program languages and the language of a file by its extension or the interpreter of its #! line
+  program_modules.rs: The modules a Rust source declares at its top level with their lines
   python.rs: Python conditions, boolean expressions, function lengths, parameters and comments
   python_override.rs: Python methods marked with typing.override whose base chain leaves the project, so that code outside it sets their signature
   test_files.rs: Rust and Python test file names, the test functions of a Rust file with their path in it and the test file that lies outside a tests directory

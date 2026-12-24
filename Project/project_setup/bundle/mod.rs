@@ -88,8 +88,10 @@ fn add_policy(files: &mut Files, scaffold: &Scaffold) -> Result<()> {
     if let Some(path) = &config.hooks.reminder {
         files.insert(
             path.clone(),
-            include_bytes!("../../shared/skills/complexity-discipline/context-reminder.json")
-                .to_vec(),
+            include_bytes!(
+                "../../shared/skills/discipline/complexity-discipline/context-reminder.json"
+            )
+            .to_vec(),
         );
     }
     Ok(())

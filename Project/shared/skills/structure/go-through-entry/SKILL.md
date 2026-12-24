@@ -1,12 +1,11 @@
 ---
 name: go-through-entry
-description: Let code use another directory only through that directory's entry, by moving work to its owner, giving a shared capability its own owner, adding one API function to the entry or reexporting what is the API, and move a test of a directory's inside into its tests/ directory, never by opening everything through the entry or widening the API only for a test.
+description: Let code use another directory only through that directory's entry, by moving work to its owner, giving a shared capability its own owner, offering one API function through the entry or reexporting what is the API, and move a test of a directory's inside into its tests/ directory, never by opening everything through the entry or widening the API only for a test.
 ---
 
 # Use another directory through its entry
 
-A directory's entry `mod.rs`, `lib.rs`, `main.rs` or `__init__.py` holds
-everything the directory promises to other directories. When code of another
+A directory's entry `mod.rs`, `lib.rs` or `__init__.py` offers everything the directory promises to other directories. When code of another
 directory reaches past the entry into the files inside, the directory cannot
 rebuild its inside without editing its consumers and their tests.
 
@@ -16,7 +15,8 @@ Repair a use in working code in this order:
    the owner and call the result through its entry.
 2. When several directories need the capability and it does not belong to
    this directory, move it to its own owner and use that owner's entry.
-3. Otherwise give the entry one function for the consumer's task.
+3. Otherwise write one function for the consumer's task in the file that owns
+   it and reexport that function from the entry.
 4. Reexport an item in the entry only when the item itself is the
    directory's API.
 

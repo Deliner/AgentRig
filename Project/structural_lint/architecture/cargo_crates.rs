@@ -1,12 +1,12 @@
+use super::cargo_manifest::{Manifest, PackageDirectory, Workspace};
 use super::extraction;
 use super::resolution::rust::Rust;
 use crate::shared::fs_with_context as fs;
 use anyhow::{Context, Result};
 use globset::Glob;
-use serde::{Deserialize, de::IgnoredAny};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 type Modules = BTreeMap<PathBuf, Vec<Vec<String>>>;
@@ -17,50 +17,6 @@ pub struct Layout {
     pub crates: BTreeMap<String, String>,
     // DECISION: D136
     pub externals: BTreeSet<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Manifest {
-    package: Option<Package>,
-    lib: Target,
-    bin: Vec<Target>,
-    example: Vec<Target>,
-    test: Vec<Target>,
-    bench: Vec<Target>,
-    workspace: Workspace,
-    #[serde(flatten)]
-    dependencies: Dependencies,
-    target: BTreeMap<String, Dependencies>,
-}
-
-#[derive(Deserialize)]
-struct Package {
-    name: String,
-    build: Option<toml::Value>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Dependencies {
-    dependencies: BTreeMap<String, IgnoredAny>,
-    #[serde(rename = "dev-dependencies")]
-    development: BTreeMap<String, IgnoredAny>,
-    #[serde(rename = "build-dependencies")]
-    build: BTreeMap<String, IgnoredAny>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Target {
-    path: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct Workspace {
-    members: Vec<String>,
-    exclude: Vec<String>,
 }
 
 impl Layout {
@@ -114,6 +70,28 @@ pub fn cargo_modules(
     Ok(modules)
 }
 
+pub struct Programs {
+    pub library: bool,
+    pub roots: BTreeSet<PathBuf>,
+}
+
+pub fn programs(package: PackageDirectory<'_>) -> Result<Programs> {
+    let directory = package.root.join(package.directory);
+    let manifest = Manifest::read(&directory.join("Cargo.toml"))?;
+    let library = package.library(&manifest);
+    let built = manifest.package.as_ref();
+    let roots = built.map(|built| package.programs(&manifest, built));
+    Ok(Programs {
+        library: library.is_some_and(|path| Path::new(&path).ends_with("lib.rs")),
+        roots: roots
+            .transpose()?
+            .into_iter()
+            .flatten()
+            .map(PathBuf::from)
+            .collect(),
+    })
+}
+
 fn manifest(root: &Path, argv: &[String], cwd: &str) -> Result<Option<PathBuf>> {
     let flag = argv.iter().position(|arg| arg == "--manifest-path");
     let separate = flag
@@ -140,7 +118,7 @@ fn manifest(root: &Path, argv: &[String], cwd: &str) -> Result<Option<PathBuf>> 
 // DECISION: D144
 fn manifest_layout(root: &Path, manifest: &str) -> Result<Layout> {
     let directory = Path::new(manifest).parent().unwrap_or(Path::new(""));
-    let parsed = read(&root.join(manifest))?;
+    let parsed = Manifest::read(&root.join(manifest))?;
     let mut layout = Layout {
         manifest: manifest.to_owned(),
         roots: Vec::new(),
@@ -148,36 +126,24 @@ fn manifest_layout(root: &Path, manifest: &str) -> Result<Layout> {
         externals: BTreeSet::new(),
     };
     let workspace = PackageDirectory { root, directory };
-    workspace.add(&parsed, &mut layout);
+    workspace.add(&parsed, &mut layout)?;
     for member in workspace.members(&parsed.workspace)? {
         let path = root.join(&member).join("Cargo.toml");
         let package = path.is_file();
         if package {
             let directory = &member;
-            PackageDirectory { root, directory }.add(&read(&path)?, &mut layout);
+            PackageDirectory { root, directory }.add(&Manifest::read(&path)?, &mut layout)?;
         }
     }
     Ok(layout)
 }
 
-fn read(path: &Path) -> Result<Manifest> {
-    let text = fs::read_to_string(path)?;
-    toml::from_str(&text).with_context(|| format!("parse {}", path.display()))
-}
-
-#[derive(Clone, Copy)]
-struct PackageDirectory<'a> {
-    root: &'a Path,
-    directory: &'a Path,
-}
-
 impl PackageDirectory<'_> {
-    fn add(self, manifest: &Manifest, layout: &mut Layout) {
+    fn add(self, manifest: &Manifest, layout: &mut Layout) -> Result<()> {
         let Some(package) = &manifest.package else {
-            return;
+            return Ok(());
         };
-        let library = manifest.lib.path.as_deref().unwrap_or("src/lib.rs");
-        let library = self.existing(library);
+        let library = self.library(manifest);
         if let Some(path) = &library {
             layout
                 .crates
@@ -189,44 +155,21 @@ impl PackageDirectory<'_> {
             Some(toml::Value::String(path)) => Some(path.as_str()),
             Some(_) => None,
         };
-        let binaries = [
-            &manifest.bin,
-            &manifest.example,
-            &manifest.test,
-            &manifest.bench,
-        ]
-        .into_iter()
-        .flatten()
-        .filter_map(|target| target.path.as_deref())
-        .chain(["src/main.rs"])
-        .chain(build)
-        .filter_map(|path| self.existing(path));
-        for path in library.into_iter().chain(binaries) {
+        let programs = self.programs(manifest, package)?;
+        let others = [&manifest.example, &manifest.test, &manifest.bench]
+            .into_iter()
+            .flatten()
+            .filter_map(|target| target.path.as_deref())
+            .chain(build)
+            .filter_map(|path| self.existing(path));
+        for path in library.into_iter().chain(programs).chain(others) {
             let fresh = !layout.roots.contains(&path);
             if fresh {
                 layout.roots.push(path);
             }
         }
         layout.externals.extend(dependency_names(manifest));
-    }
-
-    fn existing(self, path: &str) -> Option<String> {
-        let mut relative = PathBuf::new();
-        for component in self.directory.join(path).components() {
-            match component {
-                Component::Normal(part) => relative.push(part),
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    let escaped = !relative.pop();
-                    if escaped {
-                        return None;
-                    }
-                }
-                Component::Prefix(_) | Component::RootDir => return None,
-            }
-        }
-        let file = self.root.join(&relative).is_file();
-        file.then(|| relative.to_string_lossy().into_owned())
+        Ok(())
     }
 
     fn members(self, workspace: &Workspace) -> Result<Vec<PathBuf>> {

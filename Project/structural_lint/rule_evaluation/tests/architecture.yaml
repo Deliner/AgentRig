@@ -1,5 +1,7 @@
 purpose: Verify configured rules evaluated over source trees and the lifting of findings under exceptions
 files:
   mod.rs: Line-width, dump-name, paired-calls, program-language, same-text and forbidden-file findings, and parameter counts left for traits of the declared external crates and for Python typing overrides whose base chain reaches a declared external module, from native evaluation
+  entry_code.rs: Code in a Rust directory or crate entry, with a table of contents, other files and compiler macro functions of lib.rs accepted
+  program_roots.rs: Crates that build a program without lib.rs and modules declared by the program roots Cargo finds or the manifest names
   lifting.rs: Exceptions lifting only the rule they name on the line below and exceptions that lift nothing
 directories: {}

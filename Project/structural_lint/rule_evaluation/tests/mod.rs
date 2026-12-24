@@ -2,7 +2,9 @@ use super::evaluation::evaluate;
 use crate::shared::testing::tests::write;
 use crate::structural_lint::rule_set::lint_config::Config;
 
+mod entry_code;
 mod lifting;
+mod program_roots;
 
 fn findings(files: &[(&str, &str)], rule: &str) -> Vec<(String, Option<usize>, Option<usize>)> {
     let root = tempfile::tempdir().unwrap();

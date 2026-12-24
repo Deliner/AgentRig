@@ -18,11 +18,11 @@ to the directory, which is what the rest of the directory uses too.
    tests.
 2. Move the tests into the `tests/` directory of the file's directory. Put
    them in a file named after the behavior they verify, declare it from
-   `tests/mod.rs`, and declare `tests/` in the directory entry, `mod.rs`,
-   `lib.rs` or `main.rs`, as `#[cfg(test)] mod tests;`. Give a new `tests/`
+   `tests/mod.rs`, and declare `tests/` in the directory entry, `mod.rs`
+   or `lib.rs`, as `#[cfg(test)] mod tests;`. Give a new `tests/`
    directory its `architecture.yaml` and list it in the parent's.
 3. Call only what the file opens to its directory: `pub(super)` or wider
-   items of the file, and items of the entry itself.
+   items of the file.
 4. Test a private function through the open function that uses it, with
    inputs that reach each case the old test covered.
 5. Replace a test helper that builds a value from private fields with
@@ -42,7 +42,8 @@ including `all(test, ..)`, or marked by an attribute whose last path segment
 is `test`, such as `#[test]` or `#[tokio::test]`, in a file outside a `tests`
 directory, at the item's line and naming it. Items nested in a flagged item
 are not reported again. The one item it accepts is a module declaration
-without a body in a directory entry `mod.rs`, `lib.rs` or `main.rs`. Inner
+without a body in `mod.rs`, `lib.rs` or `main.rs`; `program-root` reports it in a
+program root such as `main.rs`. Inner
 attributes such as `#![cfg(test)]` and the `cfg!(test)` macro are not
 measured. Files under the shipped exclude `**/tests/**` are not measured. Do
 not exclude the file or weaken the rule merely to pass. Apply

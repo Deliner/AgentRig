@@ -17,8 +17,8 @@ without moving again.
    and every test filter, runner setting or affected-test target that names
    them.
 2. Move a Rust `tests.rs` to `tests/mod.rs` beside it with `git mv`. A
-   declaration `#[cfg(test)] mod tests;` in the directory entry, `mod.rs`,
-   `lib.rs` or `main.rs`, stays as it is, so the module path, the test names
+   declaration `#[cfg(test)] mod tests;` in the directory entry, `mod.rs`
+   or `lib.rs`, stays as it is, so the module path, the test names
    and `super::` paths stay valid.
 3. Move a Rust test-only module file with another name, such as
    `mesh_tests.rs`, into the `tests/` directory of its directory as a file

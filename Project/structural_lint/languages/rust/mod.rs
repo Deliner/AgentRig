@@ -1,5 +1,6 @@
 mod blocking_async;
 mod control_flow;
+mod entry_table;
 mod errors;
 mod naming;
 mod ownership;
@@ -37,6 +38,7 @@ pub fn inspect(node: Node<'_>, source: Code<'_>, context: Context<'_>, analysis:
 }
 fn by_name(node: Node<'_>, source: Code<'_>, project: &dyn Project, output: &mut Vec<Measurement>) {
     match node.node_name() {
+        node!(rust "source_file") => entry_table::inspect(node, source, output),
         node!(rust "line_comment") | node!(rust "block_comment") => comment(node, source, output),
         node!(rust "string_literal") | node!(rust "raw_string_literal") => {
             literal(node, source, output)

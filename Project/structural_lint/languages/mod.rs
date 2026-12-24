@@ -2,6 +2,7 @@ mod flag_list;
 mod manifest;
 mod neutral_metrics;
 mod program;
+mod program_modules;
 mod python;
 // DECISION: D229
 mod python_override;
@@ -12,6 +13,7 @@ mod test_files;
 mod tests;
 pub use neutral_metrics::{Analysis, Context};
 pub use program::{SHEBANG_BYTES, program_language, program_languages};
+pub use program_modules::declared_modules;
 pub use registry::{HANDLERS, handler};
 pub use test_files::{python as python_test_file, rust_tests};
 

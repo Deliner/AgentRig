@@ -4,7 +4,7 @@ use crate::structural_lint::rule_set::capabilities;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs, path::Path};
 
-const TEST_CODE_EXCLUDED: [&str; 50] = [
+const TEST_CODE_EXCLUDED: [&str; 53] = [
     "panic-path",
     "debug-assertion",
     "wildcard-import",
@@ -55,6 +55,9 @@ const TEST_CODE_EXCLUDED: [&str; 50] = [
     "dotted-extension",
     "max-fallback",
     "parallel-index",
+    "entry-code",
+    "program-root",
+    "tests-in-product",
 ];
 const EXAMPLES: [&str; 5] = [
     "nonblank-lines",

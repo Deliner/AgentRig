@@ -1,0 +1,8 @@
+purpose: "Keep the entry of every directory and crate in place: a table of contents, the only way in, inside its directory, with a program root that only starts the program and tests compiled only for tests"
+files: {}
+directories:
+  gate-the-tests: "Declare a Rust tests directory only for the test build and move code the product uses out of it"
+  go-through-entry: "Let code use another directory only through its entry, and move a test of a directory's inside into its tests/ directory"
+  move-into-lib-rs: "Move the module declarations of a Rust program root into the crate's lib.rs, so the root only starts the program"
+  move-into-mod-rs: "Move a module file beside the directory of its child modules into that directory as mod.rs"
+  move-out-of-entry: "Move code out of a directory entry into a file named by its meaning and let the directory's own code use that file, so the entry stays its table of contents"

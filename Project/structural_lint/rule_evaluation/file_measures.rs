@@ -20,25 +20,23 @@ pub(super) fn syntax_analyses<'a>(
     Ok(paths.iter().copied().zip(analyses).collect())
 }
 
+type Measures = Vec<(Option<usize>, usize)>;
+
 const DUMP_NAMES: &[&str] = &["utils", "helpers", "misc", "common"];
 pub(super) fn structural_measurements(
     root: &Path,
     rule: &lint_config::Rule,
     selected: &lint_targets::Selected<'_>,
     inventory: &Inventory,
-) -> Result<Vec<(Option<usize>, usize)>> {
+) -> Result<Measures> {
     let file = root.join(selected.path);
     let unmeasured = || anyhow::anyhow!("rule kind {} has no structural metric", rule.kind);
     let Kind::Structure(structure) = rule.kind else {
         return Err(unmeasured());
     };
     Ok(match structure {
-        Structure::NonblankLines => text(&file)?
-            .map(|source| nonblank_lines(&source))
-            .unwrap_or_default(),
-        Structure::LineWidth => text(&file)?
-            .map(|source| line_widths(&source))
-            .unwrap_or_default(),
+        Structure::NonblankLines => measured_text(&file, nonblank_lines)?,
+        Structure::LineWidth => measured_text(&file, line_widths)?,
         Structure::ForbiddenFile => vec![(None, 1)],
         Structure::DirectoryEntries => {
             vec![(
@@ -56,20 +54,24 @@ pub(super) fn structural_measurements(
         | Structure::TestInCodeFile
         | Structure::FileCycle
         | Structure::EntryUse
-        | Structure::EntryBypass => return Err(unmeasured()),
+        | Structure::EntryBypass
+        | Structure::EntryCode
+        | Structure::ProgramRoot
+        | Structure::TestsInProduct => return Err(unmeasured()),
     })
 }
-fn text(file: &Path) -> Result<Option<String>> {
-    Ok(String::from_utf8(fs::read(file)?).ok())
+fn measured_text(file: &Path, measure: fn(&str) -> Measures) -> Result<Measures> {
+    let source = String::from_utf8(fs::read(file)?);
+    Ok(source.map(|source| measure(&source)).unwrap_or_default())
 }
-fn nonblank_lines(source: &str) -> Vec<(Option<usize>, usize)> {
+fn nonblank_lines(source: &str) -> Measures {
     let count = source
         .lines()
         .filter(|line| !line.trim().is_empty())
         .count();
     vec![(None, count)]
 }
-fn line_widths(source: &str) -> Vec<(Option<usize>, usize)> {
+fn line_widths(source: &str) -> Measures {
     source
         .lines()
         .enumerate()
@@ -82,13 +84,13 @@ fn same_text(
     rule: &lint_config::Rule,
     selected: &lint_targets::Selected<'_>,
     inventory: &Inventory,
-) -> Result<Vec<(Option<usize>, usize)>> {
+) -> Result<Measures> {
     let listed = lint_targets::select(rule, inventory)?;
     let first = listed.first().map_or(selected.path, |first| first.path);
     let differs = fs::read(root.join(first))? != fs::read(root.join(selected.path))?;
     Ok(if differs { vec![(None, 1)] } else { Vec::new() })
 }
-fn dump_name(path: &Path) -> Vec<(Option<usize>, usize)> {
+fn dump_name(path: &Path) -> Measures {
     let name = path.file_name().and_then(|name| name.to_str());
     let dump = name.is_some_and(|name| DUMP_NAMES.contains(&name));
     if dump { vec![(None, 1)] } else { Vec::new() }

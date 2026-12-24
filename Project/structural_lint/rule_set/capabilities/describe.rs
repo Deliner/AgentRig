@@ -58,6 +58,7 @@ fn describe_settings(kind: Kind, value: &mut Value) {
         Kind::Structure(Structure::ProgramLanguage) => {
             value["allowed_languages"] = json!({"required": "nonempty list of the program languages the project allows", "known": program_languages()});
         }
+        Kind::Structure(Structure::ProgramRoot) => value["languages"] = json!(["rust"]),
         // DECISION: D225
         // DECISION: D227
         Kind::Structure(Structure::FileCycle | Structure::EntryUse | Structure::EntryBypass) => {
@@ -104,6 +105,7 @@ fn example_settings(kind: Kind, value: &mut Value) {
         Kind::Reference(Reference::CargoRustflags) => {
             value["include"] = json!(["**/.cargo/config.toml"]);
         }
+        Kind::Structure(Structure::ProgramRoot) => value["include"] = json!(["**/Cargo.toml"]),
         // DECISION: D195
         Kind::Structure(Structure::SameText) => {
             value["include"] = json!(["AGENTS.md", "CLAUDE.md"])

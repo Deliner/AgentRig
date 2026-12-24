@@ -22,6 +22,9 @@ pub enum Structure {
     FileCycle,
     EntryUse,
     EntryBypass,
+    EntryCode,
+    ProgramRoot,
+    TestsInProduct,
 }
 impl Structure {
     pub(super) fn descriptor(self) -> &'static Descriptor {
@@ -41,6 +44,9 @@ impl Structure {
             Self::FileCycle => &FILECYCLE,
             Self::EntryUse => &ENTRYUSE,
             Self::EntryBypass => &ENTRYBYPASS,
+            Self::EntryCode => &ENTRYCODE,
+            Self::ProgramRoot => &PROGRAMROOT,
+            Self::TestsInProduct => &TESTSINPRODUCT,
         }
     }
 }
@@ -174,7 +180,7 @@ const TESTINCODEFILE: Descriptor = Descriptor {
     skill: "move-test-code-out",
     parameters: Parameters::Level {
         default: Severity::Error,
-        violation: "test code in a code file reaches the file's private items; move it into the tests/ directory of this directory, declare it in the entry mod.rs, lib.rs or main.rs and test only what the file opens to its directory",
+        violation: "test code in a code file reaches the file's private items; move it into the tests/ directory of this directory, declare it in the entry mod.rs or lib.rs and test only what the file opens to its directory",
     },
     accepts_exception: false,
 };
@@ -213,6 +219,42 @@ const ENTRYBYPASS: Descriptor = Descriptor {
     parameters: Parameters::Level {
         default: Severity::Error,
         violation: "another directory is used only through its entry, so its inside can be rebuilt without editing consumers or their tests",
+    },
+    accepts_exception: false,
+};
+const ENTRYCODE: Descriptor = Descriptor {
+    default_id: "entry-code",
+    exclude: TEST_CODE,
+    target: "file",
+    metric: "every item of a Rust entry mod.rs or lib.rs outside a tests directory, at its line, other than a module declaration without a body, a use, an attribute, documentation or a comment, except a function under #[proc_macro], #[proc_macro_derive] or #[proc_macro_attribute] in lib.rs, where the compiler requires it",
+    skill: "move-out-of-entry",
+    parameters: Parameters::Level {
+        default: Severity::Error,
+        violation: "a directory entry is only its table of contents: module declarations and use lines; move this item into a file named by its meaning",
+    },
+    accepts_exception: false,
+};
+const PROGRAMROOT: Descriptor = Descriptor {
+    default_id: "program-root",
+    exclude: TEST_CODE,
+    target: "file",
+    metric: "every selected Cargo.toml whose package builds a program and has no lib.rs, and every module a root file of its programs declares, at the declaration's line in that file",
+    skill: "move-into-lib-rs",
+    parameters: Parameters::Level {
+        default: Severity::Error,
+        violation: "a program root only starts the program; declare the crate's modules in lib.rs and use them through the crate",
+    },
+    accepts_exception: false,
+};
+const TESTSINPRODUCT: Descriptor = Descriptor {
+    default_id: "tests-in-product",
+    exclude: TEST_CODE,
+    target: "file",
+    metric: "every Rust module in a tests directory, by its name, its #[path] or a module around it, declared without a condition that holds only in the test build, such as #[cfg(test)] or #[cfg(all(test, ..))], at its line",
+    skill: "gate-the-tests",
+    parameters: Parameters::Level {
+        default: Severity::Error,
+        violation: "a tests directory compiled into the product lets working code call code written for tests; declare it under #[cfg(test)]",
     },
     accepts_exception: false,
 };
