@@ -53,3 +53,9 @@ pub fn target(root: &Path, event: &Value, path: &str) -> Option<PathBuf> {
     let resolved = resolve(&cwd.join(path)).ok()?;
     resolved.strip_prefix(root).ok().map(Path::to_owned)
 }
+
+#[derive(Clone, Copy)]
+pub struct Received<'a> {
+    pub raw: &'a str,
+    pub event: &'a Value,
+}

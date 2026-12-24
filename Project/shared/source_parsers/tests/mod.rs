@@ -17,7 +17,7 @@ const OWNERS: [&str; 3] = [
 ];
 const IO_ERROR_KINDS: [&str; 5] = [
     "shared/atomic_files/replaced_file.rs",
-    "command_runner/sandbox/mod.rs",
+    "command_runner/sandbox/program_run.rs",
     "command_runner/jobs/streams.rs",
     "shared/fs_with_context/path_errors.rs",
     "shared/fs_with_context/tests/mod.rs",

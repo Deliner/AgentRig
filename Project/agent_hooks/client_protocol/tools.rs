@@ -53,7 +53,7 @@ const PASSIVE: [&str; 45] = [
 // DECISION: D230
 const COMPACT: &str = "mcp__self-compact__compact";
 
-pub(super) enum Tool {
+pub enum Tool {
     Shell,
     Edit,
     Passive,
@@ -63,7 +63,7 @@ pub(super) enum Tool {
 
 impl Tool {
     // DECISION: D230
-    pub(super) fn waits_for_compaction(&self) -> bool {
+    pub fn waits_for_compaction(&self) -> bool {
         match self {
             Self::Compact => false,
             Self::Shell | Self::Edit | Self::Passive | Self::Refused => true,
@@ -71,7 +71,7 @@ impl Tool {
     }
 }
 
-pub(super) fn classify(event: &Value) -> Tool {
+pub fn classify(event: &Value) -> Tool {
     let input = &event["tool_input"];
     match text(event, "tool_name") {
         COMPACT => Tool::Compact,
@@ -85,7 +85,7 @@ pub(super) fn classify(event: &Value) -> Tool {
     }
 }
 
-pub(super) fn refusal(event: &Value) -> String {
+pub fn refusal(event: &Value) -> String {
     format!(
         "AgentRig refuses this {} call: its hook checks shell commands and file edits and lets through only tools known to neither run commands nor write files.",
         text(event, "tool_name")

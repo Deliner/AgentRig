@@ -1,6 +1,6 @@
 use super::job::owner;
-use super::record::Record;
-use super::{group, stop, storage};
+use super::stored_jobs::Record;
+use super::{group, stop, stored_jobs};
 use crate::shared::project_model::{Context, Lifetime};
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ pub fn run(context: &Context, branch: Option<&str>) -> Result<Value> {
     let mut retained = Vec::new();
     let mut errors = Vec::new();
     let enclosing = std::env::var("WORKER_PARENT_RUN").ok();
-    for record in storage::list(&context.runtime)? {
+    for record in stored_jobs::list(&context.runtime)? {
         let selected = record.owner == owner
             && branch.is_none_or(|branch| record.branch.as_deref() == Some(branch))
             && enclosing.as_deref() != Some(record.run_id.as_str());

@@ -1,7 +1,7 @@
 // DECISION: D047
-use super::input::text;
+use super::client_protocol::text;
+use super::client_protocol::{context, deny};
 use super::marked_code::{self, Mark};
-use super::responses::{context, deny};
 use crate::project_config::shell_areas::shell_areas;
 use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
 use crate::shared::fs_with_context as fs;

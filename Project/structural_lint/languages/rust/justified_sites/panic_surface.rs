@@ -8,7 +8,7 @@ use tree_sitter::Node;
 const UNWRAPPING: [&str; 4] = ["unwrap", "expect", "unwrap_err", "expect_err"];
 const PANIC_MACROS: [&str; 4] = ["panic", "todo", "unimplemented", "unreachable"];
 
-pub(super) fn panic_call(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+pub fn panic_call(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(function) = node.field(field!(rust "function")) else {
         return;
     };
@@ -29,7 +29,7 @@ pub(super) fn panic_call(node: Node<'_>, source: Code<'_>, output: &mut Vec<Meas
         report_panic(node, source, name, output);
     }
 }
-pub(super) fn panic_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+pub fn panic_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(path) = node.field(field!(rust "macro")) else {
         return;
     };
@@ -40,7 +40,7 @@ pub(super) fn panic_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Mea
     }
 }
 // DECISION: D148
-pub(super) fn definition_tokens(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+pub fn definition_tokens(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let defined = std::iter::successors(node.parent(), Node::parent)
         .any(|ancestor| ancestor.node_name() == node!(rust "macro_definition"));
     let outside = !defined;
@@ -88,7 +88,7 @@ fn report_panic(node: Node<'_>, source: Code<'_>, symbol: &str, output: &mut Vec
         actual: 1,
     });
 }
-pub(super) fn catch(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+pub fn catch(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(function) = node.field(field!(rust "function")) else {
         return;
     };

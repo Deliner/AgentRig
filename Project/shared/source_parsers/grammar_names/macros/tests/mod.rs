@@ -1,4 +1,4 @@
-use super::{Space, spelling};
+use super::grammar_check::{Space, spelling};
 
 fn written(grammars: &[&str], space: Space, name: &str) -> Result<String, String> {
     let grammars = grammars.iter().map(|grammar| (*grammar).into()).collect();

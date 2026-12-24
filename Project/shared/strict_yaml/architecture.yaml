@@ -1,5 +1,6 @@
 purpose: Decode and encode strict YAML configuration shared by all capabilities
 files:
-  mod.rs: Strict YAML decoding with duplicate, anchor and type checks, of a source its caller reads, and canonical encoding
+  mod.rs: Table of contents of the directory
+  decoding.rs: Strict YAML decoding with duplicate, anchor and type checks, of a source its caller reads, and canonical encoding
 directories:
   tests: Verify strict YAML decoding and canonical encoding

@@ -1,6 +1,6 @@
 purpose: Generate the environment files that init installs and recognize the hook registrations they contain
 files:
-  mod.rs: Assemble the environment bundle and offer it with the scaffold, skill links, recipes, runtime installation and registration checks
+  mod.rs: Table of contents of the directory
   contents.rs: Bundle file contents and the skill links installed beside them, keyed by path
   adapters.rs: Generate Git and agent hook adapters and recognize the agent hook registration in client settings
   git_hooks.rs: Register the Git hook directory, refusing to disable hooks Git already runs
@@ -14,3 +14,4 @@ files:
   project_files.rs: List the files a project holds before and after installation, without those lint never reads
   template.rs: Interpret scaffold options and generate project configuration
   recipes.rs: Generate the root justfile and the grouped Just recipes that forward to the launcher
+  assembly.rs: Assemble the files that init installs from guidance, policy, runtime and client settings

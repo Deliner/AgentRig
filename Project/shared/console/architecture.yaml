@@ -1,4 +1,5 @@
 purpose: Own console output for the product so every printed line reaches stdout or stderr through this leaf
 files:
-  mod.rs: Line writers for stdout and stderr and the flushed prompt
+  mod.rs: Table of contents of the directory
+  terminal_lines.rs: Line writers for stdout and stderr and the flushed prompt
 directories: {}

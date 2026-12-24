@@ -1,10 +1,11 @@
 purpose: Detect Rust test code placed outside the test locations, attributes that let tests pass without checking the product and tests that share a fixed port
 files:
-  mod.rs: Dispatch attributes, module declarations and calls to the test-code detectors
+  mod.rs: Table of contents of the directory
   false_pass.rs: Rust should_panic attributes that let a test pass on any panic, and cfg attributes that exclude an item from every test build
   module_location.rs: Where a Rust module declaration places its file, by its name, its path attribute and the modules around it, and whether that is a tests directory
   shared_resource.rs: Rust test code binding a TcpListener or UdpSocket to a fixed nonzero port, which parallel tests and runs share
   test_in_code_file.rs: Rust item under cfg(test) or a test attribute in a code file, except a test module declaration without a body in a directory entry
   test_placement.rs: Rust file module declared under cfg(test) or inside a test-only module whose file is not under a tests directory
   tests_in_product.rs: Rust module of a tests directory declared without a condition that limits it to the test build
+  detectors.rs: Send each syntax node to the test-code detectors that measure its kind
 directories: {}

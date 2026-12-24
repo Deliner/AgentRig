@@ -10,11 +10,11 @@ const CONDITIONS: &[&str] = &["cfg", "cfg_attr"];
 const CONDITION_MACROS: &[&str] = &["cfg", "cfg_select"];
 const CLIPPY: &str = "clippy";
 
-pub(super) fn attribute(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+pub fn attribute(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let name = suppression(node, source).or_else(|| hiding_attribute(node, source));
     output.extend(name.map(|name| silencing(node, name)));
 }
-pub(super) fn condition_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+pub fn condition_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(path) = node.field(field!(rust "macro")) else {
         return;
     };
@@ -23,7 +23,7 @@ pub(super) fn condition_macro(node: Node<'_>, source: Code<'_>, output: &mut Vec
     let hiding = conditional && names_clippy(node, source);
     output.extend(hiding.then(|| silencing(node, CLIPPY)));
 }
-pub(super) fn condition_tokens(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+pub fn condition_tokens(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let holds_no_tokens = !matches!(
         node.node_name(),
         node!(rust "token_tree") | node!(rust "token_repetition")
@@ -78,7 +78,7 @@ fn names_clippy(node: Node<'_>, source: Code<'_>) -> bool {
             .children(&mut cursor)
             .any(|child| names_clippy(child, source))
 }
-pub(super) fn clippy_allowed(node: Node<'_>, source: Code<'_>, symbol: &str) -> bool {
+pub fn clippy_allowed(node: Node<'_>, source: Code<'_>, symbol: &str) -> bool {
     let Some(lint) = clippy_lint(symbol) else {
         return false;
     };

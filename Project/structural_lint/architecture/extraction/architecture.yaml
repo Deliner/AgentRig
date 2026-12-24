@@ -1,7 +1,8 @@
 purpose: Extract located dependency references from supported source languages before module resolution
 files:
-  mod.rs: Language dispatch and malformed syntax reporting with the public extraction API
+  mod.rs: Table of contents of the directory
   python.rs: Python import and static loader extraction
+  source_walk.rs: Walk the syntax tree of a source, collect its references by language and name malformed syntax
 directories:
   references: Represent extracted dependency references and collect located findings without invoking language handlers
   rust: Extract Rust module and item dependencies with language-specific path normalization

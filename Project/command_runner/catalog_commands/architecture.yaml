@@ -1,8 +1,11 @@
 purpose: Run the configured catalog commands under their argument, access and write rules
 files:
-  mod.rs: Catalog arguments, foreground and background execution, the collected output of an unconfined program run with the project's Rust compiler flags and job reporting
+  mod.rs: Table of contents of the directory
   branch_moves.rs: Refuse git branch options that copy or rename a branch, which Git does without asking the reference guard
   denial.rs: The paths a run may write by its command's list and those it must not write, closed to the agent for a command whose program the caller names or under shell route areas an unlisted agent's run does not declare, each created when it is a missing directory and refusing the run when it is a missing file, and the explanation of the restriction
   writes.rs: The paths a catalog run declares it writes, by its command's writes field or the operands of a path program, and those a listed command may write, created as directories when missing
   summary.rs: Print the configured outcome view of captured command output with its status and log
+  arguments.rs: The arguments and access of a catalog command, refused where its programs do not permit them
+  execution.rs: Run a catalog command in the foreground as a recorded job and report its outcome, and run a program unconfined with the project's Rust compiler flags
+  background_run.rs: Start a catalog command as a background job and carry it out in the adopted job
 directories: {}

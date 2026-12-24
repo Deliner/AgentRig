@@ -1,4 +1,4 @@
-use crate::agent_hooks::input::{object, text};
+use crate::agent_hooks::client_protocol::{object, text};
 use serde_json::json;
 use std::fs;
 

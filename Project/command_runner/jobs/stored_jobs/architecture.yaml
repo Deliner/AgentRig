@@ -1,0 +1,8 @@
+purpose: Persist job records with their output and read them back
+files:
+  mod.rs: Table of contents of the directory
+  launcher.rs: The identity of the process that launches a background job
+  record.rs: The job record with its process grouping as job directories store it
+  storage.rs: Create job directories and persist and retrieve records
+  logs.rs: Read retained job output and report truncation
+directories: {}

@@ -1,5 +1,5 @@
 use super::job::Job;
-use super::record::Grouping;
+use super::stored_jobs::Grouping;
 use super::streams::{self, Readers, Sink};
 use anyhow::{Context, Result};
 use signal_hook::{

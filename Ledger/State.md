@@ -2,34 +2,36 @@
 
 ## Focus
 
-RIG-235, first VAC: the rule kinds of AC3, AC4 and AC7 with their tests and repair skills.
-The user confirmed the structure-only card text without another blind reading and said to start.
+RIG-235, structure of a Rust project. VAC: every directory entry of the rig is only a table of contents (AC3).
 
 ## Workspace
 
 Branch: feature/RIG-235-structure-rules
-Revision: 674ec4f1f95a0a0702fb748437cfe4558dfdda77
-Uncommitted: the rewritten card in `Ledger/Plan/RIG-235` and its new `results/roles.md` and `results/questions-8.md`.
+Revision: e49eae26f18785a8f000088605526de310ddf53e
+Outside the commit: the rewritten card RIG-235.md and new results/roles.md, results/questions-8.md.
 
 ## Progress
 
-- Kinds `entry-code` (AC3), `program-root` (AC4) and `tests-in-product` (AC7) exist with skills and tests.
-- They are neither enabled in `.agentrig/lint.yaml` nor delivered by init: the installed runtime does not know them yet.
-- Skills no longer advise code in an entry; the group `skills/structure` holds the entry skills.
-- In the rig `entry-code` finds 252 items in 34 entries; the other two kinds find nothing.
-- Input, output and tests through input left the card; `results/roles.md` keeps them, no card holds them.
+- Done before: the kinds entry-code, program-root and tests-in-product with skills and tests, not yet cataloged.
+- This VAC moves the code of 34 entries into files named by meaning and updates their architecture.yaml contracts.
+- New groups: agent_hooks/client_protocol, command_runner/jobs/stored_jobs, languages/rust/justified_sites.
+- The compaction text for a merge now lies in shared/mods/self-compact/merge-instruction.txt.
+- The path in the D279 test and the exception links of D092, D106, D109 and D156 follow the moved code.
+- The user approved the four moved lint exceptions with `just approve`.
 
 ## Verification
 
-- `structural_lint::`, `project_setup::` and `agent_hooks::` tests pass; the last lint repairs reran only
-  the evaluation tests.
-- Candidate lint reports only the directory size of `results/`, which this commit leaves out.
+- All 861 library tests ran in four parts: one failed on that stale path and passed after the repair.
+- The three new rules report nothing on the rig (.cache/rig235/probe.yaml).
+- Candidate lint reports only the size of Ledger/Plan/RIG-235/results, which counts the uncommitted files.
+- Not compiled here: Project/command_runner/sandbox/linux.rs, since this machine runs macOS.
 
 ## Blockers
 
-- The card cannot be committed: `results/` has 17 files, the limit is 15, and agent commands cannot move Ledger files.
-  The user was asked to move `blind-*.md` into `results/readings/`; the work on code goes on without it.
+- The card commit: results/ holds 17 files of 15 allowed; the user has to move blind-*.md into results/readings.
 
 ## Next action
 
-Move the code out of the rig's 34 entries, pin and enable the rules, then dissolve `Project/shared` (AC2, AC12, AC13).
+1. Pin the runtime with `just propose-pin HEAD` and commit the pin.
+2. Enable the three rules in .agentrig/lint.yaml and in `cataloged`.
+3. Dissolve Project/shared (AC2, AC12), then skills (AC1, AC10), decisions, instructions and glossary (AC13).

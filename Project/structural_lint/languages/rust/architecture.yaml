@@ -1,14 +1,13 @@
 purpose: Measure Rust conditions, function lengths, parameters, comments and the Rust-only source rules
 files:
-  mod.rs: Rust syntax dispatch, conditions, function lengths, parameters, comments, string literal spans, assertions and macro bodies
-  blocking_async.rs: Rust thread::sleep or block_on call inside an async fn or async block with no closure or plain fn in between, lacking a reference on the line above
+  mod.rs: Table of contents of the directory
   entry_table.rs: Item of a Rust directory entry mod.rs or lib.rs other than a module declaration without a body, a use, an attribute or a comment, except a compiler macro function in lib.rs
   super_reach.rs: Rust path reaching two module levels up through super::super in a use declaration, an expression or a type
-  suppression.rs: Rust allow, expect and ignore attributes, direct or as a cfg_attr argument, and configuration conditions that name clippy, lacking a reference on the line above
-  unsafe_site.rs: Rust unsafe surface, a block, function, impl, trait, static mut or unsafe token in a macro token tree, lacking a reference above its attributes
-  panic_surface.rs: Rust panic surface lacking a reference on the line above or a referenced Clippy allow, an unwrap, expect, resume_unwind or panic macro in source, macro arguments or macro_rules! bodies, and a catch_unwind call or AssertUnwindSafe wrapper
   naming.rs: Rust values tied to their slot by position instead of a name, a format string with two or more unnamed placeholders, a struct literal field set from another field's name and an index found by position in one collection and read from another
-  shell_command.rs: Rust shell launch whose command flag is followed by a value that is neither a literal nor a constant, so the value is parsed as shell code, lacking a reference on the line above
+  detectors.rs: Send each Rust syntax node to the detectors that measure its kind and report long literals and wildcard imports
+  function_shape.rs: Parameters, length, nesting and branching of a Rust function or closure
+  debug_macros.rs: Rust dbg! macros and assertions that a release build drops
+  macro_arguments.rs: Measure the arguments of a Rust macro call as the code they hold
 directories:
   control_flow: Detect Rust control flow whose shape hides which loop it leaves, which case it handles, whether the length suffices, that a macro exits its caller, that a checked path can change before the action or that a classification repeats one written elsewhere
   errors: Detect Rust code where an error disappears without a trace instead of being handled or propagated
@@ -16,3 +15,4 @@ directories:
   signature: Detect Rust signatures, type shapes, trait implementations and conversions that misstate or hide what a type or function promises
   std_forms: Detect Rust operators and standard library calls whose behavior differs from what the form appears to state, where a direct standard form states the intent
   test_code: Detect Rust test code placed outside the test locations, attributes that let tests pass without checking the product and tests that share a fixed port
+  justified_sites: Detect Rust sites that a reference on the line above must justify, from unsafe code and panics to suppressed lints and shell launches

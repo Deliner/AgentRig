@@ -1,0 +1,101 @@
+use super::approval;
+use super::compaction;
+use super::integration;
+use super::mode;
+use super::pin;
+use super::push::{committed, merged};
+use super::sweep;
+use crate::change_delivery::gate;
+use crate::command_runner::jobs;
+use crate::shared::console;
+use crate::shared::project_model::{Context, Mode};
+use anyhow::{Result, ensure};
+
+pub fn start(context: &Context, name: &str) -> Result<i32> {
+    let settings = &context.config.git;
+    let repository = crate::shared::vcs::Repository::require(&context.root, "feature-start")?;
+    let branch = integration::start(&repository, settings, name)?;
+    console::stdout(branch);
+    Ok(0)
+}
+
+// DECISION: D230
+pub fn merge(context: &Context) -> Result<i32> {
+    let settings = &context.config.git;
+    let repository = crate::shared::vcs::Repository::require(&context.root, "integration")?;
+    let (feature, code) = integration::integrate(
+        &repository,
+        context,
+        |tip| {
+            approval::settled(context, &repository)?;
+            checked(context, tip)
+        },
+        |args| integration::execute_vcs(&repository, args),
+    )?;
+    let passed = code == 0;
+    if passed {
+        console::stdout(format!("merged {feature}; branch retained"));
+        compaction::require(context)?;
+        let pushed = merged(&repository, settings, &feature);
+        let cleaned = cleanup_jobs(context, &feature)?;
+        let swept = sweep::ignored(context, &repository);
+        console::stdout(compaction::instruction());
+        return Ok(cleaned.max(pushed).max(swept));
+    }
+    Ok(code)
+}
+
+pub fn push(context: &Context) -> Result<i32> {
+    let repository = crate::shared::vcs::Repository::require(&context.root, "feature-push")?;
+    committed(&repository, &context.config.git)
+}
+
+// DECISION: D246
+pub fn propose_pin(context: &Context, reference: &str) -> Result<i32> {
+    match crate::project_config::runtime_records::mode(context)? {
+        Mode::Master => mode::pin(context, reference, |head| checked(context, head)),
+        Mode::Slave => pin::propose(context, reference),
+    }
+}
+
+pub(super) fn checked(context: &Context, revision: &str) -> Result<i32> {
+    let code = gate::branch(&context.root, &context.config.git.base)?;
+    let passed = code == 0;
+    if passed {
+        let evidence = crate::project_memory::observed_checks(context);
+        let same_revision = evidence["last_run"]["revision"] == revision;
+        ensure!(
+            evidence["current"] == true && same_revision,
+            "checked merge inputs changed; preserve the native operation and retry after repairing the checks"
+        );
+    }
+    Ok(code)
+}
+
+fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {
+    let identified = jobs::owner().is_some();
+    let anonymous = !identified;
+    if anonymous {
+        return Ok(0);
+    }
+    match jobs::clean_jobs(context, Some(feature)) {
+        Ok(report) => {
+            let failed = report["errors"]
+                .as_array()
+                .is_some_and(|errors| !errors.is_empty());
+            console::stdout(format!("post-merge cleanup: {report}"));
+            if failed {
+                console::stderr(format!(
+                    "merge succeeded; cleanup failed. Retry job-cleanup --branch {feature}"
+                ));
+            }
+            Ok(i32::from(failed))
+        }
+        Err(error) => {
+            console::stderr(format!(
+                "merge succeeded; cleanup failed: {error}. Retry job-cleanup --branch {feature}"
+            ));
+            Ok(1)
+        }
+    }
+}

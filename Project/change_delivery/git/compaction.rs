@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 const RECORD: &str = "compaction";
 // DECISION: D277
 const INSTRUCTION: &str = concat!(
-    include_str!("compaction.txt"),
+    include_str!("../../shared/mods/self-compact/merge-instruction.txt"),
     " ",
     include_str!("../../shared/mods/self-compact/summary-rule.txt")
 );
@@ -20,11 +20,11 @@ fn required(location: &Path) -> Result<bool> {
     Ok(load_json::<bool>(location)?.is_some_and(|required| required))
 }
 
-pub(super) fn instruction() -> &'static str {
+pub fn instruction() -> &'static str {
     INSTRUCTION.trim_end()
 }
 
-pub(super) fn require(context: &Context) -> Result<()> {
+pub fn require(context: &Context) -> Result<()> {
     save_json_creating_parent(&location(context)?, &true)
 }
 

@@ -1,6 +1,6 @@
 // DECISION: D281
-use super::input::{paths, target};
-use super::rewritten::{Edited, rewritten};
+use super::client_protocol::{Edited, rewritten};
+use super::client_protocol::{paths, target};
 use crate::project_memory;
 use crate::shared::fs_with_context as fs;
 use crate::shared::project_model::Context;

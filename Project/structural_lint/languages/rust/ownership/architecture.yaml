@@ -1,6 +1,6 @@
 purpose: Detect Rust resources, locks, process-global state and wrapped values whose lifetime or access bypasses an owner
 files:
-  mod.rs: Dispatch files, statics, macro invocations, calls, functions, generic types, blocks and let bindings to the ownership detectors, and calls re-parsed from macro bodies
+  mod.rs: Table of contents of the directory
   exposed_guard.rs: Rust fn with a visibility modifier whose return type contains a lock guard or RefCell borrow, lacking a reference on the line above
   disabled_raii.rs: Rust call that defeats RAII, a keep or into_path method or a mem::forget, ManuallyDrop::new or Box::leak path, lacking a reference on the line above
   global_state.rs: Rust process-global state, a static lock or public cell, declared directly or inside lazy_static!/thread_local!
@@ -9,4 +9,5 @@ files:
   recursive_deletion.rs: Rust remove_dir_all call reached through a path, a bare name or a method, in source and in macro bodies
   unit_lock.rs: Rust Mutex or RwLock around the unit type, as a type or as a constructor call binding an unannotated let
   wrapper.rs: Rust wrapper struct that derefs to a concrete inner type or converts from a raw primitive
+  detectors.rs: Send each syntax node to the ownership detectors that measure its kind
 directories: {}

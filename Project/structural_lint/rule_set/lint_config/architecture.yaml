@@ -1,7 +1,8 @@
 purpose: Load strict lint configuration and validate rule selection, severity and repair guidance
 files:
-  mod.rs: Offer the configuration schema, its validation and threshold pairs, and match a path against rule extensions
+  mod.rs: Table of contents of the directory
   schema.rs: YAML schema of the lint configuration, its rules and their threshold overrides
   validation.rs: Validate a loaded configuration, its rule selection, severity, threshold pairs and rule-specific settings
   repair_guidance.rs: Resolve repair skill paths and choose the skill for a finding level
+  extension_match.rs: Whether a path has one of the extensions a rule selects
 directories: {}
