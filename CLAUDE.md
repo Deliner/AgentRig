@@ -24,11 +24,11 @@ features. Worker capabilities, including lint, are first-level features placed d
 names, beside system_access and settings_model; tooling holds the development launchers, distribution and Python
 verification configuration, and repository memory is Ledger (D289); project settings live in .agentrig/ modules.
 
-Start only work the user assigned; a selected set stays assigned across resets. Both modes keep the same standards, and
-in both a card is saved, changed, cleared of an open question, moved or deleted only on the user's word. Mode slave asks
-the user for every decision, agreement and approval that instructions and skills require. Mode master lifts only the
-wait for approval and questions on technical choices within an agreed card: decide those by the standards, report in
-chat, and leave undone a change that still waits for the user's `! just approve`, naming it in the report.
+Start only work the user assigned; a selected set stays assigned across resets. Both modes keep the same standards; in
+both a card is saved, changed, cleared of an open question, moved or deleted only on the user's word, but an older error
+a branch review proves is drafted at once. Mode slave asks for every decision, agreement and approval that instructions
+and skills require. Mode master lifts only the wait for approval and questions on technical choices in an agreed card:
+decide by the standards, report in chat, and name there each change left undone until the user's `! just approve`.
 
 ## Commands and verification
 

@@ -237,3 +237,23 @@ fn a_reviewed_change_that_the_rebase_drops_refuses_the_merge() {
     assert!(refused.stderr.contains("limit.txt"), "{}", refused.stderr);
     assert_eq!(git(&root, &["rev-parse", "trunk"]), base);
 }
+
+#[test]
+fn a_settled_conflict_of_a_document_keeps_an_answer() {
+    let (_temp, root) = installed();
+    let unhooked = |args: &[&str]| {
+        let hooks = ["-c", "core.hooksPath=/dev/null"];
+        git(&root, &[&hooks[..], args].concat());
+    };
+    start(&root, "product");
+    write(&root, "docs/guide.md", "# Product\n");
+    commit(&root, "product.txt", "product");
+    reviewed(&root);
+    git(&root, &["switch", "-q", "trunk"]);
+    write(&root, "docs/guide.md", "# Neighbour\n");
+    git(&root, &["add", "docs/guide.md"]);
+    unhooked(&["commit", "-qm", "neighbour"]);
+    git(&root, &["switch", "-q", "task/product"]);
+    unhooked(&["rebase", "-q", "-X", "theirs", "trunk"]);
+    merged(&root);
+}
