@@ -13,7 +13,7 @@ storage and execution. More detail is useful only when it removes ambiguity
 without adding behavior. Apply proactively to concrete out-of-scope ideas and
 when asked to prepare or revise a feature.
 
-A card goes one way: Drafts/, where a thought waits unfinished, then Backlog/,
+A card goes one way, small work aside: Drafts/, where a thought waits unfinished, then Backlog/,
 where an agreed card waits for resources, then Plan/. `just ledger cards` lists
 them and `just ledger card KEY-N` shows one; read them to avoid duplicates and
 preserve context. Distinguish current evidence, historical observations and
@@ -33,6 +33,11 @@ unrelated ideas without stopping authorized work, then continue the task.
   settled is the agent's proposal and is named in Open. Edit it as the user
   says, without agreement on its full text and without a blind reading. Future
   ideas may stay brief: fewer scenarios, not another form.
+- Small work: when the user orders the work of a settled draft at once, it needs
+  no blind reading, Backlog or Plan. Start its branch from the draft, record in
+  its results/ what confirms each criterion, by ACn, and run
+  `just ledger archive KEY-N`, which refuses a card with Open or with a
+  criterion that lacks a scenario or evidence.
 - Backlog and Plan: show the complete changed card in the user's language with
   the substantive difference in behavior and consequence, repeat the blind
   reading below and save after the user confirms. A question that cannot be
@@ -186,7 +191,7 @@ understanding.
 
 ## Execute and verify the agreed result
 
-All new product outcomes pass through Backlog before Plan. Selection requires
+All new product outcomes but small work pass through Backlog before Plan. Selection requires
 agreed behavior and acceptance, resolved behavior-changing questions, and the
 user's selection of execution and order. Use edit-plan and execute-plan-feature.
 One instruction authorizes the selected set without repeated per-card permission.

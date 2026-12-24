@@ -39,7 +39,7 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 | `commands` / `run NAME -- ARGS` | List rig and project commands and tools, or execute one; arguments stay argv. |
 | `lint` / `lint-config-check` / `lint-rules` | Lint (`--warnings`; exit 1 findings, 2 settings), check, list rules. |
 | `check [--staged \| --revision REV] [--only ID]` | Run the [gate](../change_delivery/gate/README.md). |
-| `feature-start NAME` / `feature-merge` | Create or integrate a feature branch; merge keeps the branch. |
+| `feature-start NAME` / `feature-merge` | Create a card's branch `KEY-N-words` or integrate it; merge keeps it. |
 | `hook --agent NAME` | Read an agent event as JSON on stdin and emit guidance or denial. |
 
 ## Configuration
@@ -68,17 +68,17 @@ module, such as [`lint.yaml`](../cli_dispatch/README.md#lint), holds one section
   `AGENTRIG_AGENT` set: after the rig allows a call, a failure or 10 seconds for all refuses it, output deciding
   nothing; a session start receives their output. Files `argv` or its shell command names from the root are protected.
 - `oracles.yaml`: per invariant, check, runner (`pytest` or `cargo`) and target, for cargo the test's module path.
-- `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs, without `@file` items; init copies
-  `build.rustflags` there. An optional `manifest` names the `Cargo.toml` that lint checks with Clippy.
+- `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs, without `@file` items, and `manifest`.
 
 ## Delivery and memory
 
 `feature-merge` commits the reset State, rebases a divergent feature, passes the gate on unchanged inputs, merges into
 the base with `--no-ff`, stops its runs and removes what Git ignores but rig and agent files, nested repositories,
 `keep` paths, locked directories and other cards' `.tmp/KEY-N/`. It alone changes the base, never replacing ignored
-`keep` files. Pre-commit runs `guard-commit`, refusing an empty or unchanged State, and `check --staged`. Post-commit
-resets State, not newer notes. With `remote`, merge pushes the base, and both the feature, over only its own last push.
+`keep` files. Pre-commit runs `guard-commit`, refusing an empty or unchanged State, and `check --staged`. On a card's
+branch `guard-reference` wants a first line `KEY-N: text` within 100 characters and the numbers of cancelled decisions
+and invariants. Post-commit resets State, not newer notes. With `remote`, merge pushes the base, and both the feature,
+over only its own last push.
 
 Memory holds cards, which `ledger` moves, Decisions, Invariants and State. A decision is marked `DECISION: DNNN` in
 code and is never rewritten, only cancelled. Invariants link a test with `INVARIANT: INNN` and a configured oracle.
-`resume` compares State's Branch and Revision with Git, never writing State.

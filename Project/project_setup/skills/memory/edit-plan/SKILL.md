@@ -12,8 +12,8 @@ delivery, interruption and archival.
 ## Select and continue
 
 Read the cards in Plan and Backlog and State; reconcile them with Git and the
-current instruction. Every new product outcome requires an agreed Backlog card
-through edit-backlog. Selection requires agreed behavior and acceptance,
+current instruction. Every new product outcome but small work requires an
+agreed Backlog card through edit-backlog. Selection requires agreed behavior and acceptance,
 resolved behavior-changing questions and the user's selection of execution and
 order. Do not take another Backlog card automatically. Explicit maintenance is
 independently authorized.
@@ -42,7 +42,8 @@ deferral.
 
 Archive a completed card automatically in the final VAC without another
 confirmation: record its acceptance verification in results/ and run
-`just ledger archive KEY-N`. An archived card keeps its number and is not an
+`just ledger archive KEY-N`; a card of small work goes there straight from
+Drafts (edit-backlog). An archived card keeps its number and is not an
 execution queue.
 
 ## Repository binding

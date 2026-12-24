@@ -1,4 +1,5 @@
 // DECISION: D281
+mod cancellation;
 mod catalog;
 mod consistency;
 mod exceptions;
@@ -11,6 +12,7 @@ mod record;
 mod revision_memory;
 mod source;
 
+pub use cancellation::unnamed_cancellations;
 pub use catalog::{Catalog, NEXT, next_decision};
 pub use consistency::check;
 pub use history::{Candidate, check as check_history};

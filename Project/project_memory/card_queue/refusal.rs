@@ -1,8 +1,7 @@
 use super::links;
 use super::open_queue::Queue;
 use super::request::{Request, Step, Transfer};
-use crate::project_memory::cards::Card;
-use crate::project_memory::cards::ready;
+use crate::project_memory::cards::{Card, Shelf, delivered, ready};
 use anyhow::{Result, ensure};
 
 pub fn refuse(queue: &Queue<'_>, request: &Request) -> Result<()> {
@@ -22,14 +21,19 @@ fn movable(queue: &Queue<'_>, transfer: &Transfer) -> Result<()> {
     let step = transfer.step;
     for number in &transfer.cards {
         let card = queue.card(*number)?;
-        let placed = card.shelf == step.from();
+        let placed = step.from().contains(&card.shelf);
+        let left: Vec<String> = step
+            .from()
+            .iter()
+            .map(|shelf| format!("{}/", shelf.directory()))
+            .collect();
         ensure!(
             placed,
-            "{} lies in {}/; `ledger {}` moves a card from {}/ to {}/",
+            "{} lies in {}/; `ledger {}` moves a card from {} to {}/",
             queue.name(*number),
             card.shelf.directory(),
             step.name(),
-            step.from().directory(),
+            left.join(" or "),
             step.to().directory()
         );
         entering(queue, card, step)?;
@@ -40,7 +44,11 @@ fn entering(queue: &Queue<'_>, card: &Card, step: Step) -> Result<()> {
     let key = &queue.context.config.key;
     match step {
         Step::Accept | Step::Select => ready(card, key, &card.read(key)?, step.to()),
-        Step::Defer | Step::Draft | Step::Archive => Ok(()),
+        Step::Archive => match card.shelf {
+            Shelf::Drafts => delivered(card, key, &card.read(key)?),
+            Shelf::Backlog | Shelf::Plan | Shelf::Archive => Ok(()),
+        },
+        Step::Defer | Step::Draft => Ok(()),
     }
 }
 fn deletable(queue: &Queue<'_>, number: u32) -> Result<()> {

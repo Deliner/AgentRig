@@ -258,3 +258,29 @@ fn the_next_decision_number_is_shown_without_a_change() {
     assert!(shown.contains("D002"), "{shown}");
     assert_eq!(fs::read_to_string(&index).unwrap(), before);
 }
+
+#[test]
+fn a_draft_of_small_work_is_archived_once_every_criterion_has_its_evidence() {
+    let (_temp, root) = consumer();
+    let draft = card(&root, "notes/Drafts/RIG-5/RIG-5.md", "");
+    let archive = ["ledger", "archive", "RIG-5"];
+    let evidence = "notes/Drafts/RIG-5/results/acceptance.md";
+
+    rejects(&root, &archive, "AC1 has no evidence");
+    write(&root, evidence, "AC10 is met by a test.\n");
+    rejects(&root, &archive, "AC1 has no evidence");
+    write(&root, evidence, "- AC1: met by a test.\n");
+    let text = fs::read_to_string(&draft).unwrap();
+    super::consumer::append(&draft, OPEN);
+    rejects(&root, &archive, "only without the section Open");
+    let unruled = text.replace("| a slow check | the gate runs | its time is shown |\n", "");
+    fs::write(&draft, unruled).unwrap();
+    rejects(&root, &archive, "AC1 has no scenario");
+    fs::write(&draft, text).unwrap();
+    changes(&root, &archive);
+    assert!(root.join("notes/Archive/RIG-5/RIG-5.md").is_file());
+
+    card(&root, "notes/Backlog/RIG-6.md", "");
+    let misplaced = "`ledger archive` moves a card from Plan/ or Drafts/ to Archive/";
+    rejects(&root, &["ledger", "archive", "RIG-6"], misplaced);
+}

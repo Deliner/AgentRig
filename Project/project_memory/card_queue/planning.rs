@@ -34,7 +34,7 @@ fn moved(queue: &Queue<'_>, transfer: &Transfer) -> Result<Change> {
         .iter()
         .filter_map(|number| queue.cards.get(number));
     let moves: Vec<Relocation> = named
-        .filter(|card| card.shelf == transfer.step.from())
+        .filter(|card| transfer.step.from().contains(&card.shelf))
         .filter_map(|card| {
             let name = card.shown.file_name()?;
             Some(Relocation {

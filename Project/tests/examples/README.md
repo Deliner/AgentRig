@@ -20,21 +20,16 @@ git config user.email "example@example.invalid"
 git add .
 git commit -m "Initial example"
 "$WORKER_BINARY" init --key DEMO --language python --skills guides --base trunk --prefix topic/
-just feature-start bootstrap
+just ledger new "Attach the scaffold"
+just feature-start DEMO-1-bootstrap
 ```
 
 ## Rust
 
-From the copied Rust directory:
+From the copied Rust directory, run the same commands with `git init -b release` and this initialization:
 
 ```sh
-git init -b release
-git config user.name "Example Developer"
-git config user.email "example@example.invalid"
-git add .
-git commit -m "Initial example"
 "$WORKER_BINARY" init --key DEMO --language rust --skills policies --base release --prefix change/
-just feature-start bootstrap
 ```
 
 Generated defaults enforce named conditions, function length, parameter limits and decision/invariant-only comments as
@@ -55,9 +50,10 @@ Describe the change in `Ledger/State.md` with the edit-state skill; the commit r
 
 ```sh
 just write -- git add .
-just write -- git commit -m "Attach portable scaffold"
+just write -- git commit -m "DEMO-1: Attach the scaffold"
 just feature-merge
-just feature-start next
+just ledger new "Bind the first invariant"
+just feature-start DEMO-2-invariant
 ```
 
 The commit runs the staged gate; `feature-merge` checks the integration candidate and retains the bootstrap branch.

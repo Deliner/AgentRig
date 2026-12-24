@@ -50,6 +50,11 @@ impl Catalog {
         let digits = id.trim_prefix(self.prefix());
         format!("{}/{digits}.md", self.directory())
     }
+    pub fn recorded(self, file: &str) -> Option<String> {
+        let digits = file.strip_suffix(".md")?;
+        let id = format!("{}{digits}", self.prefix());
+        self.number(&id).map(|_| id)
+    }
     pub fn heads(self, heading: Heading<'_>) -> bool {
         let written = heading.line.strip_prefix("# ");
         let title = written.and_then(|written| written.strip_prefix(heading.id));

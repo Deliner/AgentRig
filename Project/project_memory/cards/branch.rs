@@ -1,11 +1,16 @@
 // DECISION: D282
-use super::shelf::CARD_DIRECTORIES;
+use super::shelf::Shelf;
 use crate::project_memory::documents::number;
 use crate::settings_model::project_model::Context;
 use crate::system_access::fs_with_context as fs;
 use crate::system_access::vcs::Repository;
-use anyhow::Result;
+use anyhow::{Result, bail, ensure};
 use std::path::PathBuf;
+
+struct Place {
+    shelf: Shelf,
+    path: PathBuf,
+}
 
 pub fn active_card(context: &Context) -> Result<Option<PathBuf>> {
     let Some(repository) = Repository::discover(&context.root)? else {
@@ -14,23 +19,54 @@ pub fn active_card(context: &Context) -> Result<Option<PathBuf>> {
     card_of(context, &repository.observe()?.branch)
 }
 pub fn card_of(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
-    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
-    let Some(card) = carried(context, branch) else {
+    let Some(card) = carried_card(context, branch) else {
         return Ok(None);
     };
-    let places = CARD_DIRECTORIES.map(|directory| memory.join(directory));
-    let forms = places
-        .iter()
-        .flat_map(|place| [place.join(format!("{card}.md")), place.join(&card)]);
-    for path in forms {
-        let held = fs::try_exists(&path)?;
-        if held {
-            return Ok(Some(path));
+    Ok(placed(context, &card)?.map(|place| place.path))
+}
+fn placed(context: &Context, card: &str) -> Result<Option<Place>> {
+    let memory = fs::relative(&context.root, &context.config.paths.memory)?;
+    for &shelf in Shelf::ALL {
+        let directory = memory.join(shelf.directory());
+        for path in [directory.join(format!("{card}.md")), directory.join(card)] {
+            let held = fs::try_exists(&path)?;
+            if held {
+                return Ok(Some(Place { shelf, path }));
+            }
         }
     }
     Ok(None)
 }
-pub fn carried(context: &Context, branch: &str) -> Option<String> {
+pub fn admit_branch(context: &Context, name: &str) -> Result<()> {
+    let key = &context.config.key;
+    let numbered = name
+        .strip_prefix(&format!("{key}-"))
+        .filter(|rest| rest.starts_with(|first: char| first.is_ascii_digit()));
+    let Some(numbered) = numbered else {
+        bail!(
+            "{name} names no card, and a branch is made only for one: create it with `just ledger new \"title\"` and name the branch after its number, such as {key}-207-queue-key"
+        );
+    };
+    let mut parts = numbered.split('-');
+    let number = parts.next().and_then(number);
+    let worded = parts.all(|word| !word.is_empty() && word.chars().all(char::is_alphanumeric));
+    let Some(number) = number.filter(|_| worded) else {
+        bail!(
+            "{name} is no branch name: it is the card and words of letters and digits, all joined by hyphens, such as {key}-207-queue-key"
+        );
+    };
+    let card = format!("{key}-{number}");
+    let Some(place) = placed(context, &card)? else {
+        bail!("there is no card {card}");
+    };
+    ensure!(
+        !place.shelf.keeps_its_cards(),
+        "{card} is delivered and lies in {}/; further work needs a new card, `just ledger new \"title\"`",
+        place.shelf.directory()
+    );
+    Ok(())
+}
+pub fn carried_card(context: &Context, branch: &str) -> Option<String> {
     let key = &context.config.key;
     let name = branch.strip_prefix(context.config.git.prefix.as_str())?;
     let numbered = name.strip_prefix(&format!("{key}-"))?;

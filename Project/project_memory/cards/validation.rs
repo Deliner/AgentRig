@@ -1,6 +1,7 @@
 // DECISION: D282
 use super::card_text::{self, Layout, SCENARIOS};
-use super::shelf::{ASSETS, CARD_DIRECTORIES, Card, STORED_MATERIALS, Shelf, held, parse};
+use super::shelf::{ASSETS, CARD_DIRECTORIES, Card, RESULTS, STORED_MATERIALS, Shelf};
+use super::shelf::{held, parse};
 use crate::settings_model::project_model::Context;
 use crate::settings_model::project_model::Key;
 use crate::system_access::fs_with_context as fs;
@@ -88,6 +89,17 @@ pub fn ready(card: &Card, key: &Key, text: &str, entered: Shelf) -> Result<()> {
         .map(card_text::moved)
         .unwrap_or_default();
     layout.ready(&moved, entered.directory())
+}
+pub fn delivered(card: &Card, key: &Key, text: &str) -> Result<()> {
+    ready(card, key, text, Shelf::Archive)?;
+    let mut evidence = String::new();
+    for name in card.files(RESULTS)? {
+        let bytes = fs::read(card.entry.join(name))?;
+        evidence.push_str(&String::from_utf8_lossy(&bytes));
+        evidence.push('\n');
+    }
+    let file = card.shown_file(key);
+    card_text::parse(text, &file)?.confirmed(&evidence)
 }
 fn current<'a>(card: &Card, text: &'a str, file: &'a Path) -> Result<Layout<'a>> {
     let layout = card_text::parse(text, file)?;

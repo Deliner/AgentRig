@@ -4,9 +4,11 @@ use crate::project_memory::{reset_state, state_holds_notes, state_template};
 use crate::settings_model::project_model::Context;
 use crate::system_access::console;
 use crate::system_access::fs_with_context as fs;
-use crate::system_access::vcs::Repository;
+use crate::system_access::vcs::{Repository, Revisions};
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
+
+const RESET: &str = "Reset State before integration";
 
 pub(super) struct State {
     root: PathBuf,
@@ -136,6 +138,16 @@ impl State {
         if already_reset {
             return Ok(0);
         }
-        run(&["commit", "-qm", "Reset State before integration"])
+        run(&["commit", "-qm", RESET])
+    }
+
+    pub(super) fn reset_by(
+        &self,
+        repository: &Repository<'_>,
+        commit: Revisions<'_>,
+        subject: &str,
+    ) -> Result<bool> {
+        let titled = subject == RESET;
+        Ok(titled && repository.changed_paths(commit)? == [self.path.as_str()])
     }
 }

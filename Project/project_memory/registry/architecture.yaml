@@ -1,6 +1,7 @@
 purpose: Check the decision and invariant registries, their records, numbers, marks in code and history
 files:
   mod.rs: Offer the registry catalogs and the checks of the current records and of their history
+  cancellation.rs: Find the numbers whose records a commit removes without its message naming them
   catalog.rs: The two catalogs, their numbers, index tables with the next number, earlier indexes and exception lists
   consistency.rs: Check the current records, indexes, marks, exceptions and invariant tests together
   exceptions.rs: Match the lint exceptions in files with the exception lists of their decisions

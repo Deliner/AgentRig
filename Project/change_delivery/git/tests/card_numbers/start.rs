@@ -1,21 +1,30 @@
-use super::{commit, installed, read, start};
+use crate::change_delivery::git::tests::{committed, installed, read, start_card};
 use crate::tests::{git, invoke, write};
-use std::{fs, os::unix::fs::symlink};
+use std::{fs, os::unix::fs::symlink, path::Path};
+
+fn changed(root: &Path, text: &str) {
+    fs::write(root.join("shared.txt"), text).unwrap();
+    let kept = committed(root, "RIG-300: Change the shared text");
+    assert_eq!(kept.code, Some(0), "{}", kept.output());
+}
 
 #[test]
 fn feature_start_preserves_the_parent_and_rejects_an_existing_branch() {
     let (_temp, root) = installed();
     let base = git(&root, &["rev-parse", "HEAD"]);
-    let started = invoke(&root, &["feature-start", "product"]);
+    let started = invoke(&root, &["feature-start", "RIG-300-product"]);
     assert_eq!(started.code, Some(0), "{}", started.output());
-    assert_eq!(started.stdout.trim(), "task/product");
+    assert_eq!(started.stdout.lines().next(), Some("task/RIG-300-product"));
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), base);
-    assert_eq!(git(&root, &["branch", "--show-current"]), "task/product");
-    let nested = invoke(&root, &["feature-start", "another"]);
+    assert_eq!(
+        git(&root, &["branch", "--show-current"]),
+        "task/RIG-300-product"
+    );
+    let nested = invoke(&root, &["feature-start", "RIG-300-another"]);
     assert_eq!(nested.code, Some(2), "{}", nested.output());
-    commit(&root, "shared.txt", "changed\n");
+    changed(&root, "changed\n");
     git(&root, &["switch", "trunk"]);
-    let existing = invoke(&root, &["feature-start", "product"]);
+    let existing = invoke(&root, &["feature-start", "RIG-300-product"]);
     assert_eq!(existing.code, Some(2), "{}", existing.output());
     assert!(existing.stderr.contains("exists"), "{}", existing.stderr);
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), base);
@@ -28,9 +37,12 @@ fn feature_start_carries_pending_changes_to_the_new_branch() {
     let base = git(&root, &["rev-parse", "HEAD"]);
     fs::write(root.join("shared.txt"), "pending\n").unwrap();
     fs::write(root.join("pending.txt"), "pending\n").unwrap();
-    let started = invoke(&root, &["feature-start", "product"]);
+    let started = invoke(&root, &["feature-start", "RIG-300-product"]);
     assert_eq!(started.code, Some(0), "{}", started.output());
-    assert_eq!(git(&root, &["branch", "--show-current"]), "task/product");
+    assert_eq!(
+        git(&root, &["branch", "--show-current"]),
+        "task/RIG-300-product"
+    );
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), base);
     assert_eq!(read(&root, "shared.txt"), "pending\n");
     assert_eq!(read(&root, "pending.txt"), "pending\n");
@@ -39,12 +51,15 @@ fn feature_start_carries_pending_changes_to_the_new_branch() {
 #[test]
 fn feature_start_rejects_a_pending_merge_and_an_invalid_name() {
     let (_temp, root) = installed();
-    start(&root, "product");
-    commit(&root, "shared.txt", "feature\n");
+    start_card(&root, "RIG-300-product");
+    changed(&root, "feature\n");
     git(&root, &["switch", "trunk"]);
     let base = git(&root, &["rev-parse", "HEAD"]);
-    git(&root, &["merge", "--no-ff", "--no-commit", "task/product"]);
-    let merging = invoke(&root, &["feature-start", "other"]);
+    git(
+        &root,
+        &["merge", "--no-ff", "--no-commit", "task/RIG-300-product"],
+    );
+    let merging = invoke(&root, &["feature-start", "RIG-300-other"]);
     assert_eq!(merging.code, Some(2), "{}", merging.output());
     let named = merging.stderr.contains("pending VCS operation");
     assert!(named, "{}", merging.stderr);
@@ -77,4 +92,40 @@ fn a_linked_temporary_directory_is_refused_and_its_target_stays_untouched() {
     let named = refused.stderr.contains(".tmp must be a directory");
     assert!(named, "{}", refused.stderr);
     assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_branch_starts_only_for_a_card_that_waits_for_delivery() {
+    let (_temp, root) = installed();
+    for (shelf, number) in [("Backlog", 301), ("Plan", 302), ("Archive", 303)] {
+        let card = format!("Ledger/{shelf}/RIG-{number}/RIG-{number}.md");
+        write(&root, &card, &format!("# RIG-{number} — Keys\n"));
+    }
+    let refusals = [
+        ("backlog-cleanup", "just ledger new"),
+        ("RIG-queue", "just ledger new"),
+        ("RIG-900-keys", "there is no card RIG-900"),
+        ("RIG-303-more", "RIG-303 is delivered"),
+        ("RIG-300_Queue", "such as RIG-207-queue-key"),
+        ("RIG-300-queue--key", "such as RIG-207-queue-key"),
+        ("RIG-0300-queue", "such as RIG-207-queue-key"),
+    ];
+    for (name, reason) in refusals {
+        let refused = invoke(&root, &["feature-start", name]);
+        assert_eq!(refused.code, Some(2), "{name}: {}", refused.output());
+        assert!(
+            refused.stderr.contains(reason),
+            "{name}: {}",
+            refused.stderr
+        );
+        assert_eq!(git(&root, &["branch", "--show-current"]), "trunk");
+    }
+    for name in ["RIG-300-queue-key", "RIG-301-queue", "RIG-302"] {
+        start_card(&root, name);
+        assert_eq!(
+            git(&root, &["branch", "--show-current"]),
+            format!("task/{name}")
+        );
+        git(&root, &["switch", "-q", "trunk"]);
+    }
 }

@@ -3,15 +3,16 @@ files:
   mod.rs: Table of contents of the directory
   integration.rs: Start feature branches, rebase them, merge exactly the checked commit onto the base without overwriting local or kept files and run git on the rig's own authority
   push.rs: Push the merged base and feature or a committed feature branch to the configured remote, replacing there only the feature revision recorded as last pushed from here
-  state.rs: Reject a feature commit with the empty State template or the State of the previous commit, reset State after commits but for notes they do not carry, and commit it before merge
+  state.rs: Reject a feature commit with the empty State template or the State of the previous commit, reset State after commits but for notes they do not carry, commit it before merge and recognize that commit
   approval.rs: Apply a proposal of protected enforcement files at the user's approval and report what it approved, and refuse a feature commit or a merge of changes that still wait for the user, naming the settings they weaken
   proposal.rs: Locate the proposed protected files that wait for the user's approval, remember the content each was made from and run a proposed git operation once
   pin.rs: Prepare a forward pin as a proposal with the source files it changes and the settings its approval would weaken, and install a proposed pin before the user's approval writes it
   mode.rs: Switch the mode at the user's command and in mode master pin a gated HEAD without approval
   removal.rs: Remove ignored work-tree entries except kept paths and files, nested repositories and directories whose lock is held, with their freed sizes and failures, keeping each .gitignore while its directory remains
   sweep.rs: Remove after a merge the finished runs and every file Git ignores except the rig's working state and installed files, the temporary files of other cards, the files in the agents' directories, the runtimes pinned at the base and at unmerged branches and the kept paths, and report what was freed, left or could not be removed
-  feature_delivery.rs: Start, push and merge feature branches, opening the temporary directory of a card with its branch and removing it after the merge, and propose the pin of a checked revision
-  git_hook_calls.rs: Guard commits and reference changes and reset State when the Git hooks call
+  feature_delivery.rs: Start a feature branch for an undelivered card, push and merge it, opening the temporary directory of a card with its branch and removing it after the merge, and propose the pin of a checked revision
+  commit_message.rs: Name what the message of a new commit on a card's branch lacks, its card, a short first line or the numbers the commit cancels
+  git_hook_calls.rs: Guard commits, their messages and reference changes and reset State when the Git hooks call
 directories:
   approved_changes: Decide which changes of protected files and new lint exceptions wait for the user, record what the user approved and count each approval for one introduction on the branch
   tests: Verify Git feature delivery and transaction guards through the runtime process in installed projects

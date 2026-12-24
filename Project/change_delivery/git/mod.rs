@@ -1,6 +1,7 @@
 // DECISION: D035
 mod approval;
 mod approved_changes;
+mod commit_message;
 mod feature_delivery;
 mod git_hook_calls;
 mod integration;

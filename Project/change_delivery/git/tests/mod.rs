@@ -1,5 +1,6 @@
 mod approval;
 mod base;
+mod card_numbers;
 mod cleanup;
 mod compaction;
 mod guards;
@@ -8,13 +9,12 @@ mod isolation;
 mod modes;
 mod pin;
 mod push;
-mod start;
 mod state;
 mod sweep;
 mod weakening;
 
 use crate::tests::{
-    Run, commit_identity, configure, describe_state, git, git_run, invoke, synchronize,
+    Run, commit_identity, configure, describe_state, git, git_run, invoke, synchronize, write,
 };
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
@@ -33,19 +33,26 @@ const PROBE_CHECK: &str = "- id: probe
 ";
 
 fn installed() -> (TempDir, PathBuf) {
+    installed_for("RIG")
+}
+
+fn installed_for(key: &str) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     git(&root, &["init", "-q", "-b", "trunk"]);
     commit_identity(&root);
     fs::write(root.join("shared.txt"), "initial\n").unwrap();
-    let args = [
-        "init", "--base", "trunk", "--prefix", "task/", "--key", "RIG",
-    ];
+    let args = ["init", "--base", "trunk", "--prefix", "task/", "--key", key];
     let initialized = invoke(&root, &args);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     configure(&root, "commands", PROBE_COMMAND);
     configure(&root, "checks", PROBE_CHECK);
     synchronize(&root);
+    write(
+        &root,
+        &format!("Ledger/Drafts/{key}-300.md"),
+        &format!("# {key}-300 — Name the keys\n"),
+    );
     git(&root, &["add", "."]);
     let unhooked = ["-c", "core.hooksPath=/dev/null"];
     git(
@@ -56,6 +63,10 @@ fn installed() -> (TempDir, PathBuf) {
 }
 
 fn start(root: &Path, name: &str) {
+    git(root, &["switch", "-qc", &format!("task/{name}")]);
+}
+
+fn start_card(root: &Path, name: &str) {
     let started = invoke(root, &["feature-start", name]);
     assert_eq!(started.code, Some(0), "{}", started.output());
 }
