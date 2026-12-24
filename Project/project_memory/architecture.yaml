@@ -9,7 +9,7 @@ files:
   ledger_check.rs: Check cards, registries, documents and glossary of the project memory against its history
 directories:
   tests: Verify project memory contracts, committed decision history and card and recovery records
-  cards: Keep the cards of Drafts, Backlog, Plan and Archive, check them and find the card of a branch
+  cards: Keep the cards of Drafts, Backlog, Plan and Archive and their temporary files, check them and find the card of a branch
   card_queue: List, show, create, move and delete cards, planning every file a command changes before it runs
   documents: Read the Markdown documents of project memory
   registry: Check the decision and invariant registries, their records, numbers, marks in code and history

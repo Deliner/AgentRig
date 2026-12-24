@@ -13,7 +13,7 @@ Keep product implementation in the configured source locations. Change worker po
 
 ## Start and implement
 
-From a clean configured base branch, use `just feature-start KEY-N-name` with the card's number, so the branch carries it. For existing work, resume its retained branch instead of creating a replacement. Record useful branch/resume context in the card's results/; Git contains the completed VACs.
+From a clean configured base branch, use `just feature-start KEY-N-name` with the card's number, so the branch carries it. Keep every temporary, trial or measuring file of the card in `.tmp/KEY-N/`, which that command creates and Git ignores. For existing work, resume its retained branch instead of creating a replacement. Record useful branch/resume context in the card's results/; Git contains the completed VACs.
 
 Before each verified atomic change (VAC), state in the current context: "After this change, X becomes possible; verify it through Y." Choose an observable result and a falsifiable check. A VAC is one cohesive, independently checkable and revertible change, potentially spanning several files, tool calls, and corrections. It need not deliver a whole feature. Choose the next step from current evidence without prescribing all future implementation steps.
 
@@ -63,6 +63,6 @@ Verify each agreed acceptance criterion and record its ID, met/violated/not-veri
 
 Before integration, assess the whole branch semantically; VACs need only their mechanical checks. Confirm that behavior sits with its owner and that public boundaries and added complexity are justified. Compare every relaxed lint, architecture or check setting with the original requirement; the changed YAML does not justify itself. Correct instructions, skills and READMEs that contradict the delivered behavior. Passing lint is not architectural approval.
 
-Commit the completion state and run `just feature-merge`. It rebases divergent work onto current configured base branch, verifies the integrated candidate, and merges without flattening feature commits. Keep the feature branch. After conflicts or rebase, reconcile the cards and re-verify the affected result.
+Move what is worth keeping from `.tmp/KEY-N/` into the card's results/: a successful merge deletes that directory without asking. Commit the completion state and run `just feature-merge`. It rebases divergent work onto current configured base branch, verifies the integrated candidate, and merges without flattening feature commits. Keep the feature branch. After conflicts or rebase, reconcile the cards and re-verify the affected result.
 
 Plan changes, VACs and product completion have different boundaries: saving an idea does not authorize execution, a passing VAC does not prove full acceptance, and delivery reaches the configured base branch only after integration succeeds. The final VAC can archive completed cards; failed integration remains current work recorded in State, not a reason to claim completion.

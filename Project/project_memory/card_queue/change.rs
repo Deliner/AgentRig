@@ -1,3 +1,4 @@
+use crate::project_memory::cards::remove;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
@@ -14,7 +15,7 @@ pub struct Writing {
 pub struct Change {
     pub writes: Vec<Writing>,
     pub moves: Vec<Relocation>,
-    pub removed: Option<PathBuf>,
+    pub removed: Vec<PathBuf>,
 }
 
 impl Change {
@@ -37,7 +38,7 @@ impl Change {
                 to: &to,
             })?;
         }
-        if let Some(entry) = &self.removed {
+        for entry in &self.removed {
             remove(&root.join(entry))?;
         }
         Ok(())
@@ -46,18 +47,6 @@ impl Change {
 fn prepare(path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
-    }
-    Ok(())
-}
-fn remove(entry: &Path) -> Result<()> {
-    let nested = fs::symlink_metadata(entry)?.is_dir();
-    if nested {
-        for inner in fs::read_dir(entry)? {
-            remove(&inner?.path())?;
-        }
-        fs::remove_dir(entry)?;
-    } else {
-        fs::remove_file(entry)?;
     }
     Ok(())
 }

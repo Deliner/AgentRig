@@ -30,7 +30,7 @@ pub fn card_of(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
     }
     Ok(None)
 }
-fn carried(context: &Context, branch: &str) -> Option<String> {
+pub fn carried(context: &Context, branch: &str) -> Option<String> {
     let key = &context.config.key;
     let name = branch.strip_prefix(context.config.git.prefix.as_str())?;
     let numbered = name.strip_prefix(&format!("{key}-"))?;

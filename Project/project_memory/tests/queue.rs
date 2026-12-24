@@ -226,9 +226,13 @@ fn only_a_card_nothing_names_is_deleted() {
     );
     changes(&root, &["ledger", "delete", "RIG-7"]);
     write(&root, "notes/Notes.md", "No link.\n");
+    write(&root, ".tmp/RIG-5/probe.sh", "probe");
+    write(&root, ".tmp/RIG-55/probe.sh", "neighbour");
     changes(&root, &["ledger", "delete", "RIG-5"]);
 
     assert!(!root.join("notes/Drafts/RIG-5").exists());
+    assert!(!root.join(".tmp/RIG-5").exists());
+    assert!(root.join(".tmp/RIG-55/probe.sh").exists());
     accepts(&root);
 }
 
