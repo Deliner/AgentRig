@@ -207,3 +207,33 @@ fn a_settled_conflict_of_a_binary_file_outdates_an_answer() {
     );
     refused(&root, &["older commit", "shared.txt"]);
 }
+
+#[test]
+fn a_reviewed_change_that_the_rebase_drops_refuses_the_merge() {
+    let (_temp, root) = installed();
+    let unhooked = |args: &[&str]| {
+        let hooks = ["-c", "core.hooksPath=/dev/null"];
+        git(&root, &[&hooks[..], args].concat());
+    };
+    let advance = |name: &str| {
+        git(&root, &["switch", "-q", "trunk"]);
+        write(&root, name, "neighbour\n");
+        git(&root, &["add", name]);
+        unhooked(&["commit", "-qm", name]);
+        git(&root, &["switch", "-q", "task/product"]);
+    };
+    start(&root, "product");
+    commit(&root, "limit.txt", "limit 10\n");
+    advance("first.txt");
+    unhooked(&["merge", "-q", "--no-ff", "--no-commit", "trunk"]);
+    write(&root, "limit.txt", "limit 20\n");
+    git(&root, &["add", "limit.txt"]);
+    unhooked(&["commit", "-qm", "merge trunk"]);
+    reviewed(&root);
+    advance("second.txt");
+    let base = git(&root, &["rev-parse", "trunk"]);
+    let refused = invoke(&root, &["feature-merge"]);
+    assert_eq!(refused.code, Some(2), "{}", refused.output());
+    assert!(refused.stderr.contains("limit.txt"), "{}", refused.stderr);
+    assert_eq!(git(&root, &["rev-parse", "trunk"]), base);
+}

@@ -57,6 +57,7 @@ pub(super) fn integrate(
     if failed {
         return Ok((feature, code));
     }
+    review::answered(repository, context)?;
     let tip = repository.tip(&feature)?;
     let code = check(&tip)?;
     let failed = code != 0;
