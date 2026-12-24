@@ -29,10 +29,10 @@ one way.
    lint check.
 
 Never merge files only to remove the cycle, never route a use through a
-re-export in the directory entry `mod.rs`, `lib.rs`, `main.rs` or
-`__init__.py` to hide a link, and never move an item into the entry only
-because the entry takes no part in the check. The entry holds the
-directory's own surface and its wiring.
+re-export in the directory entry `mod.rs`, `lib.rs` or `__init__.py` to hide
+a link, and never move an item into the entry or a program root such as
+`main.rs` only because they take no part in the check. The entry is the
+directory's table of contents and holds no code.
 
 ## Rule binding
 
@@ -40,8 +40,8 @@ The measurement reads the dependencies the project's directory-architecture
 rule resolves, test code included, and reports each cycle among the files of
 one selected directory once, at its closing use, with the whole chain and
 `file:line uses file` for every link. Module declarations such as `mod
-child;` are not uses, and the entry `mod.rs`, `lib.rs`, `main.rs` or
-`__init__.py` takes no part in a cycle. The rule accepts no exception. Do not
-exclude the directory or weaken the rule merely to pass. Apply
-complexity-discipline; stop when the directory has no file cycle and the
+child;` are not uses. The entry `mod.rs`, `lib.rs` or `__init__.py` and the
+program root `main.rs` take no part in a cycle. The rule accepts no
+exception. Do not exclude the directory or weaken the rule merely to pass.
+Apply complexity-discipline; stop when the directory has no file cycle and the
 affected tests pass.

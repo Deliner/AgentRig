@@ -16,11 +16,11 @@ Git keeps the history of every kept edit; undo a rejected edit with Git.
 A directory's description is the `purpose` line of its `architecture.yaml` together with the first paragraph of its
 entry file's `//!` documentation. A reader who sees only the names of a tree understands a directory when the names of
 its parts show its description. The parts are its subdirectories with Rust code and its Rust files other than the
-entry files `mod.rs`, `lib.rs` and `main.rs`; test code does not count. The directory's own name does not count for
-its own line; it counts for its parent's line. A directory line scores 0 when its part names show at least 40 % of its
-description words and 100 when they show none. `parts:` gives the number of parts and `missing:` the description words
-no part name shows, the most frequent first. With fewer than three parts the line asks for `split`, otherwise for
-`rename`.
+entries `mod.rs` and `lib.rs` and the program root `main.rs`; test code does not count. The directory's own name does
+not count for its own line; it counts for its parent's line. A directory line scores 0 when its part names show at least
+40 % of its description words and 100 when they show none. `parts:` gives the number of parts and `missing:` the
+description words no part name shows, the most frequent first. With fewer than three parts the line asks for `split`,
+otherwise for `rename`.
 
 ## Group lines
 

@@ -15,6 +15,38 @@ boundaries. Establish behavior, consumers, state, tests, actual dependencies and
 required path compatibility before choosing a partition. Technology, existing
 entity names or historical location alone do not establish ownership.
 
+## The structure lint holds
+
+Write code that fits this structure at once. Each limit closes one place where
+errors arise:
+
+| Limit | Error it prevents |
+| --- | --- |
+| size of a file and a function, nesting, branches | a branch nobody noticed or tested |
+| number of parameters | swapped arguments, a function with several duties |
+| no cycles, a bounded number of directories a file uses | an edit that breaks a distant place |
+| a closed directory whose entry is a table of contents | outside code holding an inner detail, which then cannot change |
+| no `shared`, `common`, `utils`, `helpers` or `misc` directory | a dump that everything depends on |
+| `tests` compiled only for tests | the program calling code written for tests |
+
+`just lint-explain PATH` shows the rules and limits in force for a file or
+directory.
+
+- **Closed directory.** Code outside uses a directory only through its entry. A
+  Rust directory whose only own code is a `mod.rs` of submodule declarations is
+  open: outside code goes to the entries of its subdirectories.
+- **Entry.** `mod.rs`, a crate's `lib.rs` or `__init__.py` is the table of
+  contents of its directory. In Rust it holds module declarations, `use` and
+  `pub use` lines, attributes and documentation, never a function, type,
+  constant or implementation; those live in files named by their meaning. The
+  directory's own code uses those files, not the entry.
+- **Program root.** The file Cargo starts a program from, such as `main.rs`,
+  is not an entry. It starts the program and may wire its parts, but declares no
+  modules: the crate's `lib.rs` does, so tests and other programs reach them.
+- **Tests.** Tests of a directory and their helpers live in its `tests`
+  directory, declared `#[cfg(test)] mod tests;` in the entry. Helpers that
+  several directories' tests use live in `tests` beside `lib.rs`.
+
 ## Semantic roles
 
 These roles describe responsibility and dependency relationships. They do not
@@ -40,9 +72,9 @@ without referring to its position in the tree.
 ## Ownership and dependencies
 
 Keep behavior, data, adapters and tests with their owner and common reason to
-change. Owning a scenario does not imply owning every capability it uses. Shared
-behavior needs an independent responsibility before a shared location; reuse
-alone does not justify shared/common/utils buckets.
+change. Owning a scenario does not imply owning every capability it uses.
+Behavior that several units use needs an independent responsibility, and its
+directory is named by that responsibility, not by the reuse.
 
 Direct dependencies from concrete details toward stable responsibilities:
 external toward internal, consumer toward capability, implementation toward
@@ -69,9 +101,9 @@ ownership. A wider description cannot justify an accidental arrangement.
   interface only for a current need.
 - Wide file: a file that uses many other directories usually mixes
   responsibilities or performs program wiring. Split it by responsibility so
-  each part uses its owners' public surfaces, or move the wiring into a crate
-  root or `__main__.py`. Do not route uses through reexports or raise the
-  budget merely to pass.
+  each part uses its owners' public surfaces, or move the wiring into the
+  program root, such as `main.rs` or `__main__.py`. Do not route uses through
+  reexports or raise the budget merely to pass.
 - Incomplete analysis: inspect the reported source and resolver limits. An
   unresolved local relationship cannot be called external or excluded merely
   to obtain a clean graph.
@@ -91,21 +123,17 @@ separate directories block; each child has its own architecture.yaml contract,
 and its line in the parent repeats the child's purpose word for word.
 Express ownership through these contracts without requiring role-named directories.
 
-A directory entry, `mod.rs`, `lib.rs`, `main.rs` or `__init__.py`, is its table
-of contents: it declares the parts, may wire them and offers the API; it need
-not be empty. Items the directory's own code uses live in files named by their
-meaning, and that code uses those files, not the entry. Other directories use
-the directory only through its entry, except that a Rust directory whose only
-own code is a `mod.rs` of submodule declarations is open. A reexport in the entry is
-API when other directories rely on the item as the directory's promise; a
-reexport added only so a finding passes, or one that opens every part, is not.
+A reexport in the entry is API when other directories rely on the item as the
+directory's promise; a reexport added only so a finding passes, or one that
+opens every part, is not.
 When a finding may describe module wiring rather than an architectural
 dependency, inspect the measured edge and analyzer semantics before moving code.
 
 Lint enforces the inventory, acyclic measured dependencies among directories and
-among one directory's files, entry use and bypass and file fan-out;
-the meaning of a public surface follows from ownership. Depth, extensive sharing,
-abstraction and asymmetry prompt analysis; they are not violations by themselves.
+among one directory's files, entry content, use and bypass, program roots, the
+place of tests, refused directory names and file fan-out; the meaning of a
+public surface follows from ownership. Depth, extensive sharing, abstraction
+and asymmetry prompt analysis; they are not violations by themselves.
 Preserve configured hard size limits. Inventory and measured edges are mechanical
 evidence; the meaning of ownership requires inspecting implementation and consumers.
 
