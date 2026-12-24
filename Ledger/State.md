@@ -2,22 +2,20 @@
 
 ## Focus
 
-RIG-235, structure of a Rust project. VAC: acceptance record and archive of the card.
+RIG-235, structure of a Rust project. VAC: pin the runtime that refuses `shared` directories and ships the new skills.
 
 ## Workspace
 
 Branch: feature/RIG-235-structure-rules
-Revision: de19883
+Revision: 284b6ef
 
 ## Progress
 
-- Every criterion is met; the evidence and the known limits are in results/acceptance.md of the archived card.
-- Module roles stay undecided by the user; results/roles.md keeps the material.
+- The card is accepted and archived; the runtime built from 284b6ef is installed and pinned.
 
 ## Verification
 
-- The gate passed on 0b79571 with 863 tests and on de19883 with the tests its map selects for skills and memory.
-- No test name of the base is missing on the branch; seven are new.
+- propose-pin gated the branch at 284b6ef.
 
 ## Blockers
 
@@ -25,4 +23,5 @@ None.
 
 ## Next action
 
-1. Run `just propose-pin HEAD`, commit the pin with its State, then `just feature-merge`.
+1. Run `just feature-merge`.
+2. The user decides what comes next; the proposed order is RIG-234, RIG-237, RIG-239, then RIG-212 and RIG-238.
