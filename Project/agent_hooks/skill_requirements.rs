@@ -1,15 +1,15 @@
 // DECISION: D047
-use super::input::text;
+use super::client_protocol::text;
+use super::client_protocol::{context, deny};
 use super::marked_code::{self, Mark};
-use super::responses::{context, deny};
 use crate::project_config::shell_areas::shell_areas;
-use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::globs;
-use crate::shared::project_model::Context;
-use crate::shared::project_model::HookEvent;
-use crate::shared::project_model::Route;
-use crate::shared::project_model::RouteEvent;
+use crate::settings_model::diagnostics::named_skills::{Force, SkillCall, explanation};
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::HookEvent;
+use crate::settings_model::project_model::Route;
+use crate::settings_model::project_model::RouteEvent;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -250,7 +250,7 @@ impl Enforcement {
         }
     }
 }
-// DECISION: D248
+// DECISION: D293
 fn explained(calls: &[SkillCall], force: Force) -> Option<String> {
     let then = match force {
         Force::Stop => "work accordingly and retry the call",

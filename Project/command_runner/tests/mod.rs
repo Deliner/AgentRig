@@ -5,7 +5,7 @@ mod foreground;
 mod listed;
 mod routes;
 
-use crate::shared::testing::tests::{FAIL, Run, invoke, project, run, runtime};
+use crate::tests::{FAIL, Run, invoke, project, run, runtime};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,

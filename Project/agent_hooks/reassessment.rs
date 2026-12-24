@@ -1,10 +1,10 @@
+use super::client_protocol;
 // DECISION: D251
-use super::input;
 use super::reminder::{self, OWED, Refresh, Schedule};
 use super::skill_requirements::Reader;
-use crate::shared::diagnostics::named_skills::{Force, SkillCall, explanation};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
+use crate::settings_model::diagnostics::named_skills::{Force, SkillCall, explanation};
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -82,7 +82,10 @@ pub fn checkpoint(
     let Some(path) = &configured.config.hooks.reminder else {
         return Ok(None);
     };
-    let schedule = Schedule::read(&input::object(&fs::relative(&configured.root, path)?))?;
+    let schedule = Schedule::read(&client_protocol::object(&fs::relative(
+        &configured.root,
+        path,
+    )?))?;
     let observed = schedule.observe(event, state);
     let reader = Reader::of(event);
     if let Some(pending) = owed(state, reader)? {

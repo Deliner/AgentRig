@@ -1,5 +1,5 @@
-use crate::shared::project_model::Agent;
-use crate::shared::project_model::Config;
+use crate::settings_model::project_model::Agent;
+use crate::settings_model::project_model::Config;
 use anyhow::Result;
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ pub(super) fn binary(service: &str) -> String {
 }
 
 pub fn generated(config: &Config) -> Result<BTreeMap<String, String>> {
-    crate::shared::vcs::generate(&crate::shared::vcs::Generation {
+    crate::system_access::vcs::generate(&crate::system_access::vcs::Generation {
         binary: &launcher(&config.paths.service),
         directory: &config.paths.service_path("hooks"),
     })

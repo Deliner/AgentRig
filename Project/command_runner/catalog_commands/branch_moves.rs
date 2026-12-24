@@ -1,5 +1,5 @@
 // DECISION: D285
-use crate::shared::project_model::{Access, Flag};
+use crate::settings_model::project_model::{Access, Flag};
 use anyhow::{Result, bail};
 
 const COPY_OR_RENAME: [&str; 6] = ["-m", "-M", "--move", "-c", "-C", "--copy"];

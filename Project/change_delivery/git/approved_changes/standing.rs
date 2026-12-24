@@ -3,7 +3,7 @@ use super::content::{Change, Changed};
 use super::coverage::{Coverage, History};
 use super::exceptions::{Added, Key, added, beyond};
 use super::record::Approvals;
-use crate::shared::vcs::Repository;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 
 pub struct Claimed<'a> {

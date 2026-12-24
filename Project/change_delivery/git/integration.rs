@@ -1,10 +1,10 @@
 use super::state::State;
 use crate::command_runner::jobs;
 use crate::command_runner::sandbox::CATALOG_ROOT;
-use crate::shared::paths::globs;
-use crate::shared::project_model::Context as ProjectContext;
-use crate::shared::project_model::Git;
-use crate::shared::vcs::{Repository, Revisions};
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::Context as ProjectContext;
+use crate::settings_model::project_model::Git;
+use crate::system_access::vcs::{Repository, Revisions};
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeSet, ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf};
 

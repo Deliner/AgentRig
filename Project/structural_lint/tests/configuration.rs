@@ -1,6 +1,6 @@
 // DECISION: D018
 use super::consumer::{CONFIG, LANGUAGES, LEVEL, check, configured, consumer, lint};
-use crate::shared::testing::tests::write;
+use crate::tests::write;
 
 const SOURCES: &str = r#"include: ["src/**"]"#;
 const IDLE: &str = r#"include: ["src/**", "future/**"]"#;

@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{Run, configure, initialized, invoke, run, runtime};
+use crate::tests::{Run, configure, initialized, invoke, run, runtime};
 use serde_json::{Value, json};
 use std::{
     fs,

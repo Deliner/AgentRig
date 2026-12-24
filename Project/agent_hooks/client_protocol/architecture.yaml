@@ -1,0 +1,9 @@
+purpose: Read hook events, tool calls and conversation records of the agent clients and word the answers in their format
+files:
+  mod.rs: Table of contents of the directory
+  transcript.rs: Read Codex and Claude conversation records for input tokens
+  rewritten.rs: Compute the content a file edit or patch leaves
+  input.rs: The received hook event and readers of optional hook state objects, event text fields and the project paths a tool event edits
+  tools.rs: Classify each agent tool as a shell command, a file edit, passive or refused and word the refusal
+  responses.rs: Word the hook answers, the context added to an event the denial of a tool call and the failures of reading marks, mode and session state
+directories: {}

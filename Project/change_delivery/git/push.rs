@@ -1,7 +1,7 @@
 // DECISION: D179
-use crate::shared::console;
-use crate::shared::project_model::Git;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Git;
+use crate::system_access::console;
+use crate::system_access::vcs::Repository;
 use anyhow::{Context as _, Result};
 
 enum Replacement {

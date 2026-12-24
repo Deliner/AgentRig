@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context as fs;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use globset::GlobSet;
 use std::{collections::BTreeMap, path::Path};

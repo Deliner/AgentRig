@@ -111,7 +111,7 @@ macro_rules! raw { () => { unsafe { work() } }; }
     );
 }
 
-// DECISION: D112
+// DECISION: D291
 #[test]
 fn rust_flags_unsafe_but_not_safe_items_of_unsafe_extern_blocks() {
     let source = "unsafe extern \"C\" {

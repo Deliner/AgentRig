@@ -5,8 +5,8 @@ mod rust_layout;
 mod wizard;
 
 use super::init;
-use crate::shared::fs_with_context::{Permissions, PermissionsExt};
-use crate::shared::testing::tests::{git, invoke, repository, snapshot, write};
+use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
+use crate::tests::{git, invoke, repository, snapshot, write};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::{
@@ -259,7 +259,7 @@ fn init_delivers_the_universal_capabilities_of_this_repository() {
     let service = root.join(".agentrig");
     let delivered = capabilities(&service, &service.join("skills"), &WORKER_LOCAL_CHECKS);
     let live_service = repository().join(".agentrig");
-    let live_skills = repository().join("Project/shared/skills");
+    let live_skills = repository().join("Project/project_setup/skills");
     let live = capabilities(&live_service, &live_skills, &WORKER_LOCAL_CHECKS);
     let report = divergences(&delivered, &live);
     assert!(report.is_empty(), "{report:?}");

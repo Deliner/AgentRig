@@ -1,7 +1,5 @@
 use super::{MARK, STATE, approve_commands, commit, installed, merge, read, start};
-use crate::shared::testing::tests::{
-    RECORD, configure, decide, describe_state, git, git_run, invoke, run, runtime,
-};
+use crate::tests::{RECORD, configure, decide, describe_state, git, git_run, invoke, run, runtime};
 use std::{fs, path::Path};
 
 const MUTATING_COMMAND: &str = r#"probe:

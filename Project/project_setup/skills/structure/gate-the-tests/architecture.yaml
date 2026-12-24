@@ -1,0 +1,4 @@
+purpose: "Declare a Rust tests directory only for the test build and move code the product uses out of it"
+files:
+  SKILL.md: "Canonical agent instructions to compile a tests directory only into the test build"
+directories: {}

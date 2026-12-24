@@ -1,7 +1,7 @@
 use super::maintained_directories::maintained_directories;
 use super::unversioned::unversioned;
-use crate::shared::fs_with_context as fs;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use globset::GlobSet;
 use std::{
@@ -10,7 +10,7 @@ use std::{
 };
 
 pub fn maintained_inventory(root: &Path, exclude: &GlobSet) -> Result<Inventory> {
-    let Some(repository) = crate::shared::vcs::Repository::discover(root)? else {
+    let Some(repository) = crate::system_access::vcs::Repository::discover(root)? else {
         return unversioned(root, exclude);
     };
     let listed = repository.working_files()?;
@@ -22,7 +22,7 @@ pub fn maintained_inventory(root: &Path, exclude: &GlobSet) -> Result<Inventory>
 }
 
 pub fn maintained_files(root: &Path, exclude: &GlobSet) -> Result<Vec<PathBuf>> {
-    match crate::shared::vcs::Repository::discover(root)? {
+    match crate::system_access::vcs::Repository::discover(root)? {
         Some(repository) => Ok(selected(root, exclude, repository.working_files()?)),
         None => Ok(unversioned(root, exclude)?.files),
     }

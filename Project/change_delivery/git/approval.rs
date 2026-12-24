@@ -1,9 +1,9 @@
 // DECISION: D213
 use super::approved_changes::{Added, Review, Unsettled, Waiting};
 use crate::command_runner::sandbox::catalog_run;
-use crate::shared::console;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::vcs::Repository;
 use anyhow::{Context as _, Result, ensure};
 
 // DECISION: D250

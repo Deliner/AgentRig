@@ -1,6 +1,6 @@
 use super::Python;
-use crate::shared::testing::tests::write;
 use crate::structural_lint::architecture::extraction::{self, Target};
+use crate::tests::write;
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeSet,

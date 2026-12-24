@@ -1,7 +1,7 @@
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Command;
+use crate::settings_model::project_model::Command;
 use crate::structural_lint::architecture;
 use crate::structural_lint::languages::rust_tests;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

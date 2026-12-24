@@ -16,13 +16,13 @@ Ledger/Plan/, then inspect Git status and recent commits. Reconcile recorded pro
 unrelated work. Follow the decision index. Apply
 complexity-discipline for non-trivial implementation, type-driven-discipline when a value carries an invariant, a
 mode or a lifecycle, and norm-or-choice for durable policy changes. Every compaction summary, a manual one too,
-follows Project/shared/mods/self-compact/summary-rule.txt: the state of the work, never rules (D277).
+follows Project/change_delivery/compaction/summary-rule.txt: the state of the work, never rules (D277).
 
 Use the execute-plan-feature skill for VAC delivery, plan evolution, blockers and branch integration. Explicit
 maintenance instructions independently authorize tooling work; they do not authorize starting unrelated product
 features. Worker capabilities, including lint, are first-level features placed directly in Project under two-word
-names, with leaf support in Project/shared; tooling holds the development launchers, distribution and Python
-verification configuration, and repository memory is Ledger (D042); project settings live in .agentrig/ modules.
+names, beside system_access and settings_model; tooling holds the development launchers, distribution and Python
+verification configuration, and repository memory is Ledger (D289); project settings live in .agentrig/ modules.
 
 Start only work the user assigned; a selected set stays assigned across resets. Both modes keep the same standards, and
 in both a card is saved, changed, cleared of an open question, moved or deleted only on the user's word. Mode slave asks
@@ -51,8 +51,8 @@ tests affected by the whole branch; retain the branch. Never commit directly to 
 ## Memory and skills
 
 Before editing Plan, Archive, Backlog, Decisions, Invariants or State (including detail files), read the matching
-edit-* skill. Skills keep one copy in Project/shared/skills, which Codex reads via .agents/skills and Claude Code via
-.claude/skills. Hook routes in .agentrig/hooks.yaml name skills, and a blocking route stops a matching edit, command
+edit-* skill. Skills keep one copy in Project/project_setup/skills, which Codex reads via .agents/skills and Claude Code
+via .claude/skills. Hook routes in .agentrig/hooks.yaml name skills, and a blocking route stops a matching edit, command
 or check until `just skill NAME` has printed its skill in the current context window (D047, D247).
 
 A card goes by `just ledger` from Drafts, an unfinished thought, to Backlog, once edit-backlog has agreed it and had it

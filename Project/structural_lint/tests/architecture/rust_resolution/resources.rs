@@ -1,5 +1,5 @@
-use crate::shared::testing::tests::{git, invoke};
 use crate::structural_lint::tests::architecture::{INCOMPLETE, rust};
+use crate::tests::{git, invoke};
 
 const EMBEDDED: [&str; 4] = [
     "include_str!(\"../b/data.txt\")",

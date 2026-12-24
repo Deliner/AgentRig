@@ -1,6 +1,6 @@
 use super::content::{Change, Content};
 use super::replay::replay;
-use crate::shared::vcs::Repository;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 
 pub struct History {

@@ -2,6 +2,7 @@ purpose: Compose lint capabilities into configuration checks, source evaluation 
 files:
   mod.rs: Declarations of the lint parts
 directories:
+  source_parsers: Parse Rust, Python and shell sources and recognize exact decision and invariant reference and lint exception comments; the vendored tree-sitter-rust fork beside mod.rs is excluded from lint and typos
   actionable_findings: Represent actionable lint findings and print them grouped by shared cause with their repair guidance
   clippy: Run Clippy with the AgentRig profile and thresholds on the libraries, binaries and examples of the configured Cargo workspace and report its messages with the skill that repairs each profile lint
   clippy_settings: Hold the thresholds AgentRig requires of the Clippy settings and find the one settings file Clippy reads

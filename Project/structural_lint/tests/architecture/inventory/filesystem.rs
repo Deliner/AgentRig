@@ -1,5 +1,5 @@
-use crate::shared::testing::tests::edit_yaml;
 use crate::structural_lint::tests::architecture::{Consumer, Language, messages};
+use crate::tests::edit_yaml;
 use serde_yaml_ng::Value;
 use std::fs;
 

@@ -1,5 +1,5 @@
-use crate::shared::project_model::{Context, FILE};
-use crate::shared::vcs::{Entry, Repository};
+use crate::settings_model::project_model::{Context, FILE};
+use crate::system_access::vcs::{Entry, Repository};
 use anyhow::{Context as _, Result};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -83,9 +83,12 @@ fn directory(
 ) -> Result<String> {
     let configured = tree.contains_key(FILE);
     if configured {
-        let prior: serde_json::Value =
-            crate::shared::strict_yaml::decode(&read(repository, revision, Path::new(FILE))?)
-                .with_context(|| format!("committed {FILE}"))?;
+        let prior: serde_json::Value = crate::settings_model::strict_yaml::decode(&read(
+            repository,
+            revision,
+            Path::new(FILE),
+        )?)
+        .with_context(|| format!("committed {FILE}"))?;
         let named = prior["paths"]["memory"]
             .as_str()
             .context("committed paths.memory required")?;

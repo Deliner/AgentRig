@@ -1,0 +1,4 @@
+purpose: "Move the module declarations of a Rust program root into the crate's lib.rs, so the root only starts the program"
+files:
+  SKILL.md: "Canonical agent instructions to give a program's crate a lib.rs and keep its root free of module declarations"
+directories: {}

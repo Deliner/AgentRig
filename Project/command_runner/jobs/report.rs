@@ -1,11 +1,11 @@
-use super::storage;
-use crate::shared::console;
+use super::stored_jobs;
+use crate::system_access::console;
 use anyhow::Result;
 use std::{collections::BTreeMap, path::Path};
 
 pub fn print(runtime: &Path) -> Result<()> {
     let mut totals = BTreeMap::<String, (usize, usize, f64, f64)>::new();
-    for record in storage::list(runtime)? {
+    for record in stored_jobs::list(runtime)? {
         let Some(code) = record.exit_code else {
             continue;
         };

@@ -1,8 +1,8 @@
 // DECISION: D035
 use super::options::Source;
-use crate::shared::paths::globs;
-use crate::shared::project_model::Check;
-use crate::shared::vcs::{Repository, Revisions};
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::Check;
+use crate::system_access::vcs::{Repository, Revisions};
 use anyhow::{Context, Result};
 use globset::GlobSet;
 use std::{

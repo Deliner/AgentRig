@@ -1,18 +1,18 @@
 purpose: Interpret agent hook events and deliver command guards, coordinated skill requirements and context reminders
 files:
-  mod.rs: Dispatch session and tool events using configured project services
-  marked_code.rs: Find the decisions and invariants whose marked code a call changes and word the demand to read them
-  rewritten.rs: Compute the content a file edit or patch leaves
-  input.rs: Read optional hook state objects, event text fields and the project paths a tool event edits
-  responses.rs: Word the hook answers, the context added to an event and the denial of a tool call
+  mod.rs: Table of contents of the directory
   project_hooks.rs: Run the hooks the project declares for an event, in order, within their shared time limit
   shell_guard.rs: Parse the permitted outer shell invocation, validate its Just recipe arguments and read the paths a path program writes
   recovery.rs: Keep configuration repair and its check available while the configuration is invalid
-  tools.rs: Classify each agent tool as a shell command, a file edit, passive or refused and word the refusal
+  skill_requirements.rs: Match configured routes, keep undelivered skill requirements and render one ordered response
+  dispatch.rs: Send a hook event to the session start or the tool call it announces
+  session_start.rs: Compose the context a new or compacted session receives
+  tool_calls.rs: Refuse a tool call that changes protected files or collect what it demands
+  demands.rs: Answer a permitted call with the skills, records, reminders and project vetoes it is due
   reminder.rs: Own per-session hook state, track transcript progress and schedule configured context reminders
   reassessment.rs: Hold the reassessment a checkpoint owes until the agent states it, and word that demand
-  skill_requirements.rs: Match configured routes, keep undelivered skill requirements and render one ordered response
-  transcript.rs: Read Codex and Claude conversation records for input tokens
   attention.txt: Guidance emitted at an attention interval
+  marked_code.rs: Find the decisions and invariants whose marked code a call changes and word the demand to read them
 directories:
+  client_protocol: Read hook events, tool calls and conversation records of the agent clients and word the answers in their format
   tests: Verify agent hook command guards, memory guidance and context reminder behavior

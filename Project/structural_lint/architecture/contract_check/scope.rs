@@ -1,4 +1,4 @@
-use crate::shared::paths::globs;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::{
     rule_set::lint_config::{Rule, extension_matches},
     targeting::{inventory::Inventory, lint_targets},

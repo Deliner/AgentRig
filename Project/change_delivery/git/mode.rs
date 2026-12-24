@@ -3,10 +3,10 @@ use super::integration;
 use super::pin;
 use super::state::State;
 use crate::command_runner::sandbox::catalog_run;
-use crate::shared::atomic_files::replace;
-use crate::shared::console;
-use crate::shared::project_model::{Context, Mode};
-use crate::shared::vcs::{Repository, Revisions};
+use crate::settings_model::project_model::{Context, Mode};
+use crate::system_access::atomic_files::replace;
+use crate::system_access::console;
+use crate::system_access::vcs::{Repository, Revisions};
 use anyhow::{Context as _, Result, ensure};
 
 pub fn switch(context: &Context, mode: Mode) -> Result<i32> {

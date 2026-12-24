@@ -2,17 +2,17 @@
 // DECISION: D022
 // DECISION: D282
 use super::{cards, check_evidence};
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 use serde_json::{Value, json};
 
 pub fn run(context: &Context) -> Result<()> {
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let state = fs::read_to_string(memory.join("State.md"))?;
-    let repository = crate::shared::vcs::Repository::discover(&context.root)?;
+    let repository = crate::system_access::vcs::Repository::discover(&context.root)?;
     let observed = repository.as_ref().map(Repository::observe).transpose()?;
     let branch = observed.as_ref().map_or("", |value| value.branch.as_str());
     let revision = observed

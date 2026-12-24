@@ -1,10 +1,10 @@
 // DECISION: D191
 use crate::command_runner::sandbox::catalog_run;
 use crate::project_memory::{reset_state, state_holds_notes, state_template};
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Context;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
 

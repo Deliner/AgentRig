@@ -8,6 +8,7 @@ pub mod reporting;
 pub mod rule_evaluation;
 pub(crate) mod rule_identities;
 pub(crate) mod rule_set;
+pub(crate) mod source_parsers;
 mod source_reading;
 pub(crate) mod targeting;
 #[cfg(test)]

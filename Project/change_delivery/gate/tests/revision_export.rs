@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{REPAIR, commit_identity, git, invoke, project};
+use crate::tests::{REPAIR, commit_identity, git, invoke, project};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,

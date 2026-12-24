@@ -1,7 +1,7 @@
 // DECISION: D246
-use crate::shared::atomic_files::{load_json, save_json_creating_parent};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Context, Mode, RECORDS};
+use crate::settings_model::project_model::{Context, Mode, RECORDS};
+use crate::system_access::atomic_files::{load_json, save_json_creating_parent};
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 

@@ -1,5 +1,5 @@
-use crate::shared::fs_with_context as fs;
-use crate::shared::vcs::Repository;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 use std::{
     collections::BTreeSet,

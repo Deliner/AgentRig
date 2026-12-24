@@ -2,6 +2,7 @@ mod shared_resource;
 mod test_in_code_file;
 mod test_placement;
 mod test_substitution;
+mod tests_in_product;
 mod untargeted_panic;
 use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Reference};

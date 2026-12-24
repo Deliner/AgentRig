@@ -3,9 +3,9 @@
 use super::writes::{allowed, declared_writes};
 use crate::command_runner::jobs::Interruption;
 use crate::project_config::shell_areas::{Area, shell_areas};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Access, Command, Route};
-use crate::shared::project_model::{Context, Kind};
+use crate::settings_model::project_model::{Access, Command, Route};
+use crate::settings_model::project_model::{Context, Kind};
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, bail};
 use std::path::{Path, PathBuf};
 

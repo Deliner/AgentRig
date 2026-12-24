@@ -1,8 +1,8 @@
 // DECISION: D282
 use crate::project_memory::documents::number;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::project_model::Key;
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::Key;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, bail};
 use std::{
     collections::BTreeMap,

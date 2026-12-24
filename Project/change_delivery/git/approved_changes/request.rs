@@ -1,11 +1,11 @@
 // DECISION: D261
 use super::content::committed;
 use super::waiting::{Judge, Texts};
-use crate::shared::atomic_files::Overlay;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::{Context, FILE as PROJECT, module};
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::{Context, FILE as PROJECT, module};
 use crate::structural_lint::clippy_settings::holds_settings;
+use crate::system_access::atomic_files::Overlay;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 

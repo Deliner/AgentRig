@@ -24,11 +24,11 @@ select = ["B", "E4", "E7", "E9", "F", "I", "PERF", "S", "SIM", "UP"]
 known-first-party = ["Project"]
 
 [tool.ruff.lint.per-file-ignores]
-"**/testing/**/*.py" = ["S101", "S603", "S607"]
+"**/tests/**/*.py" = ["S101", "S603", "S607"]
 
-# DECISION: D112
+# DECISION: D291
 [tool.typos.files]
-extend-exclude = ["Project/shared/source_parsers/tree-sitter-rust/"]
+extend-exclude = ["Project/structural_lint/source_parsers/tree-sitter-rust/"]
 
 [tool.typos.default]
 extend-ignore-identifiers-re = ["^[0-9a-f]*[0-9][0-9a-f]*$"]

@@ -1,8 +1,8 @@
 use super::finding::{Finding, Findings};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Removed;
-use crate::shared::project_model::{Context, module};
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Removed;
+use crate::settings_model::project_model::{Context, module};
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use std::path::Path;
 
 fn record_problems(

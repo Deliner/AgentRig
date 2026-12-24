@@ -69,7 +69,7 @@ pub fn weakened_clippy(revised: Revised<'_>) -> Vec<String> {
 }
 
 fn judged(revised: Revised<'_>, judge: impl FnOnce(Sides<'_>) -> Vec<String>) -> Vec<String> {
-    let decode = crate::shared::strict_yaml::decode::<Value>;
+    let decode = crate::settings_model::strict_yaml::decode::<Value>;
     let sides = [decode(revised.committed), decode(revised.staged)];
     let [Ok(committed), Ok(staged)] = sides else {
         return vec![UNREADABLE.to_owned()];

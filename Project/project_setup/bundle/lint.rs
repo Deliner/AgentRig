@@ -1,8 +1,8 @@
 use super::project_files;
 use super::template::{SOURCE, Scaffold};
 use crate::project_memory::{CARD_DIRECTORIES, GLOSSARY, NORTH_STAR, STORED_MATERIALS};
-use crate::shared::paths::IncludeEntries;
-use crate::shared::project_model::Paths;
+use crate::settings_model::paths::IncludeEntries;
+use crate::settings_model::project_model::Paths;
 use crate::structural_lint::architecture::CargoLayout;
 use crate::structural_lint::rule_identities::{Kind, RUST_SEED, Structure};
 use crate::structural_lint::rule_set::capabilities::{RULE_KINDS, example_rule};
@@ -39,7 +39,7 @@ pub fn template(scaffold: &Scaffold, language: &str, installed: Vec<PathBuf>) ->
         "exclude": exclude,
         "rules": rules,
     });
-    crate::shared::strict_yaml::encode(&config)
+    crate::settings_model::strict_yaml::encode(&config)
 }
 
 fn mark_empty(rule: &mut Value, inventory: &Inventory) -> Result<()> {
@@ -124,7 +124,10 @@ fn cataloged(kind: Kind) -> bool {
             | Structure::TestInCodeFile
             | Structure::FileCycle
             | Structure::EntryUse
-            | Structure::EntryBypass,
+            | Structure::EntryBypass
+            | Structure::EntryCode
+            | Structure::ProgramRoot
+            | Structure::TestsInProduct,
         )
         | Kind::ControlFlow(_)
         | Kind::Signature(_)
@@ -134,7 +137,7 @@ fn cataloged(kind: Kind) -> bool {
 }
 
 // DECISION: D198
-// DECISION: D231
+// DECISION: D292
 fn program_language(paths: &Paths, language: &str) -> Value {
     let kind = Kind::Structure(Structure::ProgramLanguage);
     let mut rule = example_rule(kind, &paths.skills, &["**".into()]);

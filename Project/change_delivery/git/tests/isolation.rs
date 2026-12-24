@@ -1,5 +1,5 @@
 use super::{installed, start};
-use crate::shared::testing::tests::{configure, describe_state, git, synchronize};
+use crate::tests::{configure, describe_state, git, synchronize};
 use serde_json::json;
 use std::{
     fs,

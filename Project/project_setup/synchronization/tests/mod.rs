@@ -3,7 +3,7 @@ mod registrations;
 mod rig_files;
 mod settings;
 
-use crate::shared::testing::tests::{
+use crate::tests::{
     Run, configure, describe_state, edit_yaml, git, hermetic, initialized, invoke, run, synchronize,
 };
 use serde_yaml_ng::Mapping;

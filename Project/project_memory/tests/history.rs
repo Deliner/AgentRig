@@ -1,5 +1,5 @@
 use super::consumer::{LEDGER, accepts, append, committed, edit, rejects};
-use crate::shared::testing::tests::{RECORD, git, invoke, listed};
+use crate::tests::{RECORD, git, invoke, listed};
 use std::{fs, os::unix::fs::symlink, path::Path};
 
 const REWRITTEN: &str = "a committed choice or rule is not rewritten";

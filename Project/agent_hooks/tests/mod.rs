@@ -13,7 +13,7 @@ mod skill_requirements;
 mod tools;
 
 use super::dispatch;
-use crate::shared::project_model::Agent;
+use crate::settings_model::project_model::Agent;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -75,7 +75,7 @@ fn read_skill(root: &Path, name: &str) {
     assert_eq!(hook(root, "Bash", command), Value::Null, "{name}");
 }
 
-// DECISION: D248
+// DECISION: D293
 fn explains_repair(root: &Path, denied: &str) {
     for expected in [
         "Why: you work under the rules of the rig.",

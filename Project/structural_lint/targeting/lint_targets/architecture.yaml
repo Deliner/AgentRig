@@ -1,5 +1,6 @@
 purpose: Select configured lint targets and compute their effective thresholds and overrides
 files:
-  mod.rs: Inclusion reasons, selection of configured targets and include entries that select nothing
+  mod.rs: Table of contents of the directory
   threshold_overrides.rs: Selected target with its language compatibility and ordered threshold overrides
+  selection.rs: Select the files or directories a rule measures, name why a path is left out and find entries that select nothing
 directories: {}

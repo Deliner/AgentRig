@@ -3,7 +3,8 @@ use super::findings::{finding, mixed_junction, syntax_error};
 use super::foreign_code::Declared;
 use super::lifting;
 use super::program_languages::foreign_programs;
-use crate::shared::paths::globs;
+use super::program_roots::program_roots;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::architecture;
 use crate::structural_lint::languages;
@@ -89,17 +90,13 @@ impl<'a> Evaluation<'a> {
                 self.defer(rule, architecture::entry_bypasses);
             }
             Kind::Structure(Structure::DirectoryArchitecture) => {
-                let sources = architecture::Sources {
-                    root,
-                    files: self.files,
-                    inventory,
-                };
-                let checked = architecture::run(sources, rule)?;
-                self.output.extend(checked.findings);
-                self.edges.append(checked.edges);
+                self.check_architecture(root, rule, inventory)?;
             }
             Kind::Structure(Structure::ProgramLanguage) => {
                 self.output.extend(foreign_programs(root, rule, inventory)?);
+            }
+            Kind::Structure(Structure::ProgramRoot) => {
+                self.output.extend(program_roots(root, rule, inventory)?);
             }
             Kind::ControlFlow(ControlFlow::RepeatedClassification) => {
                 let start = self.output.len();
@@ -112,6 +109,22 @@ impl<'a> Evaluation<'a> {
             | Kind::Ownership(_)
             | Kind::Reference(_) => scalar_findings(root, rule, inventory, self)?,
         }
+        Ok(())
+    }
+    fn check_architecture(
+        &mut self,
+        root: &Path,
+        rule: &lint_config::Rule,
+        inventory: &Inventory,
+    ) -> Result<()> {
+        let sources = architecture::Sources {
+            root,
+            files: self.files,
+            inventory,
+        };
+        let checked = architecture::run(sources, rule)?;
+        self.output.extend(checked.findings);
+        self.edges.append(checked.edges);
         Ok(())
     }
     fn defer(&mut self, rule: &'a lint_config::Rule, check: DependencyCheck) {

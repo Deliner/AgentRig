@@ -1,6 +1,6 @@
-use crate::shared::testing::tests::write;
 use crate::structural_lint::tests::architecture::binaries;
 use crate::structural_lint::tests::consumer::{CONFIG, command_with, consumer};
+use crate::tests::write;
 
 const TREE: &str = "src
 ├── a.rs

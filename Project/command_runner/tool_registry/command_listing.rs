@@ -1,14 +1,14 @@
 // DECISION: D262
 use super::tool_files::{location, tools};
-use crate::shared::console;
-use crate::shared::paths::globs;
-use crate::shared::project_model::{Command, Context, RIG_GROUPS, RigCommand, Target};
+use crate::settings_model::paths::globs;
+use crate::settings_model::project_model::{Command, Context, RIG_GROUPS, RigCommand, Target};
 use crate::structural_lint::architecture::Rooted;
+use crate::system_access::console;
 use anyhow::Result;
 use std::path::Path;
 
 pub fn list(context: &Context) -> Result<()> {
-    let files = crate::shared::vcs::Repository::new(&context.root).working_files()?;
+    let files = crate::system_access::vcs::Repository::new(&context.root).working_files()?;
     let tools = tools(context, &files)?;
     console::stdout("Rig commands:");
     for command in RIG_GROUPS.iter().flat_map(|group| group.commands) {

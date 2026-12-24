@@ -1,10 +1,11 @@
 use super::explain::selected_path;
 use super::structure::{self, Texts};
-use crate::shared::paths::globs;
-use crate::shared::{console, fs_with_context as fs};
+use crate::settings_model::paths::globs;
 use crate::structural_lint::rule_evaluation::Location;
 use crate::structural_lint::rule_identities::TEST_CODE;
 use crate::structural_lint::targeting::file_discovery;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

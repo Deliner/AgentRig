@@ -1,12 +1,12 @@
 // DECISION: D213
 use super::{edit, hook, project, reason, shell};
-use crate::shared::testing::tests::configure;
+use crate::tests::configure;
 use serde_json::{Value, json};
 use std::path::Path;
 
 const REFUSAL: &str = "protected enforcement files";
 // DECISION: D230
-// DECISION: D231
+// DECISION: D292
 const ENFORCEMENT: [&str; 16] = [
     ".claude/settings.local.json",
     ".agentrig/bin/agentrig",

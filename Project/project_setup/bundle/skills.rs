@@ -3,428 +3,433 @@ use std::collections::BTreeMap;
 const SKILLS: &[(&str, &str)] = &[
     (
         "edit-backlog",
-        include_str!("../../shared/skills/memory/edit-backlog/SKILL.md"),
+        include_str!("../skills/memory/edit-backlog/SKILL.md"),
     ),
     (
         "complexity-discipline",
-        include_str!("../../shared/skills/complexity-discipline/SKILL.md"),
+        include_str!("../skills/discipline/complexity-discipline/SKILL.md"),
     ),
     (
         "condense-markdown",
-        include_str!("../../shared/skills/condense-markdown/SKILL.md"),
+        include_str!("../skills/condense-markdown/SKILL.md"),
     ),
     (
         "develop-tools",
-        include_str!("../../shared/skills/develop-tools/SKILL.md"),
+        include_str!("../skills/develop-tools/SKILL.md"),
     ),
     (
         "edit-decisions",
-        include_str!("../../shared/skills/memory/edit-decisions/SKILL.md"),
+        include_str!("../skills/memory/edit-decisions/SKILL.md"),
     ),
     (
         "edit-glossary",
-        include_str!("../../shared/skills/memory/edit-glossary/SKILL.md"),
+        include_str!("../skills/memory/edit-glossary/SKILL.md"),
     ),
     (
         "edit-invariants",
-        include_str!("../../shared/skills/memory/edit-invariants/SKILL.md"),
+        include_str!("../skills/memory/edit-invariants/SKILL.md"),
     ),
     (
         "edit-plan",
-        include_str!("../../shared/skills/memory/edit-plan/SKILL.md"),
+        include_str!("../skills/memory/edit-plan/SKILL.md"),
     ),
     (
         "edit-state",
-        include_str!("../../shared/skills/memory/edit-state/SKILL.md"),
+        include_str!("../skills/memory/edit-state/SKILL.md"),
     ),
     (
         "execute-plan-feature",
-        include_str!("../../shared/skills/execute-plan-feature/SKILL.md"),
+        include_str!("../skills/execute-plan-feature/SKILL.md"),
     ),
     (
         "flatten-nesting",
-        include_str!("../../shared/skills/control-flow/flatten-nesting/SKILL.md"),
+        include_str!("../skills/control-flow/flatten-nesting/SKILL.md"),
     ),
     (
         "name-if-condition",
-        include_str!("../../shared/skills/naming/name-if-condition/SKILL.md"),
+        include_str!("../skills/naming/name-if-condition/SKILL.md"),
     ),
     (
         "norm-or-choice",
-        include_str!("../../shared/skills/memory/norm-or-choice/SKILL.md"),
+        include_str!("../skills/memory/norm-or-choice/SKILL.md"),
     ),
     (
         "reduce-branching",
-        include_str!("../../shared/skills/control-flow/reduce-branching/SKILL.md"),
+        include_str!("../skills/control-flow/reduce-branching/SKILL.md"),
     ),
     (
         "split-boolean-expression",
-        include_str!("../../shared/skills/control-flow/split-boolean-expression/SKILL.md"),
+        include_str!("../skills/control-flow/split-boolean-expression/SKILL.md"),
     ),
     (
         "label-the-exit",
-        include_str!("../../shared/skills/control-flow/label-the-exit/SKILL.md"),
+        include_str!("../skills/control-flow/label-the-exit/SKILL.md"),
     ),
     (
         "subtract-checked",
-        include_str!("../../shared/skills/control-flow/subtract-checked/SKILL.md"),
+        include_str!("../skills/control-flow/subtract-checked/SKILL.md"),
     ),
     (
         "expose-the-exit",
-        include_str!("../../shared/skills/control-flow/expose-the-exit/SKILL.md"),
+        include_str!("../skills/control-flow/expose-the-exit/SKILL.md"),
     ),
     (
         "act-and-match-the-error",
-        include_str!("../../shared/skills/control-flow/act-and-match-the-error/SKILL.md"),
+        include_str!("../skills/control-flow/act-and-match-the-error/SKILL.md"),
     ),
     (
         "derive-the-variants",
-        include_str!("../../shared/skills/control-flow/derive-the-variants/SKILL.md"),
+        include_str!("../skills/control-flow/derive-the-variants/SKILL.md"),
     ),
     (
         "branch-on-the-index",
-        include_str!("../../shared/skills/control-flow/branch-on-the-index/SKILL.md"),
+        include_str!("../skills/control-flow/branch-on-the-index/SKILL.md"),
     ),
     (
         "classify-in-the-enum",
-        include_str!("../../shared/skills/control-flow/classify-in-the-enum/SKILL.md"),
+        include_str!("../skills/control-flow/classify-in-the-enum/SKILL.md"),
     ),
     (
         "check-the-flag-first",
-        include_str!("../../shared/skills/control-flow/check-the-flag-first/SKILL.md"),
+        include_str!("../skills/control-flow/check-the-flag-first/SKILL.md"),
     ),
     (
         "saturate-or-handle",
-        include_str!("../../shared/skills/control-flow/saturate-or-handle/SKILL.md"),
+        include_str!("../skills/control-flow/saturate-or-handle/SKILL.md"),
     ),
     (
         "reduce-parameters",
-        include_str!("../../shared/skills/signature/reduce-parameters/SKILL.md"),
+        include_str!("../skills/signature/reduce-parameters/SKILL.md"),
     ),
     (
         "clarify-structure",
-        include_str!("../../shared/skills/refactor/clarify-structure/SKILL.md"),
+        include_str!("../skills/refactor/clarify-structure/SKILL.md"),
     ),
     (
         "extract-embedded-text",
-        include_str!("../../shared/skills/refactor/extract-embedded-text/SKILL.md"),
+        include_str!("../skills/refactor/extract-embedded-text/SKILL.md"),
     ),
     (
         "refactor-large-directory",
-        include_str!("../../shared/skills/refactor/refactor-large-directory/SKILL.md"),
+        include_str!("../skills/refactor/refactor-large-directory/SKILL.md"),
     ),
     (
         "refactor-large-file",
-        include_str!("../../shared/skills/refactor/refactor-large-file/SKILL.md"),
+        include_str!("../skills/refactor/refactor-large-file/SKILL.md"),
     ),
     (
         "refactor-long-function",
-        include_str!("../../shared/skills/refactor/refactor-long-function/SKILL.md"),
+        include_str!("../skills/refactor/refactor-long-function/SKILL.md"),
     ),
     (
         "relocate-tests",
-        include_str!("../../shared/skills/refactor/relocate-tests/SKILL.md"),
+        include_str!("../skills/refactor/relocate-tests/SKILL.md"),
     ),
     (
         "move-test-code-out",
-        include_str!("../../shared/skills/refactor/move-test-code-out/SKILL.md"),
+        include_str!("../skills/refactor/move-test-code-out/SKILL.md"),
     ),
     (
         "break-file-cycle",
-        include_str!("../../shared/skills/refactor/break-file-cycle/SKILL.md"),
+        include_str!("../skills/refactor/break-file-cycle/SKILL.md"),
     ),
     (
         "move-out-of-entry",
-        include_str!("../../shared/skills/refactor/move-out-of-entry/SKILL.md"),
+        include_str!("../skills/structure/move-out-of-entry/SKILL.md"),
     ),
     (
         "go-through-entry",
-        include_str!("../../shared/skills/refactor/go-through-entry/SKILL.md"),
+        include_str!("../skills/structure/go-through-entry/SKILL.md"),
     ),
     (
         "use-the-current-form",
-        include_str!("../../shared/skills/refactor/use-the-current-form/SKILL.md"),
+        include_str!("../skills/refactor/use-the-current-form/SKILL.md"),
     ),
     (
         "name-the-tolerance",
-        include_str!("../../shared/skills/refactor/name-the-tolerance/SKILL.md"),
+        include_str!("../skills/refactor/name-the-tolerance/SKILL.md"),
     ),
     (
         "drop-the-dot",
-        include_str!("../../shared/skills/refactor/drop-the-dot/SKILL.md"),
+        include_str!("../skills/refactor/drop-the-dot/SKILL.md"),
     ),
     (
         "remove-secret",
-        include_str!("../../shared/skills/remove-secret/SKILL.md"),
+        include_str!("../skills/remove-secret/SKILL.md"),
     ),
     // DECISION: D198
     (
         "rewrite-in-allowed-language",
-        include_str!("../../shared/skills/refactor/rewrite-in-allowed-language/SKILL.md"),
+        include_str!("../skills/refactor/rewrite-in-allowed-language/SKILL.md"),
     ),
-    (
-        "repair",
-        include_str!("../../shared/skills/repair/SKILL.md"),
-    ),
+    ("repair", include_str!("../skills/repair/SKILL.md")),
     (
         "replace-comment",
-        include_str!("../../shared/skills/references/replace-comment/SKILL.md"),
+        include_str!("../skills/references/replace-comment/SKILL.md"),
     ),
     (
         "justify-unsafe",
-        include_str!("../../shared/skills/references/justify-unsafe/SKILL.md"),
+        include_str!("../skills/references/justify-unsafe/SKILL.md"),
     ),
     (
         "handle-error",
-        include_str!("../../shared/skills/references/handle-error/SKILL.md"),
+        include_str!("../skills/references/handle-error/SKILL.md"),
     ),
     (
         "justify-skip",
-        include_str!("../../shared/skills/references/false-pass/justify-skip/SKILL.md"),
+        include_str!("../skills/references/false-pass/justify-skip/SKILL.md"),
     ),
     (
         "justify-allow",
-        include_str!("../../shared/skills/references/lint-levels/justify-allow/SKILL.md"),
+        include_str!("../skills/references/lint-levels/justify-allow/SKILL.md"),
     ),
     (
         "move-rustflags",
-        include_str!("../../shared/skills/references/lint-levels/move-rustflags/SKILL.md"),
+        include_str!("../skills/references/lint-levels/move-rustflags/SKILL.md"),
     ),
     (
         "remove-debug",
-        include_str!("../../shared/skills/references/remove-debug/SKILL.md"),
+        include_str!("../skills/references/remove-debug/SKILL.md"),
     ),
     (
         "handle-panic",
-        include_str!("../../shared/skills/references/handle-panic/SKILL.md"),
+        include_str!("../skills/references/handle-panic/SKILL.md"),
     ),
     (
         "firm-up-assertion",
-        include_str!("../../shared/skills/references/firm-up-assertion/SKILL.md"),
+        include_str!("../skills/references/firm-up-assertion/SKILL.md"),
     ),
     (
         "justify-unwind",
-        include_str!("../../shared/skills/references/justify-unwind/SKILL.md"),
+        include_str!("../skills/references/justify-unwind/SKILL.md"),
     ),
     (
         "await-not-block",
-        include_str!("../../shared/skills/references/await-not-block/SKILL.md"),
+        include_str!("../skills/references/await-not-block/SKILL.md"),
     ),
     (
         "narrow-import",
-        include_str!("../../shared/skills/references/narrow-import/SKILL.md"),
+        include_str!("../skills/references/narrow-import/SKILL.md"),
     ),
     (
         "name-the-record",
-        include_str!("../../shared/skills/signature/name-the-record/SKILL.md"),
+        include_str!("../skills/signature/name-the-record/SKILL.md"),
     ),
     (
         "align-order-with-equality",
-        include_str!("../../shared/skills/signature/align-order-with-equality/SKILL.md"),
+        include_str!("../skills/signature/align-order-with-equality/SKILL.md"),
     ),
     (
         "redact-secret",
-        include_str!("../../shared/skills/signature/redact-secret/SKILL.md"),
+        include_str!("../skills/signature/redact-secret/SKILL.md"),
     ),
     (
         "check-deserialize",
-        include_str!("../../shared/skills/signature/check-deserialize/SKILL.md"),
+        include_str!("../skills/signature/check-deserialize/SKILL.md"),
     ),
     (
         "pin-the-order",
-        include_str!("../../shared/skills/signature/pin-the-order/SKILL.md"),
+        include_str!("../skills/signature/pin-the-order/SKILL.md"),
     ),
     (
         "eager-to-lazy",
-        include_str!("../../shared/skills/references/eager-to-lazy/SKILL.md"),
+        include_str!("../skills/references/eager-to-lazy/SKILL.md"),
     ),
     (
         "handle-discarded",
-        include_str!("../../shared/skills/references/handle-discarded/SKILL.md"),
+        include_str!("../skills/references/handle-discarded/SKILL.md"),
     ),
     (
         "own-the-resource",
-        include_str!("../../shared/skills/ownership/own-the-resource/SKILL.md"),
+        include_str!("../skills/ownership/own-the-resource/SKILL.md"),
     ),
     (
         "release-the-guard",
-        include_str!("../../shared/skills/ownership/release-the-guard/SKILL.md"),
+        include_str!("../skills/ownership/release-the-guard/SKILL.md"),
     ),
     (
         "scope-the-guard",
-        include_str!("../../shared/skills/ownership/scope-the-guard/SKILL.md"),
+        include_str!("../skills/ownership/scope-the-guard/SKILL.md"),
     ),
     (
         "lock-the-data",
-        include_str!("../../shared/skills/ownership/lock-the-data/SKILL.md"),
+        include_str!("../skills/ownership/lock-the-data/SKILL.md"),
     ),
     (
         "own-the-state",
-        include_str!("../../shared/skills/ownership/own-the-state/SKILL.md"),
+        include_str!("../skills/ownership/own-the-state/SKILL.md"),
     ),
     (
         "anchor-at-crate",
-        include_str!("../../shared/skills/references/anchor-at-crate/SKILL.md"),
+        include_str!("../skills/references/anchor-at-crate/SKILL.md"),
     ),
     (
         "expect-the-panic",
-        include_str!("../../shared/skills/references/false-pass/expect-the-panic/SKILL.md"),
+        include_str!("../skills/references/false-pass/expect-the-panic/SKILL.md"),
     ),
     (
         "inject-the-variant",
-        include_str!("../../shared/skills/references/false-pass/inject-the-variant/SKILL.md"),
+        include_str!("../skills/references/false-pass/inject-the-variant/SKILL.md"),
     ),
     (
         "pass-arguments-apart",
-        include_str!("../../shared/skills/references/pass-arguments-apart/SKILL.md"),
+        include_str!("../skills/references/pass-arguments-apart/SKILL.md"),
     ),
     (
         "contain-the-deletion",
-        include_str!("../../shared/skills/ownership/contain-the-deletion/SKILL.md"),
+        include_str!("../skills/ownership/contain-the-deletion/SKILL.md"),
     ),
     (
         "split-boolean-parameter",
-        include_str!("../../shared/skills/signature/split-boolean-parameter/SKILL.md"),
+        include_str!("../skills/signature/split-boolean-parameter/SKILL.md"),
     ),
     (
         "testing-discipline",
-        include_str!("../../shared/skills/discipline/testing-discipline/SKILL.md"),
+        include_str!("../skills/discipline/testing-discipline/SKILL.md"),
     ),
     (
         "type-driven-discipline",
-        include_str!("../../shared/skills/discipline/type-driven-discipline/SKILL.md"),
+        include_str!("../skills/discipline/type-driven-discipline/SKILL.md"),
     ),
     (
         "fail-closed-enforcement",
-        include_str!("../../shared/skills/discipline/fail-closed-enforcement/SKILL.md"),
+        include_str!("../skills/discipline/fail-closed-enforcement/SKILL.md"),
     ),
     (
         "propose-protected-change",
-        include_str!("../../shared/skills/discipline/propose-protected-change/SKILL.md"),
+        include_str!("../skills/discipline/propose-protected-change/SKILL.md"),
     ),
     (
         "name-the-arguments",
-        include_str!("../../shared/skills/naming/name-the-arguments/SKILL.md"),
+        include_str!("../skills/naming/name-the-arguments/SKILL.md"),
     ),
     (
         "name-the-positions",
-        include_str!("../../shared/skills/naming/name-the-positions/SKILL.md"),
+        include_str!("../skills/naming/name-the-positions/SKILL.md"),
     ),
     (
         "name-the-states",
-        include_str!("../../shared/skills/naming/name-the-states/SKILL.md"),
+        include_str!("../skills/naming/name-the-states/SKILL.md"),
     ),
     (
         "name-the-flag",
-        include_str!("../../shared/skills/naming/name-the-flag/SKILL.md"),
+        include_str!("../skills/naming/name-the-flag/SKILL.md"),
     ),
     (
         "name-the-placeholders",
-        include_str!("../../shared/skills/naming/name-the-placeholders/SKILL.md"),
+        include_str!("../skills/naming/name-the-placeholders/SKILL.md"),
     ),
     (
         "align-field-names",
-        include_str!("../../shared/skills/naming/align-field-names/SKILL.md"),
+        include_str!("../skills/naming/align-field-names/SKILL.md"),
     ),
     (
         "keep-pairs-together",
-        include_str!("../../shared/skills/naming/keep-pairs-together/SKILL.md"),
+        include_str!("../skills/naming/keep-pairs-together/SKILL.md"),
     ),
     (
         "wrap-the-primitive",
-        include_str!("../../shared/skills/signature/wrap-the-primitive/SKILL.md"),
+        include_str!("../skills/signature/wrap-the-primitive/SKILL.md"),
     ),
     (
         "destructure-the-fields",
-        include_str!("../../shared/skills/signature/destructure-the-fields/SKILL.md"),
+        include_str!("../skills/signature/destructure-the-fields/SKILL.md"),
     ),
     (
         "require-the-method",
-        include_str!("../../shared/skills/signature/require-the-method/SKILL.md"),
+        include_str!("../skills/signature/require-the-method/SKILL.md"),
     ),
     (
         "name-the-target",
-        include_str!("../../shared/skills/signature/name-the-target/SKILL.md"),
+        include_str!("../skills/signature/name-the-target/SKILL.md"),
     ),
     (
         "hide-checked-field",
-        include_str!("../../shared/skills/ownership/hide-checked-field/SKILL.md"),
+        include_str!("../skills/ownership/hide-checked-field/SKILL.md"),
     ),
     (
         "delegate-not-deref",
-        include_str!("../../shared/skills/ownership/delegate-not-deref/SKILL.md"),
+        include_str!("../skills/ownership/delegate-not-deref/SKILL.md"),
     ),
     (
         "construct-explicitly",
-        include_str!("../../shared/skills/ownership/construct-explicitly/SKILL.md"),
+        include_str!("../skills/ownership/construct-explicitly/SKILL.md"),
     ),
     (
         "guard-the-pair",
-        include_str!("../../shared/skills/ownership/guard-the-pair/SKILL.md"),
+        include_str!("../skills/ownership/guard-the-pair/SKILL.md"),
     ),
     (
         "bind-port-zero",
-        include_str!("../../shared/skills/ownership/bind-port-zero/SKILL.md"),
+        include_str!("../skills/ownership/bind-port-zero/SKILL.md"),
     ),
     (
         "match-every-variant",
-        include_str!("../../shared/skills/control-flow/match-every-variant/SKILL.md"),
+        include_str!("../skills/control-flow/match-every-variant/SKILL.md"),
     ),
     (
         "match-the-ranges",
-        include_str!("../../shared/skills/control-flow/match-the-ranges/SKILL.md"),
+        include_str!("../skills/control-flow/match-the-ranges/SKILL.md"),
     ),
     (
         "convert-without-as",
-        include_str!("../../shared/skills/values/convert-without-as/SKILL.md"),
+        include_str!("../skills/values/convert-without-as/SKILL.md"),
     ),
     (
         "write-the-power",
-        include_str!("../../shared/skills/values/write-the-power/SKILL.md"),
+        include_str!("../skills/values/write-the-power/SKILL.md"),
     ),
     (
         "name-the-byte-order",
-        include_str!("../../shared/skills/values/name-the-byte-order/SKILL.md"),
+        include_str!("../skills/values/name-the-byte-order/SKILL.md"),
     ),
     (
         "size-the-read-buffer",
-        include_str!("../../shared/skills/values/size-the-read-buffer/SKILL.md"),
+        include_str!("../skills/values/size-the-read-buffer/SKILL.md"),
     ),
     (
         "box-the-large-array",
-        include_str!("../../shared/skills/values/box-the-large-array/SKILL.md"),
+        include_str!("../skills/values/box-the-large-array/SKILL.md"),
     ),
     (
         "iterate-in-a-fixed-order",
-        include_str!("../../shared/skills/values/iterate-in-a-fixed-order/SKILL.md"),
+        include_str!("../skills/values/iterate-in-a-fixed-order/SKILL.md"),
     ),
     (
         "read-or-remove-the-collection",
-        include_str!("../../shared/skills/values/read-or-remove-the-collection/SKILL.md"),
+        include_str!("../skills/values/read-or-remove-the-collection/SKILL.md"),
     ),
     (
         "bound-the-iterator",
-        include_str!("../../shared/skills/values/bound-the-iterator/SKILL.md"),
+        include_str!("../skills/values/bound-the-iterator/SKILL.md"),
     ),
     (
         "bind-with-if",
-        include_str!("../../shared/skills/values/bind-with-if/SKILL.md"),
+        include_str!("../skills/values/bind-with-if/SKILL.md"),
     ),
     (
         "mark-must-use",
-        include_str!("../../shared/skills/signature/mark-must-use/SKILL.md"),
+        include_str!("../skills/signature/mark-must-use/SKILL.md"),
     ),
     (
         "print-through-one-owner",
-        include_str!("../../shared/skills/ownership/print-through-one-owner/SKILL.md"),
+        include_str!("../skills/ownership/print-through-one-owner/SKILL.md"),
     ),
     (
         "move-into-mod-rs",
-        include_str!("../../shared/skills/refactor/move-into-mod-rs/SKILL.md"),
+        include_str!("../skills/structure/move-into-mod-rs/SKILL.md"),
     ),
     (
         "use-plain-pub",
-        include_str!("../../shared/skills/signature/use-plain-pub/SKILL.md"),
+        include_str!("../skills/signature/use-plain-pub/SKILL.md"),
+    ),
+    (
+        "move-into-lib-rs",
+        include_str!("../skills/structure/move-into-lib-rs/SKILL.md"),
+    ),
+    (
+        "gate-the-tests",
+        include_str!("../skills/structure/gate-the-tests/SKILL.md"),
     ),
 ];
 pub fn bodies() -> BTreeMap<&'static str, String> {

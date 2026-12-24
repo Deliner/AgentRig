@@ -1,7 +1,10 @@
 purpose: Define the per-file analysis and the language-neutral measurements shared by syntax handlers and their detectors
 files:
-  mod.rs: Reparsing of an intact source fragment, line-above references, comments, credentials, function size and boolean parameters
+  mod.rs: Table of contents of the directory
   record.rs: Per-file analysis and the context a syntax handler reads
   conditions.rs: Named conditions, boolean expression operands and mixed junctions
   nesting.rs: Nesting depth and branch budget measured by walking a function body with a node classifier
+  fragments.rs: Parse a fragment of source text on its own
+  forbidden_text.rs: Comments without a reference and string literals that hold a credential
+  declarations.rs: Parameter count, line count and boolean parameters of a function
 directories: {}

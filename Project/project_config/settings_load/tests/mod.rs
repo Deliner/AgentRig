@@ -1,7 +1,7 @@
 mod settings;
 
-use crate::shared::project_model::Context;
-use crate::shared::testing::tests::{FAIL, GATE, REPAIR, project};
+use crate::settings_model::project_model::Context;
+use crate::tests::{FAIL, GATE, REPAIR, project};
 use serde_json::{Value, json};
 use std::fs;
 

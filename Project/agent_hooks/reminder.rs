@@ -1,9 +1,8 @@
-use super::input::{object, text};
+use super::client_protocol::{self, object, text};
 use super::skill_requirements::WINDOW;
-use super::transcript;
-use crate::shared::atomic_files::digest;
-use crate::shared::fs_with_context::{self as fs, File, OpenOptions};
-use crate::shared::project_model::Mode;
+use crate::settings_model::project_model::Mode;
+use crate::system_access::content_digest::digest;
+use crate::system_access::fs_with_context::{self as fs, File, OpenOptions};
 use anyhow::{Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -51,7 +50,7 @@ fn save(path: &Path, state: &Value) -> Result<()> {
 // DECISION: D246
 pub fn start_at(event: &Value, directory: &Path, mode: Option<Mode>) -> Result<()> {
     let transcript = text(event, "transcript_path");
-    let (tokens, offset) = transcript::tokens(Path::new(transcript), 0).unwrap_or_default();
+    let (tokens, offset) = client_protocol::tokens(Path::new(transcript), 0).unwrap_or_default();
     let baseline = tokens.last().copied().unwrap_or(0);
     let (_lock, path) = state_path(event, directory)?;
     save(
@@ -122,7 +121,7 @@ impl Schedule {
             state["next_attention_tokens"] = json!(self.attention);
         }
         let mut progress = Progress::load(state, self);
-        let (tokens, offset) = transcript::tokens(
+        let (tokens, offset) = client_protocol::tokens(
             Path::new(transcript),
             state["scan_offset"].as_u64().unwrap_or(0),
         )?;

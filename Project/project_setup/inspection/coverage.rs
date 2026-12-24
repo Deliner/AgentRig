@@ -1,8 +1,9 @@
 use crate::change_delivery;
-use crate::shared::project_model::Context;
-use crate::shared::{console, fs_with_context as fs};
+use crate::settings_model::project_model::Context;
 use crate::structural_lint::reporting::{self, Format};
 use crate::structural_lint::rule_evaluation::{Location, Mode};
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 
 pub fn config_check(context: &Context) -> Result<i32> {
@@ -27,7 +28,7 @@ pub fn config_check(context: &Context) -> Result<i32> {
     if valid {
         console::stdout(format!(
             "Scaffold configuration is valid (runtime {})",
-            crate::shared::project_model::VERSION
+            crate::settings_model::project_model::VERSION
         ));
     }
     Ok(code)

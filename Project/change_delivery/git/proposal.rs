@@ -1,8 +1,8 @@
-use crate::shared::atomic_files::Overlay;
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Context;
+use crate::system_access::atomic_files::Overlay;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::{Context as _, Result, ensure};
 use std::path::PathBuf;
 

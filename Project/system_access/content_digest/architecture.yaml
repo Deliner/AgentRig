@@ -1,0 +1,6 @@
+purpose: Compute the SHA-256 digest of content as lowercase hex
+files:
+  mod.rs: Offer the digest and its hex form
+  sha256.rs: SHA-256 of bytes and lowercase hex of bytes
+directories:
+  tests: Verify the digest of known content

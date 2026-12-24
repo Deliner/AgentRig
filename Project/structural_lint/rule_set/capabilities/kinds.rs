@@ -115,4 +115,7 @@ pub const RULE_KINDS: &[Kind] = &[
     Kind::Structure(Structure::FileCycle),
     Kind::Structure(Structure::EntryUse),
     Kind::Structure(Structure::EntryBypass),
+    Kind::Structure(Structure::EntryCode),
+    Kind::Structure(Structure::ProgramRoot),
+    Kind::Structure(Structure::TestsInProduct),
 ];

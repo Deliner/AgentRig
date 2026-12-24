@@ -1,5 +1,5 @@
 use super::{gated, stage_an_oversized_source};
-use crate::shared::testing::tests::{
+use crate::tests::{
     FAIL, GATE, REPAIR, Run, commit_identity, git, git_run, invoke, project, rerun, write,
 };
 use std::{

@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{initialized, synchronize};
+use crate::tests::{initialized, synchronize};
 use std::{fs, os::unix::fs::symlink, path::Path};
 
 const REPAIR: &str = ".agentrig/skills/repair/SKILL.md";

@@ -24,7 +24,7 @@
     The rig declares project commands of its own, whose recipes sync writes into the project group.
   at:
   - [.agentrig, just, project.just]
-- reason: The rig keeps its skill sources in Project/shared/skills and links .agentrig/skills to them; init copies them.
+- reason: The rig keeps its skill sources in Project/project_setup/skills and links .agentrig/skills to them; init copies them.
   at:
   - [.agentrig, skills]
 - reason: The rig's development launchers and distribution scripts in tooling are sources, tools and edit routes.
@@ -107,14 +107,14 @@
   - [.agentrig, lint.yaml, rules, program-language, allowed_languages, shell]
   - [.agentrig, lint.yaml, rules, program-language, allowed_languages, python]
 - reason: >-
-    The rig keeps the source of the Claude Code mods that init installs in Project/shared/mods; Claude Code loads a mod
+    The rig keeps the source of the Claude Code mods that init installs in Project/project_setup/mods; Claude Code loads a mod
     only as a TypeScript module, so that source is an adapter like the installed copy.
   at:
-  - [.agentrig, lint.yaml, rules, program-language, exclude, 'Project/shared/mods/**']
+  - [.agentrig, lint.yaml, rules, program-language, exclude, 'Project/project_setup/mods/**']
 - reason: The rig vendors the tree-sitter Rust grammar, which is generated code outside its architecture.
   at:
-  - [.agentrig, lint.yaml, exclude, Project/shared/source_parsers/tree-sitter-rust]
-  - [.agentrig, lint.yaml, exclude, 'Project/shared/source_parsers/tree-sitter-rust/**']
+  - [.agentrig, lint.yaml, exclude, Project/structural_lint/source_parsers/tree-sitter-rust]
+  - [.agentrig, lint.yaml, exclude, 'Project/structural_lint/source_parsers/tree-sitter-rust/**']
 - reason: >-
     The rig checks its grammar node and field names at compile time through two crates of its own, which no other
     project carries.
@@ -122,13 +122,13 @@
   - [.agentrig, lint.yaml, rules, architecture, architecture, external, rust, name_macros]
   - [.agentrig, lint.yaml, rules, architecture, architecture, external, rust, proc_macro]
   - [.agentrig, lint.yaml, rules, architecture, architecture, rust_roots,
-     Project/shared/source_parsers/grammar_names/lib.rs]
+     Project/structural_lint/source_parsers/grammar_names/lib.rs]
   - [.agentrig, lint.yaml, rules, architecture, architecture, rust_roots,
-     Project/shared/source_parsers/grammar_names/macros/lib.rs]
+     Project/structural_lint/source_parsers/grammar_names/macros/lib.rs]
 - reason: The rig carries the portable Rust example crate that delivery tests initialize, and its own layering rules.
   at:
   - [.agentrig, lint.yaml, rules, architecture, architecture, rust_roots,
-     Project/shared/testing/examples/rust/Project/lib.rs]
+     Project/tests/examples/rust/Project/lib.rs]
   - [.agentrig, lint.yaml, rules, architecture, architecture, disallowed]
 - reason: >-
     The rig keeps the memory written before cards as it is, the assets of its old Plan cards and the flat registries

@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D289
+Next: D294
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -22,7 +22,6 @@ Next: D289
 | D037 | Share one reference-comment parser; lint judges form, the memory check judges existence | структура | простота |
 | D038 | Hold configuration in one-section modules under a fixed .agentrig/ directory | хранение | цена для агента |
 | D039 | Import grouped recipe files from a recipe-free root justfile | структура | цена для агента |
-| D042 | Place features directly in Project, leaf support in shared and development files in tooling | структура | цена для агента |
 | D043 | Limit directory contracts to purpose, files and directories | модель данных | простота |
 | D047 | Merge all hook requirements of an event in one dispatcher with per-session delivery state | исполнение | цена для агента |
 | D053 | Compare init delivery with the live configuration by test, with listed worker-only checks | сборка | корректность |
@@ -34,11 +33,9 @@ Next: D289
 | D098 | Lint handlers inspect a syntax tree or a whole document; TOML is read by the toml crate | структура | простота |
 | D103 | Unsafe in macros is found by token, not by re-parsing the body | алгоритм | корректность |
 | D105 | Disallowed paths are matched on resolver output, not on source text | алгоритм | корректность |
-| D106 | One filesystem owner whose errors name the action and path | структура | цена для агента |
 | D107 | Crate-wide deny of unsafe, lifted only on the jobs module | сборка | корректность |
 | D108 | Reader exit flag is Release/Acquire and loaded before poll | исполнение | корректность |
 | D109 | One console module of functions owns all printing | структура | корректность |
-| D112 | tree-sitter-rust is vendored with a local grammar fix and committed parser | зависимость | корректность |
 | D113 | Best-effort libc calls ignore results; info<T> requires plain data | исполнение | корректность |
 | D127 | One owner slices node text from source under a lint exception | структура | простота |
 | D129 | Rule kind Display reuses the serde name and drops the impossible error | модель данных | простота |
@@ -84,14 +81,12 @@ Next: D289
 | D227 | Python package initialization is a dependency relation separate from use | модель данных | корректность |
 | D229 | Foreign traits are recognized from one file; an undecided binding counts as the project's | алгоритм | простота |
 | D230 | Required compaction is a working-copy record: merge writes, hook refuses, session start clears | исполнение | внешнее ограничение |
-| D231 | The Claude Code mod ships as a project plugin marketplace, installed as a protected copy | сборка | внешнее ограничение |
 | D232 | The release profile compiles incrementally | сборка | производительность |
 | D238 | A cargo oracle is bound to its file by a module walk shared with the configuration check | алгоритм | корректность |
 | D239 | The Clippy profile is one list inside the runtime, run by lint itself | структура | корректность |
 | D240 | Each Clippy profile entry names its own repair skill | структура | корректность |
 | D246 | The user's mode is an uncommitted runtime record, slave when absent | хранение | корректность |
 | D247 | A skill counts as read when the hook passes the skill command, not from the transcript | исполнение | корректность |
-| D248 | One builder in shared diagnostics words every demand to read a skill | структура | простота |
 | D250 | The commit guard returns reasons and the command dispatch words the refusal | структура | простота |
 | D251 | A complexity checkpoint is answered by a command, not read from the conversation record | обмен | внешнее ограничение |
 | D253 | Runtime records closed to agents lie in one records directory | хранение | корректность |
@@ -117,3 +112,8 @@ Next: D289
 | D286 | An approved lint exception is identified by the line beneath, for unsafe code by the whole construct | модель данных | безопасность |
 | D287 | Post-merge cleanup walks Git's ignored list file by file and keeps what has another owner | алгоритм | корректность |
 | D288 | Read and write run any program under the sandbox; a file the project may lack is held absent | исполнение | безопасность |
+| D289 | Features and named support lie directly in Project, entries hold no code, tests live in tests | структура | цена для агента |
+| D290 | One filesystem owner whose errors name the action and path | структура | цена для агента |
+| D291 | tree-sitter-rust is vendored with a local grammar fix and committed parser | зависимость | корректность |
+| D292 | The Claude Code mod ships as a project plugin marketplace, installed as a protected copy | сборка | внешнее ограничение |
+| D293 | One builder in diagnostics words every demand to read a skill | структура | простота |

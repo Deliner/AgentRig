@@ -1,7 +1,7 @@
 use super::mentions::Numbers;
 use super::source::Sources;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, ensure};
 use std::{
     collections::BTreeSet,

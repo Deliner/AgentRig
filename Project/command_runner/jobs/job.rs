@@ -1,9 +1,9 @@
 use super::pid_reuse_guard::Identity;
-use super::record::{Grouping, Record};
-use super::{storage, streams};
-use crate::shared::fs_with_context::{self as fs, OpenOptions};
-use crate::shared::project_model::Context;
-use crate::shared::project_model::{Access, Lifetime};
+use super::stored_jobs::{Grouping, Record};
+use super::{stored_jobs, streams};
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::{Access, Lifetime};
+use crate::system_access::fs_with_context::{self as fs, OpenOptions};
 use anyhow::Result;
 use std::{
     path::{Path, PathBuf},
@@ -25,14 +25,14 @@ pub struct Launch<'a> {
 impl Job {
     pub fn create(context: &Context, launch: &Launch<'_>) -> Result<Self> {
         let project = &context.root;
-        let directory = storage::create(&context.runtime)?;
+        let directory = stored_jobs::create(&context.runtime)?;
         let run_id = directory
             .file_name()
             .ok_or_else(|| anyhow::anyhow!("job directory has no name"))?
             .to_string_lossy()
             .into_owned();
         let owner = owner().unwrap_or_else(|| run_id.clone());
-        let branch = crate::shared::vcs::git_context(project, &["branch", "--show-current"])
+        let branch = crate::system_access::vcs::git_context(project, &["branch", "--show-current"])
             .ok()
             .filter(|value| !value.is_empty());
         let record = Record {
@@ -84,7 +84,7 @@ impl Job {
         self.save()
     }
     pub(super) fn save(&self) -> Result<()> {
-        storage::save(&self.directory, &self.record)
+        stored_jobs::save(&self.directory, &self.record)
     }
     pub(super) fn open_logs(&self) -> Result<streams::Logs> {
         let open = |name: &str| {

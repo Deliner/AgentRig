@@ -1,5 +1,5 @@
 // DECISION: D287
-use crate::shared::fs_with_context as fs;
+use crate::system_access::fs_with_context as fs;
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},

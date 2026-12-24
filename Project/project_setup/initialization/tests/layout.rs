@@ -1,7 +1,5 @@
 use super::{consumer, flow, initialize, yaml};
-use crate::shared::testing::tests::{
-    Run, git, hermetic, initialized, invoke, launch, run, snapshot, worker,
-};
+use crate::tests::{Run, git, hermetic, initialized, invoke, launch, run, snapshot, worker};
 use std::{collections::BTreeSet, fs, path::Path};
 
 const MODULES: [&str; 8] = [

@@ -1,5 +1,5 @@
-use crate::shared::paths::IncludeEntries;
-use crate::shared::project_model::Check;
+use crate::settings_model::paths::IncludeEntries;
+use crate::settings_model::project_model::Check;
 
 pub fn check_entries(check: &Check) -> impl Iterator<Item = IncludeEntries<'_>> {
     let own = IncludeEntries {

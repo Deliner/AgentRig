@@ -1,0 +1,62 @@
+use crate::structural_lint::rule_identities::{Kind, Measurement, Signature, Structure};
+use crate::structural_lint::source_reading::{Code, text};
+use grammar_names::{Syntax, field};
+use tree_sitter::Node;
+
+fn function_name<'a>(node: Node<'_>, source: Code<'a>) -> &'a str {
+    node.field(field!(rust python "name"))
+        .map(|name| text(name, source))
+        .unwrap_or("<anonymous>")
+}
+
+pub fn parameter_count(
+    node: Node<'_>,
+    source: Code<'_>,
+    count: usize,
+    output: &mut Vec<Measurement>,
+) {
+    output.push(Measurement {
+        kind: Kind::Signature(Signature::ParameterCount),
+        line: node.start_position().row + 1,
+        symbol: function_name(node, source).into(),
+        actual: count,
+    });
+}
+
+pub fn function_lines(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+    let has_body = node.field(field!(rust python "body")).is_some();
+    if has_body {
+        output.push(Measurement {
+            kind: Kind::Structure(Structure::FunctionLines),
+            line: node.start_position().row + 1,
+            symbol: function_name(node, source).into(),
+            actual: text(node, source)
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .count(),
+        });
+    }
+}
+
+pub fn boolean_parameters(
+    node: Node<'_>,
+    source: Code<'_>,
+    flag: fn(Node<'_>, Code<'_>) -> bool,
+    output: &mut Vec<Measurement>,
+) {
+    let Some(parameters) = node.field(field!(rust python "parameters")) else {
+        return;
+    };
+    let mut cursor = parameters.walk();
+    for parameter in parameters.named_children(&mut cursor) {
+        let boolean = flag(parameter, source);
+        if boolean {
+            output.push(Measurement {
+                kind: Kind::Signature(Signature::BooleanParameter),
+                line: parameter.start_position().row + 1,
+                symbol: text(parameter, source).trim().into(),
+                actual: 1,
+            });
+        }
+    }
+}

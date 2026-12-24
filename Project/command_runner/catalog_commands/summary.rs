@@ -1,5 +1,5 @@
-use crate::shared::console;
-use crate::shared::project_model::{View, Views};
+use crate::settings_model::project_model::{View, Views};
+use crate::system_access::console;
 use std::{path::Path, process::Output};
 
 pub fn print(name: &str, views: &Views, output: &Output, log: Option<&Path>) {

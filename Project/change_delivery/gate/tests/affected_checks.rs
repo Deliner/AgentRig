@@ -1,5 +1,5 @@
 use super::{evidence, merge, on_a_feature_branch, staged};
-use crate::shared::testing::tests::{REPAIR, Run, configure, git, invoke};
+use crate::tests::{REPAIR, Run, configure, git, invoke};
 use serde_json::Value;
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;

@@ -1,11 +1,11 @@
 use crate::command_runner::{catalog_commands, tool_registry};
-use crate::shared::console;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::project_model::{Check, CheckKind};
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::{Check, CheckKind};
 use crate::structural_lint::clippy::Clippy;
 use crate::structural_lint::reporting;
 use crate::structural_lint::rule_evaluation::Location;
+use crate::system_access::console;
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::path::Path;
 
@@ -77,7 +77,7 @@ pub(super) fn checked(
     if failed {
         let advisory = check.warning && !broken;
         let level = if advisory { "WARNING" } else { "ERROR" };
-        console::stderr(crate::shared::diagnostics::guidance::Guidance {
+        console::stderr(crate::settings_model::diagnostics::guidance::Guidance {
             level,
             id: &check.id,
             location: &check.include.join(", "),

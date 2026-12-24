@@ -12,8 +12,8 @@ pub struct Location<'a> {
 }
 impl Location<'_> {
     pub fn load(self) -> Result<Config> {
-        let mut config: Config = crate::shared::strict_yaml::read(self.config, |path| {
-            crate::shared::fs_with_context::read_to_string(path)
+        let mut config: Config = crate::settings_model::strict_yaml::read(self.config, |path| {
+            crate::system_access::fs_with_context::read_to_string(path)
         })?;
         let directory = self.config.parent().unwrap_or(self.root);
         let external = config

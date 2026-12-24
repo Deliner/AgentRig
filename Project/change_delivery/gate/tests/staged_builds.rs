@@ -1,5 +1,5 @@
 use super::evidence;
-use crate::shared::testing::tests::{REPAIR, Run, git, project, run, runtime, write};
+use crate::tests::{REPAIR, Run, git, project, run, runtime, write};
 use serde_json::Value;
 use std::{
     fs::{self, File},

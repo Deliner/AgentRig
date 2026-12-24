@@ -1,7 +1,7 @@
 // DECISION: D218
 use super::modes::rule;
 use super::{PROBE_CHECK, commit, committed, installed, read, start};
-use crate::shared::testing::tests::{configure, edit_yaml, git, invoke, run, runtime, synchronize};
+use crate::tests::{configure, edit_yaml, git, invoke, run, runtime, synchronize};
 use serde_json::{Value, json};
 use std::{
     fs,

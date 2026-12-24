@@ -1,0 +1,7 @@
+purpose: "Require the agent to compact its conversation after a merge and state the rule of its summary"
+files:
+  mod.rs: "Offer the requirement, its instruction and the summary rule"
+  merge_requirement.rs: "Record after a merge that the agent must compact its conversation, report whether that is due and lift it"
+  merge-instruction.txt: "Instruction to compact the conversation that a merge prints and the agent hook repeats"
+  summary-rule.txt: "The rule of a compaction summary that the mod sends and the compaction requirement quotes"
+directories: {}

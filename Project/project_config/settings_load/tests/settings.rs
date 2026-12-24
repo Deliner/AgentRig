@@ -1,6 +1,6 @@
-use crate::shared::project_model::Context;
-use crate::shared::project_model::VERSION;
-use crate::shared::testing::tests::{FAIL, GATE, REPAIR, Run, invoke, project};
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::VERSION;
+use crate::tests::{FAIL, GATE, REPAIR, Run, invoke, project};
 use std::os::unix::fs::symlink;
 use std::{
     fs,

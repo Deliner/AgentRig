@@ -3,6 +3,8 @@ files:
   mod.rs: Declare the setup parts and offer init, the doctor, the configuration check, recipes and runtime installation
   README.md: Consumer installation, commands, configuration and delivery guide
 directories:
+  mods: "Claude Code mods that installed environments receive as a plugin marketplace"
+  skills: "Provide canonical agent guidance for delivery, architectural repair and project memory"
   tests: Verify generated environment policy, runtime readiness diagnostics and delivery of independent projects
   bundle: Generate the environment files that init installs and recognize the hook registrations they contain
   initialization: Initialize configured agent environments, keeping existing consumer file contents

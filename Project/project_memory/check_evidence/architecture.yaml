@@ -1,6 +1,9 @@
 purpose: Record verification attempts and establish whether their results still match project inputs
 files:
-  mod.rs: Persist check outcomes and report freshness and repeated failures
+  mod.rs: Table of contents of the directory
   input_fingerprint.rs: Fingerprint checked files with those of submodules and those a check adds to its export, revisions and VCS indexes
+  attempt.rs: Start, extend and finish the recorded attempt of a check run
+  record.rs: The stored outcome of a check run with the inputs it saw
+  observed_checks.rs: Report whether the last check run still matches the inputs and which failures repeat
 directories:
   tests: Verify that check evidence describes the actual observed project inputs

@@ -3,7 +3,7 @@
 // DECISION: D240
 use super::{initialized, lint, text};
 use crate::project_setup::init;
-use crate::shared::testing::tests::{invoke, repository, snapshot, write};
+use crate::tests::{invoke, repository, snapshot, write};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::{
@@ -103,6 +103,7 @@ fn rust_scaffold_lints_its_crate_with_the_rig_clippy_profile() {
     places.sort();
     let expected = [
         "clippy::as_conversions Project/lib.rs:3",
+        "entry-code Project/lib.rs:1",
         "unused_variables Project/lib.rs:2",
     ];
     assert_eq!(places, expected);

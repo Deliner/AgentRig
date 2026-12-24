@@ -1,8 +1,8 @@
-use crate::shared::testing::tests::{Snapshot, launch, run, snapshot, worker, write};
 use crate::structural_lint::actionable_findings::Diagnostic;
 use crate::structural_lint::rule_evaluation::{Location, Mode, analyze};
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::rule_set::capabilities;
+use crate::tests::{Snapshot, launch, run, snapshot, worker, write};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,

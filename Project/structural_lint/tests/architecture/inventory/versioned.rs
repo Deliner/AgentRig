@@ -1,6 +1,6 @@
 use super::filesystem::documents;
-use crate::shared::testing::tests::{git, worker};
 use crate::structural_lint::tests::architecture::{Consumer, binaries};
+use crate::tests::{git, worker};
 use serde_json::json;
 use std::fs;
 

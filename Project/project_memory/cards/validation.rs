@@ -1,9 +1,9 @@
 // DECISION: D282
 use super::card_text::{self, Layout, SCENARIOS};
 use super::shelf::{ASSETS, CARD_DIRECTORIES, Card, STORED_MATERIALS, Shelf, held, parse};
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::project_model::Key;
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::Key;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},

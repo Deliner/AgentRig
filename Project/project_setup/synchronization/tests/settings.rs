@@ -1,6 +1,6 @@
 // DECISION: D272
-use crate::shared::project_model::VERSION;
-use crate::shared::testing::tests::{initialized, invoke, synchronize};
+use crate::settings_model::project_model::VERSION;
+use crate::tests::{initialized, invoke, synchronize};
 use std::{fs, path::Path};
 
 const PROJECT: &str = ".agentrig/project.yaml";

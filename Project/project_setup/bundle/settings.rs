@@ -1,10 +1,10 @@
 // DECISION: D272
 use super::contents::Files;
 use crate::project_config::settings_load;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::project_model::FILE;
-use crate::shared::strict_yaml;
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::FILE;
+use crate::settings_model::strict_yaml;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, ensure};
 use serde_json::{Map, Value, json};
 

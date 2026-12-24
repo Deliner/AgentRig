@@ -1,8 +1,6 @@
-use crate::shared::project_model::VERSION;
-use crate::shared::{
-    fs_with_context::{Permissions, PermissionsExt},
-    testing::tests::{git, invoke, rerun},
-};
+use crate::settings_model::project_model::VERSION;
+use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
+use crate::tests::{git, invoke, rerun};
 use std::{fs, path::Path};
 
 const CHANGES: [(&str, &str, &str, &str); 6] = [

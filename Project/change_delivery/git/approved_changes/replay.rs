@@ -1,5 +1,5 @@
 use super::content::{Change, Content};
-use crate::shared::vcs::Repository;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 
 pub fn replay(

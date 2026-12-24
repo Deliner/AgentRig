@@ -1,9 +1,9 @@
-use crate::shared::console;
-use crate::shared::diagnostics::{
+use crate::settings_model::diagnostics::{
     guidance::Guidance,
     named_skills::{Force, SkillCall, explanation},
 };
 use crate::structural_lint::rule_identities::Level;
+use crate::system_access::console;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -38,7 +38,7 @@ fn grouped(items: &[Diagnostic]) -> Vec<String> {
         }
     }
     let mut texts: Vec<String> = groups.iter().map(|group| render(group)).collect();
-    // DECISION: D248
+    // DECISION: D293
     let mut skills: Vec<&str> = items.iter().map(|item| item.skill.as_str()).collect();
     skills.sort_unstable();
     skills.dedup();

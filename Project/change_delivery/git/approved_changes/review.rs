@@ -8,9 +8,9 @@ use super::replay::replay;
 use super::standing::{Claimed, Stage, Standing};
 use super::waiting::{Judge, Waiting};
 use crate::project_config::runtime_records::{mode, mode_in, records_in};
-use crate::shared::project_model::{Context, FILE as PROJECT, Mode};
-use crate::shared::source_parsers::holds_exceptions;
-use crate::shared::vcs::{Repository, Revisions, Staging};
+use crate::settings_model::project_model::{Context, FILE as PROJECT, Mode};
+use crate::structural_lint::source_parsers::holds_exceptions;
+use crate::system_access::vcs::{Repository, Revisions, Staging};
 use anyhow::{Context as _, Result};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -245,7 +245,7 @@ fn recorded_runtime(
     let Some(source) = Content::of(tree.get(PROJECT)).text(repository)? else {
         return Ok(current());
     };
-    let settings: serde_json::Value = crate::shared::strict_yaml::decode(&source)
+    let settings: serde_json::Value = crate::settings_model::strict_yaml::decode(&source)
         .with_context(|| format!("{PROJECT} at {fork}"))?;
     Ok(context.committed.recorded_in(&settings).runtime)
 }

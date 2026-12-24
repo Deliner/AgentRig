@@ -1,5 +1,5 @@
 use crate::project_memory::cards::{Shelf, parse};
-use crate::shared::project_model::Key;
+use crate::settings_model::project_model::Key;
 use anyhow::{Context as _, Result, bail};
 use std::collections::BTreeSet;
 

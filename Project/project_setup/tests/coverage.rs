@@ -1,4 +1,4 @@
-use crate::shared::testing::tests::{REPAIR, invoke, project, write};
+use crate::tests::{REPAIR, invoke, project, write};
 
 type Group = (&'static [&'static str], &'static [&'static str]);
 

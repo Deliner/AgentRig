@@ -1,7 +1,7 @@
 // DECISION: D286
 use super::content::Changed;
-use crate::shared::source_parsers::{Exception, exceptions, holds_exceptions};
-use crate::shared::vcs::Repository;
+use crate::structural_lint::source_parsers::{Exception, exceptions, holds_exceptions};
+use crate::system_access::vcs::Repository;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

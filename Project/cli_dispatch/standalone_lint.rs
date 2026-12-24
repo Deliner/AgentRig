@@ -1,4 +1,4 @@
-use agentrig::shared::console;
+use agentrig::system_access::console;
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();

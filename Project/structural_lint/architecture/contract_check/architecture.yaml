@@ -1,9 +1,12 @@
 purpose: Execute architecture analysis over configured scope and convert measured contract findings into lint diagnostics
 files:
-  mod.rs: Coordinate inventory validation, dependency analysis and diagnostic conversion
+  mod.rs: Table of contents of the directory
   scope.rs: Select directories and source files while preserving complete responsibility inventories
   analysis.rs: Read and parse sources and resolve their dependencies on the available threads, build language resolvers and link local crate dependencies
   disallowed.rs: Apply the configured disallowed-path policy with allow globs to resolved external references
   dependency_rules.rs: Measured dependencies and open directories that the file-cycle, entry-use and entry-bypass rules read
   diagnostic.rs: Conversion of a contract issue into a diagnostic at the rule's level and skill
+  measurement.rs: Measure the dependencies, open directories and unresolved references in the scope of an architecture rule
+  architecture_run.rs: Check contracts, cycles, fan-out and declared externals of a rule and give its findings and edges
+  unused_externals.rs: Declared external dependencies that no file the rule reads names
 directories: {}

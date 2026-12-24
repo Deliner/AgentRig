@@ -2,10 +2,10 @@
 use super::adapters;
 use super::claude;
 use super::contents::Files;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Agent;
-use crate::shared::project_model::Config;
-use crate::shared::project_model::Context;
+use crate::settings_model::project_model::Agent;
+use crate::settings_model::project_model::Config;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;

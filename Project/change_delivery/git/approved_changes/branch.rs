@@ -1,5 +1,5 @@
 use super::content::Change;
-use crate::shared::vcs::{PathHistory, Repository, Revisions};
+use crate::system_access::vcs::{PathHistory, Repository, Revisions};
 use anyhow::Result;
 
 #[derive(Clone)]

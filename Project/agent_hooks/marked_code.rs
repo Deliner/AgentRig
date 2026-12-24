@@ -1,10 +1,10 @@
 // DECISION: D281
-use super::input::{paths, target};
-use super::rewritten::{Edited, rewritten};
+use super::client_protocol::{Edited, rewritten};
+use super::client_protocol::{paths, target};
 use crate::project_memory;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::source_parsers::{Region, marked_regions};
+use crate::settings_model::project_model::Context;
+use crate::structural_lint::source_parsers::{Region, marked_regions};
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use serde_json::Value;
 use std::collections::BTreeSet;

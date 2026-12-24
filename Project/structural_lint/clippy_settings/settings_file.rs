@@ -1,6 +1,6 @@
 // DECISION: D284
 use super::thresholds::gaps;
-use crate::shared::fs_with_context as fs;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result, bail, ensure};
 use std::path::{Path, PathBuf};
 

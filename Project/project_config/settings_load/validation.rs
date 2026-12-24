@@ -1,13 +1,13 @@
 use super::check_entries::check_entries;
-use crate::shared::{
-    diagnostics::named_skills::{ProjectSkills, validate_named_skill, validate_skill},
-    fs_with_context as fs,
-    paths::{IncludeEntries, globs, literal},
-    project_model::{
-        Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module, rig_command,
-    },
-    vcs::branch_name,
+use crate::settings_model::diagnostics::named_skills::{
+    ProjectSkills, validate_named_skill, validate_skill,
 };
+use crate::settings_model::paths::{IncludeEntries, globs, literal};
+use crate::settings_model::project_model::{
+    Check, CheckKind, Command, Config, FILE, Git, Hooks, VERSION, module, rig_command,
+};
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::branch_name;
 use anyhow::{Context, Result, ensure};
 use std::collections::HashSet;
 use std::{collections::BTreeMap, path::Path};

@@ -1,11 +1,9 @@
-use super::input::{paths, target, text};
-use super::responses::{context, deny};
+use super::client_protocol::{self, Tool, context, deny, paths, target, text};
 use super::shell_guard;
-use super::tools::{self, Tool};
 use crate::project_config::runtime_records::mode_in;
 use crate::project_config::settings_load::{self, GuardedPaths};
-use crate::shared::diagnostics;
-use crate::shared::project_model::{Agent, HookEvent, Mode, fixed_values};
+use crate::settings_model::diagnostics;
+use crate::settings_model::project_model::{Agent, HookEvent, Mode, fixed_values};
 use anyhow::Result;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -22,17 +20,15 @@ pub(super) fn respond(
     let rights = rights(root, &sources);
     let skill = diagnostics::guidance::config_skill(root, Some(agent));
     let message = message(error, &rights, skill.as_deref());
-    match (text(event, "hook_event_name"), tools::classify(event)) {
+    match (
+        text(event, "hook_event_name"),
+        client_protocol::classify(event),
+    ) {
         ("SessionStart", _) => Some(context(HookEvent::SessionStart, &message)),
         ("PreToolUse", Tool::Shell) => {
             let command = shell_guard::command(event);
             let argv = shell_guard::arguments(command).unwrap_or_default();
-            // DECISION: D248
-            let repairing = match argv.as_slice() {
-                [_, recipe] => recipe == "config-check",
-                [_, recipe, _] => recipe == "skill",
-                _ => false,
-            };
+            let repairing = repairs(&argv);
             let words = command.and_then(|command| shell_guard::words(command).ok());
             let named = skill.and_then(|skill| target(root, event, &skill));
             let readable = [sources, named.into_iter().collect()].concat();
@@ -46,8 +42,17 @@ pub(super) fn respond(
             let configuration = within(root, event, &paths(event), &rights.editable);
             (!configuration).then(|| deny(&message))
         }
-        ("PreToolUse", Tool::Refused) => Some(deny(&tools::refusal(event))),
+        ("PreToolUse", Tool::Refused) => Some(deny(&client_protocol::refusal(event))),
         _ => None,
+    }
+}
+
+// DECISION: D293
+fn repairs(argv: &[String]) -> bool {
+    match argv {
+        [_, recipe] => recipe == "config-check",
+        [_, recipe, _] => recipe == "skill",
+        _ => false,
     }
 }
 
@@ -118,7 +123,7 @@ fn message(error: &anyhow::Error, rights: &Rights, named: Option<&str>) -> Strin
             " The mode counts as slave, because it could not be read: {unread:#}."
         ));
     }
-    // DECISION: D248
+    // DECISION: D293
     if let Some(skill) = named {
         let calls = [diagnostics::named_skills::SkillCall::of(skill)];
         let why = diagnostics::named_skills::explanation(

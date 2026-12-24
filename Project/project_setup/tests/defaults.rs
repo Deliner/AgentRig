@@ -1,6 +1,6 @@
 use super::{initialized, lint, text};
-use crate::shared::strict_yaml;
-use crate::shared::testing::tests::{invoke, write};
+use crate::settings_model::strict_yaml;
+use crate::tests::{invoke, write};
 use serde_json::Value;
 use std::{collections::BTreeSet, fs, path::Path, thread};
 

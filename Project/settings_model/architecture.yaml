@@ -1,0 +1,8 @@
+purpose: "Define what project settings say: their types, strict YAML, path patterns and the skills and commands that messages name"
+files:
+  mod.rs: "Declarations of the settings parts"
+directories:
+  diagnostics: Group the skill demands, repair guidance and rerun commands that diagnostics are told with
+  paths: Compile repository glob patterns, judge what an include list selects and find the literal path a pattern starts with
+  project_model: Name the project settings, the loaded context and the calling agents as types and data that features read, without reading the disk
+  strict_yaml: Decode and encode strict YAML configuration shared by all capabilities

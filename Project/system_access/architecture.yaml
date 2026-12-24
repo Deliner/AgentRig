@@ -1,0 +1,11 @@
+purpose: "Own how the program reaches the system it runs on: files, Git, the console, threads and its own arguments"
+files:
+  mod.rs: "Declarations of the system owners"
+directories:
+  atomic_files: Read and atomically persist shared file artifacts for execution and verification
+  console: Own console output for the product so every printed line reaches stdout or stderr through this leaf
+  content_digest: Compute the SHA-256 digest of content as lowercase hex
+  fs_with_context: Own filesystem access for the product with errors naming the action and the path
+  parallel_map: Apply one function to every item on the available threads and return the results in item order
+  program_options: Consume shared command-line options while preserving literal arguments and caller-owned command parsing
+  vcs: Provide Git repository observation, queries, hook registration and controlled commands shared by features

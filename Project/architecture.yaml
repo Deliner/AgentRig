@@ -1,10 +1,9 @@
-purpose: Implement the portable AgentRig runtime as first-level features with shared support
+purpose: Implement the portable AgentRig runtime as first-level features over one settings model and one owner of system access
 files:
   Cargo.toml: Library and executable build declarations
   Cargo.lock: Locked Rust dependency versions
   clippy.toml: Clippy thresholds that init ships to Rust projects
-  README.md: Runtime commands, build and lint rule user guide
-  lib.rs: Library declarations of the first-level features and shared support
+  lib.rs: Library declarations of the first-level features, the settings model, the system access and the test support
 directories:
   agent_hooks: Interpret agent hook events and deliver command guards, coordinated skill requirements and context reminders
   change_delivery: Gate commits on selected checks and integrate feature branches
@@ -13,5 +12,7 @@ directories:
   project_config: Define, load and validate the project configuration that workflow features read
   project_memory: Validate project memory contracts, record check evidence and report recovery and session context
   project_setup: Initialize agent environments and inspect their readiness
-  shared: Repository access, path patterns, source parsing, diagnostics, artifacts, skills and test support shared by features
+  settings_model: "Define what project settings say: their types, strict YAML, path patterns and the skills and commands that messages name"
   structural_lint: Compose lint capabilities into configuration checks, source evaluation and actionable CLI output
+  system_access: "Own how the program reaches the system it runs on: files, Git, the console, threads and its own arguments"
+  tests: "Run the candidate runtime, installed launchers and Git as processes with a hermetic environment for the behavior tests of every feature"

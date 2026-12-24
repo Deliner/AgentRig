@@ -6,9 +6,7 @@ mod staged;
 mod staged_builds;
 mod test_map;
 
-use crate::shared::testing::tests::{
-    FAIL, GATE, Run, commit_identity, configure, git, invoke, project,
-};
+use crate::tests::{FAIL, GATE, Run, commit_identity, configure, git, invoke, project};
 use serde_json::Value;
 use std::{
     fs,

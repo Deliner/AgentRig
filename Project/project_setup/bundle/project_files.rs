@@ -1,7 +1,7 @@
-use crate::shared::fs_with_context as fs;
-use crate::shared::paths::globs;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::targeting::file_discovery;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
+use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::{
     collections::BTreeMap,

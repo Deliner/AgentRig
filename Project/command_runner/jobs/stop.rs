@@ -1,8 +1,8 @@
 use super::job::owner;
 use super::pid_reuse_guard::Identity;
-use super::{group, storage};
-use crate::shared::fs_with_context::{self as fs, OpenOptions};
-use crate::shared::project_model::Context;
+use super::{group, stored_jobs};
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context::{self as fs, OpenOptions};
 use anyhow::{Result, ensure};
 use std::{
     path::Path,
@@ -11,7 +11,7 @@ use std::{
 
 pub fn run(context: &Context, id: &str) -> Result<()> {
     let runtime = &context.runtime;
-    let record = storage::load(runtime, id)?;
+    let record = stored_jobs::load(runtime, id)?;
     ensure!(
         record.project == context.root,
         "run belongs to the project in {}; stop it there",
@@ -27,7 +27,7 @@ pub fn run(context: &Context, id: &str) -> Result<()> {
     );
     let Some(leader) = &record.group else {
         request(runtime, id)?;
-        let adopted = storage::load(runtime, id)?.group.is_some();
+        let adopted = stored_jobs::load(runtime, id)?.group.is_some();
         if adopted {
             return run(context, id);
         }
@@ -56,7 +56,9 @@ fn terminate(leader: &Identity) -> Result<()> {
 fn request(runtime: &Path, id: &str) -> Result<()> {
     fs::open_with(
         OpenOptions::new().create(true).truncate(false).write(true),
-        storage::directory(runtime).join(id).join("stop-requested"),
+        stored_jobs::directory(runtime)
+            .join(id)
+            .join("stop-requested"),
     )?
     .sync_all()?;
     Ok(())

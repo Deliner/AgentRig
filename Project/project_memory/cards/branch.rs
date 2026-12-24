@@ -1,9 +1,9 @@
 // DECISION: D282
 use super::shelf::CARD_DIRECTORIES;
 use crate::project_memory::documents::number;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::vcs::Repository;
+use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::Repository;
 use anyhow::Result;
 use std::path::PathBuf;
 

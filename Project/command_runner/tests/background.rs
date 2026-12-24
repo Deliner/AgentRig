@@ -1,5 +1,5 @@
 use super::{WAIT, background, by_command, command, configured, owned, parsed, pid, ready, status};
-use crate::shared::testing::tests::{configure, git, hermetic, invoke, run, worker};
+use crate::tests::{configure, git, hermetic, invoke, run, worker};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

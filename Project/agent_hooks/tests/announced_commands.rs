@@ -1,5 +1,5 @@
 use super::respond;
-use crate::shared::testing::tests::{configure, initialized, invoke};
+use crate::tests::{configure, initialized, invoke};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

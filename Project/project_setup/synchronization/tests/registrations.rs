@@ -1,7 +1,5 @@
 // DECISION: D271
-use crate::shared::testing::tests::{
-    commit_identity, describe_state, git, initialized, invoke, synchronize,
-};
+use crate::tests::{commit_identity, describe_state, git, initialized, invoke, synchronize};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

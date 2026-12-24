@@ -17,7 +17,7 @@ write:
       access: unconfined
 build:
   purpose: Build the candidate runtime from Project and print its version
-  doc: Project/README.md#build
+  doc: Project/cli_dispatch/README.md#build
   argv:
   - tooling/worker/build
   - --version
@@ -30,7 +30,7 @@ candidate:
   own_sandboxes: true
 candidate-lint:
   purpose: Lint the repository with the candidate runtime
-  doc: Project/README.md#lint
+  doc: Project/cli_dispatch/README.md#lint
   argv: [tooling/worker/build, lint]
   accepts_args: true
 bootstrap:
@@ -101,7 +101,7 @@ ruff:
   - tooling/pyproject.toml
 mypy:
   purpose: Type-check Python tests and fixtures
-  argv: ["uv", "run", "--locked", "--project", "tooling", "mypy", "--config-file", "tooling/pyproject.toml", "Project/shared"]
+  argv: ["uv", "run", "--locked", "--project", "tooling", "mypy", "--config-file", "tooling/pyproject.toml", "Project/tests"]
 typos:
   purpose: Check spelling across the repository
   argv:
@@ -116,4 +116,4 @@ typos:
   - .
 vulture:
   purpose: Report unused Python code
-  argv: ["uv", "run", "--locked", "--project", "tooling", "vulture", "--min-confidence", "100", "Project/shared"]
+  argv: ["uv", "run", "--locked", "--project", "tooling", "vulture", "--min-confidence", "100", "Project/tests"]

@@ -1,9 +1,9 @@
 use super::source::{Function, Invariant, Source, Sources};
 use crate::command_runner::catalog_commands;
-use crate::shared::fs_with_context as fs;
-use crate::shared::project_model::Context;
-use crate::shared::project_model::{Oracle, Runner};
+use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::{Oracle, Runner};
 use crate::structural_lint::architecture;
+use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, HashMap, hash_map::Entry};
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ pub fn validate<'a>(
             let file = oracle.target.split("::").next().unwrap_or("");
             let cwd = fs::relative(&context.root, &context.config.commands[command].cwd)?;
             ensure!(
-                crate::shared::fs_with_context::resolve(&cwd.join(file))? == source,
+                crate::system_access::fs_with_context::resolve(&cwd.join(file))? == source,
                 "{id}: oracle target does not match linked source"
             );
         }

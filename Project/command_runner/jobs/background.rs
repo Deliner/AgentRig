@@ -1,8 +1,8 @@
 use super::job::Job;
 use super::pid_reuse_guard::Identity;
-use super::record::Record;
-use super::storage;
-use crate::shared::fs_with_context::{self as fs, OpenOptions};
+use super::stored_jobs;
+use super::stored_jobs::Record;
+use crate::system_access::fs_with_context::{self as fs, OpenOptions};
 use anyhow::{Result, ensure};
 use std::{
     os::unix::process::CommandExt,
@@ -49,10 +49,8 @@ impl Job {
                 return Err(error.into());
             }
         };
-        crate::shared::atomic_files::save_json(
-            &self.directory.join("launcher.json"),
-            &Identity::read(child.id()).ok(),
-        )?;
+        let launcher = Identity::read(child.id()).ok();
+        stored_jobs::save_launcher(&self.directory, launcher.as_ref())?;
         Ok(child)
     }
     fn was_adopted(&self) -> Result<bool> {
@@ -61,7 +59,7 @@ impl Job {
         Ok(record.group.is_some())
     }
     pub fn adopt(runtime: &Path, id: &str) -> Result<Self> {
-        let mut record = storage::load(runtime, id)?;
+        let mut record = stored_jobs::load(runtime, id)?;
         ensure!(record.finished.is_none(), "run already finished");
         ensure!(record.background, "run is not a background launch");
         ensure!(record.group.is_none(), "run already adopted");
@@ -73,7 +71,7 @@ impl Job {
         record.group = Some(supervisor.clone());
         record.supervisor = supervisor;
         let job = Self {
-            directory: storage::directory(runtime).join(id),
+            directory: stored_jobs::directory(runtime).join(id),
             record,
             started: Instant::now(),
         };
@@ -107,11 +105,6 @@ impl Job {
 }
 
 pub(super) fn launcher_live(directory: &Path) -> Result<bool> {
-    let bytes = match fs::read(directory.join("launcher.json")) {
-        Ok(bytes) => bytes,
-        Err(error) if error.missing() => return Ok(false),
-        Err(error) => return Err(error.into()),
-    };
-    let identity: Option<Identity> = serde_json::from_slice(&bytes)?;
-    Ok(identity.is_some_and(|identity| identity.observe().is_some()))
+    let launcher = stored_jobs::launcher(directory)?;
+    Ok(launcher.is_some_and(|launcher| launcher.observe().is_some()))
 }
