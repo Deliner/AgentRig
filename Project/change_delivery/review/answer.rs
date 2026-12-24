@@ -1,7 +1,7 @@
-// DECISION: D295
+// DECISION: D296
 use crate::settings_model::project_model::{Agent, Context as ProjectContext};
 use crate::system_access::fs_with_context as fs;
-use crate::system_access::vcs::{Entry, Replay, Repository, Revisions};
+use crate::system_access::vcs::{Entry, Replay, Replayed, Repository, Revisions};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -89,22 +89,23 @@ impl Branch<'_> {
             resolved == revision,
             "the review names {revision}; it must name the full commit hash {resolved}"
         );
-        let read = self.repository.replayed(Replay {
+        let Replayed { tree, conflicts } = self.repository.replayed(Replay {
             revision,
             onto: &self.fork,
         })?;
         let changed = self.repository.changed_paths(Revisions {
-            from: &read,
+            from: &tree,
             to: "HEAD",
         })?;
-        let unread: Vec<String> = changed
+        let unread: BTreeSet<String> = changed
             .into_iter()
+            .chain(conflicts)
             .filter(|path| self.reviewable(path))
             .collect();
         ensure!(
             unread.is_empty(),
             "the review of this branch answers for the older commit {revision}; changed since then:\n  {}",
-            unread.join("\n  ")
+            unread.into_iter().collect::<Vec<_>>().join("\n  ")
         );
         Ok(())
     }

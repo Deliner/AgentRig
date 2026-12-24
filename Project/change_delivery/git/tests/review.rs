@@ -196,3 +196,14 @@ fn a_settled_conflict_outdates_an_answer() {
     );
     refused(&root, &["older commit", "shared.txt"]);
 }
+
+#[test]
+fn a_settled_conflict_of_a_binary_file_outdates_an_answer() {
+    let (_temp, root) = installed();
+    rebased_over(
+        &root,
+        &lines("product\0", "last"),
+        &lines("neighbour\0", "last"),
+    );
+    refused(&root, &["older commit", "shared.txt"]);
+}

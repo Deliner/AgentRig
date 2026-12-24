@@ -1,7 +1,7 @@
 # Portable scaffold runtime
 
 `agentrig init` installs the runtime into a consumer project configured by the `.agentrig/` modules. Consumers need
-Git, Just, their own configured tools and a sandbox (bubblewrap on Linux, sandbox-exec on macOS); they do not
+Git 2.38+, Just, their own configured tools and a sandbox (bubblewrap on Linux, sandbox-exec on macOS); they do not
 compile the worker or run its tests; see the [independent examples](../tests/examples/README.md). A distributor
 builds both executables with `cargo build --release --locked --manifest-path Project/Cargo.toml`.
 

@@ -19,6 +19,11 @@ pub struct Replay<'a> {
     pub onto: &'a str,
 }
 
+pub struct Replayed {
+    pub tree: String,
+    pub conflicts: Vec<String>,
+}
+
 #[derive(Clone, Copy)]
 pub struct Staging<'a> {
     pub stored: &'a [String],
@@ -98,12 +103,14 @@ pub(super) fn ancestor(root: &Path, revisions: Revisions<'_>) -> Result<bool> {
     Ok(status.success())
 }
 
-pub(super) fn replayed(root: &Path, replay: Replay<'_>) -> Result<String> {
+pub(super) fn replayed(root: &Path, replay: Replay<'_>) -> Result<Vec<u8>> {
     let Replay { revision, onto } = replay;
     let arguments = [
         "merge-tree",
         "--write-tree",
         "--no-messages",
+        "--name-only",
+        "-z",
         revision,
         onto,
     ];
@@ -113,12 +120,7 @@ pub(super) fn replayed(root: &Path, replay: Replay<'_>) -> Result<String> {
         "cannot replay {revision} onto {onto}: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let text = String::from_utf8(output.stdout)?;
-    let tree = text
-        .lines()
-        .next()
-        .context("git merge-tree wrote no tree")?;
-    Ok(tree.into())
+    Ok(output.stdout)
 }
 
 pub(super) fn fork(root: &Path, revisions: Revisions<'_>) -> Result<Option<String>> {

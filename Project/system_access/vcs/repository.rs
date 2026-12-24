@@ -1,4 +1,4 @@
-use super::git::{self, PathHistory, Replay, Revisions, Staging};
+use super::git::{self, PathHistory, Replay, Replayed, Revisions, Staging};
 use super::tree_entry::{Entry, Replaced};
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeMap, path::Path};
@@ -76,8 +76,14 @@ impl<'a> Repository<'a> {
             .transpose()
     }
 
-    pub fn replayed(&self, replay: Replay<'_>) -> Result<String> {
-        validate_revision(git::replayed(self.root, replay)?)
+    pub fn replayed(&self, replay: Replay<'_>) -> Result<Replayed> {
+        let written = git::replayed(self.root, replay)?;
+        let end = written.iter().position(|byte| *byte == 0);
+        let (tree, conflicts) = written.split_at(end.context("git merge-tree wrote no tree")?);
+        Ok(Replayed {
+            tree: validate_revision(String::from_utf8(tree.to_vec())?)?,
+            conflicts: paths(conflicts)?,
+        })
     }
 
     pub fn parents(&self, revision: &str) -> Result<Vec<String>> {
