@@ -1080,6 +1080,40 @@ rules:
   level: error
   warning_skill: .agentrig/skills/go-through-entry/SKILL.md
   error_skill: .agentrig/skills/go-through-entry/SKILL.md
+- id: entry-code
+  kind: entry-code
+  target: file
+  include:
+  - '**'
+  exclude:
+  - '**/tests/**'
+  extensions:
+  - .rs
+  level: error
+  warning_skill: .agentrig/skills/move-out-of-entry/SKILL.md
+  error_skill: .agentrig/skills/move-out-of-entry/SKILL.md
+- id: program-root
+  kind: program-root
+  target: file
+  include:
+  - '**/Cargo.toml'
+  exclude:
+  - '**/tests/**'
+  level: error
+  warning_skill: .agentrig/skills/move-into-lib-rs/SKILL.md
+  error_skill: .agentrig/skills/move-into-lib-rs/SKILL.md
+- id: tests-in-product
+  kind: tests-in-product
+  target: file
+  include:
+  - '**'
+  exclude:
+  - '**/tests/**'
+  extensions:
+  - .rs
+  level: error
+  warning_skill: .agentrig/skills/gate-the-tests/SKILL.md
+  error_skill: .agentrig/skills/gate-the-tests/SKILL.md
 - id: recursive-deletion
   kind: recursive-deletion
   target: file

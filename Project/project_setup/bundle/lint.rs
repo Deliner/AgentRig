@@ -111,10 +111,7 @@ fn cataloged(kind: Kind) -> bool {
             Structure::DirectoryArchitecture
             | Structure::LineWidth
             | Structure::ForbiddenFile
-            | Structure::ProgramLanguage
-            | Structure::EntryCode
-            | Structure::ProgramRoot
-            | Structure::TestsInProduct,
+            | Structure::ProgramLanguage,
         ) => false,
         Kind::Structure(
             Structure::NonblankLines
@@ -127,7 +124,10 @@ fn cataloged(kind: Kind) -> bool {
             | Structure::TestInCodeFile
             | Structure::FileCycle
             | Structure::EntryUse
-            | Structure::EntryBypass,
+            | Structure::EntryBypass
+            | Structure::EntryCode
+            | Structure::ProgramRoot
+            | Structure::TestsInProduct,
         )
         | Kind::ControlFlow(_)
         | Kind::Signature(_)

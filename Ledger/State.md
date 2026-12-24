@@ -2,20 +2,22 @@
 
 ## Focus
 
-RIG-235, structure of a Rust project. VAC: pin the runtime that knows entry-code, program-root and tests-in-product.
+RIG-235, structure of a Rust project. VAC: enable entry-code, program-root and tests-in-product in the rig and in init.
 
 ## Workspace
 
 Branch: feature/RIG-235-structure-rules
-Revision: 0bbe00c5964af7382915535cb76a8e9feb857bf6
+Revision: 32d8398
 
 ## Progress
 
-- `just propose-pin HEAD` gated the branch, installed 0bbe00c and wrote it into tooling/distribution/stable.txt.
+- The three rules stand in .agentrig/lint.yaml at level error and are cataloged for new projects.
+- The Clippy scaffold test expects entry-code for the function it writes into lib.rs.
 
 ## Verification
 
-- The branch gate inside propose-pin passed on 0bbe00c.
+- Candidate lint of the rig reports nothing; lint-config-check passes with the installed runtime 0bbe00c.
+- Tests passed: project_setup (95); structural_lint, cli_dispatch, project_config and project_memory (466).
 
 ## Blockers
 
@@ -23,6 +25,6 @@ None.
 
 ## Next action
 
-1. Enable the three rules in .agentrig/lint.yaml and in `cataloged` of Project/project_setup/bundle/lint.rs.
-2. Dissolve Project/shared (AC2, AC12), then skills (AC1, AC10), decisions, instructions and glossary (AC13).
-   The exceptions of D106 and D109 lie in Project/shared, so moving them needs `! just approve` again.
+1. Dissolve Project/shared (AC2, AC12): every part gets a place named by its meaning, `shared` joins the refused
+   names, test helpers go to Project/tests. The exceptions of D106 and D109 move too and need `! just approve`.
+2. Skills (AC1, AC10), then decisions, instructions, READMEs and glossary (AC13; the user approves glossary texts).
