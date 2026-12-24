@@ -77,9 +77,10 @@ Reviewed: 0123456789abcdef0123456789abcdef01234567
 Commit it. The rig reads only that line. Commits that change only the memory
 directory, ordinary documents or the pin keep the answer valid. So does a rebase
 when the reviewed commit and the new base merge without a conflict outside
-memory. Any other change of the branch, the hand repair of a conflict too, needs
-a new review. After a rebase merge in the clone that still holds the reviewed
-commit; another clone refuses the answer.
+memory; a file that `.gitattributes` gives a merge driver, such as
+`merge=union`, may still need another review. Any other change of the branch,
+the hand repair of a conflict too, needs a new review. After a rebase merge in
+the clone that still holds the reviewed commit; another clone refuses the answer.
 For a second review give the new agent the same task and the diff of the whole
 branch, and name the paths changed since the first; replace the old line with
 the new hash. The rig cannot tell who wrote the answer: never write the line
