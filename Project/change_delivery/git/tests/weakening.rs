@@ -1,6 +1,6 @@
 // DECISION: D261
 use super::modes::{approved, excepted, repointed, rule, switched, unhooked};
-use super::{STATE, committed, installed, merge, read, start};
+use super::{STATE, committed, delivered, installed, merge, read, start};
 use crate::tests::{
     configure, describe_state, edit_yaml, git, git_run, invoke, synchronize, write,
 };
@@ -79,7 +79,7 @@ fn a_weakening_committed_around_the_hook_in_master_is_named_and_not_merged_until
     describe_state(&root, "A test VAC.");
     git(&root, &["add", "."]);
     unhooked(&root, "around");
-    let refused = invoke(&root, &["feature-merge"]);
+    let refused = delivered(&root);
     assert_ne!(refused.code, Some(0), "{}", refused.output());
     for named in [LINT, RAISED, UNAPPROVED] {
         assert!(refused.stderr.contains(named), "{}", refused.stderr);
@@ -98,7 +98,7 @@ fn a_lint_exception_committed_around_the_hook_is_not_merged_until_approved() {
     describe_state(&root, "A test VAC.");
     git(&root, &["add", "."]);
     unhooked(&root, "excepted");
-    let refused = invoke(&root, &["feature-merge"]);
+    let refused = delivered(&root);
     assert_ne!(refused.code, Some(0), "{}", refused.output());
     let named = "probe.yaml:1 D001 panic-path above key: value";
     assert!(refused.stderr.contains(named), "{}", refused.stderr);

@@ -1,7 +1,8 @@
 use super::installed_runtime;
 use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
 use crate::tests::{
-    Run, commit_identity, describe_state, git, hermetic, invoke, launch, run, search_path, worker,
+    Run, commit_identity, describe_state, git, hermetic, invoke, launch, reviewed, run,
+    search_path, worker,
 };
 use std::{
     fs,
@@ -112,6 +113,7 @@ fn runtime_add_moves_a_single_binary_project_to_platform_runtimes() {
     describe_state(&root, "Add platform runtimes.");
     git(&root, &["add", "."]);
     git(&root, &["commit", "-qm", "platform runtimes"]);
+    reviewed(&root, "Ledger/Drafts/RIG-1");
     let merged = run(&mut launch(&launcher, &root, &["feature-merge"]), "");
     assert_eq!(merged.code, Some(0), "{}", merged.output());
     assert_eq!(git(&root, &["branch", "--show-current"]), "main");

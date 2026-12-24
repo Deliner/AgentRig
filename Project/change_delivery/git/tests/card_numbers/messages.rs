@@ -101,9 +101,10 @@ fn commits_of_the_rig_and_those_made_before_keep_their_messages() {
     merge(&root);
     let history = git(
         &root,
-        &["log", "-3", "--first-parent", "--format=%s", "HEAD^2"],
+        &["log", "-4", "--first-parent", "--format=%s", "HEAD^2"],
     );
-    let expected = "Reset State before integration\nRIG-300: Name the keys\nearlier.txt";
+    let expected =
+        "Reset State before integration\nKeep the review\nRIG-300: Name the keys\nearlier.txt";
     assert_eq!(history, expected);
     assert_eq!(
         git(&root, &["log", "-1", "--format=%s"]),

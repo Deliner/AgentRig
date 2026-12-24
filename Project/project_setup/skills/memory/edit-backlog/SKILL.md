@@ -23,10 +23,13 @@ without new evidence or instruction.
 ## Save and change on the user's word
 
 In both modes a card is saved, changed, cleared of an open question, moved or
-deleted only on the user's word; propose in chat every change the user did not
-ask for. Praise, discussion, silence and elapsed time are not that word. Offer
-unrelated ideas without stopping authorized work, then continue the task.
+deleted only on the user's word, an error found by a branch review aside;
+propose in chat every change the user did not ask for. Praise, discussion,
+silence and elapsed time are not that word. Offer unrelated ideas without
+stopping authorized work, then continue the task.
 
+- An older error that the review of a branch proved: save it as a draft at once,
+  without asking, by review-branch, and name it in the report.
 - Draft: `just ledger new "title"` creates it. Write it and show it in chat in
   the form of an agreed card, described below: every criterion, a list of ideas
   included, has its Given, When and Then table. Behavior the user has not
@@ -203,9 +206,9 @@ the agreed version. Neither a saved file nor a move proves agreement; do not
 adjust acceptance to fit the implementation.
 
 Provide the executor or verifier with that version, implementation/artifacts and
-means to exercise its scenarios. Delegate or review only under existing
-authorization. Report each criterion as met, violated or not verified with
-evidence. Unverified is not success; implementation-authored passing tests alone
+means to exercise its scenarios. The review before a merge follows
+review-branch; delegate or review further only under existing authorization.
+Report each criterion as met, violated or not verified with evidence. Unverified is not success; implementation-authored passing tests alone
 do not establish every criterion. Check new rejection conditions, transformations,
 formats and side effects against scope. Do not invent requirements or claim
 review of criteria outside the review's actual scope.

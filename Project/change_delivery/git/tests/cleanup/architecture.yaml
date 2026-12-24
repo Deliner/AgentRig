@@ -1,0 +1,5 @@
+purpose: Verify what a merge removes and what it keeps
+files:
+  mod.rs: Declare the tests of runs and of files
+  ignored_files.rs: Removal of ignored files and finished runs after a merge, the kept state, installed files, paths, nested repositories, locked directories and pinned runtimes, and refusals that keep files
+  owned_runs.rs: Post-merge cleanup of owned runs

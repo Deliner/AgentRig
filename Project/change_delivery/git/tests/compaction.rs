@@ -1,6 +1,6 @@
 // DECISION: D230
 // DECISION: D277
-use super::{commit, installed, start};
+use super::{commit, delivered, installed, reviewed, start};
 use crate::tests::{invoke, run, runtime};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
@@ -37,7 +37,7 @@ fn session(root: &Path, source: &str) -> String {
 fn merged(root: &Path, name: &str) -> String {
     start(root, name);
     commit(root, &format!("{name}.txt"), name);
-    let merged = invoke(root, &["feature-merge"]);
+    let merged = delivered(root);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
     merged.stdout.lines().last().unwrap_or_default().to_owned()
 }
@@ -77,6 +77,7 @@ fn branch_commits_and_a_failed_merge_require_no_compaction() {
     let (_temp, root) = installed();
     start(&root, "product");
     commit(&root, "product.txt", "product");
+    reviewed(&root);
     assert_eq!(refusal(&root, "Read"), "");
     let blocked = run(
         runtime(&root, &["feature-merge"]).env("BLOCK_DELIVERY", "1"),

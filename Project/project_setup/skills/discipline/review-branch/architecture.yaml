@@ -1,0 +1,4 @@
+purpose: "Have a new agent look for errors of meaning in a branch before its merge and settle what it proves"
+files:
+  SKILL.md: "Canonical agent instructions to have a branch reviewed before its merge"
+directories: {}

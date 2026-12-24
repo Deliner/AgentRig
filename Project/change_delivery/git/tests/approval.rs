@@ -1,6 +1,6 @@
 // DECISION: D213
 use super::modes::{approved, unhooked};
-use super::{committed, installed, merge, read, start};
+use super::{committed, delivered, installed, merge, read, start};
 use crate::tests::{
     RECORD, configure, decide, describe_state, edit_yaml, git, invoke, run, runtime, synchronize,
 };
@@ -62,7 +62,7 @@ fn a_protected_change_committed_around_the_hook_is_not_merged_until_the_user_app
     git(&root, &["add", "."]);
     unhooked(&root, "around");
     let base = git(&root, &["rev-parse", "trunk"]);
-    let refused = invoke(&root, &["feature-merge"]);
+    let refused = delivered(&root);
     assert_ne!(refused.code, Some(0), "{}", refused.output());
     for named in [CATALOG, "has not approved", "Nothing was merged"] {
         assert!(refused.stderr.contains(named), "{}", refused.stderr);

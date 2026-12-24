@@ -1,7 +1,7 @@
 use super::{GENERATED, example, installed_runtime};
 use crate::tests::{
     Run, commit_identity, configure, describe_state, git, git_run, hermetic, invoke, launch,
-    listed, python_path, run, worker,
+    listed, python_path, reviewed, run, worker,
 };
 use serde_json::{Value, json};
 use std::{
@@ -324,6 +324,8 @@ fn integrate(root: &Path, layout: &Layout) {
     let committed = consumer("git", root, &attach);
     assert_eq!(committed.code, Some(0), "{}", committed.output());
     let generated = generated(root);
+    fs::remove_file(root.join("Ledger/Drafts/RIG-1.md")).unwrap();
+    reviewed(root, "Ledger/Drafts/RIG-1");
     let merged = consumer("just", root, &["feature-merge"]);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
     removed(root, &generated, &merged.stdout);

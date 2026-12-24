@@ -1,4 +1,6 @@
-use super::{MARK, STATE, approve_commands, commit, installed, merge, read, start};
+use super::{
+    MARK, STATE, approve_commands, commit, delivered, installed, merge, read, reviewed, start,
+};
 use crate::tests::{RECORD, configure, decide, describe_state, git, git_run, invoke, run, runtime};
 use std::{fs, path::Path};
 
@@ -63,6 +65,7 @@ fn conflicting_rebase_can_be_aborted_without_losing_the_feature() {
     let (_temp, root) = installed();
     start(&root, "product");
     commit(&root, "shared.txt", "product\n");
+    reviewed(&root);
     let product = git(&root, &["rev-parse", "HEAD"]);
     git(&root, &["switch", "trunk"]);
     start(&root, "concurrent");
@@ -90,6 +93,7 @@ fn gate_failure_and_dirty_workspace_preserve_branches() {
     let (_temp, root) = installed();
     start(&root, "product");
     commit(&root, "product.txt", "product");
+    reviewed(&root);
     let feature = git(&root, &["rev-parse", "HEAD"]);
     let base = git(&root, &["rev-parse", "trunk"]);
     let blocked = run(
@@ -129,6 +133,7 @@ fn integration_rejects_mutated_gate_inputs() {
     approve_commands(&root, MUTATING_COMMAND);
     commit(&root, "product.txt", "verified");
     git(&root, &["commit", "-qm", "reset State"]);
+    reviewed(&root);
     let feature = git(&root, &["rev-parse", "HEAD"]);
     let base = git(&root, &["rev-parse", "trunk"]);
     let mutated = run(
@@ -171,6 +176,7 @@ fn refused_switch_to_base_keeps_the_feature_tree() {
         &[&unhooked[..], &["switch", "-c", "task/product"]].concat(),
     );
     restored(&root, hook, &generated);
+    reviewed(&root);
     let feature = git(&root, &["rev-parse", "HEAD"]);
     let refused = invoke(&root, &["feature-merge"]);
     assert_eq!(refused.code, Some(2), "{}", refused.output());
@@ -193,7 +199,7 @@ fn a_switch_refused_for_a_local_edit_keeps_the_edit_and_the_base() {
     let base = git(&root, &["rev-parse", "trunk"]);
     git(&root, &["update-index", "--assume-unchanged", "shared.txt"]);
     fs::write(root.join("shared.txt"), "local edit\n").unwrap();
-    let refused = invoke(&root, &["feature-merge"]);
+    let refused = delivered(&root);
     assert_eq!(refused.code, Some(2), "{}", refused.output());
     let named = refused.stderr.contains("shared.txt");
     assert!(named, "{}", refused.stderr);
@@ -225,6 +231,7 @@ fn a_kept_file_that_the_branch_stopped_tracking_is_not_overwritten() {
     );
     start(&root, "untrack");
     keep_untracked_key(&root);
+    reviewed(&root);
     let feature = git(&root, &["rev-parse", "HEAD"]);
     let refused = invoke(&root, &["feature-merge"]);
     assert_eq!(refused.code, Some(2), "{}", refused.output());
@@ -280,7 +287,7 @@ fn an_untracked_file_is_refused_by_name_even_when_git_hides_it() {
     git(&root, &["config", "status.showUntrackedFiles", "no"]);
     fs::create_dir(root.join("fresh")).unwrap();
     fs::write(root.join("fresh/forgotten.txt"), "forgotten").unwrap();
-    let refused = invoke(&root, &["feature-merge"]);
+    let refused = delivered(&root);
     assert_eq!(refused.code, Some(2), "{}", refused.output());
     let named = refused.stderr.contains("fresh/forgotten.txt");
     assert!(named, "{}", refused.stderr);
@@ -340,7 +347,7 @@ fn a_decision_changed_earlier_on_the_branch_is_refused_at_merge_and_at_the_next_
         &[&unhooked[..], &["commit", "-qm", "change"]].concat(),
     );
     let detail = "a committed choice or rule is not rewritten";
-    let merged = invoke(&root, &["feature-merge"]);
+    let merged = delivered(&root);
     assert_eq!(merged.code, Some(1), "{}", merged.output());
     assert!(merged.output().contains(detail), "{}", merged.output());
     fs::write(root.join("other.txt"), "other\n").unwrap();

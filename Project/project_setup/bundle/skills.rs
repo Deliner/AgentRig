@@ -42,6 +42,10 @@ const SKILLS: &[(&str, &str)] = &[
         include_str!("../skills/execute-plan-feature/SKILL.md"),
     ),
     (
+        "review-branch",
+        include_str!("../skills/discipline/review-branch/SKILL.md"),
+    ),
+    (
         "flatten-nesting",
         include_str!("../skills/control-flow/flatten-nesting/SKILL.md"),
     ),

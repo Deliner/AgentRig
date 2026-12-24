@@ -72,13 +72,13 @@ module, such as [`lint.yaml`](../cli_dispatch/README.md#lint), holds one section
 
 ## Delivery and memory
 
-`feature-merge` commits the reset State, rebases a divergent feature, passes the gate on unchanged inputs, merges into
-the base with `--no-ff`, stops its runs and removes what Git ignores but rig and agent files, nested repositories,
-`keep` paths, locked directories and other cards' `.tmp/KEY-N/`. It alone changes the base, never replacing ignored
-`keep` files. Pre-commit runs `guard-commit`, refusing an empty or unchanged State, and `check --staged`. On a card's
-branch `guard-reference` wants a first line `KEY-N: text` within 100 characters and the numbers of cancelled decisions
-and invariants. Post-commit resets State, not newer notes. With `remote`, merge pushes the base, and both the feature,
-over only its own last push.
+`feature-merge` wants `Reviewed: REVISION` in a card's results unless only memory, the pin and plain Markdown change; it
+commits the reset State, rebases a divergent feature, passes the gate on unchanged inputs, merges into the base with
+`--no-ff`, stops its runs and removes what Git ignores but rig and agent files, nested repositories, `keep` paths,
+locked directories and other cards' `.tmp/KEY-N/`. It alone changes the base. Pre-commit runs `guard-commit`, refusing
+an empty or unchanged State, and `check --staged`. On a card's branch `guard-reference` wants a first line `KEY-N: text`
+within 100 characters and the numbers of cancelled decisions and invariants. Post-commit resets State, not newer notes.
+With `remote`, merge pushes the base, and both the feature, over only its own last push.
 
 Memory holds cards, which `ledger` moves, Decisions, Invariants and State. A decision is marked `DECISION: DNNN` in
 code and is never rewritten, only cancelled. Invariants link a test with `INVARIANT: INNN` and a configured oracle.

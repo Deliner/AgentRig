@@ -1,5 +1,7 @@
 // DECISION: D287
-use super::{approve_commands, commit, committed, installed, start, start_card};
+use crate::change_delivery::git::tests::{
+    approve_commands, commit, committed, delivered, installed, reviewed, start, start_card,
+};
 use crate::tests::{Run, commit_identity, configure, git, git_run, invoke, run, runtime, write};
 use serde_json::Value;
 use std::{
@@ -29,12 +31,8 @@ const STATE: [&str; 7] = [
     ".cache/runtime/records/compaction",
 ];
 
-fn merged(root: &Path) -> Run {
-    invoke(root, &["feature-merge"])
-}
-
 fn succeeded(root: &Path) -> Run {
-    let merged = merged(root);
+    let merged = delivered(root);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
     merged
 }
@@ -289,7 +287,7 @@ fn an_unreadable_pin_keeps_every_ignored_file() {
     fs::write(&ignored, "generated").unwrap();
     start(&root, "unpinned");
     commit(&root, "work.txt", "feature");
-    let refused = merged(&root);
+    let refused = delivered(&root);
     assert_eq!(refused.code, Some(1), "{}", refused.output());
     let kept = refused.stderr.contains("ignored files were kept");
     assert!(kept, "{}", refused.stderr);
@@ -306,7 +304,7 @@ fn an_undeletable_path_leaves_the_merge_done_and_the_next_merge_removes_it() {
     permissions(0o555);
     start(&root, "locked");
     commit(&root, "work.txt", "feature");
-    let failed = merged(&root);
+    let failed = delivered(&root);
     permissions(0o755);
     assert_eq!(failed.code, Some(1), "{}", failed.output());
     let named = [
@@ -339,6 +337,7 @@ fn a_merge_removes_the_temporary_files_of_its_card_and_keeps_those_of_others() {
     write(&root, "work.txt", "feature");
     let kept = committed(&root, "RIG-300: Name the keys");
     assert_eq!(kept.code, Some(0), "{}", kept.output());
+    reviewed(&root);
     let mut blocked = runtime(&root, &["feature-merge"]);
     let refused = run(blocked.env("BLOCK_DELIVERY", "1"), "");
     assert_ne!(refused.code, Some(0), "{}", refused.output());

@@ -1,4 +1,4 @@
-use super::{approve_commands, commit, installed, start};
+use crate::change_delivery::git::tests::{approve_commands, commit, installed, reviewed, start};
 use crate::tests::{Run, hermetic, invoke, run, runtime, worker};
 use serde_json::{Value, json};
 use std::{
@@ -75,12 +75,17 @@ fn kill(mut child: Child) {
     child.wait().unwrap();
 }
 
+fn work(root: &Path) {
+    commit(root, "work.txt", "feature");
+    reviewed(root);
+}
+
 #[test]
 fn merge_cleans_only_owned_task_runs() {
     let (_temp, root) = installed();
     start(&root, "jobs");
     approve_commands(&root, BACKGROUND);
-    commit(&root, "work.txt", "feature");
+    work(&root);
     let started = Jobs {
         root: &root,
         started: Vec::new(),
@@ -116,7 +121,7 @@ fn merge_inside_a_run_lists_only_other_live_runs() {
         root.display()
     );
     approve_commands(&root, &merge);
-    commit(&root, "work.txt", "feature");
+    work(&root);
     let mut waiting = hermetic(worker());
     waiting
         .args(["run", "--root"])

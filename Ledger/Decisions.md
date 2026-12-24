@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D294
+Next: D295
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -117,3 +117,4 @@ Next: D294
 | D291 | tree-sitter-rust is vendored with a local grammar fix and committed parser | зависимость | корректность |
 | D292 | The Claude Code mod ships as a project plugin marketplace, installed as a protected copy | сборка | внешнее ограничение |
 | D293 | One builder in diagnostics words every demand to read a skill | структура | простота |
+| D294 | The merge accepts the review of a branch by its content, not by its commit | алгоритм | цена для агента |
