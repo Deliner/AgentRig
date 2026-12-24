@@ -27,9 +27,12 @@ deleted only on the user's word; propose in chat every change the user did not
 ask for. Praise, discussion, silence and elapsed time are not that word. Offer
 unrelated ideas without stopping authorized work, then continue the task.
 
-- Draft: `just ledger new "title"` creates it, and any text may follow the
-  heading. Edit it as the user says, without agreement on its full text and
-  without a blind reading. Future ideas may stay brief.
+- Draft: `just ledger new "title"` creates it. Write it and show it in chat in
+  the form of an agreed card, described below: every criterion, a list of ideas
+  included, has its Given, When and Then table. Behavior the user has not
+  settled is the agent's proposal and is named in Open. Edit it as the user
+  says, without agreement on its full text and without a blind reading. Future
+  ideas may stay brief: fewer scenarios, not another form.
 - Backlog and Plan: show the complete changed card in the user's language with
   the substantive difference in behavior and consequence, repeat the blind
   reading below and save after the user confirms. A question that cannot be
@@ -157,8 +160,8 @@ and the card names its number. Preserve criterion IDs.
 Read paths.memory and key in .agentrig/project.yaml. A card is KEY-N.md, or the
 directory KEY-N/ holding KEY-N.md and only assets/, results/ and scenarios.md,
 with the first line `# KEY-N — title`; `just ledger new` gives the number, which
-never changes. A draft needs no more. A card of Backlog/ or Plan/ is ready: no
-Open, and a scenario for each of at least one criterion, under it or in its
+never changes. The rig checks no more in a draft, whose form the agent keeps
+itself. A card of Backlog/ or Plan/ is ready: no Open, and a scenario for each of at least one criterion, under it or in its
 scenarios.md. Write the approved body into the draft with only necessary
 identity and navigation metadata. Ordinary editing needs no just write. Do not
 copy secrets or transcripts.
