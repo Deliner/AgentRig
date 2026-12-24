@@ -2,26 +2,21 @@
 
 ## Focus
 
-RIG-213: a commit message and a branch name show their card.
+RIG-213: pin the runtime that ties branches and commit messages to cards, and archive RIG-242 with it.
 
 ## Workspace
 
 Branch: feature/RIG-213-commit-names
-Revision: 4c33935 (master, the parent of this VAC)
+Revision: 0e7583e
 
 ## Progress
 
-- The reference hook refuses a commit on a card branch without `KEY-N: text`, over 100 characters or silent about a
-  cancelled decision or invariant.
-- `feature-start` admits only a name with an existing card that is not delivered.
-- `ledger archive` takes a settled draft of small work once results/ names every ACn.
-- Skills and README describe the rules; the card is archived with its acceptance and blind reading.
-- The blind reading of RIG-236 is stored beside its acceptance.
+- `just propose-pin HEAD` installed 0e7583e and wrote the pin.
+- RIG-242, small work done earlier, went from Drafts to Archive by the new `just ledger archive`.
 
 ## Verification
 
-- `just lint` passes. Of the tests of git, queue and consumer delivery three failed; each was repaired and passes.
-- The commit gate runs the affected groups on the staged index.
+- The commit gate accepted 0e7583e; the ledger check passes after the move.
 
 ## Blockers
 
@@ -29,5 +24,4 @@ None.
 
 ## Next action
 
-Pin this revision with `just propose-pin HEAD`, archive RIG-242 with the new runtime, commit the pin and run
-`just feature-merge`; then start RIG-237.
+Run `just feature-merge`, compact, then start RIG-237 from master.
