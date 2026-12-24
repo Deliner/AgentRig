@@ -68,7 +68,7 @@ pub(super) fn respond(
     if let Some(error) = unsaved {
         console::stderr(format!("complexity reminder: {error}"));
         answer.discipline = None;
-        answer.notes.push(state_failure(configured, &error));
+        answer.notes = vec![state_failure(configured, &error)];
     }
     Ok(answer.output(configured, text(event, "tool_name")))
 }
@@ -92,8 +92,8 @@ fn consulted(
                 .notes
                 .extend(switched(configured, session.state_mut()));
             if let Some(report) = report {
-                let unmoved = reported(event, configured, session.state_mut(), &report);
-                answer.notes.extend(unmoved);
+                let outcome = reported(event, configured, session.state_mut(), &report);
+                answer.notes.extend(outcome);
             }
             answer.found =
                 skill_requirements::pending(session.state_mut(), reader, configured, found)?;
@@ -124,16 +124,16 @@ fn reported(
         Report::Reading(skill) => {
             let reader = skill_requirements::Reader::of(event);
             skill_requirements::record(state, reader, skill);
-            reassessment::refreshed(event, configured, state, skill)
+            reassessment::refreshed(event, configured, state, skill).map(|()| None)
         }
         Report::Record(id) => {
             let reader = skill_requirements::Reader::of(event);
             skill_requirements::record(state, reader, Path::new(id));
-            Ok(())
+            Ok(None)
         }
-        Report::Reassessment => reassessment::reassessed(event, state),
+        Report::Reassessment => reassessment::reassessed(event, configured, state).map(Some),
     };
-    moved.err().map(|error| state_failure(configured, &error))
+    moved.unwrap_or_else(|error| Some(state_failure(configured, &error)))
 }
 
 fn remind(event: &Value, configured: &Context, state: &mut Value, reminding: Reminding) -> Answer {

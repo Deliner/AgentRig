@@ -26,6 +26,9 @@ const SCHEDULE: [(u64, Option<&str>); 10] = [
 const CONTEXT_RESET: usize = 7;
 const FULL_REFRESH: &str = "FULL_REFRESH_REQUIRED";
 const UNAVAILABLE: &str = "Hook session state unavailable";
+const LIFTED: &str = "lifted the complexity checkpoint";
+const NOTHING_TO_LIFT: &str = "No complexity checkpoint is waiting";
+const STILL_OWED: &str = "checkpoint still stands: run `just skill complexity-discipline` first";
 
 fn skill(agent: Agent, name: &str) -> String {
     format!("{}/{name}/SKILL.md", agent.skills())
@@ -132,8 +135,17 @@ fn read_discipline(root: &Path, agent: Agent) {
     ran(root, agent, "just skill complexity-discipline");
 }
 
-fn state_reassessment(root: &Path, agent: Agent) {
-    ran(root, agent, "just reassess \"the current approach\"");
+fn told(root: &Path, common: &Value, agent: Agent, expected: &str) {
+    let call = invocation(common, "just reassess \"the current approach\"");
+    let output = answer(root, &call, agent);
+    reminded(&output, None);
+    let context = &output["hookSpecificOutput"]["additionalContext"];
+    let outcome = context.as_str().unwrap();
+    assert!(outcome.contains(expected), "{expected}: {outcome}");
+}
+
+fn state_reassessment(root: &Path, agent: Agent, expected: &str) {
+    told(root, &common(root), agent, expected);
 }
 
 fn reassess(root: &Path, expected: &str, agent: Agent) {
@@ -141,7 +153,7 @@ fn reassess(root: &Path, expected: &str, agent: Agent) {
     if full {
         read_discipline(root, agent);
     }
-    state_reassessment(root, agent);
+    state_reassessment(root, agent, LIFTED);
 }
 
 fn follow_schedule(root: &Path, edit: &Value, agent: Agent) {
@@ -227,7 +239,7 @@ fn passes(root: &Path, edit: &Value, agent: Agent) {
 fn a_checkpoint_waits_for_a_reassessment_run_after_it() {
     for agent in Agent::ALL {
         let (_temp, root) = session();
-        state_reassessment(&root, agent);
+        state_reassessment(&root, agent, NOTHING_TO_LIFT);
         let edit = stopped(&root, agent, 100);
         held(&root, &edit, agent);
         for blank in [
@@ -239,11 +251,12 @@ fn a_checkpoint_waits_for_a_reassessment_run_after_it() {
             reminded(&refused, Some("a blank reassessment lifts no stop"));
             held(&root, &edit, agent);
         }
-        state_reassessment(&root, agent);
+        state_reassessment(&root, agent, LIFTED);
         passes(&root, &edit, agent);
+        state_reassessment(&root, agent, NOTHING_TO_LIFT);
         let next = stopped(&root, agent, 200);
         held(&root, &next, agent);
-        state_reassessment(&root, agent);
+        state_reassessment(&root, agent, LIFTED);
         passes(&root, &next, agent);
     }
 }
@@ -254,7 +267,7 @@ fn a_full_refresh_needs_the_skill_read_before_the_reassessment() {
         let (_temp, root) = session();
         read_discipline(&root, agent);
         let edit = stopped(&root, agent, 300);
-        state_reassessment(&root, agent);
+        state_reassessment(&root, agent, STILL_OWED);
         let denied = answer(&root, &edit, agent);
         for expected in [
             FULL_REFRESH,
@@ -265,7 +278,7 @@ fn a_full_refresh_needs_the_skill_read_before_the_reassessment() {
         }
         read_discipline(&root, agent);
         held(&root, &edit, agent);
-        state_reassessment(&root, agent);
+        state_reassessment(&root, agent, LIFTED);
         passes(&root, &edit, agent);
     }
 }
@@ -281,10 +294,9 @@ fn a_subagent_stop_is_lifted_only_by_the_subagent() {
     let subagent = merged(&common(&root), json!({"agent_id": "helper"}));
     let edit = writing(&subagent, "src/example.rs");
     reminded(&answer(&root, &edit, agent), Some(""));
-    state_reassessment(&root, agent);
+    state_reassessment(&root, agent, NOTHING_TO_LIFT);
     held(&root, &edit, agent);
-    let own = invocation(&subagent, "just reassess \"the subagent edit\"");
-    assert_eq!(answer(&root, &own, agent), Value::Null);
+    told(&root, &subagent, agent, LIFTED);
     passes(&root, &edit, agent);
 }
 
@@ -315,7 +327,7 @@ fn a_consultation_is_neither_context_growth_nor_a_context_reset() {
         append(&transcript, &format!("{record}\n"));
         held(&root, &edit, agent);
     }
-    state_reassessment(&root, agent);
+    state_reassessment(&root, agent, LIFTED);
     passes(&root, &edit, agent);
     assert!(saved(&reminders)["read"].is_object());
     append(&transcript, &format!("{}\n", consulted(200)));
