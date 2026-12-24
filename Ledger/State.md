@@ -2,32 +2,27 @@
 
 ## Focus
 
-RIG-235, structure of a Rust project. VAC: the card is limited to the structure, as the user confirmed in chat.
+RIG-235, structure of a Rust project. VAC: pin the runtime that knows entry-code, program-root and tests-in-product.
 
 ## Workspace
 
 Branch: feature/RIG-235-structure-rules
-Revision: 408bbff
+Revision: 0bbe00c5964af7382915535cb76a8e9feb857bf6
 
 ## Progress
 
-- Committed: the kinds entry-code, program-root and tests-in-product; the entries of the rig as tables of contents.
-- This VAC holds the rewritten card, results/roles.md with the material on module roles, results/questions-8.md, and
-  the blind readings, which the user moved into results/readings/.
+- `just propose-pin HEAD` gated the branch, installed 0bbe00c and wrote it into tooling/distribution/stable.txt.
 
 ## Verification
 
-- 408bbff passed the commit gate.
-- No product code changes in this VAC.
-- Not compiled here: Project/command_runner/sandbox/linux.rs, since this machine runs macOS.
+- The branch gate inside propose-pin passed on 0bbe00c.
 
 ## Blockers
 
-None. The roles of modules stay undecided by the user and outside this card.
+None.
 
 ## Next action
 
-1. Pin the runtime with `just propose-pin HEAD` and commit the pin; the first attempt only met an unclean tree.
-2. Enable the three rules in .agentrig/lint.yaml and in `cataloged` of Project/project_setup/bundle/lint.rs.
-3. Dissolve Project/shared (AC2, AC12), then skills (AC1, AC10), decisions, instructions and glossary (AC13).
+1. Enable the three rules in .agentrig/lint.yaml and in `cataloged` of Project/project_setup/bundle/lint.rs.
+2. Dissolve Project/shared (AC2, AC12), then skills (AC1, AC10), decisions, instructions and glossary (AC13).
    The exceptions of D106 and D109 lie in Project/shared, so moving them needs `! just approve` again.
