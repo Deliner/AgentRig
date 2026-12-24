@@ -2,27 +2,24 @@
 
 ## Focus
 
-RIG-236: pin the runtime whose `just reassess` says what it did. The user selected ten cards on 2026-12-24 for
-autonomous delivery in this order: RIG-236, 246, 213, 237, 238, 211, 212, 239, 234, 207.
+Not recorded.
 
 ## Workspace
 
-- Branch: feature/RIG-236-reassess-reports
-- Revision: 5602e2a
+Not recorded.
 
 ## Progress
 
-- RIG-236 is committed and archived; the other nine cards lie in Plan.
-- `just propose-pin HEAD` pinned 5602e2a in mode master.
+Not recorded.
 
 ## Verification
 
-- The commit gate and the branch gate of the pin passed on 5602e2a.
+Not recorded.
 
 ## Blockers
 
-None.
+Not recorded.
 
 ## Next action
 
-`just feature-merge`, then start RIG-246.
+Not recorded.
