@@ -2,30 +2,31 @@
 
 ## Focus
 
-RIG-237: a new agent reviews a branch before it is merged. First of the seven cards left of the selected ten;
-after it 238, 211, 212, 239, 234 and 207 in this order.
+RIG-237, VAC 2: repair what the first review of the branch found. Selected after it: RIG-238, 211, 212, 239, 234, 207.
 
 ## Workspace
 
-Branch: feature/RIG-237-branch-review, started from 773e3f9.
+Branch: feature/RIG-237-branch-review. Revision: 6d9d15a3bd6c65195331a53ebb08431a1a1ed703, forked at 773e3f9.
+Trial programs and the reviewer's scripts: .tmp/RIG-237/ (before, after, review). Not in Git.
 
 ## Progress
 
-- `change_delivery/review/answer.rs` refuses `feature-merge` without a covering `Reviewed:` line (D294).
-- Skill review-branch, with execute-plan-feature, edit-backlog, the README and the consumer AGENTS.md in step.
-- Merge tests give an answer through `reviewed` of `Project/tests/mod.rs`; tests of the cleanup form a group.
+- The first review read 6d9d15a and proved four errors of this branch and one lost README promise.
+- Repaired: one verdict before and after a rebase (D295, a replay by git merge-tree); an unknown commit
+  beside a valid answer no longer refuses it; Markdown in agent directories and the local and override instruction
+  files need a review; the README names the ignored keep files again.
+- Kept as a recorded limit: after a rebase only a clone that holds the reviewed commit accepts the answer (D295).
 
 ## Verification
 
-- `just test` on git, gate, runtime and layout tests: 152 passed, 4 failed; the four were repaired and pass.
-- `just lint` passes. The regrouped files are first compiled and tested by the gate of this commit.
+- Three tests of git/tests/review.rs failed before the repair (rebase over the same file, unknown commit, instructions).
+- After it: `just test -- git::tests::review readme skills bundle independent_layout` 19 passed; `just lint` exit 0.
 
 ## Blockers
 
-AGENTS.md and CLAUDE.md say a card is saved only on the user's word and do not name the draft of an old error;
-they are closed to the agent, so the sentence is named in the final report.
+- AGENTS.md and CLAUDE.md say that a card is saved only on the user's word and do not name the draft of an old error.
+  Both files are closed to agents: the change waits for the user's approval and does not hold the branch.
 
 ## Next action
 
-Have a new agent review the branch by review-branch, settle its findings, keep the answer, archive the card,
-pin the runtime and merge.
+Second review by a new agent of the whole branch at the new commit; then results/, archive, pin and merge.

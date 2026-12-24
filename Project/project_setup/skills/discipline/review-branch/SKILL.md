@@ -9,8 +9,9 @@ Lint, tests and the gate hold the form of the code; errors of meaning pass them.
 `just feature-merge` refuses a branch until the results of its card hold the
 answer of a reviewing agent on the current content of the branch. A branch that
 changes only cards and other files of the memory directory, ordinary Markdown
-documents or the pin needs no review; a skill, AGENTS.md and CLAUDE.md are
-instructions and need one as code does.
+documents or the pin needs no review. Markdown that instructs an agent needs one
+as code does: a skill, AGENTS.md, CLAUDE.md and their override and local forms,
+and every file in `.claude`, `.codex` or `.agents`.
 
 ## Give the reviewer the result, not your reasoning
 
@@ -74,8 +75,10 @@ Reviewed: 0123456789abcdef0123456789abcdef01234567
 ```
 
 Commit it. The rig reads only that line. Commits that change only the memory
-directory, ordinary documents or the pin, and a rebase over changes of other
-files, keep the answer valid; any other change of the branch needs a new review.
+directory, ordinary documents or the pin, and a rebase that Git settles without
+a conflict, keep the answer valid; any other change of the branch, the hand
+repair of a conflict too, needs a new review. After a rebase merge in the clone
+that still holds the reviewed commit; another clone refuses the answer.
 For a second review give the new agent the same task and the diff of the whole
 branch, and name the paths changed since the first; replace the old line with
 the new hash. The rig cannot tell who wrote the answer: never write the line

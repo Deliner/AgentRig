@@ -86,6 +86,10 @@ fn a_skill_and_agent_instructions_need_an_answer_as_code_does() {
         ".agentrig/skills/own/SKILL.md",
         ".agentrig/skills/repair/references/detail.md",
         "docs/AGENTS.md",
+        "docs/AGENTS.override.md",
+        "CLAUDE.local.md",
+        ".claude/agents/reader.md",
+        "docs/.claude/rules/words.md",
     ] {
         let (_temp, root) = installed();
         start(&root, "instructions");
@@ -121,17 +125,74 @@ fn a_new_pin_does_not_outdate_an_answer() {
 }
 
 #[test]
-fn an_answer_survives_a_rebase_over_foreign_changes() {
+fn an_unknown_commit_beside_a_valid_answer_does_not_refuse_it() {
     let (_temp, root) = installed();
     start(&root, "product");
     commit(&root, "product.txt", "product");
     reviewed(&root);
-    git(&root, &["switch", "-q", "trunk"]);
-    start(&root, "neighbour");
-    commit(&root, "neighbour.txt", "neighbour");
-    merge(&root);
-    git(&root, &["switch", "-q", "task/product"]);
-    let unhooked = ["-c", "core.hooksPath=/dev/null", "rebase", "-q", "trunk"];
-    git(&root, &unhooked);
+    let unknown = format!("Reviewed: {}\n", "0".repeat(40));
+    kept(
+        &root,
+        &[("Ledger/Drafts/RIG-299/results/older.md", &unknown)],
+    );
     merged(&root);
+}
+
+fn lines(first: &str, last: &str) -> String {
+    let middle = "line\n".repeat(20);
+    format!("{first}\n{middle}{last}\n")
+}
+
+fn rebased_over(root: &Path, product: &str, neighbour: &str) {
+    start(root, "ground");
+    commit(root, "shared.txt", &lines("first", "last"));
+    merge(root);
+    start(root, "product");
+    commit(root, "shared.txt", product);
+    reviewed(root);
+    git(root, &["switch", "-q", "trunk"]);
+    start(root, "neighbour");
+    commit(root, "shared.txt", neighbour);
+    commit(root, "neighbour.txt", "neighbour");
+    merge(root);
+    git(root, &["switch", "-q", "task/product"]);
+    let unhooked = ["-c", "core.hooksPath=/dev/null", "rebase", "-q"];
+    let mine = ["-X", "theirs", "trunk"];
+    git(root, &[&unhooked[..], &mine].concat());
+}
+
+#[test]
+fn an_answer_survives_a_rebase_over_changes_of_other_places() {
+    let (_temp, root) = installed();
+    rebased_over(
+        &root,
+        &lines("product", "last"),
+        &lines("first", "neighbour"),
+    );
+    merged(&root);
+    let text = std::fs::read_to_string(root.join("shared.txt")).unwrap();
+    assert_eq!(text, lines("product", "neighbour"));
+}
+
+#[test]
+fn a_change_after_the_rebase_outdates_an_answer() {
+    let (_temp, root) = installed();
+    rebased_over(
+        &root,
+        &lines("product", "last"),
+        &lines("first", "neighbour"),
+    );
+    commit(&root, "shared.txt", &lines("later", "neighbour"));
+    refused(&root, &["older commit", "shared.txt"]);
+}
+
+#[test]
+fn a_settled_conflict_outdates_an_answer() {
+    let (_temp, root) = installed();
+    rebased_over(
+        &root,
+        &lines("product", "last"),
+        &lines("neighbour", "neighbour"),
+    );
+    refused(&root, &["older commit", "shared.txt"]);
 }

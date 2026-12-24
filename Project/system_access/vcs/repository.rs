@@ -1,4 +1,4 @@
-use super::git::{self, PathHistory, Revisions, Staging};
+use super::git::{self, PathHistory, Replay, Revisions, Staging};
 use super::tree_entry::{Entry, Replaced};
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeMap, path::Path};
@@ -74,6 +74,10 @@ impl<'a> Repository<'a> {
         git::fork(self.root, revisions)?
             .map(validate_revision)
             .transpose()
+    }
+
+    pub fn replayed(&self, replay: Replay<'_>) -> Result<String> {
+        validate_revision(git::replayed(self.root, replay)?)
     }
 
     pub fn parents(&self, revision: &str) -> Result<Vec<String>> {
