@@ -2,20 +2,20 @@
 
 ## Focus
 
-RIG-237, final VAC: archive the delivered card with its review and acceptance. Then: RIG-238, 211, 212, 239, 234, 207.
+RIG-237, pin: the rig now runs the version that asks for a review before a merge.
+Then: RIG-238, 211, 212, 239, 234, 207.
 
 ## Workspace
 
-Branch: feature/RIG-237-branch-review. Revision: 65ca641a02deba38b6dd7709d01529c6458db59d, forked at 773e3f9.
+Branch: feature/RIG-237-branch-review. Revision: 72bff096c367c0386c8ffd98638d8b0ade8da5bc, forked at 773e3f9.
 
 ## Progress
 
-- The sixth review read 65ca641 and has no findings. results/ holds the answer, the acceptance and the blind reading.
-- The card moved to Archive/.
+- `just propose-pin HEAD` passed the branch gate, installed 72bff09 and wrote it to tooling/distribution/stable.txt.
 
 ## Verification
 
-- `just ledger archive RIG-237` passed the ledger check. The code is that of 65ca641, which passed the commit gate.
+- `just propose-pin HEAD` exit 0.
 
 ## Blockers
 
@@ -23,4 +23,4 @@ None.
 
 ## Next action
 
-`just propose-pin HEAD`, commit the pin, `just feature-merge`, compact, then `just feature-start` for RIG-238.
+`just feature-merge`, compact, then `just feature-start` for RIG-238.
