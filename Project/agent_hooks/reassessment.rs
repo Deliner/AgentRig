@@ -11,6 +11,9 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 const THEN: &str = "run `just reassess \"<what you reassessed>\"` and retry the call";
+const LIFTED: &str =
+    "This reassessment lifted the complexity checkpoint: retry the call it stopped.";
+const NOTHING_TO_LIFT: &str = "No complexity checkpoint is waiting, so this reassessment lifted nothing. This is no error; the next checkpoint needs a reassessment of its own.";
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum Owed {
@@ -104,12 +107,25 @@ pub fn checkpoint(
 }
 
 // DECISION: D251
-pub fn reassessed(event: &Value, state: &mut Value) -> Result<()> {
+pub fn reassessed(event: &Value, configured: &Context, state: &mut Value) -> Result<String> {
     let reader = Reader::of(event);
-    if let Some(pending) = owed(state, reader)? {
-        keep(state, reader, pending.after_reassessment());
-    }
-    Ok(())
+    let Some(pending) = owed(state, reader)? else {
+        return Ok(NOTHING_TO_LIFT.to_owned());
+    };
+    let left = pending.after_reassessment();
+    keep(state, reader, left);
+    Ok(match left {
+        None => LIFTED.to_owned(),
+        Some(_) => still_owed(configured),
+    })
+}
+
+fn still_owed(configured: &Context) -> String {
+    let discipline = configured.config.hooks.discipline_skill.as_ref();
+    let reading = discipline
+        .map(|skill| SkillCall::of(&configured.caller.skill(skill)).command())
+        .unwrap_or_default();
+    format!("The complexity checkpoint still stands: run {reading} first, then {THEN}.")
 }
 
 pub fn refreshed(

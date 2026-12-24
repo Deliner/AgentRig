@@ -40,7 +40,7 @@ impl SkillCall {
             note: String::new(),
         }
     }
-    fn command(&self) -> String {
+    pub fn command(&self) -> String {
         format!("`just skill {name}`", name = skill_name(&self.path))
     }
     fn described(&self) -> String {
