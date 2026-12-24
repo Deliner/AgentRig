@@ -1,0 +1,6 @@
+purpose: Verify that a feature branch starts for a card and that its commits carry the number of that card
+files:
+  mod.rs: Table of contents of the directory
+  messages.rs: Commit messages on a card's branch without its number, too long or silent about a cancelled record, and those of the rig and of earlier commits
+  start.rs: Feature start for an undelivered card from the base carrying pending changes and its refusals
+directories: {}

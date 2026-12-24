@@ -43,11 +43,12 @@ pub enum Ledger {
 }
 
 impl Step {
-    pub fn from(self) -> Shelf {
+    pub fn from(self) -> &'static [Shelf] {
         match self {
-            Self::Accept => Shelf::Drafts,
-            Self::Select | Self::Draft => Shelf::Backlog,
-            Self::Defer | Self::Archive => Shelf::Plan,
+            Self::Accept => &[Shelf::Drafts],
+            Self::Select | Self::Draft => &[Shelf::Backlog],
+            Self::Defer => &[Shelf::Plan],
+            Self::Archive => &[Shelf::Plan, Shelf::Drafts],
         }
     }
     pub fn to(self) -> Shelf {

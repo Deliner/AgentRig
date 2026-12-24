@@ -1,4 +1,4 @@
-use super::branch::carried;
+use super::branch::carried_card;
 use super::removal::remove;
 use super::shelf::parse;
 use crate::settings_model::project_model::Context;
@@ -11,7 +11,7 @@ const IGNORE_FILE: &str = ".gitignore";
 const EVERYTHING: &str = "*\n";
 
 pub fn open_scratch(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
-    let Some(card) = carried(context, branch) else {
+    let Some(card) = carried_card(context, branch) else {
         return Ok(None);
     };
     area(context)?;
@@ -25,7 +25,7 @@ pub fn open_scratch(context: &Context, branch: &str) -> Result<Option<PathBuf>> 
     Ok(Some(shown))
 }
 pub fn remove_scratch(context: &Context, branch: &str) -> Result<()> {
-    let Some(card) = carried(context, branch) else {
+    let Some(card) = carried_card(context, branch) else {
         return Ok(());
     };
     match scratch_of(context, &card)? {

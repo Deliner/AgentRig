@@ -106,6 +106,21 @@ impl Layout<'_> {
         }
         Ok(())
     }
+    pub(super) fn confirmed(&self, evidence: &str) -> Result<()> {
+        let named: BTreeSet<u32> = evidence
+            .split(|part: char| !part.is_alphanumeric())
+            .filter_map(|word| number(word.strip_prefix(LABEL)?))
+            .collect();
+        for (criterion, stated) in &self.criteria {
+            ensure!(
+                named.contains(criterion),
+                "{}: {LABEL}{criterion} has no evidence; a file in results/ names each criterion and what confirms it (line {})",
+                self.file.display(),
+                stated.line
+            );
+        }
+        Ok(())
+    }
 }
 fn blocks<'a>(lines: &[&'a str], prefix: &str) -> Vec<Block<'a>> {
     let mut blocks: Vec<Block<'a>> = Vec::new();

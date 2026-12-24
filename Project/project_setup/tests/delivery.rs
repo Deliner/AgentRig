@@ -139,8 +139,9 @@ fn install(layout: &Layout) -> (TempDir, PathBuf) {
         ],
     );
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
-    just(&root, &["feature-start", "bootstrap"]);
-    let bootstrap = format!("{prefix}bootstrap");
+    just(&root, &["ledger", "new", "Attach the scaffold"]);
+    just(&root, &["feature-start", "RIG-1-bootstrap"]);
+    let bootstrap = format!("{prefix}RIG-1-bootstrap");
     assert_eq!(git(&root, &["branch", "--show-current"]), bootstrap);
     let copied = fs::read(installed_runtime(&root)).unwrap();
     assert!(copied == fs::read(worker()).unwrap());
@@ -285,7 +286,7 @@ fn generated(root: &Path) -> Vec<String> {
     ];
     let entries: Vec<String> = git(root, &listing)
         .lines()
-        .filter(|entry| !entry.starts_with(".cache/"))
+        .filter(|entry| !entry.starts_with(".cache/") && !entry.starts_with(".tmp/"))
         .map(|entry| entry.trim_suffix('/').to_owned())
         .collect();
     let built = entries
@@ -312,25 +313,27 @@ fn removed(root: &Path, generated: &[String], output: &str) {
 fn integrate(root: &Path, layout: &Layout) {
     git(root, &["add", "."]);
     just(root, &["check", "--staged"]);
-    let empty = consumer("git", root, &["commit", "-qm", "attach scaffold"]);
+    let attach = ["commit", "-qm", "RIG-1: Attach the scaffold"];
+    let empty = consumer("git", root, &attach);
     assert_eq!(empty.code, Some(1), "{}", empty.output());
     let skill = root.join(layout.skills).join("edit-state/SKILL.md");
     let named = empty.stderr.contains(skill.to_str().unwrap());
     assert!(named, "{}", empty.stderr);
     describe_state(root, "Attach the scaffold.");
     git(root, &["add", "."]);
-    let committed = consumer("git", root, &["commit", "-qm", "attach scaffold"]);
+    let committed = consumer("git", root, &attach);
     assert_eq!(committed.code, Some(0), "{}", committed.output());
     let generated = generated(root);
     let merged = consumer("just", root, &["feature-merge"]);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
     removed(root, &generated, &merged.stdout);
     assert_eq!(git(root, &["branch", "--show-current"]), layout.base);
-    let bootstrap = format!("{}bootstrap", layout.prefix);
+    let bootstrap = format!("{}RIG-1-bootstrap", layout.prefix);
     let deleted = git_run(root, &["branch", "-D", &bootstrap]);
     assert_ne!(deleted.code, Some(0), "{}", deleted.output());
-    just(root, &["feature-start", "next"]);
-    let next = format!("{}next", layout.prefix);
+    just(root, &["ledger", "new", "Diverge the rules"]);
+    just(root, &["feature-start", "RIG-2-next"]);
+    let next = format!("{}RIG-2-next", layout.prefix);
     assert_eq!(git(root, &["branch", "--show-current"]), next);
     let cargo = root.join("Project/Cargo.toml").exists();
     assert_eq!(cargo, layout.language == "rust");
@@ -366,7 +369,7 @@ fn differing_rules_are_refused(root: &Path, layout: &Layout) {
     assert_eq!(approved.code, Some(0), "{}", approved.output());
     describe_state(root, "Give Claude Code its own rule.");
     git(root, &["add", "."]);
-    let refused = consumer("git", root, &["commit", "-qm", "diverge the rules"]);
+    let refused = consumer("git", root, &["commit", "-qm", "RIG-2: Diverge the rules"]);
     assert_eq!(refused.code, Some(1), "{}", refused.output());
     let skill = root.join(layout.skills).join("condense-markdown/SKILL.md");
     let named = refused.output().contains(skill.to_str().unwrap());

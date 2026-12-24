@@ -16,10 +16,6 @@ pub(super) fn execute_vcs(repository: &Repository<'_>, args: &[&str]) -> Result<
 }
 
 pub(super) fn start(repository: &Repository, settings: &Git, name: &str) -> Result<String> {
-    ensure!(
-        !name.is_empty() && !name.starts_with('-'),
-        "feature name required"
-    );
     let branch = format!("{}{name}", settings.prefix);
     let observed = repository.observe()?;
     ensure!(

@@ -1,16 +1,19 @@
 use super::approval;
 use super::approval::Guarded;
+use super::commit_message::{Update, unset};
 use super::state;
 use crate::command_runner::sandbox::catalog_run;
 use crate::settings_model::project_model::Context;
 use crate::system_access::console;
 use crate::system_access::fs_with_context as fs;
-use crate::system_access::vcs::{Revisions, git_context as git};
+use crate::system_access::vcs::Revisions;
 use anyhow::Result;
 use std::{
     io::{self, Read},
     path::Path,
 };
+
+const HEADS: &str = "refs/heads/";
 
 // DECISION: D191
 pub fn reset_state(context: &Context) -> Result<i32> {
@@ -68,63 +71,74 @@ pub fn guard_reference(root: &Path, phase: &str) -> Result<i32> {
         return Ok(0);
     }
     let context = crate::project_config::settings_load::load(root)?;
-    prepared_references(&context.root, &context.config.git)
+    prepared_references(&context)
 }
 
-fn prepared_references(
-    root: &Path,
-    settings: &crate::settings_model::project_model::Git,
-) -> Result<i32> {
-    let catalog = catalog_run(root)?;
-    let base = format!("refs/heads/{}", settings.base).to_lowercase();
-    let features = format!("refs/heads/{}", settings.prefix).to_lowercase();
+fn prepared_references(context: &Context) -> Result<i32> {
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
+    let guard = ReferenceGuard {
+        context,
+        repository: crate::system_access::vcs::Repository::new(&context.root),
+        // DECISION: D285
+        closed_base: catalog_run(&context.root)?.then_some(context.config.git.base.as_str()),
+    };
     for line in input.lines() {
         let fields: Vec<_> = line.split_whitespace().collect();
         let [old, new, reference] = fields.as_slice() else {
             return Ok(1);
         };
-        let named = reference.to_lowercase();
-        // DECISION: D285
-        let base_changed = catalog && named == base;
-        if base_changed {
-            console::stderr(format!(
-                "{} changes only through feature-merge",
-                settings.base
-            ));
+        let Some(branch) = branch_of(reference) else {
+            continue;
+        };
+        if let Some(reason) = guard.refusal(&Update { branch, old, new })? {
+            console::stderr(reason);
             return Ok(1);
-        }
-        let deletion = new.chars().all(|ch| ch == '0') && named.starts_with(&features);
-        if deletion {
-            let merged = Deletion { old, reference }.merged(root, &settings.base)?;
-            if merged {
-                console::stderr("merged feature branches must be retained");
-                return Ok(1);
-            }
         }
     }
     Ok(0)
 }
 
-struct Deletion<'a> {
-    old: &'a str,
-    reference: &'a str,
+fn branch_of(reference: &str) -> Option<&str> {
+    let (area, branch) = reference.split_at_checked(HEADS.len())?;
+    area.eq_ignore_ascii_case(HEADS).then_some(branch)
 }
 
-impl Deletion<'_> {
-    fn merged(self, root: &Path, base: &str) -> Result<bool> {
-        let unknown_tip = self.old.chars().all(|ch| ch == '0');
+struct ReferenceGuard<'a> {
+    context: &'a Context,
+    repository: crate::system_access::vcs::Repository<'a>,
+    closed_base: Option<&'a str>,
+}
+
+impl ReferenceGuard<'_> {
+    fn refusal(&self, update: &Update<'_>) -> Result<Option<String>> {
+        let settings = &self.context.config.git;
+        let named = update.branch.to_lowercase();
+        let closed = self.closed_base.filter(|base| named == base.to_lowercase());
+        if let Some(base) = closed {
+            return Ok(Some(format!("{base} changes only through feature-merge")));
+        }
+        let feature = named.starts_with(&settings.prefix.to_lowercase());
+        let deletion = unset(update.new) && feature;
+        if deletion {
+            let merged = self.merged(update)?;
+            return Ok(merged.then(|| "merged feature branches must be retained".to_owned()));
+        }
+        let faults = update.faults(self.context, &self.repository)?;
+        let refused = !faults.is_empty();
+        Ok(refused.then(|| faults.join("\n")))
+    }
+
+    fn merged(&self, deletion: &Update<'_>) -> Result<bool> {
+        let unknown_tip = unset(deletion.old);
         let tip = if unknown_tip {
-            let commit = format!("{reference}^{{commit}}", reference = self.reference);
-            git(root, &["rev-parse", "--verify", &commit])?
+            self.repository.tip(deletion.branch)?
         } else {
-            self.old.to_owned()
+            deletion.old.to_owned()
         };
-        let repository = crate::system_access::vcs::Repository::new(root);
-        repository.ancestor(Revisions {
+        self.repository.ancestor(Revisions {
             from: &tip,
-            to: &repository.tip(base)?,
+            to: &self.repository.tip(&self.context.config.git.base)?,
         })
     }
 }

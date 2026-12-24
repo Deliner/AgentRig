@@ -1,7 +1,7 @@
 purpose: List, show, create, move and delete cards, planning every file a command changes before it runs
 files:
   mod.rs: Offer the parsed request, its run and the paths it would write
-  request.rs: Parse the ledger subcommands and name the section each move leaves and enters
+  request.rs: Parse the ledger subcommands and name the sections each move leaves and the one it enters
   open_queue.rs: The cards of the configured memory as one command sees them
   planning.rs: Plan the files a request writes, moves and removes without judging whether it may run
   refusal.rs: Refuse an unready, misplaced, still referenced or untitled card before anything changes

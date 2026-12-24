@@ -15,7 +15,8 @@ pub const BACKLOG: &str = "Backlog";
 pub const PLAN: &str = "Plan";
 pub const ARCHIVE: &str = "Archive";
 pub const ASSETS: &str = "assets";
-pub const STORED_MATERIALS: [&str; 2] = [ASSETS, "results"];
+pub const RESULTS: &str = "results";
+pub const STORED_MATERIALS: [&str; 2] = [ASSETS, RESULTS];
 const PREREQUISITES: &str = "After: ";
 const REGISTRIES: [&str; 4] = ["Plan.md", "Plan", "Backlog.md", "Backlog"];
 
