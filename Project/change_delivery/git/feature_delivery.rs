@@ -7,16 +7,22 @@ use super::sweep;
 use crate::change_delivery::compaction;
 use crate::change_delivery::gate;
 use crate::command_runner::jobs;
+use crate::project_memory;
 use crate::settings_model::project_model::{Context, Mode};
 use crate::system_access::console;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 
 pub fn start(context: &Context, name: &str) -> Result<i32> {
     let settings = &context.config.git;
     let repository =
         crate::system_access::vcs::Repository::require(&context.root, "feature-start")?;
     let branch = integration::start(&repository, settings, name)?;
-    console::stdout(branch);
+    console::stdout(&branch);
+    let scratch = project_memory::open_scratch(context, &branch)
+        .with_context(|| format!("{branch} is started without a directory for temporary files"))?;
+    if let Some(scratch) = scratch {
+        console::stdout(format!("temporary files: {}", scratch.display()));
+    }
     Ok(0)
 }
 
@@ -39,9 +45,10 @@ pub fn merge(context: &Context) -> Result<i32> {
         compaction::require(context)?;
         let pushed = merged(&repository, settings, &feature);
         let cleaned = cleanup_jobs(context, &feature)?;
+        let emptied = remove_scratch(context, &feature);
         let swept = sweep::ignored(context, &repository);
         console::stdout(compaction::instruction());
-        return Ok(cleaned.max(pushed).max(swept));
+        return Ok(cleaned.max(pushed).max(emptied).max(swept));
     }
     Ok(code)
 }
@@ -63,7 +70,7 @@ pub(super) fn checked(context: &Context, revision: &str) -> Result<i32> {
     let code = gate::branch(&context.root, &context.config.git.base)?;
     let passed = code == 0;
     if passed {
-        let evidence = crate::project_memory::observed_checks(context);
+        let evidence = project_memory::observed_checks(context);
         let same_revision = evidence["last_run"]["revision"] == revision;
         ensure!(
             evidence["current"] == true && same_revision,
@@ -71,6 +78,18 @@ pub(super) fn checked(context: &Context, revision: &str) -> Result<i32> {
         );
     }
     Ok(code)
+}
+
+fn remove_scratch(context: &Context, feature: &str) -> i32 {
+    match project_memory::remove_scratch(context, feature) {
+        Ok(()) => 0,
+        Err(error) => {
+            console::stderr(format!(
+                "merge succeeded; the temporary files of the card remain: {error:#}; delete them by hand"
+            ));
+            1
+        }
+    }
 }
 
 fn cleanup_jobs(context: &Context, feature: &str) -> Result<i32> {

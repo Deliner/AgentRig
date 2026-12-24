@@ -3,6 +3,7 @@ use super::proposal;
 use super::removal::{Care, Removal, remove_ignored};
 use crate::change_delivery::gate;
 use crate::command_runner::jobs;
+use crate::project_memory::kept_scratch;
 use crate::settings_model::paths::globs;
 use crate::settings_model::project_model::{Agent, Context, Mode, kept_values};
 use crate::system_access::console;
@@ -66,6 +67,7 @@ impl Plan {
             gate::staged_lock(&runtime),
             jobs.clone(),
         ]);
+        paths.extend(kept_scratch(context)?);
         let kept = Kept {
             root: context.root.clone(),
             paths,

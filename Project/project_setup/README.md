@@ -75,8 +75,8 @@ module, such as [`lint.yaml`](../cli_dispatch/README.md#lint), holds one section
 
 `feature-merge` commits the reset State, rebases a divergent feature, passes the gate on unchanged inputs, merges into
 the base with `--no-ff`, stops its runs and removes what Git ignores but rig and agent files, nested repositories,
-`keep` paths and locked directories. It alone of the commands changes the base and never replaces ignored `keep` files.
-Pre-commit runs `guard-commit`, refusing an empty or unchanged State on a feature, and `check --staged`. Post-commit
+`keep` paths, locked directories and other cards' `.tmp/KEY-N/`. It alone changes the base, never replacing ignored
+`keep` files. Pre-commit runs `guard-commit`, refusing an empty or unchanged State, and `check --staged`. Post-commit
 resets State, not newer notes. With `remote`, merge pushes the base, and both the feature, over only its own last push.
 
 Memory holds cards, which `ledger` moves, Decisions, Invariants and State. A decision is marked `DECISION: DNNN` in

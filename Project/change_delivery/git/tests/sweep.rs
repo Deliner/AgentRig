@@ -325,3 +325,29 @@ fn an_undeletable_path_leaves_the_merge_done_and_the_next_merge_removes_it() {
     succeeded(&root);
     assert!(!locked.exists());
 }
+
+#[test]
+fn a_merge_removes_the_temporary_files_of_its_card_and_keeps_those_of_others() {
+    let (_temp, root) = installed();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("target.txt"), "outside").unwrap();
+    start(&root, "RIG-300-keys");
+    write(&root, ".tmp/RIG-300/deep/probe.sh", "probe");
+    symlink(outside.path(), root.join(".tmp/RIG-300/linked")).unwrap();
+    write(&root, ".tmp/RIG-301/probe.sh", "neighbour");
+    write(&root, ".tmp/stray.txt", "stray");
+    commit(&root, "work.txt", "feature");
+    let mut blocked = runtime(&root, &["feature-merge"]);
+    let refused = run(blocked.env("BLOCK_DELIVERY", "1"), "");
+    assert_ne!(refused.code, Some(0), "{}", refused.output());
+    assert!(root.join(".tmp/RIG-300/deep/probe.sh").exists());
+    let merged = succeeded(&root);
+    let listed = merged.stdout.contains(".tmp/RIG-300");
+    assert!(!listed, "{}", merged.stdout);
+    assert!(!root.join(".tmp/RIG-300").exists());
+    assert!(!root.join(".tmp/stray.txt").exists());
+    assert!(outside.path().join("target.txt").exists());
+    let neighbour = fs::read_to_string(root.join(".tmp/RIG-301/probe.sh")).unwrap();
+    assert_eq!(neighbour, "neighbour");
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+}

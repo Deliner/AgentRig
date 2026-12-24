@@ -9,8 +9,8 @@ files:
   pin.rs: Prepare a forward pin as a proposal with the source files it changes and the settings its approval would weaken, and install a proposed pin before the user's approval writes it
   mode.rs: Switch the mode at the user's command and in mode master pin a gated HEAD without approval
   removal.rs: Remove ignored work-tree entries except kept paths and files, nested repositories and directories whose lock is held, with their freed sizes and failures, keeping each .gitignore while its directory remains
-  sweep.rs: Remove after a merge the finished runs and every file Git ignores except the rig's working state and installed files, the files in the agents' directories, the runtimes pinned at the base and at unmerged branches and the kept paths, and report what was freed, left or could not be removed
-  feature_delivery.rs: Start, push and merge feature branches and propose the pin of a checked revision
+  sweep.rs: Remove after a merge the finished runs and every file Git ignores except the rig's working state and installed files, the temporary files of other cards, the files in the agents' directories, the runtimes pinned at the base and at unmerged branches and the kept paths, and report what was freed, left or could not be removed
+  feature_delivery.rs: Start, push and merge feature branches, opening the temporary directory of a card with its branch and removing it after the merge, and propose the pin of a checked revision
   git_hook_calls.rs: Guard commits and reference changes and reset State when the Git hooks call
 directories:
   approved_changes: Decide which changes of protected files and new lint exceptions wait for the user, record what the user approved and count each approval for one introduction on the branch
