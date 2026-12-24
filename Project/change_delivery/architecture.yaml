@@ -4,4 +4,5 @@ files:
 directories:
   compaction: "Require the agent to compact its conversation after a merge and state the rule of its summary"
   gate: Execute configured checks against working, staged or revision inputs and record their results through project_memory check evidence
+  review: Decide whether the answer of a reviewing agent covers the current content of a branch
   git: Coordinate VCS feature branches, checked integration and commit guards

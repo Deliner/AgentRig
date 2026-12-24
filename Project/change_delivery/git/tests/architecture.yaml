@@ -8,11 +8,11 @@ files:
   modes.rs: Protected changes, new, repeated and changed lint exceptions and weakened or tightened lint settings at the commit guard in mode master and slave
   pin.rs: A pin proposal with its changed sources and the settings that waiting proposals weaken, its install at the user's approval, the approved forward pin at the commit guard and the pin set in mode master
   integration.rs: Feature integration of exactly the checked commit, rebase, conflicts and refusals that preserve branches and local files
-  cleanup.rs: Post-merge cleanup of owned runs
   compaction.rs: The compaction a merge requires, the agent hook refusals until a renewed context and an unreadable requirement
   push.rs: Pushes to a configured remote after commits and merges, in a clone of one branch too, and their failures and refusals to overwrite another clone
+  review.rs: A merge refused without a reviewing agent's answer on the last change of the branch, and the cards, documents, pin and rebase that need no new answer
   state.rs: State reset after feature commits and a series of picks, later notes kept, refusals of an amend without State and of the previous State, and the empty State that integration brings to the base
-  sweep.rs: Removal of ignored files and finished runs after a merge, the kept state, installed files, paths, nested repositories, locked directories and pinned runtimes, and refusals that keep files
   weakening.rs: A weaker lint check, another Cargo manifest and weaker Clippy settings wait for the user's approval in both modes while stricter Clippy settings commit freely; a weakening also waits when it was committed around the hook, returns after an undo, hides behind an unstaged move of the settings or marks an entry that may select nothing; an exception committed around the hook waits at the merge, and a move of the runtime directory changes neither the user's mode nor the closed records
 directories:
   card_numbers: Verify that a feature branch starts for a card and that its commits carry the number of that card
+  cleanup: Verify what a merge removes and what it keeps

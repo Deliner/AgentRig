@@ -14,6 +14,17 @@ pub struct Revisions<'a> {
 }
 
 #[derive(Clone, Copy)]
+pub struct Replay<'a> {
+    pub revision: &'a str,
+    pub onto: &'a str,
+}
+
+pub struct Replayed {
+    pub tree: String,
+    pub conflicts: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
 pub struct Staging<'a> {
     pub stored: &'a [String],
     pub hashed: &'a [String],
@@ -90,6 +101,26 @@ pub(super) fn ancestor(root: &Path, revisions: Revisions<'_>) -> Result<bool> {
         "cannot inspect Git ancestry"
     );
     Ok(status.success())
+}
+
+pub(super) fn replayed(root: &Path, replay: Replay<'_>) -> Result<Vec<u8>> {
+    let Replay { revision, onto } = replay;
+    let arguments = [
+        "merge-tree",
+        "--write-tree",
+        "--no-messages",
+        "--name-only",
+        "-z",
+        revision,
+        onto,
+    ];
+    let output = command(root, &arguments).output()?;
+    ensure!(
+        matches!(output.status.code(), Some(0 | 1)),
+        "cannot replay {revision} onto {onto}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(output.stdout)
 }
 
 pub(super) fn fork(root: &Path, revisions: Revisions<'_>) -> Result<Option<String>> {

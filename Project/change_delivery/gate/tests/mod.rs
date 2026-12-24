@@ -6,7 +6,7 @@ mod staged;
 mod staged_builds;
 mod test_map;
 
-use crate::tests::{FAIL, GATE, Run, commit_identity, configure, git, invoke, project};
+use crate::tests::{FAIL, GATE, Run, commit_identity, configure, git, invoke, project, reviewed};
 use serde_json::Value;
 use std::{
     fs,
@@ -48,6 +48,7 @@ fn staged(root: &Path) -> Run {
 fn merge(root: &Path) -> Run {
     git(root, &["branch", "trunk"]);
     git(root, &["commit", "-qm", "feature"]);
+    reviewed(root, "notes/Drafts/RIG-1");
     invoke(root, &["feature-merge"])
 }
 

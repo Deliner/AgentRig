@@ -8,7 +8,9 @@ mod repository;
 mod tests;
 mod tree_entry;
 pub use exclusion::ensure_storable;
-pub use git::{PathHistory, Revisions, Staging, branch_name, context_text as git_context};
+pub use git::{
+    PathHistory, Replay, Replayed, Revisions, Staging, branch_name, context_text as git_context,
+};
 pub use hooks::{Generation, generate};
 pub use observation::Observation;
 pub use repository::{Repository, initialize};

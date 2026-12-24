@@ -1,5 +1,5 @@
 // DECISION: D179
-use super::{STATE, commit, installed, merge, start};
+use super::{STATE, commit, delivered, installed, merge, start};
 use crate::tests::{Run, configure, describe_state, git, git_run, invoke};
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
@@ -72,7 +72,7 @@ fn merge_pushes_the_base_and_the_rebuilt_feature_only_when_a_remote_is_configure
     commit(&root, "concurrent.txt", "concurrent");
     merge(&root);
     git(&root, &["switch", "task/product"]);
-    let merged = invoke(&root, &["feature-merge"]);
+    let merged = delivered(&root);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
     let report = "pushed trunk, task/product to origin";
     assert!(merged.stdout.contains(report), "{}", merged.output());
@@ -166,7 +166,7 @@ fn unreachable_remote_keeps_the_commit_and_the_merge_and_names_unpushed_branches
     let warning = "WARNING: commit kept; task/product not pushed to origin: git failed: fatal:";
     assert!(warned.stderr.contains(warning), "{}", warned.output());
     assert_eq!(git(&root, &["log", "-1", "--format=%s"]), "product.txt");
-    let merged = invoke(&root, &["feature-merge"]);
+    let merged = delivered(&root);
     assert_eq!(merged.code, Some(1), "{}", merged.output());
     assert_eq!(
         git(&root, &["rev-parse", "trunk^2"]),
@@ -190,7 +190,7 @@ fn merge_keeps_a_feature_another_clone_changed_on_the_remote() {
     commit(&root, "product.txt", "product");
     let sent = tip(&root, "task/product");
     let (_clone, other) = foreign(&remote, "task/product");
-    let merged = invoke(&root, &["feature-merge"]);
+    let merged = delivered(&root);
     assert_eq!(merged.code, Some(1), "{}", merged.output());
     assert!(
         merged.stdout.contains("pushed trunk to origin"),

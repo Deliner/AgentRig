@@ -1,5 +1,5 @@
 // DECISION: D191
-use super::{STATE, commit, installed, merge, read, start, written};
+use super::{STATE, commit, installed, merge, read, reviewed, start, written};
 use crate::project_memory::state_template;
 use crate::tests::{describe_state, git, git_run, invoke};
 use std::fs;
@@ -104,6 +104,7 @@ fn integration_keeps_uncommitted_state_notes() {
     let (_temp, root) = installed();
     start(&root, "product");
     commit(&root, "product.txt", "product");
+    reviewed(&root);
     let feature = git(&root, &["rev-parse", "HEAD"]);
     fs::write(root.join(STATE), "# State\n\nNotes of the next VAC.\n").unwrap();
     let refused = invoke(&root, &["feature-merge"]);

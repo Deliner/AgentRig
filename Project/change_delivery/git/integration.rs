@@ -1,4 +1,5 @@
 use super::state::State;
+use crate::change_delivery::review;
 use crate::command_runner::jobs;
 use crate::command_runner::sandbox::CATALOG_ROOT;
 use crate::settings_model::paths::globs;
@@ -45,6 +46,7 @@ pub(super) fn integrate(
     clean(repository, &[".", &state.excluded()])?;
     let base = repository.tip(&settings.base)?;
     spare_kept(repository, settings, &base)?;
+    review::answered(repository, context)?;
     let code = state.commit_reset(repository, &mut run)?;
     let failed = code != 0;
     if failed {
@@ -55,6 +57,7 @@ pub(super) fn integrate(
     if failed {
         return Ok((feature, code));
     }
+    review::answered(repository, context)?;
     let tip = repository.tip(&feature)?;
     let code = check(&tip)?;
     let failed = code != 0;

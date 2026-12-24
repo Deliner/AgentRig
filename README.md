@@ -13,7 +13,7 @@ including a separate lint configuration; `agentrig-lint` also runs independently
 
 Download the Linux x86_64 or macOS arm64 binaries from [GitHub releases](https://github.com/Deliner/AgentRig/releases).
 Verify the accompanying SHA-256 file, extract the archive and put `agentrig` and `agentrig-lint` on PATH. The Linux
-build targets Ubuntu 24.04 or compatible glibc 2.39+ systems. Install Git, Just and your project's tools; read-only
+build targets Ubuntu 24.04 or compatible glibc 2.39+ systems. Install Git 2.38+, Just and your tools; read-only
 commands use bubblewrap on Linux and the built-in sandbox-exec on macOS.
 
 Create an environment with `agentrig init --root ./my-project --interactive` or non-interactively with

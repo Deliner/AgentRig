@@ -9,8 +9,8 @@ mod isolation;
 mod modes;
 mod pin;
 mod push;
+mod review;
 mod state;
-mod sweep;
 mod weakening;
 
 use crate::tests::{
@@ -20,6 +20,7 @@ use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
 
 const STATE: &str = "Ledger/State.md";
+const REVIEWED_CARD: &str = "Ledger/Drafts/RIG-299";
 const MARK: &str = "# DECISION: D001\n";
 
 const PROBE_COMMAND: &str = r#"probe:
@@ -78,8 +79,21 @@ fn approve_commands(root: &Path, addition: &str) {
     assert_eq!(approved.code, Some(0), "{}", approved.output());
 }
 
+fn answer(root: &Path, text: &str) {
+    crate::tests::answer(root, REVIEWED_CARD, text);
+}
+
+fn reviewed(root: &Path) {
+    crate::tests::reviewed(root, REVIEWED_CARD);
+}
+
+fn delivered(root: &Path) -> Run {
+    reviewed(root);
+    invoke(root, &["feature-merge"])
+}
+
 fn merge(root: &Path) {
-    let merged = invoke(root, &["feature-merge"]);
+    let merged = delivered(root);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
 }
 

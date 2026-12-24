@@ -271,6 +271,26 @@ pub fn project(root: &Path, commands: &str, checks: &str) {
     fs::create_dir_all(root.join("src")).unwrap();
 }
 
+pub fn answer(root: &Path, card: &str, text: &str) {
+    let (shelf, name) = card.rsplit_once('/').unwrap();
+    let branch = git(root, &["branch", "--show-current"]).replace('/', "-");
+    write(
+        root,
+        &format!("{card}/{name}.md"),
+        &format!("# {name} — Keep the reviews\n"),
+    );
+    write(root, &format!("{card}/results/{branch}.md"), text);
+    git(root, &["add", "-A", "-f", shelf]);
+    let unhooked = ["-c", "core.hooksPath=/dev/null", "commit", "-qm"];
+    let only = ["Keep the review", "--only", "--", shelf];
+    git(root, &[&unhooked[..], &only].concat());
+}
+
+pub fn reviewed(root: &Path, card: &str) {
+    let revision = git(root, &["rev-parse", "HEAD"]);
+    answer(root, card, &format!("Reviewed: {revision}\n"));
+}
+
 pub fn memory(root: &Path) {
     let notes = root.join("notes");
     let indexes = [

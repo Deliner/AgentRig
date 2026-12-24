@@ -11,7 +11,7 @@ const TARGETS: &str = r#"test:
 const GROUPS: &str = "  affected:
   - {include: ['src/{a,kept}.rs'], targets: [tests/a, tests/shared]}
   - {include: ['src/{b,moved}.rs'], targets: [tests/b, tests/shared]}
-  - {include: ['docs/**'], targets: []}
+  - {include: ['docs/**', 'notes/**'], targets: []}
 ";
 const EVERY_TEST: &str = "[]";
 

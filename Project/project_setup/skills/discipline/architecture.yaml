@@ -1,4 +1,4 @@
-purpose: "Review disciplines without an executable oracle: necessary complexity, test placement, type-driven modelling, fail-closed verdicts and approved changes of enforcement"
+purpose: "Review disciplines without an executable oracle: necessary complexity, test placement, type-driven modelling, fail-closed verdicts, the review of a branch and approved changes of enforcement"
 files: {}
 directories:
   complexity-discipline: "Keep implementation and workflow complexity within current requirements"
@@ -6,3 +6,4 @@ directories:
   type-driven-discipline: "Close a named invariant, mode or lifecycle in a type checked once at the boundary"
   fail-closed-enforcement: "Make enforcement verdicts fail closed: an error or unknown denies with its reason"
   propose-protected-change: "Propose a change of a protected enforcement file for the user's approval"
+  review-branch: "Have a new agent look for errors of meaning in a branch before its merge and settle what it proves"

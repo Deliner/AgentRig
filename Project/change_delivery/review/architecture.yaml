@@ -1,0 +1,4 @@
+purpose: Decide whether the answer of a reviewing agent covers the current content of a branch
+files:
+  mod.rs: Table of contents of the directory
+  answer.rs: Refuse a branch that changes more than cards, the pin and ordinary documents until the results of a card name a revision whose reviewable content it still has
