@@ -1,0 +1,7 @@
+purpose: Verify which skills an edit, a command and a check wait for
+files:
+  mod.rs: Declare the tests of skill routes, project skills and ledger commands
+  project_skills.rs: Verify that a project skill is read by name, comes with the edits of its paths beside the skill of the rig, yields to it and makes the configuration invalid when it could not come
+  queue_commands.rs: Verify that a ledger command waits for the skill of each section it changes
+  skill_requirements.rs: Verify blocking delivery, merged ordering, order conflicts, shell classification, path program writes and VAC check reminders
+directories: {}

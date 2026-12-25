@@ -210,7 +210,7 @@ fn present(context: &Context, missing: Missing<'_>) -> Result<PathBuf> {
         Kind::Directory => {
             fs::create_dir_all(&path).with_context(|| format!("{} is not run", missing.name))?
         }
-        Kind::OptionalFile => {}
+        Kind::Optional => {}
         Kind::File => bail!("{} is not run: {}", missing.name, missing.refusal),
     }
     Ok(path)

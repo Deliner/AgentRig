@@ -19,6 +19,8 @@ staged change of them that the user has not approved. They are:
   `commands.yaml`, `checks.yaml`, `hooks.yaml`, `tools.yaml` and `rust.yaml`,
   the lint configuration `paths.lint`, so a new catalog
   command, `just write` program or check setting is a proposal too;
+- the project's own skills with their paths, `project-skills/` in the service
+  directory;
 - `CLAUDE.md`, `AGENTS.md` and `NorthStar.md` in the memory directory;
 - `.git`, the route state `reminders/`, the approval record `approved`, the
   mode `mode` and the compaction requirement `compaction` in the runtime

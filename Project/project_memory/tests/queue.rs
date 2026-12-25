@@ -169,6 +169,27 @@ fn a_card_moves_with_its_directory_and_the_links_to_it() {
     assert_eq!(link, "[card](Archive/RIG-5/RIG-5.md#goal)\n");
 }
 
+// DECISION: D298
+#[test]
+fn a_card_move_rewrites_a_project_skill_only_in_master() {
+    let (_temp, root) = consumer();
+    card(&root, "notes/Drafts/RIG-1.md", "");
+    let file = ".agentrig/project-skills/money/SKILL.md";
+    let head = "---\nname: money\ndescription: Rules.\npaths: ['src/**']\n---\n";
+    let text = format!("{head}\n[card](../../../notes/Drafts/RIG-1.md)\n");
+    write(&root, file, &text);
+    let skill = root.join(file);
+
+    changes(&root, &["ledger", "accept", "RIG-1"]);
+    assert_eq!(fs::read_to_string(&skill).unwrap(), text);
+
+    changes(&root, &["ledger", "draft", "RIG-1"]);
+    shows(&root, &["master"]);
+    changes(&root, &["ledger", "accept", "RIG-1"]);
+    let moved = text.replace("Drafts", "Backlog");
+    assert_eq!(fs::read_to_string(skill).unwrap(), moved);
+}
+
 #[test]
 fn an_unready_or_misplaced_card_does_not_move() {
     let (_temp, root) = consumer();

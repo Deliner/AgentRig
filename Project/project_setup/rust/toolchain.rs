@@ -7,7 +7,7 @@ use std::{fmt, path::Path};
 const RIG_TOOLCHAIN: &str = include_str!("../../../rust-toolchain.toml");
 const UPDATE: &str =
     "run `rustup update` or raise the channel in the project's rust-toolchain.toml";
-// DECISION: D175
+// DECISION: D299
 const CAPABILITIES: &str = include_str!("capabilities.txt");
 
 #[derive(Deserialize)]
@@ -37,7 +37,7 @@ impl Version {
             .with_context(|| format!("the rig's toolchain channel {channel} is not a version"))
     }
 
-    // DECISION: D175
+    // DECISION: D299
     pub fn capabilities(self) -> String {
         let Self { major, minor, .. } = self;
         format!("## Rust {major}.{minor}\n\n{CAPABILITIES}")

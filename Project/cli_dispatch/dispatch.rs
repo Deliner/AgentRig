@@ -1,7 +1,7 @@
 use super::commands::{Command, validate_arguments};
 use super::loaded_commands::{configured_command, run_runner};
 use crate::project_config::settings_load::{load, load_adopting};
-use crate::settings_model::diagnostics::{guidance::skills_directory, named_skills};
+use crate::settings_model::diagnostics::{guidance::skill_directories, named_skills};
 use crate::system_access::console;
 use crate::system_access::program_options::forwarded;
 use crate::{agent_hooks, change_delivery, project_setup};
@@ -42,7 +42,7 @@ fn print_skill(root: &Path, args: &[String]) -> Result<i32> {
     let [name] = args else {
         bail!("usage: skill NAME");
     };
-    console::stdout(named_skills::skill_text(&skills_directory(root), name)?);
+    console::stdout(skill_directories(root).text(name)?);
     Ok(0)
 }
 fn refuse_arguments(command: &str, args: &[String]) -> Result<()> {

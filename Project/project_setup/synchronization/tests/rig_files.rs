@@ -1,4 +1,5 @@
-use crate::tests::{initialized, synchronize};
+use crate::settings_model::project_model::VERSION;
+use crate::tests::{initialized, invoke, synchronize};
 use std::{fs, os::unix::fs::symlink, path::Path};
 
 const REPAIR: &str = ".agentrig/skills/repair/SKILL.md";
@@ -49,6 +50,61 @@ fn sync_brings_the_rig_skills_and_mods_and_leaves_what_the_project_wrote() {
     for path in PROJECT_TEXT {
         assert_eq!(read(&root, path), "written by the project\n", "{path}");
     }
+}
+
+// DECISION: D298
+// INVARIANT: I040
+#[test]
+fn a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets() {
+    for language in ["python", "rust"] {
+        let temp = tempfile::tempdir().unwrap();
+        let args = ["init", "--key", "RIG", "--language", language];
+        let created = invoke(temp.path(), &args);
+        assert_eq!(created.code, Some(0), "{}", created.output());
+        let made = temp.path().join(".agentrig/project-skills").exists();
+        assert!(!made, "{language}");
+    }
+    let (_temp, root) = initialized();
+    let directory = root.join(".agentrig/project-skills");
+    let written = invoke(&root, &["run", "write", "--", "touch", "note"]);
+    assert_eq!(written.code, Some(0), "{}", written.output());
+    assert!(!directory.exists());
+    let money = ".agentrig/project-skills/money/SKILL.md";
+    let text = "---\nname: money\ndescription: Rules for money.\npaths: ['src/billing/**']\n---\n";
+    overwrite(&root, money, text);
+    let project = ".agentrig/project.yaml";
+    let current = read(&root, project);
+    let older = current.replace(&format!("runtime: {VERSION}\n"), "runtime: 0.0.1\n");
+    assert_ne!(older, current);
+    overwrite(&root, project, &older);
+    extend(&root, REPAIR, "an older rig wrote this\n");
+    let hooks = read(&root, ".agentrig/hooks.yaml");
+    let synced = synchronize(&root);
+    for renewed in [REPAIR, project] {
+        assert!(synced.contains(&format!("updated {renewed}\n")), "{synced}");
+    }
+    assert_eq!(read(&root, money), text);
+    assert_eq!(read(&root, ".agentrig/hooks.yaml"), hooks);
+    let checked = invoke(&root, &["config-check"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+    let skills = fs::read_dir(directory).unwrap().count();
+    assert_eq!(skills, 1);
+}
+
+#[test]
+fn sync_refuses_a_rig_skill_whose_name_a_project_skill_has_before_it_writes() {
+    let (_temp, root) = initialized();
+    fs::remove_dir_all(root.join(UNROUTED)).unwrap();
+    let own = ".agentrig/project-skills/testing-discipline/SKILL.md";
+    let text = "---\nname: testing-discipline\ndescription: Tests.\npaths: ['src/**']\n---\n";
+    overwrite(&root, own, text);
+    let edited = extend(&root, REPAIR, "an older rig wrote this\n");
+    let refused = invoke(&root, &["sync"]);
+    assert_eq!(refused.code, Some(2), "{}", refused.output());
+    let reason = "a skill of the rig has this name";
+    assert!(refused.stderr.contains(reason), "{}", refused.output());
+    assert_eq!(read(&root, REPAIR), edited);
+    assert!(!root.join(UNROUTED).exists());
 }
 
 #[test]

@@ -7,7 +7,9 @@ use std::path::Path;
 const REFUSAL: &str = "protected enforcement files";
 // DECISION: D230
 // DECISION: D292
-const ENFORCEMENT: [&str; 16] = [
+// DECISION: D298
+const ENFORCEMENT: [&str; 17] = [
+    ".agentrig/project-skills/money/SKILL.md",
     ".claude/settings.local.json",
     ".agentrig/bin/agentrig",
     ".agentrig/commands.yaml",

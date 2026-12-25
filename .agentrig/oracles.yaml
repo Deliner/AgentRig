@@ -119,3 +119,27 @@ I035:
   check: rust-test
   runner: cargo
   target: change_delivery::git::tests::approval::an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason
+I036:
+  check: rust-test
+  runner: cargo
+  target: agent_hooks::tests::skills::project_skills::a_project_skill_is_printed_by_its_name_and_its_reading_is_recorded
+I037:
+  check: rust-test
+  runner: cargo
+  target: agent_hooks::tests::skills::project_skills::a_project_skill_comes_with_the_edits_of_its_paths_alone
+I038:
+  check: rust-test
+  runner: cargo
+  target: agent_hooks::tests::skills::project_skills::a_project_skill_joins_the_skill_of_the_rig_and_yields_to_it
+I039:
+  check: rust-test
+  runner: cargo
+  target: change_delivery::git::tests::modes::a_project_skill_and_its_paths_wait_for_the_user_in_slave_and_pass_in_master
+I040:
+  check: rust-test
+  runner: cargo
+  target: project_setup::synchronization::tests::rig_files::a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets
+I041:
+  check: rust-test
+  runner: cargo
+  target: agent_hooks::tests::skills::project_skills::the_rust_section_of_the_rig_is_its_project_skill_for_rust_files

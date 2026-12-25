@@ -1,6 +1,6 @@
 use super::check_entries::check_entries;
 use crate::settings_model::diagnostics::named_skills::{
-    ProjectSkills, validate_named_skill, validate_skill,
+    InstalledSkills, validate_named_skill, validate_skill,
 };
 use crate::settings_model::paths::{IncludeEntries, globs, literal};
 use crate::settings_model::project_model::{
@@ -219,7 +219,7 @@ impl Check {
 impl Hooks {
     // DECISION: D247
     fn validate(&self, root: &Path, directory: &str) -> Result<()> {
-        let skills = ProjectSkills { root, directory };
+        let skills = InstalledSkills { root, directory };
         for route in &self.routes {
             ensure!(!route.include.is_empty(), "hooks.routes: include required");
             ensure!(!route.events.is_empty(), "hooks.routes: events required");

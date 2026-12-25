@@ -1,8 +1,9 @@
 use super::change::{Relocation, Writing};
 use super::open_queue::Queue;
+use crate::project_config::runtime_records::mode;
 use crate::project_memory::registry::Catalog;
 use crate::settings_model::paths::globs;
-use crate::settings_model::project_model::kept_values;
+use crate::settings_model::project_model::Mode;
 use crate::structural_lint::targeting::file_discovery;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
@@ -25,9 +26,10 @@ struct Page<'a> {
 
 pub fn rewritten(queue: &Queue<'_>, moves: &[Relocation]) -> Result<Vec<Writing>> {
     let root = &queue.context.root;
+    let mode = mode(queue.context)?;
     let mut writes = Vec::new();
     for file in documents(queue)? {
-        let immutable = immutable(queue, &file);
+        let immutable = immutable(queue, &file, mode);
         if immutable {
             continue;
         }
@@ -83,14 +85,14 @@ fn documents(queue: &Queue<'_>) -> Result<Vec<PathBuf>> {
         .filter(|file| file.extension().is_some_and(|extension| extension == "md"))
         .collect())
 }
-fn immutable(queue: &Queue<'_>, file: &Path) -> bool {
+// DECISION: D213
+fn immutable(queue: &Queue<'_>, file: &Path, mode: Mode) -> bool {
     let memory = queue.shown_memory();
     let registered = Catalog::ALL.into_iter().any(|catalog| {
         let records = file.starts_with(memory.join(catalog.directory()));
         records || file == memory.join(catalog.index())
     });
-    let kept = kept_values(&queue.context.config.paths);
-    registered || kept.iter().any(|kept| file.starts_with(kept))
+    registered || queue.context.protection.closed_to_agents(file, mode)
 }
 impl Page<'_> {
     fn rewrite(&self, text: &str) -> Result<String> {

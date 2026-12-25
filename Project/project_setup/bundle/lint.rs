@@ -86,10 +86,12 @@ fn example(kind: Kind, paths: &Paths) -> Value {
             rule["extensions"] = json!(FILE_EXTENSIONS);
         }
         // DECISION: D282
+        // DECISION: D298
         Kind::Structure(Structure::DirectoryEntries) => {
             let registries = MEMORY_REGISTRIES.into_iter().chain(CARD_DIRECTORIES);
             let exclude: Vec<String> = registries
                 .map(|name| format!("{}/{name}", paths.memory))
+                .chain([paths.project_skills()])
                 .collect();
             rule["exclude"] = json!(exclude);
         }

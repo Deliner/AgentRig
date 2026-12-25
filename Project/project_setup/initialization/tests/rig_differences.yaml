@@ -27,6 +27,14 @@
 - reason: The rig keeps its skill sources in Project/project_setup/skills and links .agentrig/skills to them; init copies them.
   at:
   - [.agentrig, skills]
+- reason: The rig gives its agents the capabilities of its Rust version in a project skill; init creates no project skills.
+  at:
+  - [.agentrig, project-skills]
+- reason: >-
+    A project may keep any number of project skills in their flat directory, so init sets no size limit on it; the rig
+    keeps the limit, since it has one such skill.
+  at:
+  - [.agentrig, lint.yaml, rules, directory-size, exclude, .agentrig/project-skills]
 - reason: The rig's development launchers and distribution scripts in tooling are sources, tools and edit routes.
   at:
   - [.agentrig, project.yaml, paths, sources, 'tooling/**']

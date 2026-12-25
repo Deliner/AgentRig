@@ -3,7 +3,7 @@ use super::shell_guard;
 use crate::project_config::runtime_records::mode_in;
 use crate::project_config::settings_load::{self, GuardedPaths};
 use crate::settings_model::diagnostics;
-use crate::settings_model::project_model::{Agent, HookEvent, Mode, fixed_values};
+use crate::settings_model::project_model::{Agent, HookEvent, Mode};
 use anyhow::Result;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -77,7 +77,7 @@ struct Closed {
 
 fn rights(root: &Path, sources: &[PathBuf]) -> Rights {
     let kept = closed_in_mode(root).unwrap_or_else(|error| Closed {
-        paths: fixed_values().into_iter().map(PathBuf::from).collect(),
+        paths: settings_load::closed_without_paths(root),
         unread: Some(error),
     });
     let sources = sources.iter().cloned();

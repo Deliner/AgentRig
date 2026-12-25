@@ -1,7 +1,7 @@
 // DECISION: D047
 // DECISION: D247
-use super::{hook, pre_tool, project, read_skill, respond, skill_block};
 use crate::agent_hooks::dispatch;
+use crate::agent_hooks::tests::{hook, pre_tool, project, read_skill, respond, skill_block};
 use crate::settings_model::project_model::Agent;
 use crate::tests::configure;
 use serde_json::{Value, json};

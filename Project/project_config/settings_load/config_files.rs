@@ -1,4 +1,5 @@
-use crate::settings_model::project_model::{Config, FILE, Paths, module};
+use crate::settings_model::diagnostics::named_skills::project_skill_files;
+use crate::settings_model::project_model::{Config, FILE, Paths, fixed_values, module};
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use serde::de::DeserializeOwned;
@@ -60,6 +61,15 @@ pub fn path_settings(root: &Path) -> Result<Paths> {
     let mut document: serde_json::Value = yaml(&root.join(FILE))?;
     Ok(serde_json::from_value(document["paths"].take())?)
 }
+// DECISION: D276
+// DECISION: D298
+pub fn closed_without_paths(root: &Path) -> Vec<PathBuf> {
+    let named = path_settings(root).map(|paths| paths.project_skills());
+    let closed = fixed_values().into_iter().chain(named);
+    closed
+        .map(|path| root.join(path).trim_prefix(root).to_path_buf())
+        .collect()
+}
 pub fn sources(root: &Path) -> Vec<PathBuf> {
     let mut sources: Vec<PathBuf> = std::iter::once(FILE.to_owned())
         .chain(MODULES.map(module))
@@ -78,6 +88,8 @@ pub fn sources(root: &Path) -> Vec<PathBuf> {
             .and_then(|path| path.strip_prefix(root).ok().map(Path::to_owned));
         sources.extend(referenced);
     }
+    let skills = path_settings(root).and_then(|paths| project_skill_files(root, &paths));
+    sources.extend(skills.into_iter().flatten());
     sources
 }
 pub struct ModuleFile {

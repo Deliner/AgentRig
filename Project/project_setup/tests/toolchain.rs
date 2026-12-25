@@ -1,5 +1,5 @@
 // DECISION: D174
-// DECISION: D175
+// DECISION: D299
 use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
 use crate::tests::{Run, repository, run, runtime, search_path, write};
 use std::{
@@ -111,6 +111,14 @@ fn capability_section(root: &Path) -> Option<String> {
     Some(section.to_owned())
 }
 
+// DECISION: D298
+fn rig_capabilities() -> String {
+    let skill = repository().join(".agentrig/project-skills/rust-1-100/SKILL.md");
+    let text = fs::read_to_string(skill).unwrap();
+    let (_, section) = text.split_once("\n# Rust ").unwrap();
+    section.to_owned()
+}
+
 #[test]
 fn rust_init_writes_the_rig_rust_capability_section_and_python_init_does_not() {
     let temp = tempfile::tempdir().unwrap();
@@ -124,9 +132,7 @@ fn rust_init_writes_the_rig_rust_capability_section_and_python_init_does_not() {
         let initialized = agentrig(root, &path, &args);
         assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     }
-    let rig = capability_section(&repository());
-    assert!(rig.is_some(), "the rig AGENTS.md has no Rust section");
-    assert_eq!(capability_section(&rust), rig);
+    assert_eq!(capability_section(&rust), Some(rig_capabilities()));
     assert_eq!(capability_section(&python), None);
 }
 

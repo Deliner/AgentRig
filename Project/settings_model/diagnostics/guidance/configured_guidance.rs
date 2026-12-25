@@ -1,11 +1,11 @@
-use crate::settings_model::diagnostics::named_skills::{Force, SkillCall, explanation};
-use crate::settings_model::project_model::{Agent, Caller};
-use serde_json::Value;
-use std::{
-    fmt,
-    path::{Path, PathBuf},
+use crate::settings_model::diagnostics::named_skills::{
+    Force, SkillCall, SkillDirectories, explanation,
 };
+use crate::settings_model::project_model::{Agent, Caller, PROJECT_SKILLS};
+use serde_json::Value;
+use std::{fmt, path::Path};
 
+const DEFAULT_SERVICE: &str = ".agentrig";
 const DEFAULT_SKILLS: &str = ".agentrig/skills";
 
 pub struct Guidance<'a> {
@@ -70,14 +70,19 @@ pub fn caller(root: &Path, agent: Option<Agent>) -> Caller {
     through(root, configured(root).as_ref(), agent)
 }
 // DECISION: D293
-pub fn skills_directory(root: &Path) -> PathBuf {
-    let configured = caller(root, None).skills;
-    let unconfigured = configured.as_os_str().is_empty();
-    root.join(if unconfigured {
-        Path::new(DEFAULT_SKILLS)
-    } else {
-        &configured
-    })
+// DECISION: D298
+pub fn skill_directories(root: &Path) -> SkillDirectories {
+    let config = configured(root);
+    let setting = |pointer: &str| {
+        let value = config.as_ref().and_then(|config| config.pointer(pointer));
+        let value = value.and_then(Value::as_str);
+        value.filter(|value| !value.is_empty())
+    };
+    let service = setting("/paths/service").unwrap_or(DEFAULT_SERVICE);
+    SkillDirectories {
+        rig: root.join(setting("/paths/skills").unwrap_or(DEFAULT_SKILLS)),
+        project: root.join(service).join(PROJECT_SKILLS),
+    }
 }
 pub(super) fn repair(root: &Path, config: &Value, agent: Option<Agent>) -> Option<String> {
     let skill = config.get("config_skill").and_then(Value::as_str)?;

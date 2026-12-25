@@ -56,7 +56,7 @@ fn guidance(config: &Config) -> Files {
     files
 }
 
-// DECISION: D175
+// DECISION: D299
 fn add_rust_capabilities(files: &mut Files) -> Result<()> {
     let capabilities = Version::rig()?.capabilities();
     let instructions = files.entry("AGENTS.md".into()).or_default();

@@ -1,5 +1,5 @@
 use crate::project_setup::bundle::{self, Files, Links};
-use crate::settings_model::project_model::Context;
+use crate::settings_model::project_model::{Context, skill_name};
 use crate::system_access::console;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
@@ -16,7 +16,12 @@ pub(super) fn supplied(context: &Context) -> Result<Files> {
             config.paths.skills
         ));
     } else {
-        files.extend(bundle::skill_files(config));
+        let skills = bundle::skill_files(config);
+        // DECISION: D298
+        for route in &context.project_skills {
+            route.ensure_unclaimed(skills.keys().map(|path| skill_name(path)))?;
+        }
+        files.extend(skills);
     }
     Ok(files)
 }

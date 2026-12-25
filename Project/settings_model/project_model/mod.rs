@@ -18,12 +18,12 @@ pub use calling_agent::{Agent, Caller};
 pub use capabilities::Capabilities;
 pub use checks::{AffectedTests, Check, CheckKind};
 pub use config::{
-    Announcement, Command, Config, FILE, Lifetime, Oracle, Paths, Program, Removed, Runner, Rust,
-    Tools, VERSION, View, Views, module,
+    Announcement, Command, Config, FILE, Lifetime, Oracle, PROJECT_SKILLS, Paths, Program, Removed,
+    Runner, Rust, Tools, VERSION, View, Views, module,
 };
 pub use context::Context;
 pub use flag::Flag;
-pub use hooks::{HookEvent, Hooks, ProjectHook, Route, RouteEvent};
+pub use hooks::{HookEvent, Hooks, ProjectHook, Route, RouteEvent, skill_name};
 // DECISION: D005
 pub use git_settings::Git;
 pub use key::Key;

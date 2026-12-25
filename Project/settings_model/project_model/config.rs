@@ -98,7 +98,12 @@ pub struct Paths {
     pub lint: String,
     pub runtime: String,
 }
+// DECISION: D298
+pub const PROJECT_SKILLS: &str = "project-skills";
 impl Paths {
+    pub fn project_skills(&self) -> String {
+        self.service_path(PROJECT_SKILLS)
+    }
     pub fn service_path(&self, path: &str) -> String {
         format!("{}/{path}", self.service)
     }
