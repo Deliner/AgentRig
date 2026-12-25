@@ -131,7 +131,7 @@ only when each part its guard joins by `&&` excludes a cause, such as
 `error.kind() != ErrorKind::NotFound`, and its body reads the error or fails; an
 `if let Err(error)` joined with conditions is judged the same way. A named result
 counts as kept when any later use keeps its error, unless its first use is an
-`if` on `.is_err()` that leaves the function with an ordinary answer; an earlier
+`if` on `.is_err()` that on some way leaves the function with an ordinary answer; an earlier
 exit through `if let`, `let else` or `match` on that name is not seen. A read
 written inside a macro call, such as `matches!`, called with explicit type
 arguments, assigned to a declared name, given as the value of an `if`,

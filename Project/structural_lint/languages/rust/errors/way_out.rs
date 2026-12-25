@@ -15,24 +15,102 @@ const BOUNDARIES: [NodeName; 6] = [
 
 enum Exit<'a> {
     Answer,
-    Turn(Option<&'a str>),
+    Break(Option<&'a str>),
+    Next(Option<&'a str>),
     Onward,
 }
 
 impl Exit<'_> {
     fn left(self) -> Option<Self> {
         match self {
-            Self::Answer | Self::Turn(_) => Some(self),
+            Self::Answer | Self::Break(_) | Self::Next(_) => Some(self),
             Self::Onward => None,
         }
     }
 
-    fn turns(&self, own: Option<&str>) -> bool {
+    fn answers(&self) -> bool {
         match self {
-            Self::Turn(Some(label)) => own == Some(*label),
-            Self::Turn(None) => true,
-            Self::Answer | Self::Onward => false,
+            Self::Answer => true,
+            Self::Break(_) | Self::Next(_) | Self::Onward => false,
         }
+    }
+
+    fn breaks(&self, own: Option<&str>) -> bool {
+        match self {
+            Self::Break(label) => label.is_none_or(|label| own == Some(label)),
+            Self::Answer | Self::Next(_) | Self::Onward => false,
+        }
+    }
+
+    fn repeats(&self, own: Option<&str>) -> bool {
+        match self {
+            Self::Next(label) => label.is_none_or(|label| own == Some(label)),
+            Self::Answer | Self::Break(_) | Self::Onward => false,
+        }
+    }
+
+    fn past_the_block(self, own: Option<&str>) -> Self {
+        match self {
+            Self::Break(Some(label)) if own == Some(label) => Self::Onward,
+            Self::Answer | Self::Break(_) | Self::Next(_) | Self::Onward => self,
+        }
+    }
+}
+
+struct Climb<'t> {
+    inner: Node<'t>,
+    outer: Node<'t>,
+    caught: Node<'t>,
+}
+
+impl<'t> Climb<'t> {
+    fn from(caught: Node<'t>) -> impl Iterator<Item = Self> {
+        std::iter::successors(Some(caught), |inner| inner.parent())
+            .map_while(|inner| Some((inner, inner.parent()?)))
+            .take_while(|(_, outer)| !BOUNDARIES.contains(&outer.node_name()))
+            .map(move |(inner, outer)| Self {
+                inner,
+                outer,
+                caught,
+            })
+    }
+
+    fn onward<'a>(&self, source: Code<'a>) -> Vec<Exit<'a>> {
+        let from = |name| self.outer.field(name) == Some(self.inner);
+        match self.outer.node_name() {
+            node!(rust "block") => sequence(self.later(self.outer), source),
+            node!(rust "return_expression") => vec![Exit::Answer],
+            node!(rust "if_expression") if from(field!(rust "condition")) => {
+                exits(self.outer, source)
+            }
+            node!(rust "match_expression") if from(field!(rust "value")) => {
+                exits(self.outer, source)
+            }
+            node!(rust "let_declaration") if from(field!(rust "value")) => {
+                let refused = self.outer.field(field!(rust "alternative"));
+                let ways = refused.map(|refused| exits(refused, source));
+                let kept = [Exit::Onward];
+                ways.into_iter().flatten().chain(kept).collect()
+            }
+            node!(rust "match_arm") if from(field!(rust "pattern")) => self.past_the_guard(source),
+            _ => vec![Exit::Onward],
+        }
+    }
+
+    fn past_the_guard<'a>(&self, source: Code<'a>) -> Vec<Exit<'a>> {
+        let arms = self.outer.parent().map(|arms| self.later(arms));
+        let own = (self.inner != self.caught).then_some(self.outer);
+        own.into_iter()
+            .chain(arms.into_iter().flatten())
+            .flat_map(|arm| passed(arm.field(field!(rust "value")).as_ref(), source))
+            .collect()
+    }
+
+    fn later(&self, scope: Node<'t>) -> Vec<Node<'t>> {
+        values(scope)
+            .into_iter()
+            .filter(|item| item.start_byte() >= self.inner.end_byte())
+            .collect()
     }
 }
 
@@ -40,28 +118,29 @@ pub(super) fn answers(branch: Option<Node<'_>>, source: Code<'_>) -> bool {
     !passed(branch.as_ref(), source).is_empty()
 }
 
-pub(super) fn always_fails(way: Option<Node<'_>>, choice: Node<'_>, source: Code<'_>) -> bool {
-    let items = way.into_iter().chain(after(choice));
-    sequence(items.collect(), source).is_empty()
+pub(super) fn leaves_with_an_answer(branch: Node<'_>, source: Code<'_>) -> bool {
+    exits(branch, source).iter().any(Exit::answers)
 }
 
-fn after(choice: Node<'_>) -> Vec<Node<'_>> {
-    let mut found = Vec::new();
-    let mut inner = choice;
-    while let Some(outer) = inner
-        .parent()
-        .filter(|outer| !BOUNDARIES.contains(&outer.node_name()))
-    {
-        let scope = outer.node_name() == node!(rust "block");
-        if scope {
-            let later = values(outer)
-                .into_iter()
-                .filter(|item| item.start_byte() >= inner.end_byte());
-            found.extend(later);
-        }
-        inner = outer;
+pub(super) fn always_fails(way: Option<Node<'_>>, choice: Node<'_>, source: Code<'_>) -> bool {
+    let mut ways = passed(way.as_ref(), source);
+    for climb in Climb::from(choice) {
+        let every = ways.len();
+        let left: Vec<_> = ways.into_iter().filter_map(Exit::left).collect();
+        let goes_on = left.len() < every;
+        let next = goes_on.then(|| climb.onward(source));
+        ways = left.into_iter().chain(next.into_iter().flatten()).collect();
+        ways = past_the_block(ways, climb.outer, source);
     }
-    found
+    ways.is_empty()
+}
+
+fn past_the_block<'a>(ways: Vec<Exit<'a>>, scope: Node<'_>, source: Code<'a>) -> Vec<Exit<'a>> {
+    let named = scope.node_name() == node!(rust "block");
+    let own = named.then(|| label(scope, source)).flatten();
+    ways.into_iter()
+        .map(|exit| exit.past_the_block(own))
+        .collect()
 }
 
 fn sequence<'a>(items: Vec<Node<'_>>, source: Code<'a>) -> Vec<Exit<'a>> {
@@ -70,7 +149,7 @@ fn sequence<'a>(items: Vec<Node<'_>>, source: Code<'a>) -> Vec<Exit<'a>> {
         let ways = exits(item, source);
         let every = ways.len();
         let left: Vec<_> = ways.into_iter().filter_map(Exit::left).collect();
-        let ended = left.len() == every;
+        let ended = left.len() == every && carried(item, source);
         found.extend(left);
         if ended {
             return found;
@@ -83,11 +162,12 @@ fn sequence<'a>(items: Vec<Node<'_>>, source: Code<'a>) -> Vec<Exit<'a>> {
 fn exits<'a>(node: Node<'_>, source: Code<'a>) -> Vec<Exit<'a>> {
     let inner = values(node);
     match node.node_name() {
-        node!(rust "block") => sequence(inner, source),
+        node!(rust "block") => past_the_block(sequence(inner, source), node, source),
         node!(rust "return_expression") => leaving(inner.last(), Exit::Answer, source),
-        node!(rust "break_expression") | node!(rust "continue_expression") => {
-            leaving(inner.last(), Exit::Turn(label(node, source)), source)
+        node!(rust "break_expression") => {
+            leaving(inner.last(), Exit::Break(label(node, source)), source)
         }
+        node!(rust "continue_expression") => vec![Exit::Next(label(node, source))],
         node!(rust "if_expression") | node!(rust "match_expression") => choices(node)
             .into_iter()
             .flat_map(|way| passed(way.as_ref(), source))
@@ -99,22 +179,8 @@ fn exits<'a>(node: Node<'_>, source: Code<'a>) -> Vec<Exit<'a>> {
         node!(rust "closure_expression") | node!(rust "function_item") => vec![Exit::Onward],
         _ if surely_fails(node, source) => Vec::new(),
         _ if leaves(node, source) => vec![Exit::Answer],
-        _ => composed(inner, source),
+        _ => sequence(inner, source),
     }
-}
-
-fn composed<'a>(parts: Vec<Node<'_>>, source: Code<'a>) -> Vec<Exit<'a>> {
-    let mut found = Vec::new();
-    for part in parts {
-        let ways = exits(part, source);
-        let failed = ways.is_empty() && carried(part, source);
-        if failed {
-            return Vec::new();
-        }
-        found.extend(ways.into_iter().filter_map(Exit::left));
-    }
-    found.push(Exit::Onward);
-    found
 }
 
 fn carried(part: Node<'_>, source: Code<'_>) -> bool {
@@ -136,10 +202,10 @@ fn looped<'a>(turning: Node<'_>, source: Code<'a>) -> Vec<Exit<'a>> {
     let own = label(turning, source);
     let ways = passed(turning.field(field!(rust "body")).as_ref(), source);
     let endless = turning.node_name() == node!(rust "loop_expression");
-    let ended = endless && !ways.iter().any(|exit| exit.turns(own));
+    let ended = endless && !ways.iter().any(|exit| exit.breaks(own));
     let left = ways
         .into_iter()
-        .filter(|exit| !exit.turns(own))
+        .filter(|exit| !exit.breaks(own) && !exit.repeats(own))
         .filter_map(Exit::left);
     left.chain((!ended).then_some(Exit::Onward)).collect()
 }

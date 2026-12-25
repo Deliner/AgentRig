@@ -92,7 +92,7 @@ when every way from it, through the code after it too, ends in an `Err(…)`, al
 `Some(…)`, a macro such as `bail!` or `panic!`, `ExitCode::FAILURE` or a program exit other than `exit(0)`;
 a failure first bound to a name is not recognized, and a loop is not followed past its end. A named result counts as
 kept when any later use keeps its error, unless its first use is an `if` on
-`.is_err()` that leaves the function with an ordinary answer. A `.map_err(…)`
+`.is_err()` that on some way leaves the function with an ordinary answer. A `.map_err(…)`
 closure that logs the error or stores it by an assignment or by `push`, `push_back`,
 `extend`, `insert`, `send` or `replace` keeps it; `drop` as the handler of a
 fallback loses it, and any other named function counts as reading it. `create_dir`, `create_dir_all`, a file change written

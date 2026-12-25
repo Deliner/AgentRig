@@ -4,8 +4,8 @@ use super::ignored_error::{
 };
 use super::other_action::succeeds_without_acting;
 use super::outcome::{Carrier, Outcome, Subject};
-use super::way_out::{always_fails, answers};
-use crate::structural_lint::languages::file_calls::{leaves, returned_scope};
+use super::way_out::{always_fails, answers, leaves_with_an_answer};
+use crate::structural_lint::languages::file_calls::returned_scope;
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -184,7 +184,7 @@ fn binding_loses(binding: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool 
     }
     let wildcard = pattern.node_name() == node!(rust "_");
     let alternative = binding.field(field!(rust "alternative"));
-    let refused = succeeds(pattern, outcome, source) && answers(alternative, source);
+    let refused = succeeds(pattern, outcome, source) && !always_fails(alternative, binding, source);
     wildcard || refused || rest_loses_error(binding, outcome, source)
 }
 
@@ -214,14 +214,7 @@ fn given_up_first(
         let kept = uses
             .iter()
             .any(|node| refusal.byte_range().contains(&node.start_byte()));
-        let last = values(refusal).pop();
-        let left = last
-            .and_then(|last| match last.node_name() {
-                node!(rust "expression_statement") => last.named_child(0),
-                _ => Some(last),
-            })
-            .is_some_and(|exit| leaves(exit, source));
-        left && !kept && answers(Some(refusal), source)
+        !kept && leaves_with_an_answer(refusal, source)
     })
 }
 
@@ -235,12 +228,16 @@ fn condition_loses(condition: Node<'_>, outcome: Outcome, source: Code<'_>) -> b
     if matched {
         return otherwise();
     }
-    Arm::of_condition(condition, branch, outcome).is_some_and(|arm| {
+    let taken = branch.and_then(|branch| match branch.node_name() {
+        node!(rust "match_pattern") => branch.parent(),
+        _ => Some(branch),
+    });
+    Arm::of_condition(condition, taken, outcome).is_some_and(|arm| {
         let guarded = arm.guarded();
         if guarded {
             arm.catches_error(source) && !arm.takes_the_rest(source) && otherwise()
         } else {
-            arm.loses_error(source) && !branch.is_some_and(|branch| arm.fails_later(branch, source))
+            arm.loses_error(source) && !taken.is_some_and(|taken| arm.fails_later(taken, source))
         }
     })
 }

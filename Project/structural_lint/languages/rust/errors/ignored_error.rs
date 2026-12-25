@@ -75,6 +75,7 @@ impl<'a> Arm<'a> {
                 branch
                     .field(field!(rust "consequence"))
                     .or_else(|| branch.field(field!(rust "body")))
+                    .or_else(|| branch.field(field!(rust "value")))
             }),
             outcome,
         })
