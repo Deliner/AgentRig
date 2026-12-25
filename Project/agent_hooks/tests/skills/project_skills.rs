@@ -203,15 +203,32 @@ fn only_skills_lie_among_the_project_skills() {
         assert!(refused(&root).contains(form), "{target}");
         fs::remove_file(directory.join("money")).unwrap();
     }
-    for stray in ["money.md", "money/README.md", "group/money/SKILL.md"] {
+    for stray in [
+        "money.md",
+        "money/README.md",
+        "money/references/rates.md",
+        "group/money/SKILL.md",
+    ] {
         write(&directory, stray, &text);
         assert!(refused(&root).contains(form), "{stray}");
         fs::remove_dir_all(&directory).unwrap();
     }
-    for hidden in [".DS_Store", "money/.DS_Store"] {
-        write(&directory, hidden, "");
+}
+
+#[test]
+fn what_git_leaves_of_a_removed_project_skill_keeps_the_configuration_valid() {
+    let (_temp, root) = project();
+    let directory = root.join(".agentrig/project-skills");
+    fs::create_dir_all(directory.join("money/references/drafts")).unwrap();
+    for left in [
+        ".DS_Store",
+        "money/.DS_Store",
+        "money/references/.DS_Store",
+        "money/scripts/__pycache__/rates.pyc",
+    ] {
+        write(&directory, left, "");
         let checked = invoke(&root, &["config-check"]);
-        assert_eq!(checked.code, Some(0), "{hidden}: {}", checked.output());
+        assert_eq!(checked.code, Some(0), "{left}: {}", checked.output());
     }
 }
 

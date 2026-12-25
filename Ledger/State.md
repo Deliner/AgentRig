@@ -2,23 +2,23 @@
 
 ## Focus
 
-RIG-207, VAC 8: repair what the sixth review of the project skills found.
+RIG-207, VAC 9: repair what the seventh review of the project skills found.
 
 ## Workspace
 
 Branch: feature/RIG-207-project-skills
-Revision: 6b212720d85bfdf638da74b3d5bbd9132c66c838 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
+Revision: 5b4e43895e7e7bdc53ad16b6b518b3d30b7f16f4 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
 
 ## Progress
 
-- With `paths.service: ./svc` a broken project skill is repaired by the agent in master and named as closed in slave;
-  before, its path kept the leading `./` and matched neither the edited file nor the closed directory.
+- A directory without SKILL.md among the project skills is an error only when it holds Markdown at some depth; a cache,
+  a hidden file or an empty directory that Git leaves of a removed skill no longer stops `git switch`.
 
 ## Verification
 
-- The new test fails on the sources of 6b21272 and passes now; 44 affected tests and `just lint` pass.
-- The script of the sixth review shows the refusal on 6b21272 and none of it on the repaired program.
-- Not done: the seventh review.
+- The new test fails on the source of 5b4e438 and passes now; 49 tests of skills and `just lint` pass.
+- The script of the seventh review shows the broken switch on 5b4e438.
+- Not done: the eighth review.
 
 ## Blockers
 
@@ -26,4 +26,4 @@ Revision: 6b212720d85bfdf638da74b3d5bbd9132c66c838 (base dd061e71be579493ea5f9fa
 
 ## Next action
 
-Commit, run review 7 with a new agent, then write the results and deliver RIG-207; then RIG-234.
+Commit, run review 8 with a new agent, then write the results and deliver RIG-207; then RIG-234.

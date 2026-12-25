@@ -35,14 +35,33 @@ pub(super) fn project_skill_names(directory: &Path) -> Result<Vec<String>> {
     for name in visible_names(directory)? {
         let path = directory.join(&name);
         let own = fs::symlink_metadata(&path)?.is_dir();
-        let emptied = own && visible_names(&path)?.is_empty();
-        if emptied {
+        let leftover = own && !holds_text(&path)?;
+        if leftover {
             continue;
         }
         names.push(name);
     }
     names.sort();
     Ok(names)
+}
+fn holds_text(directory: &Path) -> Result<bool> {
+    let described = fs::present(fs::symlink_metadata(directory.join(SKILL_FILE)))?.is_some();
+    if described {
+        return Ok(true);
+    }
+    for name in visible_names(directory)? {
+        let path = directory.join(name);
+        let nested = fs::symlink_metadata(&path)?.is_dir();
+        let text = if nested {
+            holds_text(&path)?
+        } else {
+            path.extension().is_some_and(|extension| extension == "md")
+        };
+        if text {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 fn visible_names(directory: &Path) -> Result<Vec<String>> {
     let mut names = Vec::new();
