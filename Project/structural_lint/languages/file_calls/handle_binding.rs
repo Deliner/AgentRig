@@ -3,7 +3,7 @@ use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) struct Binding<'a> {
-    pattern: Node<'a>,
+    pub(super) pattern: Node<'a>,
     pub(super) value: Option<Node<'a>>,
 }
 
@@ -43,10 +43,14 @@ pub(super) fn binding<'a>(name: Node<'a>, source: Code<'_>) -> Option<Binding<'a
         let bound = bindings(outer, name.start_byte())
             .into_iter()
             .filter(|binding| binding.pattern.end_byte() <= name.start_byte())
-            .rfind(|binding| binds(binding.pattern, text(name, source), source));
+            .rfind(|binding| mentions(binding.pattern, text(name, source), source));
         let found = bound.is_some();
         if found {
-            return bound;
+            return bound.map(|binding| {
+                let whole = binds(binding.pattern, text(name, source), source);
+                let value = binding.value.filter(|_| whole);
+                Binding { value, ..binding }
+            });
         }
         let whole = outer.node_name() == node!(rust "function_item");
         if whole {
@@ -85,6 +89,15 @@ fn bindings(scope: Node<'_>, place: usize) -> Vec<Binding<'_>> {
         _ => Vec::new(),
     };
     holders.into_iter().filter_map(Binding::of).collect()
+}
+
+fn mentions(pattern: Node<'_>, name: &str, source: Code<'_>) -> bool {
+    descendants(pattern).into_iter().any(|part| {
+        matches!(
+            part.node_name(),
+            node!(rust "identifier") | node!(rust "shorthand_field_identifier")
+        ) && text(part, source) == name
+    })
 }
 
 fn binds(pattern: Node<'_>, name: &str, source: Code<'_>) -> bool {

@@ -111,12 +111,13 @@ binding of them and the body reads no `.code()`. It also flags `fs::read`,
 `fs::read_to_string`, `fs::open`, `File::open`, an `OpenOptions` chain that
 opens for reading, and `read_to_string` and `read_to_end` on a file handle of
 the same function when the error becomes an ordinary answer: through `.ok()`, a
-fallback, `.is_ok()` or `.is_err()` unless it is the whole condition of an `if`
-whose failed side ends in an error, or an `if let`, `let else` or `match`, also
+fallback, also one that reads another file, `.is_ok()` or `.is_err()` unless it
+is the whole condition of an `if`, negated or not, whose failed side ends in an error, or an `if let`, `let else` or `match`, also
 by reference, that neither reads the error nor fails; an error only logged, on a
 condition or always, before the answer `None` or `Ok(None)` is lost as well. An
 earlier arm passes the other errors on only when each part its guard joins by
-`&&` excludes a cause, such as `error.kind() != ErrorKind::NotFound`. A read
+`&&` excludes a cause, such as `error.kind() != ErrorKind::NotFound`, and so does
+a condition joined to an `if let Err(error)`. A read
 written inside a macro call, such as `matches!`, called with explicit type
 arguments, assigned to a declared name or given as the value of an `if` or
 `match` is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back

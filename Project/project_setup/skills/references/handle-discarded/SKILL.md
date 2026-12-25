@@ -84,8 +84,9 @@ ends in `spawn`, outside test code. It also flags `fs::write`, `copy`, `rename`,
 and `write`, `write_all`, `flush`, `sync_all` and `sync_data` on a file handle of
 the same function, by path or imported name, when their `Result` is a bare statement,
 bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
-`.is_err()` or a fallback, or met by an `if let` or `match` that neither reads
-the error nor fails; `create_dir`, `create_dir_all`, a file change written
+`.is_err()` or a fallback, unless that is another action whose own error is
+passed on, or met by an `if let` or `match` that neither reads the error nor fails, or by `if let Err(error)` with a further condition that lets
+other errors pass unseen; `create_dir`, `create_dir_all`, a file change written
 inside a macro call, such as `matches!`, and a write through `write!` or
 `writeln!` are not seen, nor is a file change whose `Result` is the value of an
 `if` or `match`. A named `let`-binding such as `let handle =` or `let

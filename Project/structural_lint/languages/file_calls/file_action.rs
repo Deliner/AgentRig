@@ -70,7 +70,13 @@ fn origin<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Origin<'a>> {
     }
     descendants(handle)
         .into_iter()
-        .find(|node| path_action(*node, source).is_some_and(FileAction::gives_handle))
+        .filter(|node| path_action(*node, source).is_some_and(FileAction::gives_handle))
+        .find(|opening| {
+            std::iter::successors(Some(*opening), |part| part.parent())
+                .take_while(|part| *part != handle)
+                .filter(|part| part.node_name() == node!(rust "arguments"))
+                .all(|part| part.parent().is_some_and(|call| wraps(call, source)))
+        })
         .map(Origin::Opened)
         .or_else(|| origin(wrapped(handle, source)?, source))
 }
@@ -79,13 +85,17 @@ fn wrapped<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
     match handle.node_name() {
         node!(rust "reference_expression") => values(handle).into_iter().next_back(),
         node!(rust "call_expression") => {
-            let kind = called(handle)?.field(field!(rust "path"))?;
-            let wraps = WRAPPERS.contains(&last_segment(kind, source));
-            let arguments = wraps.then(|| handle.field(field!(rust "arguments")));
-            values(arguments.flatten()?).into_iter().next_back()
+            let held = wraps(handle, source).then(|| handle.field(field!(rust "arguments")));
+            values(held.flatten()?).into_iter().next_back()
         }
         _ => None,
     }
+}
+
+fn wraps(call: Node<'_>, source: Code<'_>) -> bool {
+    called(call)
+        .and_then(|function| function.field(field!(rust "path")))
+        .is_some_and(|kind| WRAPPERS.contains(&last_segment(kind, source)))
 }
 
 fn path_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {

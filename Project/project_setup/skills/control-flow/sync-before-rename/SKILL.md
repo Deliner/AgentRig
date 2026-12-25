@@ -45,8 +45,9 @@ labelled block holding the rename, does not count. A `.sync_all()` or `.sync_dat
 write and the rename clears that write, unless its handle belongs to another path
 or it stands in another branch than the write; every write needs one.
 A sync under a condition of its own, such as `if durable`, clears it too.
-Paths are compared as text without `&`, `.as_path()` and `.clone()`, so a path
-held by another variable, a write inside another function and a file that
+Paths are compared as text without `&`, `.as_path()` and `.clone()`, and their
+names must be the same variables, so a path held by another variable or bound
+anew under the same name, a write inside another function and a file that
 function only received are not seen. Test code is not measured. An exception
 naming this rule, `unsynced-rename` by default, on the line directly above the
 rename lifts the finding; a bare `DECISION:` or `INVARIANT:` reference lifts

@@ -2,27 +2,26 @@
 
 ## Focus
 
-RIG-239, VAC 7: repair the findings of the fifth review of the three rules.
+RIG-239, VAC 8: repair the three findings of the sixth review of the three rules.
 
 ## Workspace
 
-- Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00b727321bb4c2c662b1d751bdb7b44d9f.
-- Revision before this commit: a2d8169969985a087a397d3d737dcc429070bbd3. The pin is 7841d61d.
+- Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00
+- Revision: cdc7359801f1efe88a365deea116476b253f1b30 before this VAC
 
 ## Progress
 
-- Nine findings are repaired. The gate refuses a file whose groups select none of the tests its source runs.
-- One search of `handle_binding.rs` tells whose name a handle is, for opened files, parameters and buffered writers.
-- A guard of `match` binds no name; `error!` and a field `error` do not read the error; `else if let` meets its `Err`.
-- Writes of a nested function are its own; a block leaves when every branch of its last `if` or `match` leaves;
-  `break` leaves a labelled block.
-- Requiring every test of the source was tried and dropped: it overrides the map a project declares on purpose.
+- A guard on an `Ok` arm no longer hides a lost error; a chain `if let Err(error) = … && …` is judged like a guard.
+- `unsynced-rename` takes two paths for one only when their names are the same variables.
+- Repaired beside them: a negated `is_ok`, a fallback action whose own error is passed on (file changes only), and a
+  file handed to another program, which is no handle of the function.
+- A read replaced by a read of another file stays a finding: any error is answered like an absent file.
 
 ## Verification
 
-- Tests of the three rules and of the gate, `just lint` and candidate-lint pass; the samples of the fifth review give
-  the expected verdicts; the settings of a copy of the rig stay valid.
-- Not run yet: the gate of this commit.
+- 62 tests of the rules and the gate passed; `just lint` and candidate-lint clean; the samples of reviews 3 to 6
+  give the expected lines.
+- `config-check` of the new build passes on a copy of the rig.
 
 ## Blockers
 
@@ -30,4 +29,4 @@ None.
 
 ## Next action
 
-A sixth review and a sixth comparison by new agents, then results, archive, pin and `just feature-merge`.
+Seventh review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.

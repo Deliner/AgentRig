@@ -1,5 +1,5 @@
 use crate::structural_lint::languages::file_calls::{
-    FileAction, Route, enclosing_function, file_action, handle_origin, viewed_path,
+    FileAction, NamedPath, Route, enclosing_function, file_action, handle_origin,
 };
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
@@ -7,10 +7,10 @@ use crate::structural_lint::source_reading::{Code, descendants, in_test_context,
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-struct Rename<'tree, 'text> {
+struct Rename<'tree> {
     call: Node<'tree>,
     function: Node<'tree>,
-    path: &'text str,
+    path: NamedPath<'tree>,
 }
 
 pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
@@ -22,13 +22,13 @@ pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
         output.push(Measurement {
             kind: Kind::ControlFlow(ControlFlow::UnsyncedRename),
             line: call.start_position().row + 1,
-            symbol: rename.path.into(),
+            symbol: rename.path.text(source).into(),
             actual: 1,
         });
     }
 }
 
-fn renaming<'tree, 'text>(call: Node<'tree>, source: Code<'text>) -> Option<Rename<'tree, 'text>> {
+fn renaming<'tree>(call: Node<'tree>, source: Code<'_>) -> Option<Rename<'tree>> {
     let renames = file_action(call, source) == Some(FileAction::Rename);
     let function = renames.then(|| enclosing_function(call)).flatten()?;
     Some(Rename {
@@ -38,7 +38,7 @@ fn renaming<'tree, 'text>(call: Node<'tree>, source: Code<'text>) -> Option<Rena
     })
 }
 
-fn unsynced(rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
+fn unsynced(rename: &Rename<'_>, source: Code<'_>) -> bool {
     let earlier: Vec<_> = descendants(rename.function)
         .into_iter()
         .filter(|node| node.start_byte() < rename.call.start_byte())
@@ -59,7 +59,9 @@ fn unsynced(rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
         .collect();
     earlier
         .into_iter()
-        .filter(|node| written(*node, source) == Some(rename.path))
+        .filter(|node| {
+            written(*node, source).is_some_and(|path| path.same_as(&rename.path, source))
+        })
         .filter(leading)
         .any(|write| {
             !saved.iter().any(|sync| {
@@ -72,7 +74,7 @@ fn unsynced(rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
         })
 }
 
-fn written<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {
+fn written<'a>(call: Node<'a>, source: Code<'_>) -> Option<NamedPath<'a>> {
     match file_action(call, source)? {
         FileAction::Write | FileAction::Create => argument(call, 0, source),
         FileAction::Copy => argument(call, 1, source),
@@ -85,7 +87,7 @@ fn written<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     }
 }
 
-fn syncs(call: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
+fn syncs<'a>(call: Node<'a>, rename: &Rename<'a>, source: Code<'_>) -> bool {
     let called = call.node_name() == node!(rust "call_expression");
     let named = call
         .field(field!(rust "function"))
@@ -94,13 +96,14 @@ fn syncs(call: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
     let same = || {
         handle_origin(call, source)
             .and_then(|opened| argument(opened, 0, source))
-            .is_none_or(|path| path == rename.path)
+            .is_none_or(|path| path.same_as(&rename.path, source))
     };
     called && named && same()
 }
 
-fn argument<'a>(call: Node<'_>, place: usize, source: Code<'a>) -> Option<&'a str> {
+fn argument<'a>(call: Node<'a>, place: usize, source: Code<'_>) -> Option<NamedPath<'a>> {
     let arguments = values(call.field(field!(rust "arguments"))?);
-    let path = viewed_path(*arguments.get(place)?, source);
-    Some(text(path, source))
+    arguments
+        .get(place)
+        .map(|path| NamedPath::of(*path, source))
 }

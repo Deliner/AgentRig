@@ -1,10 +1,10 @@
 use super::bound_name::BoundName;
 use super::ignored_error::{
-    Notice, Subject, answers, arm_loses_error, arm_takes_the_rest, branch_loses_error,
-    closure_loses_error, closure_notices, success, unread,
+    Arm, Notice, Subject, answers, arm_loses_error, arm_takes_the_rest, branch_loses_error,
+    closure_loses_error, closure_notices, success,
 };
-use crate::structural_lint::languages::file_calls::{fails, leaves};
-use crate::structural_lint::source_reading::{Code, descendants, text, values};
+use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes};
+use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
@@ -124,10 +124,20 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         }
         "ok" => error_lost(call, outcome.carried_by(Carrier::Option), source),
         "err" => error_lost(call, outcome.carried_by(Carrier::Error), source),
-        "or" => answers(handler, source),
+        "or" | "or_else" => handler.is_some_and(|handler| {
+            let replaced = match handler.node_name() {
+                node!(rust "closure_expression") => closure_loses_error(handler, subject, source),
+                _ => name == "or" && answers(Some(handler), source),
+            };
+            let settled = match subject {
+                Subject::Read => true,
+                Subject::Change => succeeds(handler, source) || error_lost(call, outcome, source),
+            };
+            replaced && settled
+        }),
         "is_ok" | "is_err" => check_loses(call, subject, source),
         "is_ok_and" | "unwrap_or" | "unwrap_or_default" | "map_or" => true,
-        "unwrap_or_else" | "map_or_else" | "or_else" | "is_err_and" => {
+        "unwrap_or_else" | "map_or_else" | "is_err_and" => {
             handler.is_some_and(|handler| closure_loses_error(handler, subject, source))
         }
         _ => false,
@@ -144,6 +154,13 @@ fn option_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         ),
         _ => true,
     }
+}
+
+fn succeeds(answer: Node<'_>, source: Code<'_>) -> bool {
+    own_nodes(answer)
+        .into_iter()
+        .filter_map(|part| part.field(field!(rust "function")))
+        .any(|function| last_segment(function, source) == "Ok")
 }
 
 fn handler(call: Node<'_>) -> Option<Node<'_>> {
@@ -185,15 +202,24 @@ fn condition_loses(condition: Node<'_>, subject: Subject, source: Code<'_>) -> b
         return branch.is_none_or(|branch| otherwise_loses(branch, source));
     }
     let body = branch.and_then(|branch| branch.field(field!(rust "consequence")));
-    let examined = condition
+    let later: Vec<_> = condition
         .parent()
         .filter(|chain| chain.node_name() == node!(rust "let_chain"))
         .map(values)
         .unwrap_or_default()
         .into_iter()
         .filter(|part| part.start_byte() >= condition.end_byte())
-        .any(|part| !unread(pattern, &descendants(part), source));
-    !examined && branch_loses_error(pattern, body, subject, source)
+        .collect();
+    let alone = later.is_empty();
+    if alone {
+        return branch_loses_error(pattern, body, subject, source);
+    }
+    let excluding = Arm::of_condition(condition, body).is_some_and(|arm| {
+        later
+            .iter()
+            .all(|part| arm.excludes(*part, subject, source))
+    });
+    !excluding && branch.is_none_or(|branch| otherwise_loses(branch, source))
 }
 
 fn match_loses(choice: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
@@ -214,13 +240,19 @@ fn check_loses(check: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
         Subject::Read => {}
         Subject::Change => return true,
     }
-    let failed = check
+    let named = check
         .field(field!(rust "function"))
         .and_then(|access| access.field(field!(rust "field")))
         .is_some_and(|name| ["is_err", "is_none"].contains(&text(name, source)));
-    let branch = check.parent().filter(|parent| {
+    let negation = check.parent().filter(|parent| {
+        parent.node_name() == node!(rust "unary_expression")
+            && text(*parent, source).starts_with('!')
+    });
+    let failed = named != negation.is_some();
+    let condition = negation.unwrap_or(check);
+    let branch = condition.parent().filter(|parent| {
         parent.node_name() == node!(rust "if_expression")
-            && parent.field(field!(rust "condition")) == Some(check)
+            && parent.field(field!(rust "condition")) == Some(condition)
     });
     branch.is_none_or(|branch| {
         if failed {

@@ -38,7 +38,7 @@ impl Subject {
     }
 }
 
-struct Arm<'a> {
+pub(super) struct Arm<'a> {
     pattern: Node<'a>,
     guard: Option<Node<'a>>,
     answer: Option<Node<'a>>,
@@ -54,12 +54,20 @@ impl<'a> Arm<'a> {
         })
     }
 
+    pub(super) fn of_condition(condition: Node<'a>, answer: Option<Node<'a>>) -> Option<Self> {
+        Some(Self {
+            pattern: condition.field(field!(rust "pattern"))?,
+            guard: None,
+            answer,
+        })
+    }
+
     fn reads(&self, part: Option<Node<'a>>, subject: Subject, source: Code<'_>) -> bool {
         let notice = subject.notice_before(self.answer, source);
         !unread(self.pattern, &scopes(&[part], notice, source), source)
     }
 
-    fn excludes(&self, part: Node<'a>, subject: Subject, source: Code<'_>) -> bool {
+    pub(super) fn excludes(&self, part: Node<'a>, subject: Subject, source: Code<'_>) -> bool {
         let inner = values(part);
         let mut parts = inner.iter();
         match part.node_name() {
@@ -95,10 +103,11 @@ pub(super) fn arm_loses_error(arm: Node<'_>, subject: Subject, source: Code<'_>)
 
 pub(super) fn arm_takes_the_rest(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     Arm::of(arm).is_some_and(|arm| {
-        let excluding = arm.guard.map_or_else(
-            || catches_error(arm.pattern, source),
-            |guard| arm.excludes(guard, subject, source),
-        );
+        let caught = catches_error(arm.pattern, source);
+        let excluding = caught
+            && arm
+                .guard
+                .is_none_or(|guard| arm.excludes(guard, subject, source));
         let handled = arm.reads(arm.answer, subject, source) || !answers(arm.answer, source);
         excluding && handled
     })
