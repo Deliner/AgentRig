@@ -113,7 +113,8 @@ opens for reading, and `read_to_string` and `read_to_end` on a file handle of
 the same function when the error becomes an ordinary answer: through `.ok()`, a
 fallback, also one that reads another file, `.is_ok()` or `.is_err()` unless it
 is the whole condition of an `if`, negated or not, whose failed side ends in an
-error, or an `if let`, `let else` or `match`, also by reference or on `.err()`,
+error, an iterator over the result, such as `.into_iter()`, `for` or `flat_map`
+with a closure, or an `if let`, `while let`, `let else` or `match`, also by reference or on `.err()`,
 that neither reads the error nor fails; an error only logged, on a condition or
 always, before the answer `None` or `Ok(None)` is lost as well. A fallback that
 is itself an `Err(…)` keeps the error. A guarded arm passes the other errors on
@@ -125,7 +126,7 @@ counts as kept when any later use keeps its error, unless its first use is an
 exit through `if let`, `let else` or `match` on that name is not seen. A read
 written inside a macro call, such as `matches!`, called with explicit type
 arguments, assigned to a declared name, given as the value of an `if` or
-`match` or matched as a part of a tuple is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back
+`match`, matched as a part of a tuple or flattened after `.map(…)` is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back
 into an error is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
 test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and

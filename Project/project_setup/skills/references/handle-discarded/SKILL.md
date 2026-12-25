@@ -84,8 +84,8 @@ ends in `spawn`, outside test code. It also flags `fs::write`, `copy`, `rename`,
 and `write`, `write_all`, `flush`, `sync_all` and `sync_data` on a file handle of
 the same function, by path or imported name, when their `Result` is a bare statement,
 bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
-`.is_err()` or a fallback, unless that is another action whose own error is
-passed on or itself an `Err(…)`, or met by an `if let` or `match`, also on
+`.is_err()`, an iterator over it or a fallback, unless that is another action whose own error is
+passed on or itself an `Err(…)`, or met by an `if let`, `while let`, `let else` or `match`, also on
 `.err()`, that neither reads the error nor fails, or by `if let Err(error)` with
 a further condition that lets other errors pass unseen. A named result counts as
 kept when any later use keeps its error, unless its first use is an `if` on

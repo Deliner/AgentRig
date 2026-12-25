@@ -67,7 +67,11 @@ impl<'a> Arm<'a> {
         Some(Self {
             pattern: condition.field(field!(rust "pattern"))?,
             guards,
-            answer: branch.and_then(|branch| branch.field(field!(rust "consequence"))),
+            answer: branch.and_then(|branch| {
+                branch
+                    .field(field!(rust "consequence"))
+                    .or_else(|| branch.field(field!(rust "body")))
+            }),
             outcome,
         })
     }

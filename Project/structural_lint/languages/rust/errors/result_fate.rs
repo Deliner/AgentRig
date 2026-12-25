@@ -23,6 +23,10 @@ pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) ->
         node!(rust "let_declaration") => binding_loses(parent, outcome, source),
         node!(rust "let_condition") => condition_loses(parent, outcome, source),
         node!(rust "match_expression") => match_loses(parent, outcome, source),
+        node!(rust "for_expression") => outcome.lost_when_iterated(),
+        node!(rust "closure_expression") if flattened(parent, source) => {
+            outcome.lost_when_iterated()
+        }
         node!(rust "assignment_expression") => {
             let discarded = parent
                 .field(field!(rust "left"))
@@ -38,6 +42,15 @@ pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) ->
         }
         _ => outcome.emptied(),
     }
+}
+
+fn flattened(closure: Node<'_>, source: Code<'_>) -> bool {
+    closure
+        .parent()
+        .and_then(|arguments| arguments.parent())
+        .and_then(|call| call.field(field!(rust "function")))
+        .and_then(|function| function.field(field!(rust "field")))
+        .is_some_and(|name| text(name, source) == "flat_map")
 }
 
 fn method_loses(access: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
@@ -83,7 +96,7 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         "err" => error_lost(call, outcome.carried_by(Carrier::Error), source),
         "or" | "or_else" => other_way_loses(call, name, outcome, source),
         "is_ok" | "is_err" => check_loses(call, subject, source),
-        "is_ok_and" | "unwrap_or_default" => true,
+        "is_ok_and" | "unwrap_or_default" | "iter" | "into_iter" => true,
         "unwrap_or" | "map_or" => answers(handler, source),
         "unwrap_or_else" | "map_or_else" | "is_err_and" => {
             handler.is_some_and(|handler| closure_loses_error(handler, subject, source))

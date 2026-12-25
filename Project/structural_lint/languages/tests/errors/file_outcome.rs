@@ -172,6 +172,9 @@ fn rust_flags_an_error_told_from_absence_and_lost_all_the_same() {
         "let Err(error) = fs::write(path, text) else { return true; }; false",
         "let Some(_) = fs::write(path, text).err() else { return true; }; false",
         "let None = fs::write(path, text).err() else { return false; }; true",
+        "while let Err(_) = fs::write(path, text) { wait(); }",
+        "while let Err(error) = fs::rename(path, target) { wait(); }",
+        "fs::remove_file(path).iter().count() == 1",
         "let Some(error) = fs::write(path, text).err() else { return; };",
     ] {
         let expected = [(3, Reference::DiscardedResult)];
@@ -183,6 +186,9 @@ fn rust_flags_an_error_told_from_absence_and_lost_all_the_same() {
         "match fs::read(path).err() { Some(_) => None, None => Some(start) }",
         "fs::read(path).ok().map_or(0, |text| text.len())",
         "fs::read(path).ok().unwrap_or(start)",
+        "fs::read(path).into_iter().next()",
+        "for text in fs::read(path) { note(text); }",
+        "paths.iter().flat_map(|path| fs::read(path)).collect()",
         "let None = fs::read(path).ok() else { return Some(start); }; None",
         "let Err(error) = fs::read(path) else { return Some(start); }; warn!(\"{error}\"); None",
     ] {
@@ -223,6 +229,11 @@ fn rust_keeps_an_error_that_another_way_passes_on() {
         "fs::read(path).map_or(Err(Failure::Absent), |text| Ok(text.len()))",
         "fs::write(path, text).map_or(Err(Failure::Unsaved), |()| Ok(1))",
         "fs::read(path).map(parse).unwrap_or(Err(Failure::Absent))",
+        "while let Err(error) = fs::rename(path, target) { if left == 0 { return Err(error); } left -= 1; } Ok(())",
+        "while let Some(error) = fs::rename(path, target).err() { report(error); }",
+        "while let Err(error) = fs::read(path) && !error.missing() { return Err(error); } Ok(())",
+        "for error in fs::write(path, text).err() { report(error); }",
+        "paths.iter().map(|path| fs::read(path)).collect()",
         "fs::write(path, text).map(note).unwrap_or(Err(Failure::Unsaved))",
         "fs::read(path).ok().map(parse).unwrap_or(Err(Failure::Absent))",
         "let None = fs::write(path, text).err() else { return Err(Failure::Unsaved); }; Ok(true)",

@@ -36,6 +36,13 @@ impl Outcome {
         }
     }
 
+    pub(super) fn lost_when_iterated(self) -> bool {
+        match self.carrier {
+            Carrier::Result | Carrier::Option => true,
+            Carrier::Error => false,
+        }
+    }
+
     pub(super) fn failure(self) -> &'static str {
         match self.carrier {
             Carrier::Result => "Err",
