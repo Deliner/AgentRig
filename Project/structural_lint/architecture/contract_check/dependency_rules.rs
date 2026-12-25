@@ -14,30 +14,29 @@ use std::{
 // DECISION: D225
 #[derive(Default)]
 pub struct Edges {
-    dependencies: Vec<Dependency>,
-    open: BTreeSet<PathBuf>,
+    pub(super) dependencies: Vec<Dependency>,
+    pub(super) open: BTreeSet<PathBuf>,
+    pub(super) visibility: Vec<Issue>,
 }
 
 impl Edges {
-    pub(super) fn new(dependencies: Vec<Dependency>, open: BTreeSet<PathBuf>) -> Self {
-        Self { dependencies, open }
-    }
     pub fn append(&mut self, mut more: Edges) {
         self.dependencies.append(&mut more.dependencies);
         self.open.append(&mut more.open);
+        self.visibility.append(&mut more.visibility);
     }
 }
 
 // DECISION: D225
 pub fn file_cycles(rule: &Rule, edges: &Edges, inventory: &Inventory) -> Result<Vec<Diagnostic>> {
-    let directories = directories(rule, inventory)?;
+    let directories = targets(rule, inventory)?;
     let cycles = contract_rules::file_cycles(&edges.dependencies, &directories);
     findings(rule, cycles)
 }
 
 // DECISION: D227
 pub fn entry_uses(rule: &Rule, edges: &Edges, inventory: &Inventory) -> Result<Vec<Diagnostic>> {
-    let directories = directories(rule, inventory)?;
+    let directories = targets(rule, inventory)?;
     findings(rule, own_uses(&edges.dependencies, &directories))
 }
 
@@ -46,12 +45,22 @@ pub fn entry_bypasses(
     edges: &Edges,
     inventory: &Inventory,
 ) -> Result<Vec<Diagnostic>> {
-    let directories = directories(rule, inventory)?;
+    let directories = targets(rule, inventory)?;
     let boundaries = Boundaries::new(&edges.open, &inventory.files);
     findings(rule, boundaries.bypasses(&edges.dependencies, &directories))
 }
 
-fn directories<'i>(rule: &Rule, inventory: &'i Inventory) -> Result<BTreeSet<&'i Path>> {
+// DECISION: D225
+pub fn unopened_pubs(rule: &Rule, edges: &Edges, inventory: &Inventory) -> Result<Vec<Diagnostic>> {
+    let files = targets(rule, inventory)?;
+    let selected = edges
+        .visibility
+        .iter()
+        .filter(|issue| files.contains(issue.path.as_path()));
+    findings(rule, selected.cloned().collect())
+}
+
+fn targets<'i>(rule: &Rule, inventory: &'i Inventory) -> Result<BTreeSet<&'i Path>> {
     let selected = lint_targets::select(rule, inventory)?;
     Ok(selected.iter().map(|target| target.path).collect())
 }

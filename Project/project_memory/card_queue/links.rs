@@ -24,7 +24,7 @@ struct Page<'a> {
     moves: &'a [Relocation],
 }
 
-pub fn rewritten(queue: &Queue<'_>, moves: &[Relocation]) -> Result<Vec<Writing>> {
+pub(super) fn rewritten(queue: &Queue<'_>, moves: &[Relocation]) -> Result<Vec<Writing>> {
     let root = &queue.context.root;
     let mode = mode(queue.context)?;
     let mut writes = Vec::new();
@@ -53,7 +53,7 @@ pub fn rewritten(queue: &Queue<'_>, moves: &[Relocation]) -> Result<Vec<Writing>
     }
     Ok(writes)
 }
-pub fn pointing(queue: &Queue<'_>, entry: &Path) -> Result<Vec<String>> {
+pub(super) fn pointing(queue: &Queue<'_>, entry: &Path) -> Result<Vec<String>> {
     let root = &queue.context.root;
     let mut found = Vec::new();
     let outside = documents(queue)?

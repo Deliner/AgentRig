@@ -1,3 +1,4 @@
+mod contradictions;
 mod invocation;
 mod messages;
 mod profile;

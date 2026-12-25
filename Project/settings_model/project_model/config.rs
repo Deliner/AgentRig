@@ -124,7 +124,7 @@ impl Paths {
         }
     }
 }
-pub fn service() -> String {
+pub(super) fn service() -> String {
     ".agentrig".into()
 }
 #[derive(Deserialize, Serialize)]

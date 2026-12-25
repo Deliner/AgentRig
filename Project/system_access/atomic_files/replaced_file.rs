@@ -11,7 +11,7 @@ const GONE_OR_IN_USE: [ErrorKind; 3] = [
 ];
 
 #[derive(PartialEq, Eq)]
-pub struct Stored {
+pub(super) struct Stored {
     pub content: Vec<u8>,
     pub permissions: Permissions,
 }
@@ -28,7 +28,7 @@ impl Stored {
     }
 }
 
-pub struct Original {
+pub(super) struct Original {
     path: PathBuf,
     stored: Option<Stored>,
     missing_parents: Vec<PathBuf>,

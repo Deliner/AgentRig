@@ -11,7 +11,7 @@ pub fn syntax(kind: Kind) -> bool {
 pub fn supports_path(kind: Kind, path: &Path) -> bool {
     languages::handler(path).is_some_and(|handler| handler.rules.contains(&kind))
 }
-pub fn extensions(kind: Kind) -> Vec<&'static str> {
+pub(super) fn extensions(kind: Kind) -> Vec<&'static str> {
     languages::HANDLERS
         .iter()
         .filter(|handler| handler.rules.contains(&kind))

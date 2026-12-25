@@ -9,12 +9,12 @@ use std::{
 };
 use tree_sitter::Node;
 
-pub struct Source {
+pub(super) struct Source {
     comments: HashSet<String>,
     functions: HashMap<String, Vec<Function>>,
 }
 #[derive(Default)]
-pub struct Function {
+pub(super) struct Function {
     markers: HashSet<String>,
     attributes: Vec<String>,
 }
@@ -33,7 +33,7 @@ impl Function {
     }
 }
 #[derive(Default)]
-pub struct Sources {
+pub(super) struct Sources {
     parsed: HashMap<PathBuf, Option<Source>>,
 }
 impl Sources {
@@ -60,14 +60,14 @@ impl Sources {
         Ok(parsed.as_ref())
     }
 }
-pub fn inspect(path: &Path) -> Result<Option<Source>> {
+fn inspect(path: &Path) -> Result<Option<Source>> {
     let bytes = fs::read(path)?;
     let Ok(source) = String::from_utf8(bytes) else {
         return Ok(None);
     };
     parse(path, &source)
 }
-pub fn parse(path: &Path, source: &str) -> Result<Option<Source>> {
+fn parse(path: &Path, source: &str) -> Result<Option<Source>> {
     let mut result = Source {
         comments: HashSet::new(),
         functions: HashMap::new(),
@@ -147,7 +147,7 @@ impl Source {
 }
 
 #[derive(Clone, Copy)]
-pub struct Invariant<'a> {
+pub(super) struct Invariant<'a> {
     pub id: &'a str,
     pub function: &'a str,
 }

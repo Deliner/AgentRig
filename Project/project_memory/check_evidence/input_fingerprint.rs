@@ -8,12 +8,12 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy)]
-pub enum Tree {
+pub(super) enum Tree {
     Staged,
     Working,
 }
 
-pub fn fingerprint(context: &Project, origin: &Path, tree: Tree) -> Result<String> {
+pub(super) fn fingerprint(context: &Project, origin: &Path, tree: Tree) -> Result<String> {
     let paths = match tree {
         Tree::Staged => {
             let repository = Repository::require(origin, "index checking")?;
@@ -24,7 +24,11 @@ pub fn fingerprint(context: &Project, origin: &Path, tree: Tree) -> Result<Strin
     project_fingerprint(context, paths)
 }
 
-pub fn revision_fingerprint(context: &Project, origin: &Path, revision: &str) -> Result<String> {
+pub(super) fn revision_fingerprint(
+    context: &Project,
+    origin: &Path,
+    revision: &str,
+) -> Result<String> {
     let repository = Repository::require(origin, "revision checking")?;
     let committed: Vec<String> = repository.tree(revision)?.into_keys().collect();
     let paths = with_added_files(&repository, context, committed)?;
@@ -157,11 +161,11 @@ pub fn native_index(root: &Path) -> Result<String> {
     Ok(digest(&repository.index_entries()?))
 }
 
-pub fn index(root: &Path) -> Result<String> {
+pub(super) fn index(root: &Path) -> Result<String> {
     Ok(digest(&Repository::new(root).index_entries()?))
 }
 
-pub fn head(root: &Path) -> Result<Option<String>> {
+pub(super) fn head(root: &Path) -> Result<Option<String>> {
     Ok(Repository::discover(root)?
         .map(|repository| repository.head())
         .transpose()?

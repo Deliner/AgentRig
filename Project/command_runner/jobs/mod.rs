@@ -16,7 +16,7 @@ pub use bounded::{Bounded, Ended, Invocation, bounded};
 pub use cleanup::run as clean_jobs;
 pub use job::{Job, Launch, owner};
 pub use job_commands::{Command, cli};
-pub use observation::{finished, list, status};
+pub use observation::{finished, list};
 pub use process::{Capture, Interruption, execute, exit_code, streamed};
 pub use report::print as print_report;
 pub use stored_jobs::directory;

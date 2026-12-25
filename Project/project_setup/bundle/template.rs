@@ -15,7 +15,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-pub type Options<'a> = BTreeMap<&'a str, String>;
+type Options<'a> = BTreeMap<&'a str, String>;
 pub(super) const SOURCE: &str = "Project";
 const MEMORY: &str = "Ledger";
 const ORIGIN: &str = "origin";

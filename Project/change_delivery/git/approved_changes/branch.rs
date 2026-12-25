@@ -3,7 +3,7 @@ use crate::system_access::vcs::{PathHistory, Repository, Revisions};
 use anyhow::Result;
 
 #[derive(Clone)]
-pub struct Branch {
+pub(super) struct Branch {
     pub fork: Option<String>,
     pub head: Option<String>,
 }

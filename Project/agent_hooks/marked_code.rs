@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-pub struct Mark {
+pub(super) struct Mark {
     pub id: String,
     pub path: PathBuf,
 }
@@ -24,7 +24,7 @@ impl Mark {
     }
 }
 
-pub fn edited(configured: &Context, event: &Value) -> Result<BTreeSet<Mark>> {
+pub(super) fn edited(configured: &Context, event: &Value) -> Result<BTreeSet<Mark>> {
     let mut found = BTreeSet::new();
     for named in paths(event) {
         let Some(path) = target(&configured.root, event, &named) else {
@@ -56,7 +56,7 @@ pub fn edited(configured: &Context, event: &Value) -> Result<BTreeSet<Mark>> {
     live(configured, found)
 }
 
-pub fn written(configured: &Context, named: &[PathBuf]) -> Result<BTreeSet<Mark>> {
+pub(super) fn written(configured: &Context, named: &[PathBuf]) -> Result<BTreeSet<Mark>> {
     let mut found = BTreeSet::new();
     for path in named {
         let Some(content) = source(configured, path)? else {
@@ -95,7 +95,7 @@ fn live(configured: &Context, mut found: BTreeSet<Mark>) -> Result<BTreeSet<Mark
     Ok(found)
 }
 
-pub fn reasons(unread: &BTreeSet<Mark>) -> Vec<String> {
+pub(super) fn reasons(unread: &BTreeSet<Mark>) -> Vec<String> {
     unread
         .iter()
         .map(|mark| {
@@ -105,7 +105,7 @@ pub fn reasons(unread: &BTreeSet<Mark>) -> Vec<String> {
         .collect()
 }
 
-pub fn demand(unread: &BTreeSet<Mark>) -> Option<String> {
+pub(super) fn demand(unread: &BTreeSet<Mark>) -> Option<String> {
     let commands: BTreeSet<String> = unread
         .iter()
         .map(|mark| {

@@ -16,6 +16,7 @@ mod recipes;
 mod runtime;
 mod rustflags;
 mod toolchain;
+mod visibility;
 
 const GENERATED: [&str; 3] = ["target", "__pycache__", ".pytest_cache"];
 

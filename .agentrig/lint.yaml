@@ -1084,6 +1084,18 @@ rules:
   level: error
   warning_skill: .agentrig/skills/move-out-of-entry/SKILL.md
   error_skill: .agentrig/skills/move-out-of-entry/SKILL.md
+- id: unopened-pub
+  kind: unopened-pub
+  target: file
+  include:
+  - '**'
+  exclude:
+  - '**/tests/**'
+  extensions:
+  - .rs
+  level: error
+  warning_skill: .agentrig/skills/narrow-visibility/SKILL.md
+  error_skill: .agentrig/skills/narrow-visibility/SKILL.md
 - id: entry-bypass
   kind: entry-bypass
   target: directory

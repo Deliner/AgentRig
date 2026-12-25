@@ -23,7 +23,7 @@ const ITEMS: &[NodeName] = &[
     node!(rust "macro_definition"),
 ];
 
-pub fn count(root: Node<'_>, code: Code<'_>) -> usize {
+pub(super) fn count(root: Node<'_>, code: Code<'_>) -> usize {
     let mut cursor = root.walk();
     let items: Vec<(String, BTreeSet<String>)> = root
         .named_children(&mut cursor)

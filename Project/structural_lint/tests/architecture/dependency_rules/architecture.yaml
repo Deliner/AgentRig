@@ -6,4 +6,5 @@ files:
   entry_use.rs: Own code using its directory entry or one above, test code and Python initializers left out
   entry_bypass.rs: Uses past the entry of another directory, test code included, and entryless directories
   open_directories.rs: Directories open to outside code and the code of their own that closes them
+  unopened_pub.rs: Items marked pub that their directory entry does not open and visibilities that name a path
 directories: {}

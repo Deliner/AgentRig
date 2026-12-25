@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn run(context: &Context, id: &str) -> Result<()> {
+pub(super) fn run(context: &Context, id: &str) -> Result<()> {
     let runtime = &context.runtime;
     let record = stored_jobs::load(runtime, id)?;
     ensure!(

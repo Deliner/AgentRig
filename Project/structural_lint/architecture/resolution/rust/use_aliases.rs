@@ -50,13 +50,22 @@ impl Rust<'_> {
         self.asked(path, scope, Asker::File(&module.file))
     }
 
-    fn asked(&self, path: &str, scope: &[String], asker: Asker<'_>) -> Result<Resolved> {
+    pub(super) fn located(
+        &self,
+        path: &str,
+        scope: &[String],
+        asker: Asker<'_>,
+    ) -> Result<Located> {
         let mut query = Query {
             asker,
             written: scope.to_vec(),
             visiting: BTreeSet::new(),
         };
-        match self.path(scope, path, &mut query)? {
+        self.path(scope, path, &mut query)
+    }
+
+    fn asked(&self, path: &str, scope: &[String], asker: Asker<'_>) -> Result<Resolved> {
+        match self.located(path, scope, asker)? {
             Located::Module(module) | Located::Item(module) => self.module_result(&module),
             Located::External(path) => Ok(Resolved {
                 files: BTreeSet::new(),

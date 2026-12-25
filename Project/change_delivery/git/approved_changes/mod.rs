@@ -9,6 +9,7 @@ mod request;
 mod review;
 mod standing;
 mod waiting;
+pub use content::{Change, Changed, Content, File};
 pub use exceptions::Added;
 pub use request::requested_weakening;
 pub use review::{Review, Unsettled};

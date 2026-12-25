@@ -14,21 +14,21 @@ pub struct Texts {
     pub contracts: BTreeMap<PathBuf, String>,
 }
 
-pub type Counts = BTreeMap<String, usize>;
+pub(super) type Counts = BTreeMap<String, usize>;
 
 const QUALIFIED: &[NodeName] = &[
     node!(rust "scoped_identifier"),
     node!(rust "scoped_type_identifier"),
 ];
 
-pub struct Source {
+pub(super) struct Source {
     pub words: Counts,
     pub about: Counts,
     pub clusters: usize,
 }
 
 #[derive(Default)]
-pub struct Corpus {
+pub(super) struct Corpus {
     pub files: BTreeMap<PathBuf, Source>,
     pub descriptions: BTreeMap<PathBuf, Counts>,
     pub surfaces: BTreeMap<String, Counts>,

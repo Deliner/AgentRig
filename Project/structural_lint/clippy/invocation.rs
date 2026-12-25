@@ -5,7 +5,7 @@ use toml::Value;
 const TARGETS: [&str; 3] = ["--bins", "--examples", "--message-format=json"];
 
 #[derive(Clone, Copy)]
-pub enum Features {
+pub(super) enum Features {
     Default,
     All,
 }
@@ -20,7 +20,7 @@ impl Features {
 
 // DECISION: D182
 // DECISION: D239
-pub struct Invocation<'a> {
+pub(super) struct Invocation<'a> {
     pub manifest: &'a str,
     pub settings: &'a str,
     pub library: bool,

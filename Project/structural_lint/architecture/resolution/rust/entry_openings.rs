@@ -1,0 +1,187 @@
+use super::{
+    resolver::Rust,
+    use_aliases::{Asker, Located},
+};
+use crate::structural_lint::architecture::extraction::{References, RustImport};
+use anyhow::{Context as _, Result, ensure};
+use std::{collections::BTreeSet, iter::once, path::Path, slice::from_ref};
+
+const ENTRIES: [&str; 2] = ["mod.rs", "lib.rs"];
+const KEYWORDS: [&str; 3] = ["crate", "self", "super"];
+
+pub struct Unopened<'a> {
+    pub file: &'a Path,
+    pub line: usize,
+    pub name: &'a str,
+    pub entry: &'a Path,
+}
+
+type Openings = BTreeSet<Vec<String>>;
+
+struct Part<'a> {
+    source: &'a References,
+    inside: &'a [String],
+}
+
+impl Rust<'_> {
+    pub fn unopened(&self) -> Vec<Unopened<'_>> {
+        let entries = self.files.iter().filter(|(file, _)| entry(file));
+        entries
+            .flat_map(|(file, module)| match self.opened(module) {
+                Ok(opened) => self.beside(file, &opened),
+                Err(_) => Vec::new(),
+            })
+            .collect()
+    }
+
+    fn beside<'s>(&'s self, entry_file: &'s Path, opened: &Openings) -> Vec<Unopened<'s>> {
+        let mut unopened = Vec::new();
+        let neighbours = self
+            .files
+            .iter()
+            .filter(|(file, _)| file.parent() == entry_file.parent() && !entry(file));
+        for (file, module) in neighbours {
+            for item in &self.sources[file].rust_items {
+                let own = item.scope.is_empty();
+                let key = [module.as_slice(), from_ref(&item.name)].concat();
+                let hidden = own && !opened.contains(&key);
+                let line = item.offered.filter(|_| hidden);
+                unopened.extend(line.map(|line| Unopened {
+                    file,
+                    line,
+                    name: &item.name,
+                    entry: entry_file,
+                }));
+            }
+        }
+        unopened
+    }
+
+    fn opened(&self, entry: &[String]) -> Result<Openings> {
+        let mut opened = Openings::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![entry.to_vec()];
+        while let Some(module) = pending.pop() {
+            let known = !seen.insert(module.clone());
+            if known {
+                continue;
+            }
+            for import in self.public_imports(&module) {
+                let glob = import.name == "*";
+                if glob {
+                    let target = self.module_at(&import.path, &module)?;
+                    opened.extend(target.iter().flat_map(|target| self.items_of(target)));
+                    pending.extend(target);
+                } else {
+                    opened.extend(self.named(&import.path, &module)?);
+                }
+            }
+        }
+        Ok(opened)
+    }
+
+    fn named(&self, path: &str, scope: &[String]) -> Result<Openings> {
+        let mut named = Openings::new();
+        let mut pending: Vec<Vec<String>> = self.written(path, scope)?.into_iter().collect();
+        while let Some(key) = pending.pop() {
+            let known = !named.insert(key.clone());
+            if known {
+                continue;
+            }
+            let (name, module) = key.split_last().context("empty Rust name")?;
+            for glob in self.globs.get(module).into_iter().flatten() {
+                let target = self.module_at(glob, module)?;
+                pending.extend(target.map(|target| [target, vec![name.clone()]].concat()));
+            }
+            if let Some(path) = self.imports.get(&key) {
+                pending.extend(self.written(path, module)?);
+            }
+        }
+        Ok(named)
+    }
+
+    fn written(&self, path: &str, scope: &[String]) -> Result<Option<Vec<String>>> {
+        let (module, name) = match path.rsplit_once("::") {
+            None => (Some(scope.to_vec()), path),
+            Some(("", name)) => (None, name),
+            Some((prefix, name)) => (self.module_at(prefix, scope)?, name),
+        };
+        Ok(module.map(|module| [module, vec![name.to_owned()]].concat()))
+    }
+
+    fn module_at(&self, path: &str, scope: &[String]) -> Result<Option<Vec<String>>> {
+        let keyword = path
+            .rsplit("::")
+            .next()
+            .is_some_and(|name| KEYWORDS.contains(&name));
+        match self.located(path, scope, Asker::OtherCrate)? {
+            Located::Module(module) if keyword => return Ok(Some(module)),
+            Located::External(origin) if origin == path => return Ok(None),
+            Located::Module(_) | Located::Item(_) | Located::External(_) => {}
+        }
+        let Some(key) = self.written(path, scope)? else {
+            return Ok(None);
+        };
+        let declared = self.modules.contains_key(&key);
+        if declared {
+            return Ok(Some(key));
+        }
+        let (name, owner) = key.split_last().context("empty Rust name")?;
+        let declares_type = self.declares_type(name, owner);
+        if declares_type {
+            return Ok(None);
+        }
+        let imported = match self.imports.get(&key) {
+            Some(import) => self.module_at(import, owner)?,
+            None => None,
+        };
+        let unseen = self.globs.contains_key(owner) || self.generated.contains(owner);
+        ensure!(
+            imported.is_some() || !unseen,
+            "{path} may name a module that `*` or a macro brings"
+        );
+        Ok(imported)
+    }
+
+    fn declares_type(&self, name: &str, module: &[String]) -> bool {
+        self.parts(module).iter().any(|part| {
+            let mut items = part.source.rust_items.iter();
+            items.any(|item| item.is_type && item.name == name && item.scope == part.inside)
+        })
+    }
+
+    fn public_imports<'s>(&'s self, module: &'s [String]) -> Vec<&'s RustImport> {
+        let parts = self.parts(module).into_iter();
+        parts
+            .flat_map(|part| {
+                let imports = part.source.rust_imports.iter();
+                imports.filter(move |import| import.public && import.scope == part.inside)
+            })
+            .collect()
+    }
+
+    fn parts<'s>(&'s self, module: &'s [String]) -> Vec<Part<'s>> {
+        let files = once(&self.modules[module].file).chain(self.included.keys());
+        files
+            .flat_map(|file| {
+                let source = &self.sources[file];
+                let bases = self.bases(file).into_iter();
+                bases
+                    .filter_map(|base| module.strip_prefix(base.as_slice()))
+                    .map(move |inside| Part { source, inside })
+            })
+            .collect()
+    }
+
+    fn items_of(&self, module: &[String]) -> Vec<Vec<String>> {
+        let directly = self
+            .items
+            .iter()
+            .filter(|item| item.split_last().is_some_and(|(_, owner)| owner == module));
+        directly.cloned().collect()
+    }
+}
+
+fn entry(file: &Path) -> bool {
+    ENTRIES.iter().any(|name| file.ends_with(name))
+}

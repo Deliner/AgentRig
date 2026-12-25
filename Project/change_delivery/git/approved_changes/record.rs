@@ -11,7 +11,7 @@ use std::path::Path;
 const RECORD: &str = "approved";
 
 #[derive(Clone, Default, Deserialize, Serialize)]
-pub struct Approvals {
+pub(super) struct Approvals {
     pub since: Option<String>,
     pub contents: Vec<Change>,
     pub exceptions: Vec<Key>,
@@ -19,7 +19,7 @@ pub struct Approvals {
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
-pub struct Record {
+pub(super) struct Record {
     paths: BTreeMap<String, Approvals>,
 }
 impl Record {

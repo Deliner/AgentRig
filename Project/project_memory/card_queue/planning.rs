@@ -7,7 +7,7 @@ use crate::project_memory::cards::{Shelf, scratch_of};
 use anyhow::Result;
 use std::path::PathBuf;
 
-pub fn planned(queue: &Queue<'_>, request: &Request) -> Result<Change> {
+pub(super) fn planned(queue: &Queue<'_>, request: &Request) -> Result<Change> {
     match request {
         Request::List | Request::Archived | Request::Show(_) | Request::DecisionNumber => {
             Ok(Change::default())

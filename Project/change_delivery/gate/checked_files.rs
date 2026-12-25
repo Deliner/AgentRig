@@ -4,7 +4,7 @@ use crate::structural_lint::targeting::file_discovery;
 use anyhow::Result;
 use std::path::PathBuf;
 
-pub fn files(context: &Context) -> Result<Vec<PathBuf>> {
+pub(super) fn files(context: &Context) -> Result<Vec<PathBuf>> {
     let excludes = vec![
         ".git".into(),
         ".git/**".into(),
@@ -14,7 +14,7 @@ pub fn files(context: &Context) -> Result<Vec<PathBuf>> {
     file_discovery::maintained_files(&context.root, &globs(&excludes)?)
 }
 
-pub fn included<'a>(
+pub(super) fn included<'a>(
     check: &Check,
     files: &'a [PathBuf],
 ) -> Result<impl Iterator<Item = &'a PathBuf> + use<'a>> {

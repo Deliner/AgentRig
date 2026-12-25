@@ -61,12 +61,7 @@ pub(super) fn failed(code: i32, denial: &Denial) -> Option<String> {
     failed.then(|| denial.explanation()).flatten()
 }
 
-pub fn execute(
-    context: &Context,
-    name: &str,
-    argv: Vec<String>,
-    capture: Capture,
-) -> Result<Output> {
+fn execute(context: &Context, name: &str, argv: Vec<String>, capture: Capture) -> Result<Output> {
     let order = Order {
         name,
         argv,

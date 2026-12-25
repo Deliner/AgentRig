@@ -21,7 +21,7 @@ impl Mode<'_> {
             _ => Self::Lint { clippy: None },
         }
     }
-    pub(in crate::structural_lint) fn config_check(self) -> bool {
+    pub fn config_check(self) -> bool {
         match self {
             Self::ConfigCheck => true,
             Self::Lint { .. } => false,

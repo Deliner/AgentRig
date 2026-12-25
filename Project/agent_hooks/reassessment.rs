@@ -77,7 +77,7 @@ fn keep(state: &mut Value, reader: Reader<'_>, owed: Option<Owed>) {
     state[OWED][reader.agent()] = json!(owed);
 }
 
-pub fn checkpoint(
+pub(super) fn checkpoint(
     event: &Value,
     configured: &Context,
     state: &mut Value,
@@ -107,7 +107,7 @@ pub fn checkpoint(
 }
 
 // DECISION: D251
-pub fn reassessed(event: &Value, configured: &Context, state: &mut Value) -> Result<String> {
+pub(super) fn reassessed(event: &Value, configured: &Context, state: &mut Value) -> Result<String> {
     let reader = Reader::of(event);
     let Some(pending) = owed(state, reader)? else {
         return Ok(NOTHING_TO_LIFT.to_owned());
@@ -128,7 +128,7 @@ fn still_owed(configured: &Context) -> String {
     format!("The complexity checkpoint still stands: run {reading} first, then {THEN}.")
 }
 
-pub fn refreshed(
+pub(super) fn refreshed(
     event: &Value,
     configured: &Context,
     state: &mut Value,

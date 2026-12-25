@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Serialize, Deserialize)]
-pub struct ResultRecord {
+pub(super) struct ResultRecord {
     pub id: String,
     pub code: i32,
     pub skill: String,
@@ -15,7 +15,7 @@ pub struct ResultRecord {
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct Record {
+pub(super) struct Record {
     pub timestamp: u64,
     pub revision: Option<String>,
     #[serde(default)]
@@ -32,7 +32,7 @@ pub struct Record {
 // DECISION: D284
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Source {
+pub(super) enum Source {
     #[default]
     Worktree,
     Index(String),
@@ -66,7 +66,7 @@ impl Record {
     }
 }
 
-pub fn read(path: &Path) -> Result<Option<Record>> {
+pub(super) fn read(path: &Path) -> Result<Option<Record>> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
         Err(error) if error.missing() => Ok(None),

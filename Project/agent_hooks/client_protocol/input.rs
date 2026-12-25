@@ -37,7 +37,7 @@ pub fn paths(event: &Value) -> Vec<String> {
     }
     paths
 }
-pub fn patches(payload: &Value) -> impl Iterator<Item = &str> {
+pub(super) fn patches(payload: &Value) -> impl Iterator<Item = &str> {
     let patches = [
         payload.as_str(),
         payload["patch"].as_str(),

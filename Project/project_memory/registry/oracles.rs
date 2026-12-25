@@ -10,19 +10,19 @@ use std::path::{Path, PathBuf};
 
 type Modules = BTreeMap<PathBuf, Vec<Vec<String>>>;
 
-pub struct Discovery<'a> {
+pub(super) struct Discovery<'a> {
     id: &'a str,
     command: &'a str,
     oracle: &'a Oracle,
     file: PathBuf,
 }
 
-pub struct Linked<'a> {
+pub(super) struct Linked<'a> {
     pub path: &'a Path,
     pub source: &'a Source,
 }
 
-pub struct CrateModules<'a> {
+pub(super) struct CrateModules<'a> {
     files: &'a [PathBuf],
     walked: HashMap<String, Modules>,
 }
@@ -53,7 +53,7 @@ impl<'a> CrateModules<'a> {
     }
 }
 
-pub fn validate<'a>(
+pub(super) fn validate<'a>(
     context: &'a Context,
     invariant: Invariant<'_>,
     source: &Path,
@@ -101,7 +101,7 @@ fn command<'a>(context: &'a Context, oracle: &Oracle) -> Result<&'a str> {
         .as_deref()
         .context("oracle check has no command")
 }
-pub fn discover(context: &Context, discoveries: &[Discovery<'_>]) -> Result<()> {
+pub(super) fn discover(context: &Context, discoveries: &[Discovery<'_>]) -> Result<()> {
     let mut pending: Vec<&Discovery<'_>> = discoveries.iter().collect();
     while let Some(&first) = pending.first() {
         let (group, rest): (Vec<&Discovery<'_>>, Vec<&Discovery<'_>>) =
@@ -166,7 +166,7 @@ fn discover_group(context: &Context, group: &[&Discovery<'_>]) -> Result<()> {
     Ok(())
 }
 
-pub fn marked(
+pub(super) fn marked(
     context: &Context,
     id: &str,
     linked: Linked<'_>,
@@ -200,7 +200,7 @@ pub fn marked(
     })
 }
 
-pub fn unshared(
+pub(super) fn unshared(
     context: &Context,
     discovery: &Discovery<'_>,
     crates: &mut CrateModules<'_>,

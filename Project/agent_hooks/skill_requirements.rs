@@ -17,13 +17,13 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-pub struct Occurrence {
+pub(super) struct Occurrence {
     route: usize,
     area: String,
     reason: String,
     enforcement: Enforcement,
 }
-pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>> {
+pub(super) fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>> {
     let mut found = Vec::new();
     for (route, settings) in configured.skill_routes().enumerate() {
         let include = globs(&settings.include)?;
@@ -39,7 +39,7 @@ pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>>
     Ok(found)
 }
 // DECISION: D196
-pub fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
+pub(super) fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     let mut found = Vec::new();
     for (route, settings) in configured.skill_routes().enumerate() {
         let covered = |path: &&PathBuf| shell_areas(settings).any(|area| area.overlaps(path));
@@ -51,7 +51,7 @@ pub fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     found
 }
 // DECISION: D196
-pub fn queued(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
+pub(super) fn queued(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     let mut found = writes(configured, paths);
     for occurrence in &mut found {
         occurrence.enforcement = Enforcement::Required;
@@ -70,7 +70,7 @@ fn occurrence(route: usize, path: &Path, action: &str, enforcement: Enforcement)
         enforcement,
     }
 }
-pub fn events(configured: &Context, event: RouteEvent, reason: &str) -> Vec<Occurrence> {
+pub(super) fn events(configured: &Context, event: RouteEvent, reason: &str) -> Vec<Occurrence> {
     let routes = configured.skill_routes().enumerate();
     routes
         .filter(|(_, settings)| settings.events.contains(&event))
@@ -85,10 +85,10 @@ pub fn events(configured: &Context, event: RouteEvent, reason: &str) -> Vec<Occu
 // DECISION: D247
 const READ: &str = "read";
 const HINTED: &str = "delivered";
-pub const WINDOW: [&str; 2] = [READ, HINTED];
+pub(super) const WINDOW: [&str; 2] = [READ, HINTED];
 
 #[derive(Clone, Copy)]
-pub struct Reader<'a> {
+pub(super) struct Reader<'a> {
     agent: &'a str,
 }
 impl<'a> Reader<'a> {
@@ -101,7 +101,7 @@ impl<'a> Reader<'a> {
         self.agent
     }
 }
-pub fn record(state: &mut Value, reader: Reader<'_>, skill: &Path) {
+pub(super) fn record(state: &mut Value, reader: Reader<'_>, skill: &Path) {
     let mut read = entries(state, READ, reader);
     let skill = json!(skill);
     let unrecorded = !read.contains(&skill);
@@ -114,7 +114,7 @@ fn entries(state: &Value, record: &str, reader: Reader<'_>) -> Vec<Value> {
     let entries = state[record][reader.agent].as_array();
     entries.cloned().unwrap_or_default()
 }
-pub fn pending(
+pub(super) fn pending(
     state: &mut Value,
     reader: Reader<'_>,
     configured: &Context,
@@ -147,13 +147,17 @@ pub fn pending(
 }
 
 // DECISION: D281
-pub fn unread(state: &Value, reader: Reader<'_>, mut marked: BTreeSet<Mark>) -> BTreeSet<Mark> {
+pub(super) fn unread(
+    state: &Value,
+    reader: Reader<'_>,
+    mut marked: BTreeSet<Mark>,
+) -> BTreeSet<Mark> {
     let read = entries(state, READ, reader);
     marked.retain(|mark| !read.contains(&json!(mark.id)));
     marked
 }
 
-pub struct Answer {
+pub(super) struct Answer {
     pub discipline: Option<String>,
     pub found: Vec<Occurrence>,
     pub unread: BTreeSet<Mark>,

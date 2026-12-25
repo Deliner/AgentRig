@@ -9,7 +9,7 @@ use tree_sitter::Node;
 const CHAIN_DEPTH: usize = 8;
 
 // DECISION: D229
-pub fn foreign_override(method: Node<'_>, source: Code<'_>, project: &dyn Project) -> bool {
+pub(super) fn foreign_override(method: Node<'_>, source: Code<'_>, project: &dyn Project) -> bool {
     let Some(decorated) = method
         .parent()
         .filter(|parent| parent.node_name() == node!(python "decorated_definition"))

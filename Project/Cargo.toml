@@ -53,6 +53,10 @@ tree-sitter-bash = "0.25.1"
 [profile.release]
 incremental = true
 
+[lints.rust]
+private_interfaces = "deny"
+private_bounds = "deny"
+
 # DECISION: D176
 [lints.cargo]
 unused_dependencies = "deny"

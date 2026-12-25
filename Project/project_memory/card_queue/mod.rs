@@ -9,5 +9,5 @@ mod report;
 mod request;
 mod run;
 
-pub use request::{Ledger, Request};
-pub use run::{run, turn, writes};
+pub use request::{Ledger, Request, Transfer};
+pub use run::{Outcome, run, turn, writes};

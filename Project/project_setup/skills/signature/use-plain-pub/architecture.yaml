@@ -1,4 +1,4 @@
-purpose: "Replace a pub(crate) item inside a module that is not visible outside the crate with pub"
+purpose: "Replace a pub(crate) item inside a module that is not visible outside the crate with pub or pub(super)"
 files:
-  SKILL.md: "Canonical agent instructions to replace a redundant pub(crate) with pub"
+  SKILL.md: "Canonical agent instructions to replace a redundant pub(crate) with pub or pub(super)"
 directories: {}

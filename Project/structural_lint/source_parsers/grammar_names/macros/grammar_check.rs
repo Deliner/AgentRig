@@ -4,12 +4,12 @@ use tree_sitter::Language;
 const GRAMMARS: [&str; 3] = ["rust", "python", "bash"];
 
 #[derive(Clone, Copy)]
-pub enum Space {
+pub(super) enum Space {
     Node,
     Field,
 }
 
-pub fn checked(input: TokenStream, space: Space) -> TokenStream {
+pub(super) fn checked(input: TokenStream, space: Space) -> TokenStream {
     let mut grammars = Vec::new();
     let mut literal = None;
     for token in input {
@@ -35,7 +35,11 @@ pub fn checked(input: TokenStream, space: Space) -> TokenStream {
     }
 }
 
-pub fn spelling(mut grammars: Vec<String>, space: Space, literal: &str) -> Result<String, String> {
+pub(super) fn spelling(
+    mut grammars: Vec<String>,
+    space: Space,
+    literal: &str,
+) -> Result<String, String> {
     let unnamed = grammars.is_empty();
     if unnamed {
         grammars = GRAMMARS.map(String::from).into();

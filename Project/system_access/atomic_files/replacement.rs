@@ -8,7 +8,7 @@ pub fn replace(path: &Path, content: &[u8]) -> Result<()> {
     persist(written(path, content)?, path)
 }
 
-pub fn replace_with_permissions(
+pub(super) fn replace_with_permissions(
     path: &Path,
     content: &[u8],
     permissions: Permissions,

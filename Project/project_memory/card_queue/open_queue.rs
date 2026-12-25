@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub struct Queue<'a> {
+pub(super) struct Queue<'a> {
     pub context: &'a Context,
     pub memory: PathBuf,
     pub cards: BTreeMap<u32, Card>,

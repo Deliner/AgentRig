@@ -1,10 +1,31 @@
 use super::consumer::{check, consumer};
+use super::opened_names::Sources;
+use crate::structural_lint::rule_evaluation::{Location, Mode, analyze};
+use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::rule_set::capabilities;
 use crate::tests::{Run, hermetic, repository, run, worker, write};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs, path::Path};
 
-const TEST_CODE_EXCLUDED: [&str; 54] = [
+const DENIED: &str = "[lints.rust]\nprivate_interfaces = \"deny\"\nprivate_bounds = \"deny\"\n";
+const UNREAD: [&str; 14] = [
+    ".git",
+    ".git/**",
+    ".cache",
+    ".cache/**",
+    "**/__pycache__",
+    "**/__pycache__/**",
+    "**/.venv",
+    "**/.venv/**",
+    "**/target",
+    "**/target/**",
+    ".agentrig/skills",
+    ".agentrig/skills/**",
+    "Project/structural_lint/source_parsers/tree-sitter-rust",
+    "Project/structural_lint/source_parsers/tree-sitter-rust/**",
+];
+const TEST_CODE_EXCLUDED: [&str; 55] = [
+    "unopened-pub",
     "panic-path",
     "debug-assertion",
     "wildcard-import",
@@ -131,6 +152,43 @@ fn description_names_its_skill(kind: &str) {
     let human = described(&["lint-rule", kind]);
     assert!(human.contains(item["metric"].as_str().unwrap()), "{human}");
     assert!(human.contains("--example"), "{human}");
+}
+
+// INVARIANT: I047
+#[test]
+fn the_rig_passes_its_own_lint_with_every_pub_opened() {
+    let location = Location {
+        root: repository(),
+        config: &repository().join(".agentrig/lint.yaml"),
+    };
+    let config = location.load().unwrap();
+    let kind = Kind::Structure(Structure::UnopenedPub);
+    let mut rules = config.rules.iter().filter(|rule| rule.kind == kind);
+    let rule = rules.next().unwrap();
+    assert!(rules.next().is_none());
+    assert!(rule.enabled && rule.overrides.is_empty());
+    assert_eq!(config.exclude, UNREAD);
+    assert_eq!(rule.include, ["**"]);
+    assert_eq!(rule.exclude, ["**/tests/**"]);
+    assert_eq!(rule.extensions, [".rs"]);
+    assert!(rule.level.is_some_and(|level| level.blocking()));
+    assert!(!kind.descriptor().accepts_exception);
+    let mut rules = config.rules.iter();
+    let modules = rules.find(|rule| rule.id == "architecture").unwrap();
+    assert_eq!(modules.include, ["Project", "Project/**"]);
+    assert!(modules.exclude.is_empty());
+    let sources = Sources::read(&repository().join("Project"));
+    assert_eq!(sources.manifests_without(DENIED), Vec::<&Path>::new());
+    assert_eq!(sources.crate_wide(), Vec::<String>::new());
+    assert_eq!(sources.opened_without_need(), Vec::<String>::new());
+    let found = analyze(location, Mode::Lint { clippy: None }).unwrap();
+    let sized = |rule: &str| ["file-size", "directory-size"].contains(&rule);
+    let found: Vec<String> = found
+        .iter()
+        .filter(|item| item.level.blocking() || !sized(&item.rule))
+        .map(|item| format!("{} {} {}", item.rule, item.path, item.message))
+        .collect();
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[test]

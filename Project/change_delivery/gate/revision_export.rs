@@ -14,7 +14,10 @@ struct Exported {
     object: String,
 }
 
-pub fn export_revision(repository: &Repository<'_>, revision: &str) -> Result<tempfile::TempDir> {
+pub(super) fn export_revision(
+    repository: &Repository<'_>,
+    revision: &str,
+) -> Result<tempfile::TempDir> {
     let directory = tempfile::tempdir()?;
     let files = planned(repository.tree(revision)?, directory.path())?;
     let objects: Vec<&str> = files.iter().map(|file| file.object.as_str()).collect();

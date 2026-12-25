@@ -17,7 +17,7 @@ pub fn list(runtime: &Path) -> Result<Vec<Value>> {
         .collect()
 }
 
-pub fn status(runtime: &Path, id: &str) -> Result<Value> {
+pub(super) fn status(runtime: &Path, id: &str) -> Result<Value> {
     Ok(observe(runtime, &stored_jobs::load(runtime, id)?)?.value)
 }
 

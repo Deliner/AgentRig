@@ -28,13 +28,13 @@ impl Waiting {
     }
 }
 
-pub struct Texts {
+pub(super) struct Texts {
     pub committed: Option<String>,
     pub current: Option<String>,
 }
 
 #[derive(Clone, Copy)]
-pub enum Subject {
+pub(super) enum Subject {
     Lint,
     Checks,
     Project,
@@ -42,7 +42,7 @@ pub enum Subject {
     Clippy,
 }
 
-pub struct Judge<'a> {
+pub(super) struct Judge<'a> {
     context: &'a Context,
     mode: Mode,
     marks: Marks,

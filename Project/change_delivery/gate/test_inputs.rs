@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 
 const MANIFEST: &str = "Cargo.toml";
 
-pub struct TestInput {
+pub(super) struct TestInput {
     pub source: PathBuf,
     pub file: PathBuf,
 }
 
 // DECISION: D297
-pub fn test_inputs(
+pub(super) fn test_inputs(
     root: &Path,
     files: &[PathBuf],
     included: &BTreeSet<&PathBuf>,

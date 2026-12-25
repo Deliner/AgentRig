@@ -8,7 +8,7 @@ use crate::system_access::program_options::take_option;
 use anyhow::{Result, ensure};
 use std::{env, path::PathBuf};
 
-pub type Inspection = fn(Location<'_>, &[String]) -> Result<i32>;
+type Inspection = fn(Location<'_>, &[String]) -> Result<i32>;
 
 pub fn inspection(command: &str) -> Option<Inspection> {
     match command {

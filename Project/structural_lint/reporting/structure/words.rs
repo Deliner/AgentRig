@@ -32,7 +32,7 @@ const DERIVATIONS: [(&str, &str); 14] = [
 ];
 const SUFFIXES: [&str; 4] = ["ing", "ed", "er", "e"];
 
-pub fn split(raw: &str) -> Vec<String> {
+pub(super) fn split(raw: &str) -> Vec<String> {
     let mut words = Vec::new();
     for part in raw.split(|c: char| !c.is_ascii_alphanumeric()) {
         let characters: Vec<char> = part.chars().collect();
@@ -61,7 +61,7 @@ pub fn split(raw: &str) -> Vec<String> {
     words
 }
 
-pub fn stem(word: &str) -> Option<String> {
+pub(super) fn stem(word: &str) -> Option<String> {
     let insignificant = word.len() < 2 || STOPWORDS.contains(&word);
     if insignificant {
         return None;
@@ -107,6 +107,6 @@ fn singular(word: &str) -> String {
     base
 }
 
-pub fn stems(name: &str) -> Vec<String> {
+pub(super) fn stems(name: &str) -> Vec<String> {
     split(name).iter().filter_map(|word| stem(word)).collect()
 }

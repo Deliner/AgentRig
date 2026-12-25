@@ -1,5 +1,6 @@
 use super::analysis;
 use super::scope::Scope;
+use super::visibility::visibility_issues;
 use crate::structural_lint::architecture::contract_rules::{self, Dependency, Issue};
 use crate::structural_lint::architecture::extraction::References;
 use crate::structural_lint::rule_identities::Settings;
@@ -24,6 +25,7 @@ pub(super) struct Measured<'r> {
     pub(super) issues: Vec<Issue>,
     pub(super) analyzed: Analysis,
     pub(super) open: BTreeSet<PathBuf>,
+    pub(super) visibility: Vec<Issue>,
 }
 
 pub(super) fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option<Measured<'r>>> {
@@ -53,6 +55,7 @@ pub(super) fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option
         sources: sources.map(|(path, _)| path.as_path()).collect(),
     };
     let open = declaring.open_directories()?;
+    let visibility = visibility_issues(&resolvers, parsed.rust());
     Ok(Some(Measured {
         root,
         scope,
@@ -60,6 +63,7 @@ pub(super) fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option
         issues,
         analyzed,
         open,
+        visibility,
     }))
 }
 

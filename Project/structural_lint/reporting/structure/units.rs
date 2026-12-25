@@ -4,7 +4,7 @@ use crate::structural_lint::source_reading::ENTRY_FILES;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-pub struct Vector {
+pub(super) struct Vector {
     weights: BTreeMap<String, f64>,
 }
 
@@ -26,12 +26,12 @@ impl Vector {
     }
 }
 
-pub struct Unit<'a> {
+pub(super) struct Unit<'a> {
     pub path: &'a Path,
     pub directory: bool,
 }
 
-pub struct Units<'a> {
+pub(super) struct Units<'a> {
     pub corpus: &'a Corpus,
     pub entries: BTreeMap<PathBuf, PathBuf>,
     pub children: BTreeMap<PathBuf, Vec<(PathBuf, bool)>>,
@@ -217,7 +217,7 @@ fn idf(corpus: &Corpus) -> BTreeMap<String, f64> {
         .collect()
 }
 
-pub fn name(unit: &Unit<'_>) -> Option<String> {
+pub(super) fn name(unit: &Unit<'_>) -> Option<String> {
     let name = if unit.directory {
         unit.path.file_name()
     } else {
@@ -243,6 +243,6 @@ fn add(total: &mut Counts, words: &Counts) {
     }
 }
 
-pub fn real(count: usize) -> f64 {
+pub(super) fn real(count: usize) -> f64 {
     u32::try_from(count).map_or(f64::from(u32::MAX), f64::from)
 }

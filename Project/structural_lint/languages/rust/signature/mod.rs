@@ -10,4 +10,4 @@ mod tuple_record;
 mod type_shape;
 mod untyped_conversion;
 
-pub(super) use detectors::inspect;
+pub use detectors::inspect;

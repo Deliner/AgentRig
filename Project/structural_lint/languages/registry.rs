@@ -100,6 +100,7 @@ pub const HANDLERS: &[Handler] = &[
             Kind::Structure(Structure::TestInCodeFile),
             Kind::Structure(Structure::EntryCode),
             Kind::Structure(Structure::TestsInProduct),
+            Kind::Structure(Structure::UnopenedPub),
         ],
         inspect: Inspect::Tree(rust::inspect),
         test_file: Some(test_files::rust),

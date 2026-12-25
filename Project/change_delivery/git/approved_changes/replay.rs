@@ -2,7 +2,7 @@ use super::content::{Change, Content};
 use crate::system_access::vcs::Repository;
 use anyhow::Result;
 
-pub fn replay(
+pub(super) fn replay(
     repository: &Repository<'_>,
     onto: &Content,
     change: &Change,

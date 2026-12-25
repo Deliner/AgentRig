@@ -4,7 +4,7 @@ use crate::system_access::vcs::Repository;
 use anyhow::{Context as _, Result};
 use std::path::Path;
 
-pub fn next_card(queue: &Queue<'_>) -> Result<u32> {
+pub(super) fn next_card(queue: &Queue<'_>) -> Result<u32> {
     let held = queue.cards.keys().next_back().copied();
     let last = held.max(recorded(queue)?).unwrap_or_default();
     last.checked_add(1).context("card numbers are exhausted")

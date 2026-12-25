@@ -18,7 +18,11 @@ const FILE_EXTENSIONS: [&str; 15] = [
 ];
 const MEMORY_REGISTRIES: [&str; 2] = ["Decisions", "Invariants"];
 
-pub fn template(scaffold: &Scaffold, language: &str, installed: Vec<PathBuf>) -> Result<String> {
+pub(super) fn template(
+    scaffold: &Scaffold,
+    language: &str,
+    installed: Vec<PathBuf>,
+) -> Result<String> {
     let paths = &scaffold.config.paths;
     let exclude = project_files::unread(&paths.skills);
     let inventory = project_files::installed(&scaffold.existing, installed, &exclude)?;
@@ -129,7 +133,8 @@ fn cataloged(kind: Kind) -> bool {
             | Structure::EntryBypass
             | Structure::EntryCode
             | Structure::ProgramRoot
-            | Structure::TestsInProduct,
+            | Structure::TestsInProduct
+            | Structure::UnopenedPub,
         )
         | Kind::ControlFlow(_)
         | Kind::Signature(_)

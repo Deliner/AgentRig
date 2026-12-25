@@ -5,7 +5,7 @@ use crate::project_memory::cards::{Card, Shelf, bound, delivered, ready};
 use crate::project_memory::registry::invariants;
 use anyhow::{Result, ensure};
 
-pub fn refuse(queue: &Queue<'_>, request: &Request) -> Result<()> {
+pub(super) fn refuse(queue: &Queue<'_>, request: &Request) -> Result<()> {
     match request {
         Request::List | Request::Archived | Request::Show(_) | Request::DecisionNumber => Ok(()),
         Request::New(title) => titled(title),

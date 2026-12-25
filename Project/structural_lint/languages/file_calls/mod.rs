@@ -7,11 +7,11 @@ mod route;
 mod viewed_path;
 mod written_paths;
 
-pub(super) use file_action::{FileAction, file_action, handle_openings};
-pub(super) use function_scope::{
+pub use file_action::{FileAction, file_action, handle_openings};
+pub use function_scope::{
     constructs, enclosing_function, ends_in_failure, fails, leaves, own_nodes, returned_scope,
 };
-pub(super) use imports::{Item, imports};
-pub(super) use route::Route;
-pub(super) use viewed_path::{NamedPath, viewed_path};
+pub use imports::{Item, imports};
+pub use route::Route;
+pub use viewed_path::{NamedPath, viewed_path};
 pub use written_paths::{Base, WrittenPath, written_paths};

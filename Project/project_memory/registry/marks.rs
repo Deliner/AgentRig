@@ -10,13 +10,13 @@ use std::{
 
 const LABELS: [&str; 2] = ["DECISION: ", "INVARIANT: "];
 
-pub struct Marked<'a> {
+pub(super) struct Marked<'a> {
     pub numbers: &'a Numbers,
     pub decisions: &'a [super::catalog::Row],
 }
 
 // DECISION: D037
-pub fn check(context: &Context, files: &[PathBuf], marked: &Marked<'_>) -> Result<()> {
+pub(super) fn check(context: &Context, files: &[PathBuf], marked: &Marked<'_>) -> Result<()> {
     let memory = Path::new(&context.config.paths.memory);
     let mut carrying = Vec::new();
     for file in files.iter().filter(|file| !file.starts_with(memory)) {

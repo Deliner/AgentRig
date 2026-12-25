@@ -48,7 +48,12 @@ fn statement(node: Node<'_>, output: &mut Vec<Measurement>) {
         });
     }
 }
-pub fn inspect(node: Node<'_>, source: Code<'_>, context: Context<'_>, analysis: &mut Analysis) {
+pub(super) fn inspect(
+    node: Node<'_>,
+    source: Code<'_>,
+    context: Context<'_>,
+    analysis: &mut Analysis,
+) {
     analysis.mixed_junctions.extend(mixed_junction(node));
     let output = &mut analysis.measurements;
     match node.node_name() {

@@ -5,7 +5,7 @@ use std::{
     mem::MaybeUninit,
 };
 
-pub fn boot() -> Result<String> {
+pub(super) fn boot() -> Result<String> {
     let mut value = [0_u8; 64];
     let mut size = value.len();
     // DECISION: D066 unsafe-justification
@@ -26,7 +26,7 @@ pub fn boot() -> Result<String> {
     let session = CStr::from_bytes_until_nul(&value)?;
     Ok(session.to_str()?.to_owned())
 }
-pub fn sample(pid: u32) -> Result<Sample> {
+pub(super) fn sample(pid: u32) -> Result<Sample> {
     let bsd: libc::proc_bsdinfo = info(pid, libc::PROC_PIDTBSDINFO)?;
     let zombie = bsd.pbi_status == libc::SZOMB;
     let task = info::<libc::proc_taskinfo>(pid, libc::PROC_PIDTASKINFO).ok();

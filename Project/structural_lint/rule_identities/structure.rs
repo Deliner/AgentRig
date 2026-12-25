@@ -25,6 +25,7 @@ pub enum Structure {
     EntryCode,
     ProgramRoot,
     TestsInProduct,
+    UnopenedPub,
 }
 impl Structure {
     pub(super) fn descriptor(self) -> &'static Descriptor {
@@ -47,6 +48,7 @@ impl Structure {
             Self::EntryCode => &ENTRYCODE,
             Self::ProgramRoot => &PROGRAMROOT,
             Self::TestsInProduct => &TESTSINPRODUCT,
+            Self::UnopenedPub => &UNOPENEDPUB,
         }
     }
 }
@@ -255,6 +257,19 @@ const TESTSINPRODUCT: Descriptor = Descriptor {
     parameters: Parameters::Level {
         default: Severity::Error,
         violation: "a tests directory compiled into the product lets working code call code written for tests; declare it under #[cfg(test)]",
+    },
+    accepts_exception: false,
+};
+// DECISION: D225
+const UNOPENEDPUB: Descriptor = Descriptor {
+    default_id: "unopened-pub",
+    exclude: TEST_CODE,
+    target: "file",
+    metric: "every pub function, type, trait, constant or static at the top level of a Rust file whose directory has an entry mod.rs or lib.rs in the same crate, unless that entry opens it with pub use, by name, group, new name or glob; and every pub(in path), at its line; the modules come from an enabled directory-architecture rule, and pub mod opens nothing",
+    skill: "narrow-visibility",
+    parameters: Parameters::Level {
+        default: Severity::Error,
+        violation: "pub says that an item is the API of its directory, and the entry does not offer it; write pub(super) or no modifier",
     },
     accepts_exception: false,
 };

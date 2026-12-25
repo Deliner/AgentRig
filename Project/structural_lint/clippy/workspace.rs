@@ -23,14 +23,14 @@ struct Target {
     kind: Vec<String>,
 }
 
-pub struct Workspace {
+pub(super) struct Workspace {
     pub root: PathBuf,
     pub packages: Vec<PathBuf>,
     pub library: bool,
     pub features: &'static [Features],
 }
 
-pub fn read(metadata: &[u8]) -> Result<Workspace> {
+pub(super) fn read(metadata: &[u8]) -> Result<Workspace> {
     let metadata: Metadata = serde_json::from_slice(metadata).context("parse cargo metadata")?;
     let packages = &metadata.packages;
     let mut kinds = packages

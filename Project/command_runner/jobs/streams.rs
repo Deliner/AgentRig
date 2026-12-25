@@ -12,7 +12,7 @@ use std::{
 };
 
 #[derive(Clone, Copy)]
-pub enum Sink {
+pub(super) enum Sink {
     Collect,
     Mirror,
     LogOnly,
@@ -22,16 +22,16 @@ pub(super) enum Channel {
     Stdout,
     Stderr,
 }
-pub struct Stream {
+struct Stream {
     pub log: Option<File>,
     pub sink: Sink,
     pub channel: Channel,
 }
-pub struct Logs {
+pub(super) struct Logs {
     pub stdout: File,
     pub stderr: File,
 }
-pub struct Readers {
+pub(super) struct Readers {
     stdout: Option<JoinHandle<Result<Vec<u8>>>>,
     stderr: Option<JoinHandle<Result<Vec<u8>>>>,
     exited: Arc<AtomicBool>,
@@ -86,7 +86,7 @@ impl Readers {
         })
     }
 }
-pub fn drain(
+fn drain(
     input: impl Read + AsRawFd + Send + 'static,
     stream: Stream,
     exited: Arc<AtomicBool>,
@@ -163,7 +163,7 @@ fn forward(bytes: &[u8], channel: Channel) -> Result<()> {
     }
     Ok(())
 }
-pub fn join(thread: Option<JoinHandle<Result<Vec<u8>>>>) -> Result<Vec<u8>> {
+fn join(thread: Option<JoinHandle<Result<Vec<u8>>>>) -> Result<Vec<u8>> {
     match thread {
         Some(thread) => thread.join().map_err(|payload| {
             anyhow::anyhow!("output reader panicked: {}", panic_text(payload.as_ref()))
@@ -171,7 +171,7 @@ pub fn join(thread: Option<JoinHandle<Result<Vec<u8>>>>) -> Result<Vec<u8>> {
         None => Ok(Vec::new()),
     }
 }
-pub fn panic_text(payload: &(dyn Any + Send)) -> &str {
+pub(super) fn panic_text(payload: &(dyn Any + Send)) -> &str {
     match payload.downcast_ref::<String>() {
         Some(text) => text,
         None => payload

@@ -10,14 +10,14 @@ const NAME_WORDS: usize = 3;
 const WIDE: usize = 7;
 const SIMILAR: f64 = 0.5;
 
-pub struct Finding {
+pub(super) struct Finding {
     pub score: f64,
     pub kind: &'static str,
     pub path: String,
     pub detail: String,
 }
 
-pub struct Measured {
+pub(super) struct Measured {
     pub findings: Vec<Finding>,
     pub widths: Vec<Finding>,
 }
@@ -28,7 +28,7 @@ struct Problem {
     detail: String,
 }
 
-pub fn measure(corpus: &Corpus) -> Measured {
+pub(super) fn measure(corpus: &Corpus) -> Measured {
     let units = Units::new(corpus);
     let all = units.all();
     Measured {

@@ -65,7 +65,7 @@ pub struct Rooted<'a> {
 }
 
 impl Rooted<'_> {
-    pub(in crate::structural_lint::architecture) fn absolute(self) -> PathBuf {
+    pub fn absolute(self) -> PathBuf {
         self.root.join(self.path)
     }
 

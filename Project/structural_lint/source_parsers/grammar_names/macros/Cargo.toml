@@ -8,6 +8,10 @@ license = "MIT"
 path = "lib.rs"
 proc-macro = true
 
+[lints.rust]
+private_interfaces = "deny"
+private_bounds = "deny"
+
 [dependencies]
 tree-sitter = "0.26"
 tree-sitter-rust = { path = "../../tree-sitter-rust" }

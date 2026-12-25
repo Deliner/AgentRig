@@ -18,7 +18,7 @@ pub use assembly::{files, skill_files};
 pub use claude::{mod_files, registration as claude_registration};
 pub use contents::{Files, Links, skill_links};
 pub use git_hooks::{register as register_git_hooks, registrable as registrable_git_hooks};
-pub use recipes::justfiles;
+pub use recipes::{Justfile, justfiles};
 pub use registrations::outdated_registrations;
 pub use runtime::{add as runtime_add, storable as runtime_storable};
 pub use settings::outdated_settings;

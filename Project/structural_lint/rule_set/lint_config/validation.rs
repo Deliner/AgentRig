@@ -94,6 +94,7 @@ fn measured_dependencies(rules: &[Rule]) -> Result<()> {
         Structure::FileCycle,
         Structure::EntryUse,
         Structure::EntryBypass,
+        Structure::UnopenedPub,
     ] {
         let unmeasured = enabled(kind) && !measured;
         if unmeasured {

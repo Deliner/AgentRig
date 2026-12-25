@@ -2,7 +2,7 @@ use crate::settings_model::project_model::{View, Views};
 use crate::system_access::console;
 use std::{path::Path, process::Output};
 
-pub fn print(name: &str, views: &Views, output: &Output, log: Option<&Path>) {
+pub(super) fn print(name: &str, views: &Views, output: &Output, log: Option<&Path>) {
     let code = crate::command_runner::jobs::exit_code(output);
     let view = match code {
         0 => &views.success,

@@ -6,7 +6,7 @@ use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub const EVERYTHING: &str = "::";
+pub(super) const EVERYTHING: &str = "::";
 
 struct Test {
     name: String,
@@ -28,7 +28,7 @@ impl Test {
     }
 }
 
-pub struct Selection<'a> {
+pub(super) struct Selection<'a> {
     pub expected: Option<Vec<&'a String>>,
     pub actual: Vec<&'a String>,
 }
@@ -53,7 +53,7 @@ impl<'t> Remainder<'t> {
     }
 }
 
-pub struct CargoTests<'a> {
+pub(super) struct CargoTests<'a> {
     root: &'a Path,
     files: &'a [PathBuf],
     modules: BTreeMap<PathBuf, Vec<Vec<String>>>,
@@ -191,7 +191,7 @@ impl<'a> CargoTests<'a> {
     }
 }
 
-pub fn rust_source(path: &Path) -> bool {
+pub(super) fn rust_source(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension == "rs")
 }
 

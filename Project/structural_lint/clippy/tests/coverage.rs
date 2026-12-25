@@ -107,15 +107,13 @@ fn a_member_beside_the_root_package_is_checked() {
 fn code_behind_a_feature_that_is_off_by_default_is_checked() {
     let (_temp, root) = package(&[("src/lib.rs", GATED), ("src/bin/tool.rs", UNUSED)]);
     write(&root, "Cargo.toml", &format!("{MANIFEST}{FEATURES}"));
-    let library = [
+    let expected = [
         "clippy::as_conversions src/lib.rs:10",
         "clippy::as_conversions src/lib.rs:3",
         "clippy::as_conversions src/lib.rs:7",
+        "unused_variables src/bin/tool.rs:2",
     ];
-    assert_eq!(places(&root), library);
-    write(&root, "src/lib.rs", FIXED);
-    let binary = ["unused_variables src/bin/tool.rs:2"];
-    assert_eq!(places(&root), binary);
+    assert_eq!(places(&root), expected);
 }
 
 #[test]

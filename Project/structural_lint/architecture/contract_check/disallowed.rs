@@ -6,7 +6,7 @@ use globset::GlobSet;
 use std::path::Path;
 
 // DECISION: D105
-pub struct Policy<'a> {
+pub(super) struct Policy<'a> {
     entries: Vec<(&'a Disallowed, GlobSet)>,
 }
 
