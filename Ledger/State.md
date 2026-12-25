@@ -2,26 +2,24 @@
 
 ## Focus
 
-RIG-253 delivered: the card goes to Archive with its review, acceptance and Defect; draft RIG-254 is new.
+Not recorded.
 
 ## Workspace
 
-Branch: feature/RIG-253-instructions-follow-cards
-Revision: c8969aa58e3865bbc21a4fd4d94ccfb685e7fcdd
+Not recorded.
 
 ## Progress
 
-The instruction files are committed. The user agreed to correct Out of scope of the card and to save RIG-254.
+Not recorded.
 
 ## Verification
 
-A new agent reviewed c8969aa: no findings in the instructions, one in the card, corrected here.
-`just ledger archive` passed the ledger check. No Project change, so no new pin.
+Not recorded.
 
 ## Blockers
 
-None.
+Not recorded.
 
 ## Next action
 
-`just feature-merge`, then the report to the user and compaction.
+Not recorded.
