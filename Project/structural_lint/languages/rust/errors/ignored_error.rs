@@ -156,6 +156,25 @@ pub(super) fn closure_notices(closure: Node<'_>, notice: Notice, source: Code<'_
     named || noticed
 }
 
+pub(super) fn rest_loses_error(binding: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
+    let rest: Vec<_> = binding
+        .parent()
+        .map(values)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|item| item.start_byte() >= binding.end_byte())
+        .collect();
+    let notice = Notice::before(rest.last().copied(), outcome.subject, source);
+    let read: Vec<_> = rest
+        .iter()
+        .flat_map(|item| scope(*item, notice, source))
+        .collect();
+    let caught = binding
+        .field(field!(rust "pattern"))
+        .is_some_and(|pattern| catches(pattern, outcome, source) && unread(pattern, &read, source));
+    caught && rest.into_iter().all(|item| answers(Some(item), source))
+}
+
 pub(super) fn succeeds(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
     let name = constructor(pattern, source).unwrap_or(text(pattern, source));
     name == outcome.success()

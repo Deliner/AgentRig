@@ -7,6 +7,13 @@ use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 const ERROR_ARMS: &[&str] = &["Err(_)", "Err(..)"];
+const REPLACEMENTS: [&str; 5] = [
+    "or",
+    "or_else",
+    "unwrap_or",
+    "unwrap_or_else",
+    "unwrap_or_default",
+];
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
     let Some(function) = swallowing_function(node, source) else {
@@ -31,10 +38,9 @@ pub(super) fn judges(value: Node<'_>, source: Code<'_>) -> bool {
         )
     });
     let judged = choice.filter(|choice| {
-        choice
-            .field(field!(rust "value"))
-            .or_else(|| choice.field(field!(rust "condition")))
-            .is_some_and(|subject| subject.byte_range().contains(&value.start_byte()))
+        std::iter::successors(value.parent(), |ancestor| ancestor.parent())
+            .take_while(|part| part != choice)
+            .all(|part| carries(part, source))
     });
     judged.is_some_and(|choice| {
         let body = choice.field(field!(rust "body")).map(values);
@@ -42,6 +48,19 @@ pub(super) fn judges(value: Node<'_>, source: Code<'_>) -> bool {
             .into_iter()
             .any(|branch| swallowing_function(branch, source).is_some())
     })
+}
+fn carries(part: Node<'_>, source: Code<'_>) -> bool {
+    match part.node_name() {
+        node!(rust "parenthesized_expression")
+        | node!(rust "await_expression")
+        | node!(rust "reference_expression")
+        | node!(rust "call_expression")
+        | node!(rust "let_condition") => true,
+        node!(rust "field_expression") => part
+            .field(field!(rust "field"))
+            .is_none_or(|name| !REPLACEMENTS.contains(&text(name, source))),
+        _ => false,
+    }
 }
 pub(super) fn bool_result(annotation: Node<'_>, source: Code<'_>) -> bool {
     let generic = annotation.node_name() == node!(rust "generic_type");

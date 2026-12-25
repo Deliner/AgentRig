@@ -1,5 +1,7 @@
 use super::bound_name::BoundName;
-use super::ignored_error::{Arm, Notice, answers, closure_loses_error, closure_notices, succeeds};
+use super::ignored_error::{
+    Arm, Notice, answers, closure_loses_error, closure_notices, rest_loses_error, succeeds,
+};
 use super::outcome::{Carrier, Outcome, Subject};
 use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
@@ -81,8 +83,8 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         "err" => error_lost(call, outcome.carried_by(Carrier::Error), source),
         "or" | "or_else" => other_way_loses(call, name, outcome, source),
         "is_ok" | "is_err" => check_loses(call, subject, source),
-        "is_ok_and" | "unwrap_or" | "unwrap_or_default" => true,
-        "map_or" => answers(handler, source),
+        "is_ok_and" | "unwrap_or_default" => true,
+        "unwrap_or" | "map_or" => answers(handler, source),
         "unwrap_or_else" | "map_or_else" | "is_err_and" => {
             handler.is_some_and(|handler| closure_loses_error(handler, subject, source))
         }
@@ -94,7 +96,7 @@ fn option_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
     match name {
         "as_ref" | "as_deref" | "as_mut" | "filter" => error_lost(call, outcome, source),
         "context" | "with_context" | "ok_or" | "ok_or_else" | "unwrap" | "expect" => false,
-        "map_or" => answers(handler(call), source),
+        "unwrap_or" | "map_or" => answers(handler(call), source),
         "unwrap_or_else" => answers(
             handler(call).and_then(|closure| closure.field(field!(rust "body"))),
             source,
@@ -150,7 +152,7 @@ fn binding_loses(binding: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool 
     let wildcard = pattern.node_name() == node!(rust "_");
     let alternative = binding.field(field!(rust "alternative"));
     let refused = succeeds(pattern, outcome, source) && answers(alternative, source);
-    wildcard || refused
+    wildcard || refused || rest_loses_error(binding, outcome, source)
 }
 
 fn given_up_first(uses: &[Node<'_>], outcome: Outcome, source: Code<'_>) -> bool {

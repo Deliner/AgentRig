@@ -92,7 +92,7 @@ kept when any later use keeps its error, unless its first use is an `if` on
 `.is_err()` that leaves the function with an ordinary answer. `create_dir`, `create_dir_all`, a file change written
 inside a macro call, such as `matches!`, and a write through `write!` or
 `writeln!` are not seen, nor is a file change whose `Result` is the value of an
-`if` or `match`. A named `let`-binding such as `let handle =` or `let
+`if` or `match` or a part of a tuple. A named `let`-binding such as `let handle =` or `let
 _guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
 `….status()?.success()` or `spawn(…).join()` chain and an argument position keep
 or propagate the outcome and are not flagged here; a `.success()` returned from

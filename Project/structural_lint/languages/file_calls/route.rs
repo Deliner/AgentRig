@@ -46,7 +46,7 @@ impl<'tree> Route<'tree> {
 
     fn abandoned_by(&self, scope: Node<'tree>, source: Code<'_>) -> bool {
         match scope.node_name() {
-            node!(rust "return_expression") => true,
+            node!(rust "return_expression") => self.returned_by(scope),
             node!(rust "block") => self.exits(scope, source),
             _ => false,
         }
@@ -66,8 +66,20 @@ impl<'tree> Route<'tree> {
                 .field(field!(rust "body"))
                 .map(values)
                 .is_some_and(|arms| arms.iter().all(|arm| part(arm.field(field!(rust "value"))))),
+            node!(rust "return_expression") => self.returned_by(node),
             _ => leaves(node, source) || self.turned_by(node, source),
         }
+    }
+
+    fn returned_by(&self, exit: Node<'tree>) -> bool {
+        std::iter::successors(exit.parent(), |ancestor| ancestor.parent())
+            .find(|outer| {
+                matches!(
+                    outer.node_name(),
+                    node!(rust "closure_expression") | node!(rust "async_block")
+                )
+            })
+            .is_none_or(|inner| self.ends_in(inner))
     }
 
     fn turned_by(&self, exit: Node<'tree>, source: Code<'_>) -> bool {

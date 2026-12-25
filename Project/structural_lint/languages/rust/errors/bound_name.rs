@@ -12,10 +12,12 @@ pub(super) struct BoundName<'tree, 'text> {
 impl<'tree, 'text> BoundName<'tree, 'text> {
     pub(super) fn of(binding: Node<'tree>, source: Code<'text>) -> Option<Self> {
         let pattern = binding.field(field!(rust "pattern"))?;
-        let named = pattern.node_name() == node!(rust "identifier");
-        named.then(|| Self {
+        let name = text(pattern, source);
+        let named = pattern.node_name() == node!(rust "identifier")
+            && !name.starts_with(char::is_uppercase);
+        named.then_some(Self {
             binding,
-            name: text(pattern, source),
+            name,
             source,
         })
     }

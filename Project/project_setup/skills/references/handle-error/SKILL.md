@@ -124,8 +124,8 @@ counts as kept when any later use keeps its error, unless its first use is an
 `if` on `.is_err()` that leaves the function with an ordinary answer; an earlier
 exit through `if let`, `let else` or `match` on that name is not seen. A read
 written inside a macro call, such as `matches!`, called with explicit type
-arguments, assigned to a declared name or given as the value of an `if` or
-`match` is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back
+arguments, assigned to a declared name, given as the value of an `if` or
+`match` or matched as a part of a tuple is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back
 into an error is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
 test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and
