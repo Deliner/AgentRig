@@ -36,7 +36,7 @@ block is reported too, so the finding is a warning rather than an error.
 ## Rule binding
 
 The measurement flags every Rust call whose path ends in `thread::sleep`, a
-bare `sleep` imported in the same file from a `thread` module, or a function,
+bare `sleep` that an import in its scope takes from a `thread` module, or a function,
 turbofish function or method named `block_on`, when its nearest enclosing
 scope boundary is an `async fn` or an `async` block. A closure, async closures
 included, or a plain `fn` between the call and that boundary ends the async

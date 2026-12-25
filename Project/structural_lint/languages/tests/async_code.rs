@@ -7,7 +7,11 @@ const GUARD: Kind = Kind::Ownership(Ownership::GuardAcrossAwait);
 const BLOCKING: Kind = Kind::Reference(Reference::BlockingInAsync);
 
 fn findings(kind: Kind, source: &str) -> Vec<(usize, String)> {
-    let analysis = analyze(Path::new("source.rs"), source, DETACHED).unwrap();
+    findings_in(Path::new("source.rs"), kind, source)
+}
+
+fn findings_in(path: &Path, kind: Kind, source: &str) -> Vec<(usize, String)> {
+    let analysis = analyze(path, source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None);
     analysis
         .measurements
@@ -126,7 +130,8 @@ fn rust_flags_a_thread_sleep_that_a_nested_module_takes_from_above() {
         for nested in [module, block] {
             let source = format!("use std::thread::sleep;\n{nested}\n");
             let expected = [(2, "sleep".to_owned())];
-            assert_eq!(findings(BLOCKING, &source), expected, "{nested}");
+            let root = Path::new("src/lib.rs");
+            assert_eq!(findings_in(root, BLOCKING, &source), expected, "{nested}");
         }
     }
 }

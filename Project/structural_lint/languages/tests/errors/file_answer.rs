@@ -94,8 +94,8 @@ fn rust_takes_an_imported_name_for_a_file_call_only_where_the_import_reaches() {
         (format!("use std::fs::copy as put;\n{copy}"), 0),
         (format!("use std::fs::copy;\nimpl Store {{ fn copy(&self) {{}} {copy} }}"), 1),
         (format!("use std::{{fs::{{self, copy}}, io}};\n{copy}"), 1),
-        (format!("use std::fs::copy;\nmod inner {{ use crate::*; {copy} }}"), 1),
-        (format!("use std::fs::copy;\nmod inner {{ use crate::{{copy, wire}}; {copy} }}"), 1),
+        (format!("use std::fs::copy;\nmod inner {{ use crate::*; {copy} }}"), 0),
+        (format!("use std::fs::copy;\nmod inner {{ use crate::{{copy, wire}}; {copy} }}"), 0),
         (format!("use std::fs::copy;\nmod outer {{ mod inner {{ use super::super::copy; {copy} }} }}"), 1),
         ("use std::fs::copy;\nmod inner { fn act() { use super::*; copy(from, target).is_ok(); } }".to_owned(), 1),
         (format!("use std::fs::copy;\n{copy}"), 1),
@@ -112,6 +112,39 @@ fn rust_takes_an_imported_name_for_a_file_call_only_where_the_import_reaches() {
             1,
         ),
     ] {
+        assert_eq!(lost(&source).len(), found, "{source}");
+    }
+}
+
+#[test]
+fn rust_takes_no_local_name_for_an_imported_file_call() {
+    for (function, found) in [
+        (
+            "fn act(copy: impl Fn(u8) -> Answer) { copy(1).is_ok(); }",
+            0,
+        ),
+        (
+            "fn act() { let copy = |size| check(size); copy(1).is_ok(); }",
+            0,
+        ),
+        (
+            "fn act() { let ask = |copy: Copier| { copy(1).is_ok(); }; }",
+            0,
+        ),
+        (
+            "fn act(jobs: &[Copier]) { for copy in jobs { copy(1).is_ok(); } }",
+            0,
+        ),
+        (
+            "fn act() { { let copy = 1; } copy(from, target).is_ok(); }",
+            1,
+        ),
+        (
+            "fn other(copy: u8) {} fn act() { copy(from, target).is_ok(); }",
+            1,
+        ),
+    ] {
+        let source = format!("use std::fs::copy;\n{function}\n");
         assert_eq!(lost(&source).len(), found, "{source}");
     }
 }

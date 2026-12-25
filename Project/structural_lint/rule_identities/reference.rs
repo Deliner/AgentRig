@@ -277,7 +277,7 @@ const BLOCKINGINASYNC: Descriptor = Descriptor {
     default_id: "blocking-in-async",
     exclude: TEST_CODE,
     target: "file",
-    metric: "every Rust call whose path ends in thread::sleep, a bare sleep imported from a thread module in the same file, or a function or method named block_on, inside an async fn or async block with no closure or ordinary fn between the call and that boundary, outside test code",
+    metric: "every Rust call whose path ends in thread::sleep, a bare sleep that an import in its scope takes from a thread module, or a function or method named block_on, inside an async fn or async block with no closure or ordinary fn between the call and that boundary, outside test code",
     skill: "await-not-block",
     parameters: Parameters::Level {
         default: Severity::Warning,

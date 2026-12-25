@@ -61,7 +61,7 @@ it have no targets, leave out a test of that source or select none of the tests 
 the code gives the paths: a literal or a `concat!` of literals in `include!`, `include_str!`, `include_bytes!`, relative
 to the source, and in `fs::read`, `fs::read_to_string` and `File::open`, relative to the package;
 `env!("CARGO_MANIFEST_DIR")` may start the `concat!`. A path through a symlink names the file it leads to. A path
-built at run time, read by another program or by a renamed import is not seen; a `.rs` file that is not UTF-8
+built at run time, read by another program or by a renamed or `*` import is not seen; a `.rs` file that is not UTF-8
 holds no path.
 
 They also refuse the gaps a map leaves for a check whose command runs `cargo … test` or `pytest`; for another command

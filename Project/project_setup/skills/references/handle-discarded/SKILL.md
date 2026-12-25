@@ -82,7 +82,7 @@ ends in `spawn`, outside test code. It also flags `fs::write`, `copy`, `rename`,
 `remove_file`, `remove_dir` and `remove_dir_all`, `env::set_current_dir`,
 `File::create` and `create_new`, an `OpenOptions` chain that opens for writing,
 and `write`, `write_all`, `flush`, `sync_all` and `sync_data` on a file handle of
-the same function, by path or by an imported name that is not renamed, when their `Result` is a bare statement,
+the same function, by path or by a name imported without `as` or `*`, when their `Result` is a bare statement,
 bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
 `.is_err()`, an iterator over it or a fallback, unless that is another action whose own error is
 passed on, by `?` only on the call that changes a file, on every path to `Ok(…)`, or itself an `Err(…)`, or met by an `if let`, `while let`, `let else` or `match`, also on
@@ -97,7 +97,7 @@ inside a macro call, such as `matches!`, and a write through `write!` or
 `writeln!` are not seen. A file handle is followed through names, branches, `?`,
 the standard buffers and methods such as `unwrap`, not into a struct, a tuple,
 a `Some(…)`, a `Box` or another function. Not seen either is a file change whose `Result` is the value of an
-`if` or `match` or a part of a tuple. A named `let`-binding such as `let handle =` or `let
+`if`, a `match` or a plain block, or a part of a tuple. A named `let`-binding such as `let handle =` or `let
 _guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
 `….status()?.success()` or `spawn(…).join()` chain and an argument position keep
 or propagate the outcome and are not flagged here; a `.success()` returned from

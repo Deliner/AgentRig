@@ -1,6 +1,9 @@
+use super::handle_binding::is_local;
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
+
+const CRATE_ROOTS: [&str; 2] = ["lib.rs", "main.rs"];
 
 pub struct Item<'a> {
     pub module: &'a str,
@@ -14,6 +17,10 @@ enum Origin<'tree> {
 }
 
 pub fn imports(node: Node<'_>, item: &Item<'_>, source: Code<'_>) -> bool {
+    let local = is_local(node, source);
+    if local {
+        return false;
+    }
     let mut inside = node;
     let mut opened = None;
     while let Some(scope) = inside.parent() {
@@ -49,7 +56,7 @@ fn origin<'a>(scope: Node<'a>, item: &Item<'_>, source: Code<'_>) -> Option<Orig
         return defines(scope, item.name, source).then_some(Origin::Foreign);
     };
     let path = prefix(name)?;
-    let above = module_above(scope, text(path, source));
+    let above = module_above(scope, path, source);
     let wanted = last_segment(path, source) == item.module && !renamed(name);
     Some(match above {
         Some(module) => Origin::Above(module),
@@ -102,18 +109,21 @@ fn glob<'a>(scope: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
         .filter(|part| part.node_name() == node!(rust "use_wildcard"))
         .find_map(|wildcard| {
             let path = wildcard.named_child(0).or_else(|| prefix(wildcard))?;
-            module_above(scope, text(path, source))
+            module_above(scope, path, source)
         })
 }
 
-fn module_above<'a>(scope: Node<'a>, path: &str) -> Option<Node<'a>> {
+fn module_above<'a>(scope: Node<'a>, path: Node<'_>, source: Code<'_>) -> Option<Node<'a>> {
+    let path = text(path, source);
     let mut modules = std::iter::successors(Some(scope), |inner| inner.parent())
         .filter(|outer| outer.node_name() == node!(rust "mod_item"));
     let climbs = path.split("::").all(|step| step.trim() == "super");
     if climbs {
         return modules.nth(path.matches("::").count());
     }
-    let from_root = path == "crate";
+    let file = source.path().file_name();
+    let root = CRATE_ROOTS.iter().any(|root| file == Some(root.as_ref()));
+    let from_root = root && path == "crate";
     from_root.then(|| modules.last()).flatten()
 }
 

@@ -23,8 +23,8 @@ impl<'a> Binding<'a> {
             <= name.start_byte()
     }
 
-    fn of_parameters(closure: Node<'a>) -> Vec<Self> {
-        closure
+    fn of_parameters(function: Node<'a>) -> Vec<Self> {
+        function
             .field(field!(rust "parameters"))
             .map(values)
             .unwrap_or_default()
@@ -68,6 +68,17 @@ pub(super) fn binding<'a>(name: Node<'a>, source: Code<'_>) -> Option<Binding<'a
         inner = outer;
     }
     None
+}
+
+pub(super) fn is_local(name: Node<'_>, source: Code<'_>) -> bool {
+    let parameters = std::iter::successors(Some(name), |inner| inner.parent())
+        .find(|outer| outer.node_name() == node!(rust "function_item"))
+        .map(Binding::of_parameters)
+        .unwrap_or_default();
+    let given = parameters
+        .iter()
+        .any(|parameter| mentions(parameter.pattern, text(name, source), source));
+    given || binding(name, source).is_some()
 }
 
 fn bindings(scope: Node<'_>, place: usize) -> Vec<Binding<'_>> {

@@ -232,14 +232,35 @@ fn a_read_imported_by_name_is_seen_and_a_name_of_the_project_is_not() {
     ];
     write(&root, "src/known.rs", &apart.concat());
     accepted(&invoke(&root, &["config-check"]));
-    for line in [
-        "use super::*;",
-        "use super::read_to_string;",
-        "use crate::read_to_string;",
-    ] {
-        let handed = format!("use std::fs::read_to_string;\nmod tests {{\n{line}\n{read}}}\n");
-        write(&root, "src/known.rs", &handed);
+    let handed = |line| format!("use std::fs::read_to_string;\nmod tests {{\n{line}\n{read}}}\n");
+    for line in ["use super::*;", "use super::read_to_string;"] {
+        write(&root, "src/known.rs", &handed(line));
         refused(&invoke(&root, &["config-check"]));
+    }
+}
+
+#[test]
+fn a_read_taken_from_the_crate_is_seen_only_where_its_root_imports_it() {
+    let (_temp, root) = embedding(COMMAND, &[SOURCES], "1");
+    let read = reading("read_to_string(\"test-data/level.json\")");
+    for line in ["use crate::*;", "use crate::read_to_string;"] {
+        let nested = format!("use std::fs::read_to_string;\nmod tests {{\n{line}\n{read}}}\n");
+        write(&root, "src/known.rs", &nested);
+        write(&root, "src/lib.rs", "mod known;\nmod other;\n");
+        accepted(&invoke(&root, &["config-check"]));
+        write(&root, "src/known.rs", OTHER);
+        write(
+            &root,
+            "src/lib.rs",
+            &format!("mod known;\nmod other;\n{nested}"),
+        );
+        let result = invoke(&root, &["config-check"]);
+        assert_eq!(result.code, Some(1), "{}", result.output());
+        assert!(
+            result.output().contains("src/lib.rs"),
+            "{}",
+            result.output()
+        );
     }
 }
 
