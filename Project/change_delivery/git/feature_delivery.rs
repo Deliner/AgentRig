@@ -19,10 +19,9 @@ pub fn start(context: &Context, name: &str) -> Result<i32> {
     let _turn = project_memory::queue_turn(context)?;
     let card = project_memory::admit_branch(context, name)?;
     if let Some(branch) = project_memory::branch_of(context, &repository, &card)? {
-        project_memory::open_scratch(context, &branch)?;
-        bail!(
-            "{card} already has the branch {branch}; continue on it: `just write -- git switch {branch}`"
-        );
+        let refusal = format!("{card} already has the branch {branch}; continue on that branch");
+        project_memory::open_scratch(context, &branch).with_context(|| refusal.clone())?;
+        bail!(refusal);
     }
     let branch = integration::start(&repository, settings, name)?;
     console::stdout(&branch);

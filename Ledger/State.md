@@ -2,24 +2,25 @@
 
 ## Focus
 
-RIG-211: repair what the second review proved.
+RIG-211: repair what the third review proved.
 
 ## Workspace
 
 Branch: feature/RIG-211-visible-decisions
-Revision: 6e2264fec6bba0ef04603b2e41c52b62becf036a, read by the second review.
+Revision: 9f5604c81f401436df0ef7d7674834f1cef94f28, read by the third review.
 
 ## Progress
 
-- The refusal of a second branch opens the ignored directory of temporary files, so a clone has it too.
-- Two file descriptions name the rules added on this branch.
-- The skill says what a waiting acceptance looks like to a new session.
+- The refusal of a second branch names it even when `.tmp` cannot be opened, and no longer offers a command that
+  fails when two remotes hold the branch.
+- The skill puts every commit the project requires, such as the pin, before the report in mode slave.
 - Left to the user: AGENTS.md and CLAUDE.md say master settles only technical choices; the card says behavior too.
 
 ## Verification
 
-- The extended test failed before the repair; project_memory, card_numbers and project_setup: 183 passed; lint exit 0.
-- Not verified yet: the third review.
+- card_numbers and project_setup: 109 passed; lint exit 0. The new assertion was not run on the code before the repair;
+  the third review showed the wrong answer there with its script.
+- Not verified yet: the fourth review.
 
 ## Blockers
 

@@ -157,6 +157,10 @@ fn a_card_with_a_branch_gets_no_second_one() {
     }
     write(&root, "Ledger/Drafts/RIG-30.md", "# RIG-30 — Keys\n");
     start_card(&root, "RIG-30-keys");
+    git(&root, &["switch", "-q", "trunk"]);
+    fs::remove_dir_all(root.join(".tmp")).unwrap();
+    fs::write(root.join(".tmp"), "").unwrap();
+    refused_for(&root, "RIG-300-again", "task/RIG-300-keys");
 }
 
 #[test]
