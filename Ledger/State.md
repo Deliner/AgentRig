@@ -2,26 +2,25 @@
 
 ## Focus
 
-RIG-239, VAC 16: repair the six findings of the fourteenth review of the three rules.
+RIG-239, VAC 17: repair the three findings of the fifteenth review of the three rules.
 
 ## Workspace
 
 - Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00
-- Revision: b74722729c7132a441dc0839d50d91fe016c88b5 before this VAC
+- Revision: 46681c9bdfb0f1191a88d7d84fe732aea6c9a953 before this VAC
 
 ## Progress
 
-- A path literal that cannot be resolved, such as a symlink cycle, names no project file; the gate no longer stops.
-- A fallback before `Ok(…)` is clean only when it changes a file through `?` on every path to that `Ok(…)`; `assert!`
-  and `ensure!` count only when `is_some()` is all they demand.
-- `is_ok_and`, `is_some_and` and `is_none_or` of a read are judged by the failed side, like `is_ok`.
-- A parameter such as `&RwLock<File>` is no file; a handle opened in several branches is compared with every path.
-- New test file `tests/errors/file_answer.rs`; skills `handle-discarded` and `handle-error` name these bounds.
+- A link that leads to itself is no file for `fs::file`, so the `tools` check no longer stops at it.
+- `.ok().map_or_else(|| Err(…), …)` keeps the error like `map_or` and `unwrap_or_else`.
+- A fallback whose every branch of an `if` or `match` changes a file or leaves is an action; the analysis moved from
+  `result_fate.rs` into the new `rust/errors/other_action.rs`.
+- Bound for the results: a fallback through `hard_link`, which is not in the list of file changes, is a finding.
 
 ## Verification
 
-- 49 tests of the rules, the input check, the source parsers and the skills passed; `just lint` clean; the samples of
-  reviews 12 to 14 give the expected lines.
+- 62 tests of the rules, the input check, the tools check, the file access, the source parsers and the skills passed;
+  `just lint` clean; the samples of reviews 14 and 15 give the expected lines.
 - The new build linted 924 files of the Cargo cache in 4 seconds with the same number of findings as before.
 
 ## Blockers
@@ -30,4 +29,4 @@ None.
 
 ## Next action
 
-Fifteenth review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.
+Sixteenth review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.

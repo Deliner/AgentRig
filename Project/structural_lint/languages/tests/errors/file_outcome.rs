@@ -309,6 +309,8 @@ fn rust_keeps_an_error_that_another_way_passes_on() {
         "let Err(_) = fs::write(path, text) else { return Ok(true); }; Err(Failure::Unsaved)",
         "let Err(error) = fs::write(path, text) else { return Ok(()); }; Err(error)",
         "fs::read(path).ok().map_or(Err(Failure::Absent), |text| Ok(text.len()))",
+        "fs::read(path).ok().map_or_else(|| Err(Failure::Absent), |text| Ok(text.len()))",
+        "fs::write(path, text).ok().map_or_else(|| Err(Failure::Unsaved), |()| Ok(1))",
         "match fs::write(path, text).err() { Some(error) => report(error), _ => {} }",
         "fs::rename(path, target).or_else(|_| fs::copy(path, target).map(note))?;",
         "let child = Command::new(name).stdout(File::create(path)?).spawn()?; let _ = child.write_all(text);",

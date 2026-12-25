@@ -10,6 +10,9 @@ fn rust_flags_another_way_that_succeeds_without_acting() {
         "{ fs::create_dir_all(folder)?; Ok(()) }",
         "{ if strict { fs::copy(path, target)?; } Ok(()) }",
         "{ match mode { Mode::Strict => { fs::copy(path, target)?; } Mode::Lenient => {} } Ok(()) }",
+        "{ if keep { fs::copy(path, target)?; } else if strict { note(); } else { fs::write(target, text)?; } Ok(()) }",
+        "{ if keep { if strict { fs::copy(path, target)?; } } else { fs::write(target, text)?; } Ok(()) }",
+        "{ if keep { return Ok(()); } else { fs::write(target, text)?; } Ok(()) }",
     ] {
         let statement = format!("fs::rename(path, target).or_else(|_| {way})");
         let expected = [(3, Reference::DiscardedResult)];
@@ -21,6 +24,9 @@ fn rust_flags_another_way_that_succeeds_without_acting() {
         "{ let mut file = File::create(target)?; file.write_all(text)?; Ok(()) }",
         "{ match mode { Mode::Copy => { fs::copy(path, target)?; Ok(()) } Mode::Stop => Err(failure) } }",
         "{ if ready { fs::copy(path, target)?; return Ok(()); } Err(failure) }",
+        "{ if keep { fs::copy(path, target)?; } else { fs::write(target, text)?; } Ok(()) }",
+        "{ if keep { fs::copy(path, target)?; } else if strict { return Err(failure); } else { fs::write(target, text)?; } Ok(()) }",
+        "{ match mode { Mode::Copy => { fs::copy(path, target)?; } Mode::Clear => fs::write(target, text)?, } Ok(()) }",
     ] {
         let statement = format!("fs::rename(path, target).or_else(|_| {way})");
         assert_eq!(lost(&body(&statement)), [], "{way}");

@@ -23,6 +23,10 @@ impl Error {
     pub fn kind(&self) -> io::ErrorKind {
         self.source.kind()
     }
+    fn names_no_file(&self) -> bool {
+        let looped = self.source.raw_os_error() == Some(libc::ELOOP);
+        looped || NO_FILE.contains(&self.kind())
+    }
     pub fn missing(&self) -> bool {
         // DECISION: D156 variant-equality
         self.source.kind() == io::ErrorKind::NotFound
@@ -61,7 +65,7 @@ pub fn present<T>(result: Result<T>) -> Result<Option<T>> {
 pub fn file<T>(result: Result<T>) -> Result<Option<T>> {
     match result {
         Ok(value) => Ok(Some(value)),
-        Err(error) if NO_FILE.contains(&error.kind()) => Ok(None),
+        Err(error) if error.names_no_file() => Ok(None),
         Err(error) => Err(error),
     }
 }

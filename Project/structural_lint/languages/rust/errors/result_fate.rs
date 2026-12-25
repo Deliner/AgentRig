@@ -2,13 +2,11 @@ use super::bound_name::BoundName;
 use super::ignored_error::{
     Arm, DROPS, Notice, answers, closure_loses_error, closure_notices, rest_loses_error, succeeds,
 };
+use super::other_action::succeeds_without_acting;
 use super::outcome::{Carrier, Outcome, Subject};
-use crate::structural_lint::languages::file_calls::{
-    fails, file_action, leaves, own_nodes, returned_scope,
-};
+use crate::structural_lint::languages::file_calls::{fails, leaves, returned_scope};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
-use std::ops::Range;
 use tree_sitter::Node;
 
 pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
@@ -129,7 +127,7 @@ fn option_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         "as_ref" | "as_deref" | "as_mut" | "filter" => error_lost(call, outcome, source),
         "context" | "with_context" | "ok_or" | "ok_or_else" | "unwrap" | "expect" => false,
         "unwrap_or" | "map_or" => answers(handler(call), source),
-        "unwrap_or_else" => answers(
+        "unwrap_or_else" | "map_or_else" => answers(
             handler(call).and_then(|closure| closure.field(field!(rust "body"))),
             source,
         ),
@@ -146,61 +144,12 @@ fn other_way_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Code<'_
         };
         let given_up = match subject {
             Subject::Read => true,
-            Subject::Change => has_success(other, source) || error_lost(call, outcome, source),
+            Subject::Change => {
+                succeeds_without_acting(other, source) || error_lost(call, outcome, source)
+            }
         };
         replaced && given_up
     })
-}
-
-fn has_success(answer: Node<'_>, source: Code<'_>) -> bool {
-    let own = own_nodes(answer);
-    let branches: Vec<_> = own.iter().copied().flat_map(branches).collect();
-    let acted: Vec<_> = own
-        .iter()
-        .filter(|part| part.node_name() == node!(rust "try_expression"))
-        .filter(|part| changes_a_file(**part, source))
-        .map(|part| part.start_byte())
-        .collect();
-    own.iter()
-        .filter(|part| {
-            part.field(field!(rust "function"))
-                .is_some_and(|function| last_segment(function, source) == "Ok")
-        })
-        .any(|success| {
-            !acted
-                .iter()
-                .filter(|act| **act < success.end_byte())
-                .any(|act| {
-                    branches
-                        .iter()
-                        .filter(|branch| branch.contains(act))
-                        .all(|branch| branch.contains(&success.start_byte()))
-                })
-        })
-}
-
-fn branches(part: Node<'_>) -> Vec<Range<usize>> {
-    let chosen = match part.node_name() {
-        node!(rust "if_expression") => {
-            vec![field!(rust "consequence"), field!(rust "alternative")]
-        }
-        node!(rust "match_arm") => vec![field!(rust "value")],
-        node!(rust "let_declaration") => vec![field!(rust "alternative")],
-        node!(rust "while_expression") | node!(rust "for_expression") => vec![field!(rust "body")],
-        _ => Vec::new(),
-    };
-    chosen
-        .into_iter()
-        .filter_map(|name| part.field(name))
-        .map(|branch| branch.byte_range())
-        .collect()
-}
-
-fn changes_a_file(part: Node<'_>, source: Code<'_>) -> bool {
-    own_nodes(part)
-        .into_iter()
-        .filter_map(|call| file_action(call, source))
-        .any(|action| action.changes_a_file())
 }
 
 fn handler(call: Node<'_>) -> Option<Node<'_>> {

@@ -234,6 +234,15 @@ fn tools_check_reports_structure_before_merge() {
 }
 
 #[test]
+fn tools_check_passes_a_link_that_leads_to_itself() {
+    let (_temp, root) = consumer();
+    std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
+    commit(&root);
+    let passing = invoke(&root, &["check", "--only", "tools"]);
+    assert_eq!(passing.code, Some(0), "{}", passing.output());
+}
+
+#[test]
 fn tools_check_refuses_a_command_on_a_file_that_git_ignores() {
     let (_temp, root) = consumer();
     commit(&root);

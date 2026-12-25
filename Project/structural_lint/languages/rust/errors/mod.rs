@@ -6,6 +6,7 @@ mod discarded_result;
 mod error_verdict;
 mod file_outcome;
 mod ignored_error;
+mod other_action;
 mod outcome;
 mod process_success;
 mod result_fate;
