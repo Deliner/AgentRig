@@ -177,6 +177,27 @@ fn a_path_that_leads_to_no_file_of_the_project_is_left_to_the_compiler() {
 }
 
 #[test]
+fn a_path_through_a_symlink_names_the_file_it_leads_to() {
+    for (link, target, expression) in [
+        (
+            "src/data",
+            "../test-data",
+            "include_str!(\"data/level.json\")",
+        ),
+        (
+            "src/data.json",
+            "../test-data/level.json",
+            "include_str!(\"data.json\")",
+        ),
+    ] {
+        let (_temp, root) = embedding(COMMAND, &[SOURCES], expression);
+        std::os::unix::fs::symlink(target, root.join(link)).unwrap();
+        git(&root, &["add", "."]);
+        refused(&invoke(&root, &["config-check"]));
+    }
+}
+
+#[test]
 fn a_check_that_maps_tests_behind_a_script_sees_the_paths_too() {
     let (_temp, root) = embedding(WRAPPED, &[SOURCES, MAPPED], EMBEDDED);
     refused(&invoke(&root, &["config-check"]));

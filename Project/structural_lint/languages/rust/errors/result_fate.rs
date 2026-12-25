@@ -38,8 +38,21 @@ pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) ->
                 .is_some_and(|function| DROPS.contains(&text(function, source)));
             dropped || outcome.emptied()
         }
+        node!(rust "token_tree") => outcome.emptied() && !demanded(value, source),
         _ => outcome.emptied(),
     }
+}
+
+fn demanded(value: Node<'_>, source: Code<'_>) -> bool {
+    let demanding = value
+        .parent()
+        .and_then(|tokens| tokens.parent())
+        .and_then(|call| call.field(field!(rust "macro")))
+        .is_some_and(|name| ["assert", "ensure"].contains(&last_segment(name, source)));
+    let present = value
+        .next_named_sibling()
+        .is_some_and(|name| text(name, source) == "is_some");
+    demanding && present
 }
 
 fn flattened(closure: Node<'_>, source: Code<'_>) -> bool {
@@ -133,8 +146,14 @@ fn other_way_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Code<'_
 }
 
 fn has_success(answer: Node<'_>, source: Code<'_>) -> bool {
-    own_nodes(answer)
-        .into_iter()
+    let own = own_nodes(answer);
+    let acted = own
+        .iter()
+        .filter(|part| part.node_name() == node!(rust "try_expression"))
+        .map(|part| part.start_byte())
+        .min();
+    own.iter()
+        .filter(|part| acted.is_none_or(|acted| part.end_byte() <= acted))
         .filter_map(|part| part.field(field!(rust "function")))
         .any(|function| last_segment(function, source) == "Ok")
 }

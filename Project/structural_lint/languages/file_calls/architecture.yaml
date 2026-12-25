@@ -2,6 +2,7 @@ purpose: Recognize Rust calls that act on a file, the paths they hold as literal
 files:
   mod.rs: Table of contents of the directory
   file_action.rs: Rust call of the standard file functions, by path or imported name, or of a handle opened in the same function, with what it does to the file
+  handed_on.rs: The parts of a Rust expression whose value it hands on, through branches, wrappers and methods that keep the file
   imports.rs: Whether a Rust source imports an item from a module of a given name
   function_scope.rs: The function around a Rust node, the nodes that belong to a branch itself and whether a node ends in a failure or leaves the function
   handle_binding.rs: The value a name stands for where it is used, bound by let, if let, while let, for, a closure or a match arm around it

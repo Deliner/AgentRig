@@ -75,6 +75,12 @@ fn rust_flags_a_lost_write_through_a_file_the_function_holds() {
         "match File::create(path) { Ok(mut file) => { let _ = file.write_all(text); } Err(error) => return Err(error) }",
         "let mut file = File::create(path)?; let saved = file.write(text).is_ok();",
         "let mut file = BufWriter::new(File::create(path)?); let _ = file.flush();",
+        "let mut file = { let place = path.join(name); File::create(place)? }; let _ = file.write_all(text);",
+        "let mut file = match File::create(path) { Ok(file) => file, Err(error) => return Err(error) }; let _ = file.write_all(text);",
+        "let mut file = if new { File::create(path)? } else { connect()? }; let _ = file.write_all(text);",
+        "let mut out = File::create(path).map(BufWriter::new)?; let _ = out.flush();",
+        "let out = BufWriter::new(File::create(path)?); let _ = out.into_inner()?.sync_all();",
+        "let _ = given.by_ref().write_all(text);",
         "let file = File::create(path); if let Ok(mut file) = file { let _ = file.write_all(text); } else { return Err(Failure::Unsaved); }",
         "if let Some(file) = place && let Ok(mut file) = File::create(file) { let _ = file.write_all(text); } else { return Err(Failure::Unsaved); }",
     ] {
@@ -256,6 +262,17 @@ fn rust_flags_an_error_told_from_absence_and_lost_all_the_same() {
 }
 
 #[test]
+fn rust_flags_another_way_that_succeeds_without_acting() {
+    for statement in [
+        "fs::rename(path, target).or_else(|_| Ok(()))",
+        "fs::rename(path, target).or_else(|_| { if lenient { return Ok(()); } fs::copy(path, target)?; Ok(()) })",
+    ] {
+        let expected = [(3, Reference::DiscardedResult)];
+        assert_eq!(lost(&body(statement)), expected, "{statement}");
+    }
+}
+
+#[test]
 fn rust_flags_a_checked_name_whose_failure_ends_the_function() {
     for statement in [
         "let text = fs::read(path); if text.is_err() { return Ok(None); } text.map(Some)",
@@ -305,6 +322,9 @@ fn rust_keeps_an_error_that_another_way_passes_on() {
         "fs::read(path).ok().map_or(Err(Failure::Absent), |text| Ok(text.len()))",
         "match fs::write(path, text).err() { Some(error) => report(error), _ => {} }",
         "fs::rename(path, target).or_else(|_| fs::copy(path, target).map(note))?;",
+        "fs::rename(path, target).or_else(|_| { fs::copy(path, target)?; fs::remove_file(path)?; Ok(()) })",
+        "let text = fs::read(path).ok(); assert!(text.is_some(), \"unreadable\");",
+        "let text = fs::read(path).ok(); anyhow::ensure!(text.is_some());",
         "let child = Command::new(name).stdout(File::create(path)?).spawn()?; let _ = child.write_all(text);",
         "let done = fs::remove_file(path); if let Err(error) = &done && error.missing() { return Ok(()); } done",
     ] {
@@ -321,6 +341,10 @@ fn rust_tells_a_name_of_the_function_from_the_same_name_elsewhere() {
         "let mut out = BufWriter::new(socket); let _ = out.write_all(text);",
         "for (name, mut given) in sockets { let _ = given.write_all(name); }",
         "let (log, mut socket) = (File::create(path)?, connect()?); let _ = socket.write_all(text);",
+        "let journal = Journal { file: File::create(path)?, lines: 0 }; let _ = journal.write(text);",
+        "let mut socket = { let config = File::open(path)?; dial(&config)? }; let _ = socket.write_all(text);",
+        "let mut socket = match File::open(path) { Ok(config) => dial(&config)?, Err(error) => return Err(error) }; let _ = socket.write_all(text);",
+        "let mut out = File::open(path).and_then(|config| dial(&config))?; let _ = out.flush();",
     ] {
         assert_eq!(lost(&body(statement)), [], "{statement}");
     }

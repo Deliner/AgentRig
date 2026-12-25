@@ -133,7 +133,7 @@ exit through `if let`, `let else` or `match` on that name is not seen. A read
 written inside a macro call, such as `matches!`, called with explicit type
 arguments, assigned to a declared name, given as the value of an `if` or
 `match`, matched as a part of a tuple or flattened after `.map(…)` is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back
-into an error is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
+into an error, or whose `is_some()` an `assert!` or `ensure!` demands, is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
 test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and
 relevant behavior checks. Do not weaken the rule or its selectors merely to

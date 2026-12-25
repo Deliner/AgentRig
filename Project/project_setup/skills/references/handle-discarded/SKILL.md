@@ -94,7 +94,9 @@ closure that logs the error or stores it by an assignment or by `push`, `push_ba
 `extend`, `insert`, `send` or `replace` keeps it; `drop` as the handler of a
 fallback loses it, and any other named function counts as reading it. `create_dir`, `create_dir_all`, a file change written
 inside a macro call, such as `matches!`, and a write through `write!` or
-`writeln!` are not seen, nor is a file change whose `Result` is the value of an
+`writeln!` are not seen. A file handle is followed through names, branches, `?`,
+the standard buffers and methods such as `unwrap`, not into a struct, a tuple or
+another function. Not seen either is a file change whose `Result` is the value of an
 `if` or `match` or a part of a tuple. A named `let`-binding such as `let handle =` or `let
 _guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
 `….status()?.success()` or `spawn(…).join()` chain and an argument position keep

@@ -1,11 +1,12 @@
 use super::function_scope::enclosing_function;
+use super::handed_on::{called, handed_on};
 use super::handle_binding::binding;
 use super::imports::{Item, imports};
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
+use std::collections::HashSet;
 use tree_sitter::Node;
 
-const WRAPPERS: [&str; 3] = ["BufReader", "BufWriter", "LineWriter"];
 const MODULES: [&str; 2] = ["fs", "env"];
 const OPTIONS: [&str; 2] = ["OpenOptions", "File::options"];
 const WRITING: [&str; 4] = [
@@ -66,41 +67,27 @@ pub fn handle_origin<'a>(call: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
 }
 
 fn origin<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Origin<'a>> {
-    let named = handle.node_name() == node!(rust "identifier");
-    if named {
-        return match binding(handle, source) {
-            Some(bound) => origin(bound.value?, source),
-            None => given_file(handle, source).then_some(Origin::Given),
-        };
-    }
-    descendants(handle)
-        .into_iter()
-        .filter(|node| path_action(*node, source).is_some_and(FileAction::gives_handle))
-        .find(|opening| {
-            std::iter::successors(Some(*opening), |part| part.parent())
-                .take_while(|part| *part != handle)
-                .filter(|part| part.node_name() == node!(rust "arguments"))
-                .all(|part| part.parent().is_some_and(|call| wraps(call, source)))
-        })
-        .map(Origin::Opened)
-        .or_else(|| origin(wrapped(handle, source)?, source))
-}
-
-fn wrapped<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    match handle.node_name() {
-        node!(rust "reference_expression") => values(handle).into_iter().next_back(),
-        node!(rust "call_expression") => {
-            let held = wraps(handle, source).then(|| handle.field(field!(rust "arguments")));
-            values(held.flatten()?).into_iter().next_back()
+    let mut seen = HashSet::new();
+    let mut pending = vec![handle];
+    while let Some(current) = pending.pop() {
+        let repeated = !seen.insert(current.id());
+        if repeated {
+            continue;
         }
-        _ => None,
+        let opened = path_action(current, source).is_some_and(FileAction::gives_handle);
+        if opened {
+            return Some(Origin::Opened(current));
+        }
+        let named = current.node_name() == node!(rust "identifier");
+        let bound = named.then(|| binding(current, source)).flatten();
+        let given = named && bound.is_none() && given_file(current, source);
+        if given {
+            return Some(Origin::Given);
+        }
+        pending.extend(bound.and_then(|bound| bound.value));
+        pending.extend(handed_on(current, source));
     }
-}
-
-fn wraps(call: Node<'_>, source: Code<'_>) -> bool {
-    called(call)
-        .and_then(|function| function.field(field!(rust "path")))
-        .is_some_and(|kind| WRAPPERS.contains(&last_segment(kind, source)))
+    None
 }
 
 fn path_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
@@ -182,13 +169,6 @@ fn given_file(receiver: Node<'_>, source: Code<'_>) -> bool {
         });
         named && file
     })
-}
-
-fn called(call: Node<'_>) -> Option<Node<'_>> {
-    let direct = call.node_name() == node!(rust "call_expression");
-    direct
-        .then(|| call.field(field!(rust "function")))
-        .flatten()
 }
 
 fn method(call: Node<'_>) -> Option<Node<'_>> {
