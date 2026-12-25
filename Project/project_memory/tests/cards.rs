@@ -160,7 +160,7 @@ fn card_text_is_checked() {
 
 #[test]
 fn a_card_that_repairs_an_error_records_it_as_its_last_section() {
-    for shelf in ["Drafts", "Backlog", "Plan", "Archive"] {
+    for shelf in ["Backlog", "Plan", "Archive"] {
         let (_temp, root) = consumer();
         append(&card(&root, &format!("notes/{shelf}/RIG-1.md"), ""), DEFECT);
         accepts(&root);

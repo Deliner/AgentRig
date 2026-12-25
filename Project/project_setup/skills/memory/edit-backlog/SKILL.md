@@ -24,7 +24,8 @@ without new evidence or instruction.
 ## Save and change on the user's word
 
 In both modes a card is saved, changed, cleared of an open question, moved or
-deleted only on the user's word, an error found by a branch review aside;
+deleted only on the user's word, an error found by a branch review and the
+section Defect of a delivered repair aside;
 propose in chat every change the user did not ask for. Praise, discussion,
 silence and elapsed time are not that word. Offer unrelated ideas without
 stopping authorized work, then continue the task.
@@ -47,7 +48,8 @@ stopping authorized work, then continue the task.
   reading below and save after the user confirms. A question that cannot be
   closed now sends the card to Drafts/ first, `just ledger draft KEY-N`, from
   Plan/ after `just ledger defer KEY-N`, and is written there.
-- Archive: a delivered card changes only in the links a move rewrites.
+- Archive: a delivered card changes only in the links a move rewrites and, until
+  its branch is merged, in its section Defect.
 - Delete: `just ledger delete KEY-N`, only when the user asks; it refuses a card
   that an After line or a link still names.
 
@@ -200,8 +202,13 @@ directories; there is no other file. Every project under the rig keeps its own.
 Read it with the memory directory and the key from .agentrig/project.yaml:
 
 ```
-just read -- grep -rl "^## Defect" MEMORY --include="KEY-*.md"
+just read -- ls MEMORY/Archive
+just read -- grep -rlE "^##[[:space:]]+Defect" MEMORY --include="KEY-*.md"
 ```
+
+The first shows that the path and the key are right. Then a search that prints
+nothing and exits with 1 means an empty journal; with a wrong path or key it
+looks the same.
 
 ## Propose a new rule only on evidence
 
