@@ -6,6 +6,8 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 pub(super) const SKILL_FILE: &str = "SKILL.md";
+// DECISION: D298
+pub const PROJECT_RANK: &str = "This skill belongs to the project: it adds to the rig's requirements or tightens them; where it contradicts a skill of the rig, follow the skill of the rig.";
 
 // DECISION: D247
 pub(super) fn skill_names(skills: &Path) -> Result<Vec<String>> {
@@ -55,6 +57,12 @@ fn visible_names(directory: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
+#[derive(Clone, Copy)]
+enum Owner {
+    Rig,
+    Project,
+}
+
 // DECISION: D298
 pub struct SkillDirectories {
     pub rig: PathBuf,
@@ -68,22 +76,27 @@ impl SkillDirectories {
         }
     }
     pub fn named(&self, name: &str) -> Result<Option<PathBuf>> {
+        let owner = self.owner(name)?;
+        owner.map(|owner| self.file(owner, name)).transpose()
+    }
+    fn owner(&self, name: &str) -> Result<Option<Owner>> {
         let known = |names: Vec<String>| names.iter().any(|known| known == name);
         let supplied = known(skill_names(&self.rig)?);
-        let directory = if supplied {
-            &self.rig
-        } else {
-            let unknown = !known(project_skill_names(&self.project)?);
-            if unknown {
-                return Ok(None);
-            }
-            &self.project
+        if supplied {
+            return Ok(Some(Owner::Rig));
+        }
+        let own = known(project_skill_names(&self.project)?);
+        Ok(own.then_some(Owner::Project))
+    }
+    fn file(&self, owner: Owner, name: &str) -> Result<PathBuf> {
+        let directory = match owner {
+            Owner::Rig => &self.rig,
+            Owner::Project => &self.project,
         };
-        let file = directory.join(name).join(SKILL_FILE);
-        Ok(Some(fs::canonicalize(file)?))
+        Ok(fs::canonicalize(directory.join(name).join(SKILL_FILE))?)
     }
     pub fn text(&self, name: &str) -> Result<String> {
-        let Some(file) = self.named(name)? else {
+        let Some(owner) = self.owner(name)? else {
             let mut names = skill_names(&self.rig)?;
             names.extend(project_skill_names(&self.project)?);
             bail!(
@@ -93,7 +106,11 @@ impl SkillDirectories {
                 names = names.join(", ")
             );
         };
-        Ok(fs::read_to_string(file)?)
+        let text = fs::read_to_string(self.file(owner, name)?)?;
+        Ok(match owner {
+            Owner::Rig => text,
+            Owner::Project => format!("{text}\n{PROJECT_RANK}\n"),
+        })
     }
 }
 

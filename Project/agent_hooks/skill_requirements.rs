@@ -3,7 +3,9 @@ use super::client_protocol::text;
 use super::client_protocol::{context, deny};
 use super::marked_code::{self, Mark};
 use crate::project_config::shell_areas::shell_areas;
-use crate::settings_model::diagnostics::named_skills::{Force, SkillCall, explanation};
+use crate::settings_model::diagnostics::named_skills::{
+    Force, PROJECT_RANK, SkillCall, explanation,
+};
 use crate::settings_model::paths::globs;
 use crate::settings_model::project_model::Context;
 use crate::settings_model::project_model::HookEvent;
@@ -80,8 +82,6 @@ pub fn events(configured: &Context, event: RouteEvent, reason: &str) -> Vec<Occu
         })
         .collect()
 }
-// DECISION: D298
-const PROJECT_RANK: &str = "This skill belongs to the project: it adds to the rig's requirements or tightens them; where it contradicts a skill of the rig, follow the skill of the rig.\n  ";
 // DECISION: D247
 const READ: &str = "read";
 const HINTED: &str = "delivered";
@@ -308,10 +308,10 @@ fn source(configured: &Context, route: usize) -> String {
         None => format!("hooks.routes[{route}]"),
     }
 }
-fn rank(configured: &Context, route: usize) -> &'static str {
+fn rank(configured: &Context, route: usize) -> String {
     match own(configured, route) {
-        Some(_) => PROJECT_RANK,
-        None => "",
+        Some(_) => format!("{PROJECT_RANK}\n  "),
+        None => String::new(),
     }
 }
 fn own(configured: &Context, route: usize) -> Option<&Route> {

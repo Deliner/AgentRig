@@ -69,6 +69,7 @@ pub fn fixed_values() -> Vec<String> {
 }
 
 // DECISION: D298
+// DECISION: D300
 fn own_skills(settings: &Paths) -> Vec<String> {
     vec![settings.project_skills()]
 }

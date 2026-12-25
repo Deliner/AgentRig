@@ -39,11 +39,12 @@ pub fn excepted(root: &Path) {
     fs::write(root.join("probe.yaml"), probe).unwrap();
 }
 
-pub fn approved(root: &Path) {
+pub fn approved(root: &Path) -> String {
     let approved = invoke(root, &["approve"]);
     assert_eq!(approved.code, Some(0), "{}", approved.output());
     let accepted = committed(root, "approved");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+    approved.stdout
 }
 
 fn skill(paths: &str, rule: &str) -> String {
@@ -72,7 +73,8 @@ fn a_project_skill_and_its_paths_wait_for_the_user_in_slave_and_pass_in_master()
             if waits {
                 assert!(changed.stderr.contains(&file), "{}", changed.stderr);
                 assert!(changed.stderr.contains(UNAPPROVED), "{}", changed.stderr);
-                approved(&root);
+                let shown = approved(&root);
+                assert!(shown.contains(&file), "{shown}");
             }
         }
     }

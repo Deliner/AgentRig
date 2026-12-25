@@ -75,7 +75,8 @@ pub fn skill_directories(root: &Path) -> SkillDirectories {
     let config = configured(root);
     let setting = |pointer: &str| {
         let value = config.as_ref().and_then(|config| config.pointer(pointer));
-        value.and_then(Value::as_str)
+        let value = value.and_then(Value::as_str);
+        value.filter(|value| !value.is_empty())
     };
     let service = setting("/paths/service").unwrap_or(DEFAULT_SERVICE);
     SkillDirectories {

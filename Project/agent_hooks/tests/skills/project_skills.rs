@@ -84,6 +84,10 @@ fn a_project_skill_joins_the_skill_of_the_rig_and_yields_to_it() {
         assert!(!demanded.contains(yields), "{stopped}");
         let own = skill_block(&stopped, "money");
         assert!(own.contains(yields), "{stopped}");
+        for (name, ranked) in [("money", true), (rig, false)] {
+            let printed = invoke(&root, &["skill", name]).stdout;
+            assert_eq!(printed.contains(yields), ranked, "{printed}");
+        }
         read_skill(&root, first);
         let left = edit(&root, source);
         assert!(left.contains(&format!("`just skill {second}`")), "{left}");
@@ -147,6 +151,19 @@ fn only_skills_lie_among_the_project_skills() {
 fn a_skill_of_the_rig_is_printed_while_the_project_skills_cannot_be_read() {
     let (_temp, root) = project();
     write(&root, ".agentrig/project-skills", "");
+    refused(&root);
+    let printed = invoke(&root, &["skill", "repair"]);
+    assert_eq!(printed.code, Some(0), "{}", printed.output());
+}
+
+#[test]
+fn a_skill_of_the_rig_is_printed_while_the_setting_of_its_directory_is_empty() {
+    let (_temp, root) = project();
+    let settings = root.join(".agentrig/project.yaml");
+    let text = fs::read_to_string(&settings).unwrap();
+    let emptied = text.replace("  skills: .agentrig/skills", "  skills: ''");
+    assert_ne!(emptied, text);
+    fs::write(settings, emptied).unwrap();
     refused(&root);
     let printed = invoke(&root, &["skill", "repair"]);
     assert_eq!(printed.code, Some(0), "{}", printed.output());

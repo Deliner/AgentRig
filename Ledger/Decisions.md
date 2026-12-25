@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D299
+Next: D301
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -54,7 +54,6 @@ Next: D299
 | D161 | Move each staged export onto a freshly created temporary path reused across runs | хранение | корректность |
 | D173 | Name the Rust version in one root rust-toolchain.toml that rustup applies to every call | сборка | простота |
 | D174 | Embed the toolchain file and compare its channel with the project's rustc without editing the project | сборка | простота |
-| D175 | Ship the Rust capability list as one embedded text file checked against the rig's AGENTS.md | структура | простота |
 | D176 | Deny unused dependencies and resolve only versions at least three days old, in the rig only | зависимость | безопасность |
 | D179 | Push base and feature separately, the feature with a lease, from a runtime command | обмен | корректность |
 | D182 | Set CARGO_ENCODED_RUSTFLAGS from the rig's list for every launched process | исполнение | безопасность |
@@ -120,3 +119,5 @@ Next: D299
 | D296 | The merge accepts a review when its revision merges cleanly with the base into the head | алгоритм | цена для агента |
 | D297 | Inputs of tests are the project files whose paths the Rust sources hold as literals | алгоритм | корректность |
 | D298 | Project skills lie in a directory of their own and name their paths in the frontmatter | структура | простота |
+| D299 | Ship the Rust capability list as one embedded text file checked against the rig's project skill | структура | простота |
+| D300 | The directory of the project skills may be missing and is then held absent, not created | исполнение | цена для агента |
