@@ -19,10 +19,10 @@ code has one place and one entry.
    directory; otherwise declare in `lib.rs` the directory that holds them and
    give that directory a `mod.rs` that declares them.
 3. In the program root use the modules through the crate's name, such as
-   `use tool::args::Args;`. Open to the program only what it uses: declare the
-   module with `pub mod` and, when its file and the program both lie in the
-   directory of `lib.rs`, open the item there with `pub use` too, as
-   narrow-visibility says. Paths `crate::` inside the moved modules stay valid.
+   `use tool::args::Args;`. Open to the program only what it uses, with
+   `pub use` in the entry of the directory that holds the item's file;
+   narrow-visibility says how the program names it and whether the module stays
+   `pub mod`. Paths `crate::` inside the moved modules stay valid.
 4. Move the code of a module with a body, `mod x { .. }`, into a file of that
    name before declaring it in `lib.rs`.
 5. Move a test module the root declares together with the code it tests, into

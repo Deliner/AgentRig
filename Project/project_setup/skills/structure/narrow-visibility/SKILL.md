@@ -31,7 +31,8 @@ cases, because it already is part of the API:
   or method of an opened type, or in a bound. The compiler names such an item in
   its `private_interfaces` and `private_bounds` lints once it is lowered.
 - Code outside the directory uses it through `pub mod`. Open it, let that code
-  name it through the entry and declare the module with a private `mod`.
+  name it through the entry and declare the module with a private `mod`, unless
+  the next case needs it `pub`.
 - Another crate inside the directory uses it, such as `main.rs`, a file in `bin/`
   or a nested package below `lib.rs`. `pub(super)` does not reach another crate.
   Open the item and leave that crate and `pub mod` as they are: there the code

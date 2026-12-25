@@ -52,9 +52,9 @@ change policy through a recorded decision.
 
 With `manifest` in `rust.yaml`, lint and the gate's lint check also run Clippy with the AgentRig profile on the
 libraries, binaries and examples of that workspace, with default and with all features, not on tests; `[lints.clippy]`
-can deny more. All packages share one `clippy.toml` no weaker than the rig's. Each compiler message becomes an error
-finding with its rule, file and line, and a run that cannot check the project one naming the cause. A finding of a
-profile lint names the skill that repairs it, any other the configuration skill.
+can deny more. All packages share one `clippy.toml` no weaker than the rig's. Each compiler message but the
+two that D302 drops becomes an error finding with its rule, file and line, and a run that cannot check the project one
+naming the cause. A finding of a profile lint names the skill that repairs it, any other the configuration skill.
 
 `structural_lint/rule_identities` owns each kind's identity, target, metric, parameters, skill and defaults;
 the catalog, validation and init consume it. `structural_lint/languages/registry.rs` binds grammars and inspection

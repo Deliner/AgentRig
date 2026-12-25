@@ -18,7 +18,8 @@ const INSIDE_ADVICE: [&str; 2] = [
     "- Another crate inside the directory uses it, such as `main.rs`, a file in `bin/` or a nested package below `lib.rs`.",
     "Open the item and leave that crate and `pub mod` as they are",
 ];
-const OUTSIDE_ADVICE: &str = "- Code outside the directory uses it through `pub mod`. Open it, let that code name it through the entry and declare the module with a private `mod`.";
+const OUTSIDE_ADVICE: &str = "- Code outside the directory uses it through `pub mod`. Open it, let that code name it through the entry and declare the module with a private `mod`, unless the next case needs it `pub`.";
+const MOVING_ADVICE: &str = "with `pub use` in the entry of the directory that holds the item's file; narrow-visibility says how the program names it and whether the module stays `pub mod`.";
 const REACHABLE: &str = "pub mod lexer;\nmod words;\npub use words::count;\n";
 const CONTRACT: &str = "purpose: Read tokens
 files:
@@ -142,7 +143,11 @@ fn refused(root: &Path, name: &str) {
 fn guide(root: &Path, refusal: &Value) -> String {
     let skill = text(refusal, "skill");
     assert!(skill.ends_with("/narrow-visibility/SKILL.md"), "{skill}");
-    let guide = fs::read_to_string(root.join(skill)).unwrap();
+    instruction(root, refusal)
+}
+
+fn instruction(root: &Path, refusal: &Value) -> String {
+    let guide = fs::read_to_string(root.join(text(refusal, "skill"))).unwrap();
     guide.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -173,15 +178,18 @@ fn a_new_project_repairs_an_unopened_pub_by_the_skill_the_refusal_names() {
     accepted(&root);
 }
 
-// INVARIANT: I046
+// INVARIANT: I048
 #[test]
-fn a_needless_pub_crate_is_reported_by_clippy_alone() {
+fn a_pub_crate_is_left_to_clippy_which_reports_it_in_a_private_module() {
     let (_temp, root) = project();
     write(&root, LEXER, &PUBLIC.replace("pub ", "pub(crate) "));
     let refusal = only(&root);
     assert_eq!(text(&refusal, "rule"), "clippy::redundant_pub_crate");
     assert_eq!(text(&refusal, "path"), LEXER);
     assert_eq!(refusal["line"], 1);
+    write(&root, ENTRY, REACHABLE);
+    accepted(&root);
+    write(&root, ENTRY, CLOSED);
     write(&root, LEXER, &PUBLIC.replace("pub ", "pub(super) "));
     accepted(&root);
 }
@@ -237,6 +245,31 @@ fn an_item_a_program_outside_its_directory_uses_is_named_through_the_entry() {
     );
     let refusal = only(&root);
     assert_eq!(text(&refusal, "rule"), "entry-bypass");
+    write(
+        &root,
+        ENTRY,
+        &format!("pub use lexer::next_token;\n{CLOSED}"),
+    );
+    let main = main("parser::next_token(\"a\")");
+    write(&root, "Project/main.rs", &main);
+    accepted(&root);
+}
+
+#[test]
+fn a_module_moved_out_of_a_program_is_opened_in_the_entry_of_its_directory() {
+    let (_temp, root) = with_program("parser::lexer::next_token(\"a\")", parser);
+    let library = fs::read_to_string(root.join(LIBRARY)).unwrap();
+    write(&root, LIBRARY, &library.replace("pub mod parser;\n", ""));
+    let owned = "mod parser;\nfn main() {\n    parser::lexer::next_token(\"a\");\n}\n";
+    write(&root, "Project/main.rs", owned);
+    let (_, found) = lint(&root);
+    let mut found = found.iter();
+    let refusal = found.find(|finding| text(finding, "rule") == "program-root");
+    let refusal = refusal.unwrap();
+    assert!(text(refusal, "skill").ends_with("/move-into-lib-rs/SKILL.md"));
+    assert!(instruction(&root, refusal).contains(MOVING_ADVICE));
+
+    write(&root, LIBRARY, &library);
     write(
         &root,
         ENTRY,

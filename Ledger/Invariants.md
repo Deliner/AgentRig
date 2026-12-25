@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I048
+Next: I049
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -46,5 +46,5 @@ Next: I048
 | [I043](Invariants/043.md) | The lint reports `pub(in path)` on a Rust function, method, field or `use`. | [a_visibility_that_names_a_directory_by_its_path_is_a_finding](../Project/structural_lint/tests/architecture/dependency_rules/unopened_pub.rs) |
 | [I044](Invariants/044.md) | Only the entry of the directory that holds a Rust file decides whether an item of that file is open. | [only_the_entry_of_the_file_directory_decides](../Project/structural_lint/tests/architecture/dependency_rules/unopened_pub.rs) |
 | [I045](Invariants/045.md) | In a new Rust project a refusal of `unopened-pub` names a skill whose advice removes the finding. | [a_new_project_repairs_an_unopened_pub_by_the_skill_the_refusal_names](../Project/project_setup/tests/visibility.rs) |
-| [I046](Invariants/046.md) | In a new Rust project a needless `pub(crate)` is reported by `clippy::redundant_pub_crate` alone. | [a_needless_pub_crate_is_reported_by_clippy_alone](../Project/project_setup/tests/visibility.rs) |
 | [I047](Invariants/047.md) | The rig passes its own structural lint without a blocking finding, with `unopened-pub` in force for the code it reads outside tests and unopened items lowered to `pub(super)` or no modifier. | [the_rig_passes_its_own_lint_with_every_pub_opened](../Project/structural_lint/tests/discovery.rs) |
+| [I048](Invariants/048.md) | In a new Rust project a `pub(crate)` is left to `clippy::redundant_pub_crate`, which reports it in a module that is not visible outside the crate. | [a_pub_crate_is_left_to_clippy_which_reports_it_in_a_private_module](../Project/project_setup/tests/visibility.rs) |

@@ -2,26 +2,27 @@
 
 ## Focus
 
-RIG-234: repair what the eighth review and the seventh comparison of scenarios with tests proved.
+RIG-234: repair what the ninth review and the eighth comparison of scenarios with tests proved.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: 212c447a8ff4be2ce6bb4d9b0c68ebfdeadbfa8f
+Revision: 381d59cce5c7cf4417022aaa65aa2247cb1b0556
 Base: master at c62298e.
 
 ## Progress
 
-- narrow-visibility now divides by place: another crate inside the directory names the file, any other code outside
-  goes through the entry. The text of 212c447 divided by the word program and led one outside into entry-bypass.
-- The scan of the I047 test follows paths instead of words, reads lib.rs entries, and counts a signature only when the
-  entry opens its owner. It found two items opened without need, jobs::status and catalog_commands::execute: lowered.
+- move-into-lib-rs no longer repeats when to open an item: it names the entry of the item's own directory and leaves
+  the rest to narrow-visibility. Its own condition led a program outside that directory into a new refusal.
+- narrow-visibility keeps `pub mod` when both outside code and a crate inside the directory use the item.
+- The README of cli_dispatch names the two compiler messages that D302 drops.
+- I048 replaces the invariant that promised a finding for a `pub(crate)` in a module visible outside the crate, where
+  Clippy gives none; it states both cases, with the same test extended and renamed.
 
 ## Verification
 
-- Both tests about a program failed on the old skill text; the I047 test named all five items opened on purpose: a
-  coinciding name, a type of a private field, its holder, a type of an unopened owner, an item of a lib.rs entry.
-- 321 tests of project_setup, structural_lint, skills and command_runner pass; lint is clean.
+- The tests of the skill texts failed on the texts of 381d59c.
+- 356 tests of project_setup, structural_lint, project_memory and skills pass; lint is clean.
 
 ## Blockers
 
@@ -29,4 +30,4 @@ None.
 
 ## Next action
 
-A ninth review of the whole branch and an eighth comparison; then results, archive, pin, merge.
+A tenth review of the whole branch and a ninth comparison; then results, archive, pin, merge.
