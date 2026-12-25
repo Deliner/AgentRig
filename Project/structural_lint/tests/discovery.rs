@@ -4,7 +4,11 @@ use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::rule_set::capabilities;
 use crate::tests::{Run, hermetic, repository, run, worker, write};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, env, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 const MANIFESTS: [&str; 3] = [
     include_str!("../../Cargo.toml"),
@@ -159,8 +163,8 @@ fn description_names_its_skill(kind: &str) {
     assert!(human.contains("--example"), "{human}");
 }
 
-fn crate_wide(directory: &Path) -> Vec<String> {
-    let mut found = Vec::new();
+fn sources(directory: &Path) -> BTreeMap<PathBuf, String> {
+    let mut found = BTreeMap::new();
     for item in fs::read_dir(directory).unwrap() {
         let path = item.unwrap().path();
         let unchecked = UNCHECKED.iter().any(|name| path.ends_with(name));
@@ -169,17 +173,61 @@ fn crate_wide(directory: &Path) -> Vec<String> {
         }
         let nested = path.is_dir();
         if nested {
-            found.extend(crate_wide(&path));
+            found.extend(sources(&path));
             continue;
         }
         let source = path.extension().is_some_and(|extension| extension == "rs");
         if source {
             let text = fs::read_to_string(&path).unwrap();
-            let lines = text.lines();
-            let wide = lines.filter(|line| line.starts_with("pub(crate) "));
-            let items = wide.filter(|line| !line.starts_with("pub(crate) mod "));
-            found.extend(items.map(|line| format!("{} {line}", path.display())));
+            found.insert(path, text);
         }
+    }
+    found
+}
+
+fn crate_wide(sources: &BTreeMap<PathBuf, String>) -> Vec<String> {
+    let mut found = Vec::new();
+    for (path, text) in sources {
+        let lines = text.lines();
+        let wide = lines.filter(|line| line.starts_with("pub(crate) "));
+        let items = wide.filter(|line| !line.starts_with("pub(crate) mod "));
+        found.extend(items.map(|line| format!("{} {line}", path.display())));
+    }
+    found
+}
+
+fn words(text: &str) -> BTreeSet<&str> {
+    let part = |character: char| character.is_alphanumeric() || character == '_';
+    text.split(|character| !part(character)).collect()
+}
+
+fn opened_functions(entry: &str) -> Vec<&str> {
+    let lines = entry.split(';').map(str::trim);
+    let opened = lines.filter_map(|line| line.strip_prefix("pub use "));
+    let names = opened.flat_map(|line| {
+        let group = line.split_once('{').map(|(_, group)| group);
+        group.unwrap_or(line).split(',')
+    });
+    let names =
+        names.filter_map(|name| name.trim_end_matches(['}', '\n']).rsplit([' ', ':']).next());
+    names
+        .filter(|name| name.starts_with(char::is_lowercase))
+        .collect()
+}
+
+fn opened_without_need(sources: &BTreeMap<PathBuf, String>) -> Vec<String> {
+    let written = sources.iter().map(|(path, text)| (path, words(text)));
+    let written: Vec<_> = written.collect();
+    let mut found = Vec::new();
+    for (path, text) in sources.iter().filter(|(path, _)| path.ends_with("mod.rs")) {
+        let directory = path.parent().unwrap();
+        let users = written
+            .iter()
+            .filter(|(user, _)| !user.starts_with(directory));
+        let users: Vec<_> = users.map(|(_, words)| words).collect();
+        let opened = opened_functions(text).into_iter();
+        let unneeded = opened.filter(|name| !users.iter().any(|words| words.contains(name)));
+        found.extend(unneeded.map(|name| format!("{} {name}", path.display())));
     }
     found
 }
@@ -204,10 +252,9 @@ fn the_rig_passes_its_own_lint_with_every_pub_opened() {
     assert!(rule.level.is_some_and(|level| level.blocking()));
     assert!(!kind.descriptor().accepts_exception);
     assert!(MANIFESTS.iter().all(|manifest| manifest.contains(DENIED)));
-    assert_eq!(
-        crate_wide(&repository().join("Project")),
-        Vec::<String>::new()
-    );
+    let sources = sources(&repository().join("Project"));
+    assert_eq!(crate_wide(&sources), Vec::<String>::new());
+    assert_eq!(opened_without_need(&sources), Vec::<String>::new());
     let found = analyze(location, Mode::Lint { clippy: None }).unwrap();
     let sized = |rule: &str| ["file-size", "directory-size"].contains(&rule);
     let found: Vec<String> = found

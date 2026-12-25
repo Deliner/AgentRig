@@ -74,7 +74,7 @@ fn listed<'a>(options: Sandboxing<'a>) -> Result<Confinement<'a>> {
     }))
 }
 // DECISION: D182
-pub fn compile_with(command: &mut Command, rustflags: &[String]) {
+fn compile_with(command: &mut Command, rustflags: &[String]) {
     command.env("CARGO_ENCODED_RUSTFLAGS", rustflags.join("\u{1f}"));
 }
 pub fn tracked(

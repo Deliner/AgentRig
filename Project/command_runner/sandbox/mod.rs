@@ -6,6 +6,4 @@ mod linux;
 mod macos;
 mod program_run;
 
-pub use program_run::{
-    CATALOG_ROOT, Sandboxing, available, catalog_run, compile_with, confined, tracked,
-};
+pub use program_run::{CATALOG_ROOT, Sandboxing, available, catalog_run, confined, tracked};

@@ -297,6 +297,27 @@ fn a_finding_in_a_library_does_not_hide_those_of_the_program_that_uses_it() {
     assert_eq!(located(&found), expected);
 }
 
+#[test]
+fn a_finding_in_a_file_of_both_the_library_and_the_program_is_reported_once() {
+    let library = format!("pub mod narrowing;\n{FIXED}");
+    let program = "mod narrowing;
+fn main() {
+    let width = narrowing::narrow(1);
+    assert_eq!(probe::narrow(1), Some(width));
+}
+";
+    let sources = [
+        ("src/lib.rs", library.as_str()),
+        ("src/narrowing.rs", NARROWING),
+        ("src/main.rs", program),
+    ];
+    let (_temp, root) = rust_project(&sources);
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    let expected = ["clippy::as_conversions src/narrowing.rs:2"];
+    assert_eq!(located(&found), expected);
+}
+
 // DECISION: D302
 #[test]
 fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported() {

@@ -57,11 +57,12 @@ impl Clippy<'_> {
             let messages = locations.messages(&output.stdout)?;
             let failed = !output.status.success() && messages.is_empty();
             ensure!(!failed, "cargo clippy failed: {}", stderr(&output));
-            let fresh: Vec<Message> = messages
-                .into_iter()
-                .filter(|message| !found.contains(message))
-                .collect();
-            found.extend(fresh);
+            for message in messages {
+                let fresh = !found.contains(&message);
+                if fresh {
+                    found.push(message);
+                }
+            }
         }
         Ok(found)
     }
