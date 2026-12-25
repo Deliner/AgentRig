@@ -14,12 +14,15 @@ const MODULES: [&str; 8] = [
 ];
 const SERVICE: &str = "rig space's $cash";
 const SESSION: &str = r#"{"hook_event_name": "SessionStart", "session_id": "custom-service"}"#;
-const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 5] = [
+const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 8] = [
     (Some(".codex"), &[]),
     (Some(".claude"), &[]),
     (None, &["--skills", ".agentrig/bin/agentrig"]),
     (None, &["--skills", ".agents/skills"]),
     (None, &["--skills", ".claude"]),
+    (None, &["--skills", ".tmp/skills"]),
+    (None, &["--service", ".tmp/rig"]),
+    (None, &["--service", ".cache/rig"]),
 ];
 const AGENT_SKILLS: [&str; 2] = [".agents/skills", ".claude/skills"];
 

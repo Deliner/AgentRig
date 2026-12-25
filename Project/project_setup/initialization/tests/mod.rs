@@ -265,6 +265,8 @@ fn init_marks_the_include_entries_that_select_nothing_yet() {
         (checks, marked("lint.yaml", |settings| &settings["rules"]))
     };
     let (_temp, blank) = consumer();
+    write(&blank, ".tmp/trial/README.md", "# Trial\n");
+    write(&blank, ".tmp/trial/probe.py", "value = 1\n");
     assert_eq!(initialize(&blank, &["--key", "RIG"]).unwrap(), 0);
     let (checks, rules) = marks(&blank);
     let waiting = BTreeMap::from([("tests".to_owned(), flow("[Project/**]"))]);

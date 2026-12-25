@@ -39,6 +39,10 @@ fn published() -> (TempDir, PathBuf) {
     git(&base, &["clone", "-q", "remote", "clone"]);
     let clone = base.join("clone");
     commit_identity(&clone);
+    write(&base, "personal", ".cache/\n");
+    let personal = base.join("personal");
+    let personal = ["config", "core.excludesFile", personal.to_str().unwrap()];
+    git(&clone, &personal);
     (temp, clone)
 }
 
@@ -60,9 +64,6 @@ fn a_clone_hides_the_temporary_files_of_a_card_from_git() {
     fs::remove_file(clone.join(CARD)).unwrap();
     reviewed(&clone, "Ledger/Drafts/APP-1");
     assert!(clone.join(TRIAL).exists());
-    let merge = invoke(&clone, &["feature-merge"]).output();
-    assert!(!merge.contains(".tmp/"), "{merge}");
-    write(&clone, ".git/info/exclude", ".cache/\n");
     done(&clone, &["feature-merge"]);
     assert_eq!(git(&clone, &["branch", "--show-current"]), "main");
     assert_eq!(git(&clone, &["show", "main:keys.txt"]), "keys");

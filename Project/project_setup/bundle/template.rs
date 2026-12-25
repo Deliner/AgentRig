@@ -1,5 +1,5 @@
 use super::project_files::{self, CACHE};
-use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN};
+use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN, SCRATCH};
 use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, clippy_settings};
 use crate::settings_model::paths::IncludeEntries;
 use crate::settings_model::project_model::Agent;
@@ -59,8 +59,14 @@ fn validate_options(root: &Path, options: &Options<'_>) -> Result<()> {
         ["python", "rust"].contains(&language),
         "init supports python or rust"
     );
-    for key in ["skills", "service"] {
-        fs::relative(root, &options[key])?;
+    for key in ["service", "skills"] {
+        let path = fs::relative(root, &options[key])?;
+        let hidden = [CACHE, SCRATCH].map(|name| path.starts_with(root.join(name)));
+        ensure!(
+            !hidden.contains(&true),
+            "init --{key} {} lies in {CACHE}/ or {SCRATCH}/, which Git does not store",
+            options[key]
+        );
     }
     // DECISION: D188
     let skills = Path::new(&options["skills"]);

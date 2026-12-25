@@ -1,3 +1,4 @@
+use crate::project_memory::SCRATCH;
 use crate::settings_model::paths::globs;
 use crate::structural_lint::targeting::file_discovery;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
@@ -32,7 +33,10 @@ pub(super) fn existing(root: &Path, skills: &str) -> Result<Inventory> {
             directories: BTreeMap::new(),
         });
     };
-    file_discovery::maintained_inventory(&root, &globs(&unread(skills))?)
+    // DECISION: D303
+    let hidden = [SCRATCH.to_owned(), format!("{SCRATCH}/**")];
+    let exclude = [&unread(skills)[..], &hidden].concat();
+    file_discovery::maintained_inventory(&root, &globs(&exclude)?)
 }
 
 pub(super) fn installed(
