@@ -53,8 +53,13 @@ pub fn file_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
 }
 
 pub fn handle_origin<'a>(call: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    let receiver = method(call)?.field(field!(rust "value"))?;
-    match origin(receiver, source)? {
+    let receiver = called(call)?.field(field!(rust "value"));
+    let first = || {
+        values(call.field(field!(rust "arguments"))?)
+            .into_iter()
+            .next()
+    };
+    match origin(receiver.or_else(first)?, source)? {
         Origin::Opened(opening) => Some(opening),
         Origin::Given => None,
     }
@@ -127,6 +132,7 @@ fn known(item: &Item<'_>) -> Option<FileAction> {
             Some(FileAction::Change)
         }
         ("File", "create" | "create_new") => Some(FileAction::Create),
+        ("File", "sync_all" | "sync_data") => Some(FileAction::Sync),
         ("fs" | "File", "open") => Some(FileAction::Open),
         ("fs", "read" | "read_to_string") => Some(FileAction::Read),
         _ => None,

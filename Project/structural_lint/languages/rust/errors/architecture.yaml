@@ -10,5 +10,6 @@ files:
   file_outcome.rs: Rust file change whose error is lost and file read whose error becomes an ordinary answer
   result_fate.rs: Follow the Result of a Rust call through methods, bindings, conditions and matches to where its error is kept or lost
   ignored_error.rs: Rust match arm, branch or closure that catches an error and answers without reading it, or answers None to a failed read it only logs
+  outcome.rs: What a followed Rust Result is about, what carries its error now and the constructors of its failure and success
   detectors.rs: Send each syntax node to the lost-error detectors that measure its kind
 directories: {}

@@ -1,3 +1,4 @@
+use super::outcome::{Outcome, Subject};
 use crate::structural_lint::languages::file_calls::{fails, own_nodes};
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
@@ -9,108 +10,122 @@ const LOGS: [&str; 11] = [
 ];
 
 #[derive(Clone, Copy)]
-pub(super) enum Subject {
-    Read,
-    Change,
-}
-
-#[derive(Clone, Copy)]
 pub(super) enum Notice {
     Anywhere,
     BeyondLogs,
 }
 
-impl Subject {
-    pub(super) fn notice(self) -> Notice {
-        match self {
-            Self::Read => Notice::BeyondLogs,
-            Self::Change => Notice::Anywhere,
+impl Notice {
+    pub(super) fn of(subject: Subject) -> Self {
+        match subject {
+            Subject::Read => Self::BeyondLogs,
+            Subject::Change => Self::Anywhere,
         }
     }
 
-    fn notice_before(self, answer: Option<Node<'_>>, source: Code<'_>) -> Notice {
+    fn before(answer: Option<Node<'_>>, subject: Subject, source: Code<'_>) -> Self {
         let absent = answer.is_some_and(|answer| absent(answer, source));
         if absent {
-            self.notice()
+            Self::of(subject)
         } else {
-            Notice::Anywhere
+            Self::Anywhere
         }
     }
 }
 
 pub(super) struct Arm<'a> {
     pattern: Node<'a>,
-    guard: Option<Node<'a>>,
+    guards: Vec<Node<'a>>,
     answer: Option<Node<'a>>,
+    outcome: Outcome,
 }
 
 impl<'a> Arm<'a> {
-    fn of(arm: Node<'a>) -> Option<Self> {
+    pub(super) fn of(arm: Node<'a>, outcome: Outcome) -> Option<Self> {
         let whole = arm.field(field!(rust "pattern"))?;
         Some(Self {
             pattern: whole.child(0)?,
-            guard: whole.field(field!(rust "condition")),
+            guards: whole.field(field!(rust "condition")).into_iter().collect(),
             answer: arm.field(field!(rust "value")),
+            outcome,
         })
     }
 
-    pub(super) fn of_condition(condition: Node<'a>, answer: Option<Node<'a>>) -> Option<Self> {
+    pub(super) fn of_condition(
+        condition: Node<'a>,
+        branch: Option<Node<'a>>,
+        outcome: Outcome,
+    ) -> Option<Self> {
+        let guards: Vec<_> = condition
+            .parent()
+            .filter(|chain| chain.node_name() == node!(rust "let_chain"))
+            .map(values)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|part| part.start_byte() >= condition.end_byte())
+            .collect();
         Some(Self {
             pattern: condition.field(field!(rust "pattern"))?,
-            guard: None,
-            answer,
+            guards,
+            answer: branch.and_then(|branch| branch.field(field!(rust "consequence"))),
+            outcome,
         })
     }
 
-    fn reads(&self, part: Option<Node<'a>>, subject: Subject, source: Code<'_>) -> bool {
-        let notice = subject.notice_before(self.answer, source);
-        !unread(self.pattern, &scopes(&[part], notice, source), source)
+    pub(super) fn guarded(&self) -> bool {
+        !self.guards.is_empty()
     }
 
-    pub(super) fn excludes(&self, part: Node<'a>, subject: Subject, source: Code<'_>) -> bool {
+    pub(super) fn catches_error(&self, source: Code<'_>) -> bool {
+        catches(self.pattern, self.outcome, source)
+    }
+
+    pub(super) fn loses_error(&self, source: Code<'_>) -> bool {
+        let seen = self.guards.iter().any(|guard| self.reads(*guard, source));
+        self.catches_error(source) && !seen && !self.handles(source)
+    }
+
+    pub(super) fn takes_the_rest(&self, source: Code<'_>) -> bool {
+        let excluding = self
+            .guards
+            .iter()
+            .all(|guard| self.excludes(*guard, source));
+        self.catches_error(source) && excluding && self.handles(source)
+    }
+
+    fn handles(&self, source: Code<'_>) -> bool {
+        let read = self.answer.is_some_and(|answer| self.reads(answer, source));
+        read || !answers(self.answer, source)
+    }
+
+    fn reads(&self, part: Node<'a>, source: Code<'_>) -> bool {
+        let notice = Notice::before(self.answer, self.outcome.subject, source);
+        !unread(self.pattern, &scope(part, notice, source), source)
+    }
+
+    fn excludes(&self, part: Node<'a>, source: Code<'_>) -> bool {
         let inner = values(part);
         let mut parts = inner.iter();
         match part.node_name() {
             node!(rust "parenthesized_expression") => {
-                parts.all(|part| self.excludes(*part, subject, source))
+                parts.all(|part| self.excludes(*part, source))
             }
             node!(rust "unary_expression") => {
                 let alternatives = descendants(part)
                     .into_iter()
                     .any(|inner| operator(inner, source) == Some("||"));
                 let negated = text(part, source).starts_with('!') && !alternatives;
-                negated && self.reads(Some(part), subject, source)
+                negated && self.reads(part, source)
             }
             node!(rust "binary_expression") => match operator(part, source) {
-                Some("&&") => parts.all(|part| self.excludes(*part, subject, source)),
-                Some("||") => parts.any(|part| self.excludes(*part, subject, source)),
-                Some("!=") => self.reads(Some(part), subject, source),
+                Some("&&") => parts.all(|part| self.excludes(*part, source)),
+                Some("||") => parts.any(|part| self.excludes(*part, source)),
+                Some("!=") => self.reads(part, source),
                 _ => false,
             },
             _ => false,
         }
     }
-}
-
-pub(super) fn arm_loses_error(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
-    Arm::of(arm).is_some_and(|arm| {
-        let read = [arm.guard, arm.answer]
-            .into_iter()
-            .any(|part| arm.reads(part, subject, source));
-        catches_error(arm.pattern, source) && !read && answers(arm.answer, source)
-    })
-}
-
-pub(super) fn arm_takes_the_rest(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
-    Arm::of(arm).is_some_and(|arm| {
-        let caught = catches_error(arm.pattern, source);
-        let excluding = caught
-            && arm
-                .guard
-                .is_none_or(|guard| arm.excludes(guard, subject, source));
-        let handled = arm.reads(arm.answer, subject, source) || !answers(arm.answer, source);
-        excluding && handled
-    })
 }
 
 fn operator<'a>(expression: Node<'_>, source: Code<'a>) -> Option<&'a str> {
@@ -119,26 +134,18 @@ fn operator<'a>(expression: Node<'_>, source: Code<'a>) -> Option<&'a str> {
         .map(|operator| text(operator, source))
 }
 
-pub(super) fn branch_loses_error(
-    pattern: Node<'_>,
-    branch: Option<Node<'_>>,
-    subject: Subject,
-    source: Code<'_>,
-) -> bool {
-    let notice = subject.notice_before(branch, source);
-    let read = scopes(&[branch], notice, source);
-    catches_error(pattern, source) && unread(pattern, &read, source) && answers(branch, source)
-}
-
 pub(super) fn closure_loses_error(closure: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     let body = closure.field(field!(rust "body"));
-    let notice = subject.notice_before(body, source);
+    let notice = Notice::before(body, subject, source);
     !closure_notices(closure, notice, source) && answers(body, source)
 }
 
 pub(super) fn closure_notices(closure: Node<'_>, notice: Notice, source: Code<'_>) -> bool {
     let named = closure.node_name() != node!(rust "closure_expression");
-    let read = scopes(&[closure.field(field!(rust "body"))], notice, source);
+    let read = closure
+        .field(field!(rust "body"))
+        .map(|body| scope(body, notice, source))
+        .unwrap_or_default();
     let parameter = closure
         .field(field!(rust "parameters"))
         .and_then(|parameters| values(parameters).into_iter().next());
@@ -149,8 +156,9 @@ pub(super) fn closure_notices(closure: Node<'_>, notice: Notice, source: Code<'_
     named || noticed
 }
 
-pub(super) fn success(pattern: Node<'_>, source: Code<'_>) -> bool {
-    constructor(pattern, source).is_some_and(|name| ["Ok", "Some"].contains(&name))
+pub(super) fn succeeds(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
+    let name = constructor(pattern, source).unwrap_or(text(pattern, source));
+    name == outcome.success()
 }
 
 pub(super) fn answers(branch: Option<Node<'_>>, source: Code<'_>) -> bool {
@@ -199,11 +207,10 @@ fn absent(answer: Node<'_>, source: Code<'_>) -> bool {
     }
 }
 
-fn scopes<'a>(parts: &[Option<Node<'a>>], notice: Notice, source: Code<'_>) -> Vec<Node<'a>> {
-    let parts = parts.iter().copied().flatten();
+fn scope<'a>(part: Node<'a>, notice: Notice, source: Code<'_>) -> Vec<Node<'a>> {
     match notice {
-        Notice::Anywhere => parts.flat_map(descendants).collect(),
-        Notice::BeyondLogs => parts.flat_map(|part| beyond_logs(part, source)).collect(),
+        Notice::Anywhere => descendants(part),
+        Notice::BeyondLogs => beyond_logs(part, source),
     }
 }
 
@@ -241,19 +248,18 @@ fn only_logs(node: Node<'_>, source: Code<'_>) -> bool {
     }
 }
 
-fn catches_error(pattern: Node<'_>, source: Code<'_>) -> bool {
+fn catches(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
+    let general =
+        |part: Node<'_>| open(part) && !text(part, source).starts_with(char::is_uppercase);
     match pattern.node_name() {
         node!(rust "or_pattern") => values(pattern)
             .into_iter()
-            .any(|part| catches_error(part, source)),
+            .any(|part| catches(part, outcome, source)),
         node!(rust "tuple_struct_pattern") => {
-            constructor(pattern, source) == Some("Err")
-                && values(pattern)
-                    .into_iter()
-                    .skip(1)
-                    .all(|part| open(part) && !text(part, source).starts_with(char::is_uppercase))
+            constructor(pattern, source) == Some(outcome.failure())
+                && values(pattern).into_iter().skip(1).all(general)
         }
-        _ => open(pattern),
+        _ => general(pattern) || text(pattern, source) == outcome.failure(),
     }
 }
 
@@ -267,7 +273,7 @@ fn open(pattern: Node<'_>) -> bool {
     )
 }
 
-pub(super) fn unread(pattern: Node<'_>, read: &[Node<'_>], source: Code<'_>) -> bool {
+fn unread(pattern: Node<'_>, read: &[Node<'_>], source: Code<'_>) -> bool {
     descendants(pattern)
         .into_iter()
         .filter(|part| part.node_name() == node!(rust "identifier"))

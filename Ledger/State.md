@@ -2,26 +2,25 @@
 
 ## Focus
 
-RIG-239, VAC 8: repair the three findings of the sixth review of the three rules.
+RIG-239, VAC 9: repair the four findings of the seventh review of the three rules.
 
 ## Workspace
 
 - Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00
-- Revision: cdc7359801f1efe88a365deea116476b253f1b30 before this VAC
+- Revision: 531b9d25f84249814b706b4e72429436dfb2cc0f before this VAC
 
 ## Progress
 
-- A guard on an `Ok` arm no longer hides a lost error; a chain `if let Err(error) = … && …` is judged like a guard.
-- `unsynced-rename` takes two paths for one only when their names are the same variables.
-- Repaired beside them: a negated `is_ok`, a fallback action whose own error is passed on (file changes only), and a
-  file handed to another program, which is no handle of the function.
-- A read replaced by a read of another file stays a finding: any error is answered like an absent file.
+- `if let Err(error) = … && error.kind() != …` is a finding again when the body loses the error.
+- `match` and `if let` on `.err()` are judged like the same forms on the result; `map_or(Err(…), …)` is clean.
+- A named result whose failure ends the function with an ordinary answer is a finding, a later use notwithstanding.
+- The two forms of a result, `Ok`/`Err` and the option left by `.ok()` or `.err()`, live in `rust/errors/outcome.rs`.
+- `File::sync_all(&file)` and `File::sync_data(&file)` count as a sync before a rename.
 
 ## Verification
 
-- 62 tests of the rules and the gate passed; `just lint` and candidate-lint clean; the samples of reviews 3 to 6
-  give the expected lines.
-- `config-check` of the new build passes on a copy of the rig.
+- Tests of the three rules passed (29), `just lint` clean; the samples of reviews 3, 4, 6 and 7 give the expected
+  lines, known bounds aside.
 
 ## Blockers
 
@@ -29,4 +28,4 @@ None.
 
 ## Next action
 
-Seventh review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.
+Eighth review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.

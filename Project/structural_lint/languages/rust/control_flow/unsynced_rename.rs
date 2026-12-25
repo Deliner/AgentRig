@@ -4,7 +4,7 @@ use crate::structural_lint::languages::file_calls::{
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
 use crate::structural_lint::source_reading::{Code, descendants, in_test_context, text, values};
-use grammar_names::{Syntax, field, node};
+use grammar_names::{Syntax, field};
 use tree_sitter::Node;
 
 struct Rename<'tree> {
@@ -88,17 +88,18 @@ fn written<'a>(call: Node<'a>, source: Code<'_>) -> Option<NamedPath<'a>> {
 }
 
 fn syncs<'a>(call: Node<'a>, rename: &Rename<'a>, source: Code<'_>) -> bool {
-    let called = call.node_name() == node!(rust "call_expression");
+    let direct = file_action(call, source) == Some(FileAction::Sync);
     let named = call
         .field(field!(rust "function"))
         .and_then(|function| function.field(field!(rust "field")))
         .is_some_and(|name| ["sync_all", "sync_data"].contains(&text(name, source)));
+    let sync = direct || named;
     let same = || {
         handle_origin(call, source)
             .and_then(|opened| argument(opened, 0, source))
             .is_none_or(|path| path.same_as(&rename.path, source))
     };
-    called && named && same()
+    sync && same()
 }
 
 fn argument<'a>(call: Node<'a>, place: usize, source: Code<'_>) -> Option<NamedPath<'a>> {

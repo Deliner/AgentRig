@@ -85,8 +85,11 @@ and `write`, `write_all`, `flush`, `sync_all` and `sync_data` on a file handle o
 the same function, by path or imported name, when their `Result` is a bare statement,
 bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
 `.is_err()` or a fallback, unless that is another action whose own error is
-passed on, or met by an `if let` or `match` that neither reads the error nor fails, or by `if let Err(error)` with a further condition that lets
-other errors pass unseen; `create_dir`, `create_dir_all`, a file change written
+passed on or itself an `Err(…)`, or met by an `if let` or `match`, also on
+`.err()`, that neither reads the error nor fails, or by `if let Err(error)` with
+a further condition that lets other errors pass unseen. A named result counts as
+kept when any later use keeps its error, unless its first use is an `if` on
+`.is_err()` that leaves the function with an ordinary answer. `create_dir`, `create_dir_all`, a file change written
 inside a macro call, such as `matches!`, and a write through `write!` or
 `writeln!` are not seen, nor is a file change whose `Result` is the value of an
 `if` or `match`. A named `let`-binding such as `let handle =` or `let

@@ -69,6 +69,7 @@ fn rust_flags_a_lost_write_through_a_file_the_function_holds() {
     for statement in [
         "let mut file = File::create(path)?; file.write_all(text).ok();",
         "let _ = given.sync_all();",
+        "let _ = File::sync_all(given);",
         "let Ok(mut file) = File::create(path) else { return Err(Failure::Unsaved); }; let _ = file.write_all(text);",
         "if let Ok(mut file) = File::create(path) { let _ = file.write_all(text); } else { return Err(Failure::Unsaved); }",
         "match File::create(path) { Ok(mut file) => { let _ = file.write_all(text); } Err(error) => return Err(error) }",
@@ -101,7 +102,7 @@ fn rust_keeps_file_changes_whose_error_is_read_or_passed_on() {
         "let Ok(()) = fs::write(path, text) else { std::process::exit(2) };",
         "let done = fs::remove_file(path); let done = done?;",
         "let done = fs::remove_file(path); for done in done { note(done)?; } done?;",
-        "if let Err(error) = fs::remove_file(path) && !error.missing() { return failed(); }",
+        "if let Err(error) = fs::remove_file(path) && !error.missing() { return Err(Failure::Kept); }",
         "match fs::remove_file(path) { Err(error) if !error.missing() => return Err(error), _ => {} }",
         "match fs::remove_file(path) { Err(error) if cause(&error) != Missing => warn(error), _ => {} }",
         "if let Some(error) = fs::write(path, text).err() { report(error); }",
@@ -158,11 +159,63 @@ fn rust_flags_an_error_that_a_condition_lets_pass() {
 }
 
 #[test]
+fn rust_flags_an_error_told_from_absence_and_lost_all_the_same() {
+    for statement in [
+        "if let Err(error) = fs::remove_file(path) && cause(&error) != Missing { return false; } true",
+        "if let Err(error) = fs::remove_file(path) && !error.missing() {}",
+        "match fs::write(path, text).err() { Some(_) => false, None => true }",
+        "match fs::write(path, text).err() { None => true, _ => false }",
+        "let failure = fs::write(path, text).err(); if let Some(_) = failure { return false; } true",
+        "if let None = fs::write(path, text).err() { note(); }",
+        "fs::write(path, text).map_or(false, |()| true)",
+    ] {
+        let expected = [(3, Reference::DiscardedResult)];
+        assert_eq!(lost(&body(statement)), expected, "{statement}");
+    }
+    for statement in [
+        "if let Err(error) = fs::read(path) && !error.missing() { return Ok(None); } Ok(Some(start))",
+        "if let Err(error) = fs::read(path) && !error.missing() { warn!(\"{error}\"); return None; } Some(start)",
+        "match fs::read(path).err() { Some(_) => None, None => Some(start) }",
+        "fs::read(path).ok().map_or(0, |text| text.len())",
+    ] {
+        let expected = [(3, Reference::SilentError)];
+        assert_eq!(lost(&body(statement)), expected, "{statement}");
+    }
+}
+
+#[test]
+fn rust_flags_a_checked_name_whose_failure_ends_the_function() {
+    for statement in [
+        "let text = fs::read(path); if text.is_err() { return Ok(None); } text.map(Some)",
+        "let text = fs::read(path); if !text.is_ok() { return Ok(None); } text.map(Some)",
+    ] {
+        assert_eq!(
+            lost(&body(statement)),
+            [(3, Reference::SilentError)],
+            "{statement}"
+        );
+    }
+    for statement in [
+        "let text = fs::read(path); if text.is_err() { return text.map(Some); } note(text)",
+        "let text = fs::read(path); if text.is_err() { note(); } text.map(Some)",
+        "let text = fs::read(path); if text.is_err() { return Err(Failure::Absent); } text.map(Some)",
+        "let text = fs::read(path); if let Err(error) = &text && !error.missing() { return text.map(Some); } if text.is_err() { return Ok(None); } text.map(Some)",
+        "let failure = fs::write(path, text).err(); if failure.is_none() { return true; } report(failure)",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
+    }
+}
+
+#[test]
 fn rust_keeps_an_error_that_another_way_passes_on() {
     for statement in [
         "if let Err(error) = fs::remove_file(path) && cause(&error) != Missing { return Err(error); }",
         "if let Err(error) = fs::read(path) && error.missing() { return Ok(None); } Err(Failure::Broken)",
         "if !fs::read(path).is_ok() { return Err(Failure::Absent); }",
+        "fs::read(path).map_or(Err(Failure::Absent), |text| Ok(text.len()))",
+        "fs::write(path, text).map_or(Err(Failure::Unsaved), |()| Ok(1))",
+        "fs::read(path).ok().map_or(Err(Failure::Absent), |text| Ok(text.len()))",
+        "match fs::write(path, text).err() { Some(error) => report(error), _ => {} }",
         "fs::rename(path, target).or_else(|_| fs::copy(path, target).map(note))?;",
         "let child = Command::new(name).stdout(File::create(path)?).spawn()?; let _ = child.write_all(text);",
         "let done = fs::remove_file(path); if let Err(error) = &done && error.missing() { return Ok(()); } done",

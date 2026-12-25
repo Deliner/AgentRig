@@ -1,8 +1,8 @@
 use super::collapsed_chain::collapses;
 use super::discarded_result::discarded_method;
 use super::error_verdict::judges;
-use super::ignored_error::Subject;
-use super::result_fate::{Outcome, error_lost};
+use super::outcome::{Outcome, Subject};
+use super::result_fate::error_lost;
 use crate::structural_lint::languages::file_calls::{FileAction, file_action};
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
