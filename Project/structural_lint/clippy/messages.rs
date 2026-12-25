@@ -1,3 +1,4 @@
+use super::contradictions::Place;
 use super::profile;
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -40,10 +41,12 @@ struct Code {
 struct Span {
     file_name: String,
     line_start: usize,
+    byte_start: usize,
+    byte_end: usize,
     is_primary: bool,
 }
 
-pub struct Locations<'a> {
+pub(super) struct Locations<'a> {
     pub root: &'a Path,
     pub workspace: &'a Path,
     pub manifest: &'a Path,
@@ -58,9 +61,37 @@ impl Locations<'_> {
         let mut messages = Vec::new();
         for record in records {
             let compiled = record.context("parse a Clippy message")?.compiled();
-            messages.extend(compiled.and_then(|compiled| self.reported(compiled)));
+            let Some(compiled) = compiled else {
+                continue;
+            };
+            let contradicts = self.contradicts(&compiled)?;
+            if contradicts {
+                continue;
+            }
+            messages.extend(self.reported(compiled));
         }
         Ok(messages)
+    }
+    // DECISION: D298
+    fn contradicts(&self, compiled: &Compiled) -> Result<bool> {
+        let Some(code) = &compiled.code else {
+            return Ok(false);
+        };
+        let mut primary = compiled.spans.iter().filter(|span| span.is_primary);
+        let Some(first) = primary.next() else {
+            return Ok(false);
+        };
+        for span in std::iter::once(first).chain(primary) {
+            let place = Place {
+                file: self.workspace.join(&span.file_name),
+                bytes: span.byte_start..span.byte_end,
+            };
+            let stands = !place.contradicts(&code.code)?;
+            if stands {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
     fn reported(&self, compiled: Compiled) -> Option<Message> {
         let reportable = matches!(compiled.level.as_str(), "error" | "warning");

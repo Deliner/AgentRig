@@ -21,11 +21,12 @@ reach. The modifier limits nothing and only reads as a limit that is not there.
 
 ## Rule binding
 
-The rig's Clippy profile denies `clippy::redundant_pub_crate` in the library,
+The rig's Clippy profile turns on `clippy::redundant_pub_crate` in the library,
 binaries and examples of the configured Cargo manifest; tests are outside the
 profile. Clippy decides what counts as redundant: an item, `use` or `mod` marked
 `pub(crate)` inside a module that is itself not visible outside the crate.
-A field is not reported. The lint check reports each message as an error naming
+A field is not reported, nor is `pub(super)` beside the crate root, where
+both modifiers reach the same files. The lint check reports each message as an error naming
 this skill. Do not weaken the profile merely to pass. Apply
 complexity-discipline; stop when no reported item
 reads `pub(crate)`.

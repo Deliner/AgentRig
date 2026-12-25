@@ -88,6 +88,38 @@ fn main() {
 }
 ";
 
+const DEPENDENT: &str = "fn main() {
+    let unused = probe::narrow(1);
+}
+";
+const ROOTED: &str = "mod parser;
+pub fn size(text: &str) -> usize {
+    parser::parse(text).size
+}
+";
+const ENTRY: &str = "mod lexer;
+pub use lexer::{Tree, parse};
+";
+const LEXER: &str = "pub struct Tree {
+    pub size: usize,
+}
+pub fn parse(text: &str) -> Tree {
+    spare(text)
+}
+pub fn spare(text: &str) -> Tree {
+    Tree { size: text.len() }
+}
+";
+const BESIDE: &str = "mod words;
+pub fn count(text: &str) -> usize {
+    words::count(text)
+}
+";
+const WORDS: &str = "pub(super) fn count(text: &str) -> usize {
+    text.split(char::is_whitespace).count()
+}
+";
+
 fn rust_project(sources: &[(&str, &str)]) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
@@ -245,4 +277,51 @@ fn a_lint_the_manifest_denies_is_reported_beyond_the_profile() {
     assert_eq!(code, Some(1), "{found:?}");
     assert_eq!(located(&found), ["clippy::integer_division src/lib.rs:2"]);
     assert!(configured(&found), "{found:?}");
+}
+
+#[test]
+fn a_finding_in_a_library_does_not_hide_those_of_the_program_that_uses_it() {
+    let (_temp, root) = rust_project(&[("src/lib.rs", NARROWING), ("src/main.rs", DEPENDENT)]);
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    let expected = [
+        "clippy::as_conversions src/lib.rs:2",
+        "unused_variables src/main.rs:2",
+    ];
+    assert_eq!(located(&found), expected);
+}
+
+// DECISION: D298
+#[test]
+fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported() {
+    let (_temp, root) = rust_project(&[("src/lib.rs", BESIDE), ("src/words.rs", WORDS)]);
+    assert_eq!(lint(&root), (Some(0), Vec::new()));
+    write(&root, "src/words.rs", &WORDS.replace("super", "crate"));
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    let expected = ["clippy::redundant_pub_crate src/words.rs:1"];
+    assert_eq!(located(&found), expected);
+}
+
+// DECISION: D298
+#[test]
+fn an_entry_may_open_a_type_nobody_names_but_not_an_unused_function_or_a_private_import() {
+    let sources = [
+        ("src/lib.rs", ROOTED),
+        ("src/parser/mod.rs", ENTRY),
+        ("src/parser/lexer.rs", LEXER),
+    ];
+    let (_temp, root) = rust_project(&sources);
+    assert_eq!(lint(&root), (Some(0), Vec::new()));
+    let unneeded = [
+        ENTRY.replace("Tree, parse", "Tree, parse, spare"),
+        ENTRY.replace("Tree, parse", "parse") + "use lexer::Tree;\n",
+    ];
+    for entry in unneeded {
+        write(&root, "src/parser/mod.rs", &entry);
+        let (code, found) = lint(&root);
+        assert_eq!(code, Some(1), "{entry} {found:?}");
+        let rules: Vec<&Value> = found.iter().map(|item| &item["rule"]).collect();
+        assert_eq!(rules, ["unused_imports"], "{entry}");
+    }
 }

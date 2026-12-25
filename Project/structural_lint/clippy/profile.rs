@@ -162,13 +162,13 @@ const PROFILE: &[Lint] = &[
     },
 ];
 
-pub fn denials() -> Vec<String> {
+// DECISION: D298
+pub(super) fn warned() -> Vec<String> {
     let profile = PROFILE.iter().map(|lint| format!("clippy::{}", lint.name));
-    let denied = std::iter::once("warnings".to_owned()).chain(profile);
-    denied.flat_map(|lint| ["-D".to_owned(), lint]).collect()
+    profile.flat_map(|lint| ["-W".to_owned(), lint]).collect()
 }
 
-pub fn skill(rule: &str, skills: &Path) -> Option<PathBuf> {
+pub(super) fn skill(rule: &str, skills: &Path) -> Option<PathBuf> {
     let name = rule.strip_prefix("clippy::")?;
     let lint = PROFILE.iter().find(|lint| lint.name == name)?;
     Some(skills.join(lint.skill).join("SKILL.md"))

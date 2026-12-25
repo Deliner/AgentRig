@@ -33,6 +33,10 @@ cases, because it already is part of the API:
 - Code outside the directory uses it through `pub mod`. Open it, let that code
   name it through the entry and declare the module with a private `mod`.
 
+When nobody outside writes the name of an opened type, `cargo build` warns that
+its `pub use` is unused. Keep the line: the lint check drops that warning for a
+type an entry opens, and reports it for any other name.
+
 An entry line `pub(super) use` or `pub(crate) use` does not open an item. Write
 `pub use`: the modules above already limit where the name is seen.
 

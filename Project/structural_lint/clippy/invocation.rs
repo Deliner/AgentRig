@@ -1,11 +1,11 @@
-use super::profile::denials;
+use super::profile::warned;
 use toml::Value;
 
 // DECISION: D159
 const TARGETS: [&str; 3] = ["--bins", "--examples", "--message-format=json"];
 
 #[derive(Clone, Copy)]
-pub enum Features {
+pub(super) enum Features {
     Default,
     All,
 }
@@ -20,7 +20,7 @@ impl Features {
 
 // DECISION: D182
 // DECISION: D239
-pub struct Invocation<'a> {
+pub(super) struct Invocation<'a> {
     pub manifest: &'a str,
     pub settings: &'a str,
     pub library: bool,
@@ -41,7 +41,7 @@ impl Invocation<'_> {
         let fixed = fixed("CLIPPY_ARGS", "")
             .into_iter()
             .chain(fixed("CLIPPY_CONF_DIR", self.settings));
-        let compiler = std::iter::once("--".to_owned()).chain(denials());
+        let compiler = std::iter::once("--".to_owned()).chain(warned());
         selected.chain(fixed).chain(compiler).collect()
     }
 }
