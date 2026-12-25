@@ -10,15 +10,12 @@ use tempfile::TempDir;
 
 const PLANNED: &str = "Ledger/Plan/RIG-1.md";
 const ARCHIVED: &str = "Ledger/Archive/RIG-1.md";
+const FETCHED: &str = "refs/remotes/origin/main";
 const UNBOUND: &str = "RIG-1.md: AC3 has neither `Invariant: INNN` nor `Check: manual`";
 const UNRECORDED: &str =
     "RIG-1.md: AC3 names the invariant I031, which Invariants.md does not hold";
 const CONTRADICTORY: &str = "RIG-1.md: AC3 has both `Invariant: INNN` and `Check: manual`";
-const TAUGHT: [(&str, &str); 16] = [
-    (
-        "edit-invariants",
-        "> Для каждого сценария найди место в тесте, которое создаёт условия из `Given`, выполняет действие из `When` и проверяет исход из `Then` с теми же значениями. Назови сценарии без такой проверки; проверки, которые проверяют не то, что сказано в сценарии, или меньше; проверки, которые пройдут и при нарушенном сценарии. Изменённый тест другого инварианта сверь так же с его правилом. Для каждого случая приведи строку сценария или правило и место в тесте. Ничего не исправляй. Отвечай на языке карточки.",
-    ),
+const TAUGHT: [(&str, &str); 15] = [
     (
         "edit-invariants",
         "record what each criterion demands as an invariant with its marked test",
@@ -33,7 +30,7 @@ const TAUGHT: [(&str, &str); 16] = [
     ),
     (
         "edit-invariants",
-        "Before `just ledger archive KEY-N`, start a new subagent. Give it the card with its scenarios.md, the tests of the invariants its criteria name, and each test of another invariant that the branch changed together with the rule of that invariant",
+        "Before `just ledger archive KEY-N`, start a new subagent. Give it the card with its scenarios.md, the tests of the invariants its criteria name, and each test of another invariant that the branch changed together with the rule of that invariant, and this task, kept verbatim: > Для каждого сценария найди место в тесте, которое создаёт условия из `Given`, выполняет действие из `When` и проверяет исход из `Then` с теми же значениями. Назови сценарии без такой проверки; проверки, которые проверяют не то, что сказано в сценарии, или меньше; проверки, которые пройдут и при нарушенном сценарии. Изменённый тест другого инварианта сверь так же с его правилом. Для каждого случая приведи строку сценария или правило и место в тесте. Ничего не исправляй. Отвечай на языке карточки. It gets no explanation of yours.",
     ),
     (
         "edit-invariants",
@@ -188,6 +185,16 @@ fn refuses(line: &str, diagnostic: &str) {
     refused(&root, diagnostic);
 }
 
+fn drafted(line: &str) -> (TempDir, PathBuf) {
+    let (temp, root) = planned("I001", line);
+    let small = root.join("Ledger/Drafts/RIG-1");
+    fs::create_dir_all(&small).unwrap();
+    fs::rename(root.join(PLANNED), small.join("RIG-1.md")).unwrap();
+    let evidence = "AC1: seen.\nAC3: seen.\nAC5: seen.\n";
+    write(&root, "Ledger/Drafts/RIG-1/results/acceptance.md", evidence);
+    (temp, root)
+}
+
 // INVARIANT: I026
 #[test]
 fn a_card_is_delivered_only_with_a_recorded_invariant_for_each_criterion() {
@@ -195,6 +202,12 @@ fn a_card_is_delivered_only_with_a_recorded_invariant_for_each_criterion() {
     refuses("", UNBOUND);
     refuses("Invariant: I031", UNRECORDED);
     refuses("Invariant: I001\nInvariant: I031", UNRECORDED);
+    let (_bound, small) = drafted("Invariant: I001");
+    assert_eq!(archived(&small).code, Some(0));
+    let (_unbound, small) = drafted("");
+    let kept = archived(&small);
+    assert_eq!(kept.code, Some(2), "{}", kept.output());
+    assert!(kept.stderr.contains(UNBOUND), "{}", kept.stderr);
 }
 
 // INVARIANT: I027
@@ -223,21 +236,46 @@ fn a_card_in_the_archive_of_the_base_is_not_checked_again() {
     assert_eq!(merged.code, Some(0), "{}", merged.output());
 }
 
-#[test]
-fn a_card_in_the_archive_of_the_remote_base_is_not_checked_again() {
-    let (_temp, root) = planned("I001", "");
+fn fetched() -> (TempDir, PathBuf) {
+    let (temp, root) = planned("I001", "");
     configure(&root, "git", "remote: origin\n");
     hookless(&root, "remote");
     git(&root, &["branch", "-qf", "main"]);
     git(&root, &["switch", "-qc", "delivery"]);
     archived_by_hand(&root);
     hookless(&root, "RIG-1: Deliver the card");
-    let fetched = "refs/remotes/origin/main";
-    git(&root, &["update-ref", fetched, "delivery"]);
+    git(&root, &["update-ref", FETCHED, "delivery"]);
     git(&root, &["switch", "-q", "feature/RIG-1-times"]);
-    git(&root, &["merge", "-q", "--no-ff", "--no-commit", fetched]);
-    let merged = committed(&root);
+    (temp, root)
+}
+
+fn merges_the_fetched_base(root: &Path) {
+    git(root, &["merge", "-q", "--no-ff", "--no-commit", FETCHED]);
+    let merged = committed(root);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
+}
+
+#[test]
+fn a_card_in_the_archive_of_the_remote_base_is_not_checked_again() {
+    let (_temp, root) = fetched();
+    merges_the_fetched_base(&root);
+}
+
+#[test]
+fn a_clone_without_the_local_base_reads_the_archive_of_the_remote_one() {
+    let (_temp, root) = fetched();
+    git(&root, &["branch", "-qD", "main"]);
+    merges_the_fetched_base(&root);
+}
+
+#[test]
+fn a_clone_without_any_base_does_not_check_the_archive_it_received() {
+    let (_temp, root) = planned("I001", "");
+    archived_by_hand(&root);
+    hookless(&root, "RIG-1: Deliver the card");
+    git(&root, &["branch", "-qD", "main"]);
+    let followed = committed(&root);
+    assert_eq!(followed.code, Some(0), "{}", followed.output());
 }
 
 // INVARIANT: I028
