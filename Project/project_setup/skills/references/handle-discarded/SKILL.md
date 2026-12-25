@@ -91,7 +91,8 @@ a further condition that lets other errors pass unseen. A named result counts as
 kept when any later use keeps its error, unless its first use is an `if` on
 `.is_err()` that leaves the function with an ordinary answer. A `.map_err(…)`
 closure that logs the error or stores it by an assignment or by `push`, `push_back`,
-`extend`, `insert` or `send` keeps it. `create_dir`, `create_dir_all`, a file change written
+`extend`, `insert`, `send` or `replace` keeps it; `drop` as the handler of a
+fallback loses it, and any other named function counts as reading it. `create_dir`, `create_dir_all`, a file change written
 inside a macro call, such as `matches!`, and a write through `write!` or
 `writeln!` are not seen, nor is a file change whose `Result` is the value of an
 `if` or `match` or a part of a tuple. A named `let`-binding such as `let handle =` or `let

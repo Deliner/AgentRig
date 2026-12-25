@@ -1,14 +1,12 @@
 use super::bound_name::BoundName;
 use super::ignored_error::{
-    Arm, Notice, answers, closure_loses_error, closure_notices, rest_loses_error, succeeds,
+    Arm, DROPS, Notice, answers, closure_loses_error, closure_notices, rest_loses_error, succeeds,
 };
 use super::outcome::{Carrier, Outcome, Subject};
 use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes, returned_scope};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
-
-const DROPS: [&str; 3] = ["drop", "mem::drop", "std::mem::drop"];
 
 pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
     let Some(parent) = value.parent() else {
@@ -61,7 +59,7 @@ fn method_loses(access: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
         return outcome.emptied();
     };
     let name = text(field, source);
-    let passed = ["map", "and_then", "inspect"].contains(&name);
+    let passed = ["map", "and", "and_then", "inspect"].contains(&name);
     match outcome.carrier {
         Carrier::Error => ["is_some", "is_none"].contains(&name),
         Carrier::Result | Carrier::Option if passed => error_lost(call, outcome, source),
@@ -202,7 +200,10 @@ fn given_up_first(
             .any(|node| refusal.byte_range().contains(&node.start_byte()));
         let last = values(refusal).pop();
         let left = last
-            .and_then(|last| last.named_child(0))
+            .and_then(|last| match last.node_name() {
+                node!(rust "expression_statement") => last.named_child(0),
+                _ => Some(last),
+            })
             .is_some_and(|exit| leaves(exit, source));
         left && !kept && answers(Some(refusal), source)
     })
@@ -239,7 +240,14 @@ fn match_loses(choice: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
     let last = arms.iter().position(|arm| arm.takes_the_rest(source));
     arms.iter()
         .take(last.map_or(usize::MAX, |last| last + 1))
-        .any(|arm| arm.loses_error(source))
+        .any(|arm| {
+            let uses = arm.uses_of_the_whole(source);
+            let given_up = !uses.is_empty()
+                && uses
+                    .into_iter()
+                    .all(|node| error_lost(node, outcome, source));
+            arm.loses_error(source) || given_up
+        })
 }
 
 struct Check<'tree> {
@@ -320,7 +328,11 @@ fn failure_follows(branch: Node<'_>, source: Code<'_>) -> bool {
     })
     .last();
     answer.is_some_and(|answer| {
-        let certain = answer.node_name() == node!(rust "call_expression") || leaves(answer, source);
+        let value = [
+            node!(rust "call_expression"),
+            node!(rust "scoped_identifier"),
+        ];
+        let certain = value.contains(&answer.node_name()) || leaves(answer, source);
         certain && fails(answer, source)
     })
 }

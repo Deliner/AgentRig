@@ -60,7 +60,8 @@ not see a project file whose path its included Rust sources hold: the file is ou
 it have no targets, leave out a test of that source or select none of the tests that its change runs. Nothing is run,
 the code gives the paths: a literal or a `concat!` of literals in `include!`, `include_str!`, `include_bytes!`, relative
 to the source, and in `fs::read`, `fs::read_to_string` and `File::open`, relative to the package;
-`env!("CARGO_MANIFEST_DIR")` may start the `concat!`. A path built at run time or read by another program is not seen.
+`env!("CARGO_MANIFEST_DIR")` may start the `concat!`. A path built at run time or read by another program is not seen;
+a `.rs` file that is not UTF-8 is no Rust source and holds no path.
 
 They also refuse the gaps a map leaves for a check whose command runs `cargo … test` or `pytest`; for another command
 they print `UNCHECKED [id]`. Among the inventory files with that language's extension (`.rs` or `.py`) that the check's

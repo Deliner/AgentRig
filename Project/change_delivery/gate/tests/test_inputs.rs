@@ -201,11 +201,12 @@ fn a_read_imported_by_name_is_seen_and_a_name_of_the_project_is_not() {
 }
 
 #[test]
-fn a_source_outside_the_check_is_not_read() {
+fn a_file_that_is_no_rust_text_holds_no_path() {
     let (_temp, root) = embedding(COMMAND, &[INPUTS], EMBEDDED);
     std::fs::write(root.join("test-data/latin.txt"), b"\xe9\n").unwrap();
     std::fs::create_dir_all(root.join("fixtures")).unwrap();
     std::fs::write(root.join("fixtures/latin.rs"), b"// \xe9\n").unwrap();
+    std::fs::write(root.join("src/latin.rs"), b"// \xe9\n").unwrap();
     git(&root, &["add", "."]);
     accepted(&invoke(&root, &["config-check"]));
 }

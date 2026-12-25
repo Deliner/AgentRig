@@ -1,5 +1,5 @@
 use super::imports::{Item, imports};
-use crate::structural_lint::source_reading::{Code, last_segment, values};
+use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{NodeName, Syntax, field, node};
 use tree_sitter::Node;
 
@@ -12,6 +12,7 @@ const FAILURES: [&str; 6] = [
     "unimplemented",
 ];
 const CONDITIONAL: &str = "ensure";
+const FAILED_EXIT: &str = "ExitCode::FAILURE";
 const EXITS: [&str; 2] = ["exit", "abort"];
 const BOUNDARIES: [NodeName; 2] = [
     node!(rust "closure_expression"),
@@ -58,6 +59,7 @@ pub fn fails(node: Node<'_>, source: Code<'_>) -> bool {
     match node.node_name() {
         node!(rust "macro_invocation") => failing_macro(node, source).is_some(),
         node!(rust "call_expression") => error_value(node, source) || exits(node, source),
+        node!(rust "scoped_identifier") => text(node, source).ends_with(FAILED_EXIT),
         _ => false,
     }
 }

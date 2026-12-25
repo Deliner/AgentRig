@@ -4,7 +4,8 @@ use crate::structural_lint::source_reading::{Code, descendants, last_segment, te
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-const STORES: [&str; 5] = ["push", "push_back", "extend", "insert", "send"];
+pub(super) const DROPS: [&str; 3] = ["drop", "mem::drop", "std::mem::drop"];
+const STORES: [&str; 6] = ["push", "push_back", "extend", "insert", "send", "replace"];
 const LOGS: [&str; 11] = [
     "print", "println", "eprint", "eprintln", "dbg", "error", "warn", "info", "debug", "trace",
     "log",
@@ -91,6 +92,19 @@ impl<'a> Arm<'a> {
         self.catches_error(source) && !seen && !self.handles(source)
     }
 
+    pub(super) fn uses_of_the_whole(&self, source: Code<'_>) -> Vec<Node<'a>> {
+        let named = self.pattern.node_name() == node!(rust "identifier");
+        let whole = named && !self.guarded() && self.catches_error(source);
+        let name = text(self.pattern, source);
+        self.answer
+            .filter(|_| whole)
+            .map(descendants)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|node| names(*node, name, source))
+            .collect()
+    }
+
     pub(super) fn takes_the_rest(&self, source: Code<'_>) -> bool {
         let excluding = self
             .guards
@@ -147,7 +161,8 @@ pub(super) fn closure_loses_error(closure: Node<'_>, subject: Subject, source: C
 }
 
 pub(super) fn closure_notices(closure: Node<'_>, notice: Notice, source: Code<'_>) -> bool {
-    let named = closure.node_name() != node!(rust "closure_expression");
+    let written = closure.node_name() == node!(rust "closure_expression");
+    let named = !written && !DROPS.contains(&text(closure, source));
     let read = closure
         .field(field!(rust "body"))
         .map(|body| scope(body, notice, source))
@@ -301,7 +316,17 @@ fn inert(node: Node<'_>, source: Code<'_>) -> bool {
         node!(rust "block") | node!(rust "expression_statement") | node!(rust "else_clause") => {
             all_inert(values(node))
         }
-        node!(rust "if_expression") | node!(rust "match_expression") => all_inert(branches(node)),
+        node!(rust "if_expression") | node!(rust "match_expression") => {
+            let asked = node
+                .field(field!(rust "condition"))
+                .or_else(|| node.field(field!(rust "value")));
+            let kept = asked
+                .map(descendants)
+                .unwrap_or_default()
+                .into_iter()
+                .any(|part| stored(part, source).is_some());
+            !kept && all_inert(branches(node))
+        }
         node!(rust "unit_expression") => true,
         _ => absent(node, source),
     }

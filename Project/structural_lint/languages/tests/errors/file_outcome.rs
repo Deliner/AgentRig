@@ -128,11 +128,39 @@ fn rust_keeps_an_error_that_a_closure_stores() {
         "let _ = fs::write(path, text).map_err(|error| failures.push(error));",
         "let _ = fs::write(path, text).map_err(|error| { last = Some(error); });",
         "fs::read(path).map_err(|error| failures.push(error)).ok()",
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => { if let Err(lost) = failures.send(error) { eprintln!(\"{lost}\"); } None } }",
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => { match last.replace(error) { None => {} _ => eprintln!(\"again\"), } None } }",
     ] {
         assert_eq!(lost(&body(statement)), [], "{statement}");
     }
     let converted = "let _ = fs::write(path, text).map_err(|error| Failure::Write(error));";
     assert_eq!(lost(&body(converted)).len(), 1);
+}
+
+#[test]
+fn rust_judges_an_arm_that_names_the_whole_result_by_its_uses() {
+    for statement in [
+        "match fs::read(path) { Err(error) if error.missing() => Ok(None), other => Ok(Some(other?)) }",
+        "match fs::read(path) { Err(error) if !error.missing() => Err(error), other => Ok(other.ok()) }",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
+    }
+    for statement in [
+        "match fs::write(path, text) { done => done.is_ok() }",
+        "match fs::read(path) { Ok(text) if text.is_empty() => None, other => other.ok() }",
+    ] {
+        assert_eq!(lost(&body(statement)).len(), 1, "{statement}");
+    }
+}
+
+#[test]
+fn rust_takes_a_failed_exit_code_for_a_failure() {
+    for statement in [
+        "let Ok(text) = fs::read(path) else { return ExitCode::FAILURE; };",
+        "if let Ok(text) = fs::read(path) { return note(text); } ExitCode::FAILURE",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
+    }
 }
 
 #[test]
@@ -189,6 +217,9 @@ fn rust_flags_an_error_told_from_absence_and_lost_all_the_same() {
         "while let Err(error) = fs::rename(path, target) { wait(); }",
         "fs::remove_file(path).iter().count() == 1",
         "let Some(error) = fs::write(path, text).err() else { return; };",
+        "fs::remove_file(path).unwrap_or_else(drop);",
+        "fs::remove_file(path).unwrap_or_else(std::mem::drop);",
+        "fs::write(path, text).and(store()).is_ok()",
     ] {
         let expected = [(3, Reference::DiscardedResult)];
         assert_eq!(lost(&body(statement)), expected, "{statement}");
@@ -215,6 +246,7 @@ fn rust_flags_a_checked_name_whose_failure_ends_the_function() {
     for statement in [
         "let text = fs::read(path); if text.is_err() { return Ok(None); } text.map(Some)",
         "let text = fs::read(path); if !text.is_ok() { return Ok(None); } text.map(Some)",
+        "let text = fs::read(path); if text.is_err() { return Ok(None) } text.map(Some)",
         "let kept = || { let text = fs::read(path); if text.is_err() { return Ok(None); } text.map(Some) }; kept()",
     ] {
         assert_eq!(
@@ -318,6 +350,7 @@ fn rust_flags_file_reads_whose_every_error_becomes_an_answer() {
         "let text = fs::read(path); Ok(text.as_ref().ok().cloned())",
         "let Ok(mut file) = File::open(path) else { return Err(Failure::Absent); }; if file.read_to_end(&mut text).is_err() { return Ok(None); }",
         "if fs::read(path).is_ok() { note(); }",
+        "fs::read(path).inspect_err(|error| eprintln!(\"{error}\")).unwrap_or_default()",
         "let known = fs::read(path).is_err();",
         "let text = fs::read(path).or_else(|_| fs::read_to_string(target))?;",
         "let text = fs::read(path).or(fs::read(target))?;",

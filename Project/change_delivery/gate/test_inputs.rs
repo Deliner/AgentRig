@@ -21,7 +21,9 @@ pub fn test_inputs(
     let known: BTreeSet<&Path> = files.iter().map(PathBuf::as_path).collect();
     let mut inputs = Vec::new();
     for source in included.iter().filter(|path| rust_source(path)) {
-        let code = fs::read_to_string(root.join(source))?;
+        let Ok(code) = String::from_utf8(fs::read(root.join(source))?) else {
+            continue;
+        };
         let written = written_paths(source, &code)?;
         let found: BTreeSet<PathBuf> = written
             .iter()

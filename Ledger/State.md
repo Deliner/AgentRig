@@ -2,25 +2,27 @@
 
 ## Focus
 
-RIG-239, VAC 12: repair the three findings of the tenth review of the three rules.
+RIG-239, VAC 13: settle the six findings of the eleventh review of the three rules.
 
 ## Workspace
 
 - Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00
-- Revision: f811e249c791ea630c7c9ebbb8e069f7a5d923ec before this VAC
+- Revision: c38903440ada4523085cc00a2f2b9a83f0191ff7 before this VAC
 
 ## Progress
 
-- A `return` in a closure or an `async` block no longer counts as giving up a result named outside it; the scope of
-  a `return` has one owner, `returned_scope` in `file_calls`.
-- A read error only logged through a `match`, or after an early `return None`, is a finding like the logging `if`.
-- A `.map_err(…)` closure that stores the error by an assignment, `push`, `push_back`, `extend`, `insert` or `send`
-  keeps it.
+- An error stored in the condition of an `if` or the subject of a `match` counts as kept.
+- `unwrap_or_else(drop)`, `.and(…)` before a losing method, a match arm that names the whole result and drops it, and
+  `return` without a semicolon are findings now.
+- A `.rs` file that is not UTF-8 no longer stops `config-check` and the gate.
+- `ExitCode::FAILURE` counts as a failure, as `process::exit` did.
+- A log in `.inspect_err` or `.map_err` of a read stays a finding whatever the chain answers: written in the rule text
+  and in the skill, held by a test.
 
 ## Verification
 
-- 29 tests of the rules, the source parsers and the skills passed; `just lint` and candidate-lint clean; the samples of
-  reviews 3, 4, 9 and 10 give the expected lines, known bounds aside.
+- 39 tests of the rules, the input check, the source parsers and the skills passed; `just lint` and candidate-lint
+  clean; the samples of reviews 3, 4, 9, 10 and 11 give the expected lines, known bounds aside.
 
 ## Blockers
 
@@ -28,4 +30,4 @@ None.
 
 ## Next action
 
-Eleventh review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.
+Twelfth review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.
