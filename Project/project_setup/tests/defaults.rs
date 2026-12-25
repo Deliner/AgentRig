@@ -390,3 +390,16 @@ fn shipped_north_star_and_glossary_are_headed_and_bounded() {
     let accepted = invoke(&root, &["lint"]);
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
 }
+
+// DECISION: D298
+#[test]
+fn shipped_directory_limit_leaves_the_number_of_project_skills_open() {
+    let (_temp, root) = initialized("python");
+    let text = "---\nname: money\ndescription: Rules.\npaths: ['src/**']\n---\n";
+    for number in 1..=16 {
+        let skill = format!(".agentrig/project-skills/money-{number}/SKILL.md");
+        write(&root, &skill, text);
+    }
+    let accepted = invoke(&root, &["lint"]);
+    assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+}

@@ -2,23 +2,23 @@
 
 ## Focus
 
-RIG-207, VAC 9: repair what the seventh review of the project skills found.
+RIG-207, VAC 10: repair what the eighth review of the project skills found.
 
 ## Workspace
 
 Branch: feature/RIG-207-project-skills
-Revision: 5b4e43895e7e7bdc53ad16b6b518b3d30b7f16f4 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
+Revision: dcf957ded10c589c75b097e3cb19200ad3af6706 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
 
 ## Progress
 
-- A directory without SKILL.md among the project skills is an error only when it holds Markdown at some depth; a cache,
-  a hidden file or an empty directory that Git leaves of a removed skill no longer stops `git switch`.
+- The lint settings that init writes set no size limit on the flat directory of the project skills.
+- `.agentrig/lint.yaml` of the rig keeps the limit; lifting it there would weaken lint and needs the user.
 
 ## Verification
 
-- The new test fails on the source of 5b4e438 and passes now; 49 tests of skills and `just lint` pass.
-- The script of the seventh review shows the broken switch on 5b4e438.
-- Not done: the eighth review.
+- The new test fails on the source of dcf957d and passes now; 53 tests of the setup and `just lint` pass.
+- The script of the eighth review shows the refused sixteenth skill on dcf957d and an accepted one now.
+- Not done: the ninth review.
 
 ## Blockers
 
@@ -26,4 +26,4 @@ Revision: 5b4e43895e7e7bdc53ad16b6b518b3d30b7f16f4 (base dd061e71be579493ea5f9fa
 
 ## Next action
 
-Commit, run review 8 with a new agent, then write the results and deliver RIG-207; then RIG-234.
+Commit, run review 9 with a new agent, then write the results and deliver RIG-207; then RIG-234.
