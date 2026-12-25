@@ -46,8 +46,10 @@ user agrees to the change of the card.
 `just ledger archive KEY-N` and the commit that brings a card into Archive/ refuse
 a criterion with neither line, with both, or with an invariant that Invariants.md
 does not hold. A card that Archive/ of the base branch holds, here or as last
-fetched from the remote, is not checked again; until the merge every commit of the
-branch checks it.
+fetched from the `remote` that .agentrig/git.yaml names, is not checked again;
+until the merge every commit of the branch checks it. When a refusal names a card
+that another branch delivered long ago, the base branch here is behind: update it
+and leave that card as it is.
 
 ## Compare the scenarios with the tests
 
