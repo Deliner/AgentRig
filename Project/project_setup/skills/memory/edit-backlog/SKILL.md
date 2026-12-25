@@ -252,7 +252,8 @@ understanding.
 All new product outcomes but small work pass through Backlog before Plan. Selection requires
 agreed behavior and acceptance, resolved behavior-changing questions, and the
 user's selection of execution and order. Use edit-plan and execute-plan-feature.
-One instruction authorizes the selected set without repeated per-card permission.
+One instruction authorizes the selected set without repeated per-card permission,
+except the acceptance that mode slave asks before each merge.
 
 `just ledger select KEY-N...` moves the agreed cards unchanged to Plan, all or
 none, so each contract and its criterion IDs stay one text; selection needs no

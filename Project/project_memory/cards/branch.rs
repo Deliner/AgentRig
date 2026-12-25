@@ -64,26 +64,26 @@ pub fn admit_branch(context: &Context, repository: &Repository, name: &str) -> R
         "{card} is delivered and lies in {}/; further work needs a new card, `just ledger new \"title\"`",
         place.shelf.directory()
     );
-    if let Some(branch) = branch_of(context, repository, &card)? {
+    let branches = branches(context, repository)?;
+    let carrying = |branch: &&String| carried_card(context, branch).as_ref() == Some(&card);
+    if let Some(branch) = branches.iter().find(carrying) {
         bail!(
-            "{card} already has the branch {branch}, which exists here or on the configured remote; continue on it: `just write -- git switch {branch}`"
+            "{card} already has the branch {branch}; continue on it: `just write -- git switch {branch}`"
         );
     }
     Ok(())
 }
-fn branch_of(context: &Context, repository: &Repository, card: &str) -> Result<Option<String>> {
+pub fn branches(context: &Context, repository: &Repository) -> Result<Vec<String>> {
     let remote = context.config.git.remote.iter();
     let remote = remote.map(|remote| format!("refs/remotes/{remote}/"));
+    let mut branches = Vec::new();
     for place in std::iter::once("refs/heads/".to_owned()).chain(remote) {
         let listed = repository.run(&["for-each-ref", "--format=%(refname)", &place])?;
-        let listed = String::from_utf8(listed)?;
-        let mut branches = listed.lines().filter_map(|name| name.strip_prefix(&place));
-        let carrying = |branch: &&str| carried_card(context, branch).as_deref() == Some(card);
-        if let Some(branch) = branches.find(carrying) {
-            return Ok(Some(branch.to_owned()));
-        }
+        let listed = String::from_utf8_lossy(&listed);
+        let names = listed.lines().filter_map(|name| name.strip_prefix(&place));
+        branches.extend(names.map(str::to_owned));
     }
-    Ok(None)
+    Ok(branches)
 }
 pub fn carried_card(context: &Context, branch: &str) -> Option<String> {
     let key = &context.config.key;

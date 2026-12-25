@@ -79,7 +79,7 @@ Then have a new agent review the committed branch by review-branch: repair what 
 Move what is worth keeping from `.tmp/KEY-N/` into the card's results/: a successful merge deletes that directory without asking. Commit the completion state. The mode in force now decides who accepts the card:
 
 - Mode slave: report on each criterion, whether it is met and what proves it, and on the decisions you took for the user; then stop and wait. Merge only after the user accepts the card. On remarks, repair them on the same branch, have the repair reviewed, and report again. The acceptance covers the branch as reported: report again when you change it afterwards, except by the rebase and the State reset of the merge itself.
-- Mode master: merge without waiting and give the same report after the merge.
+- Mode master: merge without waiting and give the same report right after the merge, before the compaction the rig then requires.
 
 Run `just feature-merge`. It rebases divergent work onto current configured base branch, verifies the integrated candidate, and merges without flattening feature commits. Keep the feature branch. After conflicts or rebase, reconcile the cards and re-verify the affected result.
 

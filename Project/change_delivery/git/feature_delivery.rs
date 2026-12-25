@@ -16,6 +16,7 @@ pub fn start(context: &Context, name: &str) -> Result<i32> {
     let settings = &context.config.git;
     let repository =
         crate::system_access::vcs::Repository::require(&context.root, "feature-start")?;
+    let _turn = project_memory::queue_turn(context)?;
     project_memory::admit_branch(context, &repository, name)?;
     let branch = integration::start(&repository, settings, name)?;
     console::stdout(&branch);

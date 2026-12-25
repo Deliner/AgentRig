@@ -15,7 +15,7 @@ mod state;
 mod tests;
 
 pub use briefing::{GLOSSARY, NORTH_STAR, briefing};
-pub use card_queue::{Ledger, Request, run as queue, writes as queue_writes};
+pub use card_queue::{Ledger, Request, run as queue, turn as queue_turn, writes as queue_writes};
 pub use cards::{ARCHIVE, BACKLOG, CARD_DIRECTORIES, PLAN, STORED_MATERIALS, active_card};
 pub use cards::{admit_branch, carried_card, kept_scratch, open_scratch, remove_scratch};
 pub use check_evidence::{

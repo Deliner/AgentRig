@@ -120,6 +120,19 @@ fn a_new_draft_takes_a_number_no_card_ever_had() {
 }
 
 #[test]
+fn a_new_draft_leaves_out_the_number_a_branch_carries() {
+    let (_temp, root) = committed();
+    card(&root, "notes/Drafts/RIG-229.md", "");
+    git(&root, &["branch", "task/RIG-229-checks"]);
+
+    changes(&root, &["ledger", "delete", "RIG-229"]);
+    changes(&root, &["ledger", "new", "Explain slow checks"]);
+
+    let draft = fs::read_to_string(root.join("notes/Drafts/RIG-230.md")).unwrap();
+    assert_eq!(draft, "# RIG-230 — Explain slow checks\n");
+}
+
+#[test]
 fn a_card_moves_with_its_directory_and_the_links_to_it() {
     let (_temp, root) = consumer();
     let draft = card(&root, "notes/Drafts/RIG-5/RIG-5.md", "");

@@ -2,23 +2,24 @@
 
 ## Focus
 
-RIG-211: a card has one branch; the skills say who settles unclear places and who accepts a card in each mode.
+RIG-211: repair what the first review proved.
 
 ## Workspace
 
 Branch: feature/RIG-211-visible-decisions
-Revision: 67a30be905c011c9c485c53bd65aebf78837fa0f, the branch point.
+Revision: 354d310b1eb368acd897bab7d1e9a5a3e226344e, read by the first review.
 
 ## Progress
 
-- `feature-start` refuses a card whose branch exists here or on the configured remote and names that branch.
-- `execute-plan-feature` holds the reconciliation, the record of decisions and the acceptance; `edit-plan` and the
-  instructions `init` writes name the acceptance in mode slave.
+- `feature-start` takes the turn of the ledger, so commands run at once leave a card one branch.
+- A new card skips numbers that branches carry; a branch name that is no text stops no card.
+- The test of the base branch checks that refusal again; edit-backlog names the acceptance in mode slave.
+- Left to the user: AGENTS.md and CLAUDE.md say master settles only technical choices; the card says behavior too.
 
 ## Verification
 
-- The two new tests failed before the code and pass after; card_numbers and project_setup: 107 passed; lint exit 0.
-- Not verified yet: a trial project with both programs, the review by a new agent.
+- The new tests failed before the repair and pass after; project_memory, card_numbers, project_setup and lint pass.
+- Not verified yet: the second review.
 
 ## Blockers
 
@@ -26,4 +27,4 @@ None.
 
 ## Next action
 
-Commit, run the trial, have a new agent review the branch. Then RIG-212, 239, 234, 207.
+Commit, have a new agent review again, archive, pin, merge. Then RIG-212, 239, 234, 207.

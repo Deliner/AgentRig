@@ -38,7 +38,7 @@ pub fn run(context: &Context, request: &Request) -> Result<Outcome> {
         _turn: turn,
     })
 }
-fn turn(context: &Context) -> Result<fs::File> {
+pub fn turn(context: &Context) -> Result<fs::File> {
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     fs::create_dir_all(&memory)?;
     let turn = fs::open(&memory)?;
