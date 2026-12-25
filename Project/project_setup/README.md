@@ -9,13 +9,13 @@ builds both executables with `cargo build --release --locked --manifest-path Pro
 
 `agentrig init --root CONSUMER` copies its executable and assets, pins its version in the configuration, first refuses
 collisions, active Git hooks and ignore rules over its files, creates a missing Git repository, starts a base without
-commits with an empty one, appends `.tmp/`, cards' temporary files, to the root `.gitignore`, registers the Git hooks
-through `core.hooksPath`, as `just sync` does in a clone, and sets `remote: origin` if that remote exists. Sources go in
-`Project`, memory in `Ledger`. It needs `--key KEY`, a queue key of 2 to 10 uppercase Latin letters, and takes
+commits with an empty one, appends `.tmp/`, cards' temporary files, to the root `.gitignore`, which must not be a link,
+registers the Git hooks through `core.hooksPath`, as `just sync` does in a clone, and sets `remote: origin` if it
+exists. Sources go in `Project`, memory in `Ledger`. It needs `--key KEY`, 2 to 10 uppercase Latin letters, and takes
 `--language`, `--skills`, `--service`, `--base` and `--prefix`; `--interactive` asks for each. The language is `python`
 or `rust`, which needs the rig's Rust or newer and gets `rustfmt` and `rust-test` checks; `manifest` in `rust.yaml`
-names the `Cargo.toml` lint checks with Clippy. Init prepends missing AgentRig thresholds to the file Clippy reads, the
-first `.clippy.toml` or `clippy.toml` upward from the manifest, or a new root one; a weaker value there is a collision.
+names the `Cargo.toml` lint checks with Clippy. Init prepends missing thresholds to the file Clippy reads, the first
+`.clippy.toml` or `clippy.toml` upward from the manifest, or a new root one; a weaker value there is a collision.
 
 `paths.service` (default `.agentrig`) holds the runtimes, Git hooks, skills and lint settings; configuration modules
 and `just/` always stay in `.agentrig`, runtime data in the ignored `.cache/runtime`. The root `justfile` imports

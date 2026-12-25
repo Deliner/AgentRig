@@ -12,6 +12,7 @@ use serde_yaml_ng::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
 };
 use tempfile::TempDir;
@@ -205,25 +206,47 @@ fn init_refuses_an_ignore_file_that_git_would_not_keep() {
     assert!(named, "{refusal}");
 }
 
+#[test]
+fn init_refuses_an_ignore_file_behind_a_link_that_git_does_not_read() {
+    let (_temp, root) = consumer();
+    write(&root, "shared/ignore", "target/\n");
+    symlink("shared/ignore", root.join(".gitignore")).unwrap();
+    let refusal = refused(&root);
+    let named = refusal.contains(".gitignore is a symbolic link");
+    assert!(named, "{refusal}");
+}
+
+#[test]
+fn init_installs_nothing_when_it_cannot_write_the_ignore_file() {
+    let (_temp, root) = consumer();
+    write(&root, ".gitignore", "target/\n");
+    let read_only = Permissions::from_mode(0o444);
+    fs::set_permissions(root.join(".gitignore"), read_only).unwrap();
+    let refusal = refused(&root);
+    assert!(refusal.contains(".gitignore"), "{refusal}");
+}
+
 // INVARIANT: I050
 #[test]
 fn init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file() {
-    let cases = [
-        (None, ".tmp/\n"),
-        (Some("target/\n"), "target/\n.tmp/\n"),
-        (Some("target/"), "target/\n.tmp/\n"),
-        (Some("# .tmp/\n/.tmp/\n"), "# .tmp/\n/.tmp/\n.tmp/\n"),
-        (Some(".tmp/\ntarget/\n"), ".tmp/\ntarget/\n"),
-        (Some(".tmp/"), ".tmp/"),
+    let cases: [(Option<&[u8]>, &[u8]); 7] = [
+        (None, b".tmp/\n"),
+        (Some(b"target/\n"), b"target/\n.tmp/\n"),
+        (Some(b"target/"), b"target/\n.tmp/\n"),
+        (Some(b"# .tmp/\n/.tmp/\n"), b"# .tmp/\n/.tmp/\n.tmp/\n"),
+        (Some(b"# \xea\xfd\xf8\n"), b"# \xea\xfd\xf8\n.tmp/\n"),
+        (Some(b".tmp/\ntarget/\n"), b".tmp/\ntarget/\n"),
+        (Some(b".tmp/"), b".tmp/"),
     ];
     for (existing, expected) in cases {
         let (_temp, root) = consumer();
+        let file = root.join(".gitignore");
         if let Some(existing) = existing {
-            write(&root, ".gitignore", existing);
+            fs::write(&file, existing).unwrap();
         }
         assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
-        let ignored = fs::read_to_string(root.join(".gitignore")).unwrap();
-        assert_eq!(ignored, expected, "{existing:?}");
+        let case = existing.map(String::from_utf8_lossy);
+        assert_eq!(fs::read(&file).unwrap(), expected, "{case:?}");
     }
 }
 

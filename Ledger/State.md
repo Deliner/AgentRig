@@ -2,25 +2,28 @@
 
 ## Focus
 
-RIG-247: a project with the rig hides `.tmp/` from Git in every clone. The user selected RIG-247, 248, 249, 250, 251,
-252 and 254 for delivery in this order, without questions between them.
+RIG-247, second VAC: repair of what the review of c7f5de7 proved.
+The set the user selected: RIG-247, 248, 249, 250, 251, 252, 254.
 
 ## Workspace
 
-Branch: feature/RIG-247-ignore-scratch-in-clones
-Revision: fa987926f607c4faf9a7e9da85b36225530b111c, the base of the branch
+Branch: feature/RIG-247-ignore-scratch-in-clones, branch point fa987926f607c4faf9a7e9da85b36225530b111c.
+Revision: c7f5de73340478d3c3d4b046ce7ef22fcdcb610e before this commit.
 
 ## Progress
 
-This VAC moves the seven agreed cards from Drafts to Plan and makes `init` append the line `.tmp/` to the root
-`.gitignore`. D303 records the place of the rule; I049 and I050 bind AC1 and AC2.
-Found, not repaired: in a clone `.cache/` is not hidden either, so `feature-merge` refuses there because of
-`.cache/runtime/checks.json`. AC2 leaves a file that has the line unchanged, so this needs a card of its own.
+- `init` compares the lines of `.gitignore` as bytes, so a file outside UTF-8 no longer stops it.
+- `init` refuses a root `.gitignore` that is a link, since Git does not read it, and changes nothing.
+- `init` appends the line before it writes any other file, so a failed write leaves no half of an installation.
+- The clone test starts from the project of the card, without its own rule for `.cache/`: the first merge does not
+  name `.tmp/`, the second runs with `.cache/` hidden on that machine only.
+- Older defect proved by the review: a clone shows `.cache/` and `feature-merge` refuses. Draft RIG-255.
 
 ## Verification
 
-55 tests of init, the clone and the oracles pass; both new tests fail when the line is not appended. Lint and
-config-check pass. The full suite was not run.
+- The three tests of the findings failed before the repair; 64 tests of init, clone, wizard and oracles pass after it.
+- `just lint` and the format check pass. The full suite did not run.
+- All five scenarios of the card have a check in a test, by an agent that did not write them.
 
 ## Blockers
 
@@ -28,5 +31,4 @@ None.
 
 ## Next action
 
-Commit, have a new agent review the branch, compare the scenarios with the tests, archive the card, pin and merge.
-Then RIG-248.
+Second review of the whole branch, then `results/`, the lines `Invariant:`, the section Defect, archive, pin, merge.

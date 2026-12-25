@@ -123,6 +123,9 @@ pub(super) fn install(
 ) -> Result<()> {
     let config = &scaffold.config;
     fs::create_dir_all(root)?;
+    if let Some(rule) = rule {
+        rule.append()?;
+    }
     for (path, contents) in files {
         let executable = executable(config, path);
         let path = fs::relative(root, path)?;
@@ -139,9 +142,6 @@ pub(super) fn install(
     link_skills(root, config)?;
     if let Some(settings) = &scaffold.clippy {
         settings.write()?;
-    }
-    if let Some(rule) = rule {
-        rule.append()?;
     }
     crate::system_access::vcs::initialize(root, &config.git.base)?;
     create_directories(root, config)?;
