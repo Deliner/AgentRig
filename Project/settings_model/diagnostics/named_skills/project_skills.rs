@@ -17,11 +17,10 @@ struct Applied {
 }
 
 pub fn project_skill_files(root: &Path, paths: &Paths) -> Result<Vec<PathBuf>> {
-    let directory = paths.project_skills();
-    let names = project_skill_names(&root.join(&directory))?;
-    let files = names
-        .iter()
-        .map(|name| Path::new(&directory).join(name).join(SKILL_FILE));
+    let directory = root.join(paths.project_skills());
+    let names = project_skill_names(&directory)?;
+    let shown = directory.trim_prefix(root);
+    let files = names.iter().map(|name| shown.join(name).join(SKILL_FILE));
     Ok(files.collect())
 }
 

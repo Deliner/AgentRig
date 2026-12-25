@@ -8,6 +8,7 @@ use std::{fs, path::Path};
 const MONEY: &str = ".agentrig/project-skills/money/SKILL.md";
 const TEXT: &str = "Count money in whole cents.";
 const INVOICE: &str = "src/billing/invoice.rs";
+const SERVED: &str = "svc/project-skills/money/SKILL.md";
 
 fn skill(paths: &str) -> String {
     format!("---\nname: money\ndescription: Rules for money.\n{paths}---\n\n{TEXT}\n")
@@ -25,6 +26,22 @@ fn refused(root: &Path) -> String {
     let checked = invoke(root, &["config-check"]);
     assert_eq!(checked.code, Some(2), "{}", checked.output());
     checked.output()
+}
+
+fn served(root: &Path, service: &str) {
+    let settings = root.join(".agentrig/project.yaml");
+    let text = fs::read_to_string(&settings).unwrap();
+    let moved = text.replace("  service: .agentrig\n", &format!("  service: {service}\n"));
+    assert_ne!(moved, text);
+    fs::write(settings, moved).unwrap();
+}
+
+fn closed(root: &Path) {
+    let denied = edit(root, SERVED);
+    let (_, protected) = denied
+        .split_once("Agents do not change the protected ")
+        .unwrap();
+    assert!(protected.contains(SERVED), "{denied}");
 }
 
 // INVARIANT: I036
@@ -141,19 +158,36 @@ fn a_project_skill_has_a_name_that_the_command_takes_as_it_is() {
 
 #[test]
 fn a_project_skill_stays_closed_while_the_paths_cannot_be_resolved() {
-    let (_temp, root) = project();
-    let file = "svc/project-skills/money/SKILL.md";
-    write(&root, file, &skill("paths: ['src/**']\n"));
-    let settings = root.join(".agentrig/project.yaml");
-    let text = fs::read_to_string(&settings).unwrap();
-    let moved = text.replace("  service: .agentrig\n", "  service: svc\n");
-    let broken = moved.replace("  memory: ", "  memory: ../");
-    assert!(moved != text && broken != moved);
-    fs::write(settings, broken).unwrap();
-    refused(&root);
-    let denied = edit(&root, file);
-    let closed = denied.split("Agents do not change the protected ").nth(1);
-    assert!(closed.unwrap().contains(file), "{denied}");
+    for service in ["svc", "./svc"] {
+        let (_temp, root) = project();
+        write(&root, SERVED, &skill("paths: ['src/**']\n"));
+        served(&root, service);
+        let settings = root.join(".agentrig/project.yaml");
+        let text = fs::read_to_string(&settings).unwrap();
+        let broken = text.replace("  memory: ", "  memory: ../");
+        assert_ne!(broken, text);
+        fs::write(settings, broken).unwrap();
+        refused(&root);
+        closed(&root);
+    }
+}
+
+// DECISION: D276
+#[test]
+fn a_broken_project_skill_is_repaired_by_the_agent_only_in_master() {
+    for service in ["svc", "./svc"] {
+        let (_temp, root) = project();
+        served(&root, service);
+        write(&root, SERVED, "No header.\n");
+        refused(&root);
+        closed(&root);
+        write(&root, SERVED, &skill("paths: ['src/**']\n"));
+        let switched = invoke(&root, &["master"]);
+        assert_eq!(switched.code, Some(0), "{}", switched.output());
+        write(&root, SERVED, "No header.\n");
+        refused(&root);
+        assert_eq!(edit(&root, SERVED), "", "{service}");
+    }
 }
 
 #[test]

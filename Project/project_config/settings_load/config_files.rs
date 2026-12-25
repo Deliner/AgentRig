@@ -66,7 +66,9 @@ pub fn path_settings(root: &Path) -> Result<Paths> {
 pub fn closed_without_paths(root: &Path) -> Vec<PathBuf> {
     let named = path_settings(root).map(|paths| paths.project_skills());
     let closed = fixed_values().into_iter().chain(named);
-    closed.map(PathBuf::from).collect()
+    closed
+        .map(|path| root.join(path).trim_prefix(root).to_path_buf())
+        .collect()
 }
 pub fn sources(root: &Path) -> Vec<PathBuf> {
     let mut sources: Vec<PathBuf> = std::iter::once(FILE.to_owned())
