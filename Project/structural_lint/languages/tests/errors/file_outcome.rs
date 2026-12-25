@@ -143,6 +143,30 @@ fn rust_keeps_file_changes_whose_error_is_read_or_passed_on() {
 }
 
 #[test]
+fn rust_keeps_a_failed_file_call_after_which_every_way_fails() {
+    for (rest, found) in [
+        ("return Err(Failure::Kept);", 0),
+        ("note(path); return Err(Failure::Kept);", 0),
+        (
+            "let failure = Failure::of(path); if strict { note(path)?; } return Err(failure);",
+            0,
+        ),
+        ("each(|item| { return item; }); bail!(\"kept\");", 0),
+        (
+            "if lenient { return Ok(()); } return Err(Failure::Kept);",
+            1,
+        ),
+        ("note(path); return Ok(());", 1),
+        ("note(path);", 1),
+    ] {
+        for call in ["fs::remove_file(path)", "fs::read(path)"] {
+            let statement = format!("if let Ok(done) = {call} {{ return Ok(done); }} {rest}");
+            assert_eq!(lost(&body(&statement)).len(), found, "{statement}");
+        }
+    }
+}
+
+#[test]
 fn rust_keeps_an_error_that_a_closure_stores() {
     for statement in [
         "let _ = fs::write(path, text).map_err(|error| failures.push(error));",

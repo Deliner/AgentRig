@@ -45,7 +45,9 @@ labelled block holding the rename, does not count. A `.sync_all()` or `.sync_dat
 write and the rename clears that write, unless its handle belongs to another path
 or it stands in another branch than the write; every write needs one.
 A sync under a condition of its own, such as `if durable`, clears it too.
-A write through `write!` or `writeln!`, also one after the sync, is not seen.
+A write through `write!` or `writeln!`, also one after the sync, is not seen,
+nor is a file function called with explicit type arguments or by a name that is
+renamed, imported with `*` or taken from a module in another file.
 Paths are compared as text without `&`, `.as_path()` and `.clone()`, and their
 names must be the same variables, so a path held by another variable or bound
 anew under the same name, a write inside another function and a file that

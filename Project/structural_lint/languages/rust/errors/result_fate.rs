@@ -4,7 +4,7 @@ use super::ignored_error::{
 };
 use super::other_action::succeeds_without_acting;
 use super::outcome::{Carrier, Outcome, Subject};
-use crate::structural_lint::languages::file_calls::{fails, leaves, returned_scope};
+use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes, returned_scope};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -330,24 +330,39 @@ fn failure_follows(branch: Node<'_>, source: Code<'_>) -> bool {
         .parent()
         .filter(|parent| parent.node_name() == node!(rust "expression_statement"))
         .unwrap_or(first);
-    let next = whole
+    whole
         .parent()
         .filter(|scope| scope.node_name() == node!(rust "block"))
         .map(values)
         .unwrap_or_default()
         .into_iter()
-        .find(|item| item.start_byte() >= whole.end_byte());
-    let answer = std::iter::successors(next, |item| match item.node_name() {
+        .filter(|item| item.start_byte() >= whole.end_byte())
+        .find(|item| surely_fails(*item, source) || may_exit(*item))
+        .is_some_and(|item| surely_fails(item, source))
+}
+
+fn surely_fails(item: Node<'_>, source: Code<'_>) -> bool {
+    let answer = std::iter::successors(Some(item), |item| match item.node_name() {
         node!(rust "expression_statement") | node!(rust "return_expression") => item.named_child(0),
         _ => None,
     })
-    .last();
-    answer.is_some_and(|answer| {
-        let value = [
-            node!(rust "call_expression"),
-            node!(rust "scoped_identifier"),
-        ];
-        let certain = value.contains(&answer.node_name()) || leaves(answer, source);
-        certain && fails(answer, source)
-    })
+    .last()
+    .unwrap_or(item);
+    let value = [
+        node!(rust "call_expression"),
+        node!(rust "scoped_identifier"),
+    ];
+    let certain = value.contains(&answer.node_name()) || leaves(answer, source);
+    certain && fails(answer, source)
+}
+
+fn may_exit(item: Node<'_>) -> bool {
+    let exits = [
+        node!(rust "return_expression"),
+        node!(rust "break_expression"),
+        node!(rust "continue_expression"),
+    ];
+    own_nodes(item)
+        .into_iter()
+        .any(|part| exits.contains(&part.node_name()))
 }
