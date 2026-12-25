@@ -80,14 +80,3 @@ it and then pins it; commit the pin before `just feature-merge` (D218, D246).
 Use `just config-check`, `just lint-config-check` and `just lint-rules` for configuration, lint settings and actual rule
 capabilities. Apply the reported repair skill; preserve policy intent, never weakening thresholds or selectors to pass.
 New rules and language handlers need implemented measurements, declared capabilities, tests and repair guidance.
-
-## Rust 1.100
-
-Write current Rust: use these stable capabilities where they fit, even when your training predates them.
-
-- `!` is a stable type and `Infallible` its alias: write `Result<T, !>` and `let Ok(value) = result;`.
-- `std::mem::DropGuard::new(value, f)` calls `f(value)` on drop; `DropGuard::dismiss` cancels it, returning the value.
-- `trim_prefix` and `trim_suffix` on `str`, slices and `Path` replace `strip_prefix(p).unwrap_or(x)`.
-- `bool::toggle`, `Vec::from_fn(len, f)`, `Box::map`, `Rc::map`, `Arc::map` and `Box::take`.
-- The allocator API: `Allocator`, `Global`, `Box::new_in` and `Vec::new_in`.
-- `[lints.cargo]` in `Cargo.toml` and `global-min-publish-age` in `.cargo/config.toml`.

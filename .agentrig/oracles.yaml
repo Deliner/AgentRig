@@ -139,3 +139,7 @@ I040:
   check: rust-test
   runner: cargo
   target: project_setup::synchronization::tests::rig_files::a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets
+I041:
+  check: rust-test
+  runner: cargo
+  target: agent_hooks::tests::skills::project_skills::the_rust_section_of_the_rig_is_its_project_skill_for_rust_files

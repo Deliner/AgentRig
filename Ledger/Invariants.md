@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I041
+Next: I042
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -41,3 +41,4 @@ Next: I041
 | [I038](Invariants/038.md) | A project skill is demanded beside the skill of the rig and yields to it where they contradict. | [a_project_skill_joins_the_skill_of_the_rig_and_yields_to_it](../Project/agent_hooks/tests/skills/project_skills.rs) |
 | [I039](Invariants/039.md) | A new or changed project skill commits in mode slave only with the user's approval and in mode master without it. | [a_project_skill_and_its_paths_wait_for_the_user_in_slave_and_pass_in_master](../Project/change_delivery/git/tests/modes.rs) |
 | [I040](Invariants/040.md) | An update of the rig keeps the project skills, and init creates none and no directory for them. | [a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets](../Project/project_setup/synchronization/tests/rig_files.rs) |
+| [I041](Invariants/041.md) | The Rust section of the rig is a project skill that comes with Rust files, and its instructions hold none. | [the_rust_section_of_the_rig_is_its_project_skill_for_rust_files](../Project/agent_hooks/tests/skills/project_skills.rs) |

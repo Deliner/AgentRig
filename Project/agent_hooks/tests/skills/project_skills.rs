@@ -182,6 +182,7 @@ fn a_project_without_skills_of_its_own_needs_no_skills_of_the_rig() {
     assert_eq!(checked.code, Some(0), "{}", checked.output());
 }
 
+// INVARIANT: I041
 #[test]
 fn the_rust_section_of_the_rig_is_its_project_skill_for_rust_files() {
     let (_temp, root) = project();
@@ -199,4 +200,8 @@ fn the_rust_section_of_the_rig_is_its_project_skill_for_rust_files() {
     }
     let card = answer(&root, "Ledger/Plan/RIG-7.md").to_string();
     assert!(!card.contains("rust-1-100"), "{card}");
+    for instructions in ["AGENTS.md", "CLAUDE.md"] {
+        let text = fs::read_to_string(repository().join(instructions)).unwrap();
+        assert!(!text.contains("## Rust "), "{instructions}");
+    }
 }
