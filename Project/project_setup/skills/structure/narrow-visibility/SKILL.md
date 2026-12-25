@@ -20,18 +20,23 @@ while nobody outside may use it, so a reader cannot tell what may change freely.
 
 1. Search for the uses of the reported item.
 2. Only its own file uses it: remove the modifier.
-3. Other files of its directory use it: write `pub(super)`.
+3. Other files of its directory in the same crate use it: write `pub(super)`.
 4. In both cases leave the entry `mod.rs` or `lib.rs` as it is. Never open an
    item only so that the finding passes.
 
-Open the item in the entry with `pub use file::Item;` and keep its `pub` in two
+Open the item in the entry with `pub use file::Item;` and keep its `pub` in three
 cases, because it already is part of the API:
 
 - It is a type or trait in the signature of an opened function, in a `pub` field
   or method of an opened type, or in a bound. The compiler names such an item in
   its `private_interfaces` and `private_bounds` lints once it is lowered.
-- Code outside the directory uses it through `pub mod`. Open it, let that code
-  name it through the entry and declare the module with a private `mod`.
+- Code of the crate outside the directory uses it through `pub mod`. Open it, let
+  that code name it through the entry and declare the module with a private `mod`.
+- A program of the package, such as `main.rs` or a file in `bin/`, uses it. A
+  program is a crate of its own, so `pub(super)` does not reach it even in the same
+  directory. Open the item and leave the program and `pub mod` as they are: a
+  program names the file, `package::file::item`, since `entry-use` refuses a name
+  taken from the entry of its own directory or one above.
 
 When nobody outside writes the name of an opened type, `cargo build` warns that
 its `pub use` is unused. Keep the line: the lint check drops that warning when an

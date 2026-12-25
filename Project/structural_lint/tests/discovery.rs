@@ -1,21 +1,13 @@
 use super::consumer::{check, consumer};
+use super::opened_names::Sources;
 use crate::structural_lint::rule_evaluation::{Location, Mode, analyze};
 use crate::structural_lint::rule_identities::{Kind, Structure};
 use crate::structural_lint::rule_set::capabilities;
 use crate::tests::{Run, hermetic, repository, run, worker, write};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    env, fs,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, env, fs, path::Path};
 
-const MANIFESTS: [&str; 3] = [
-    include_str!("../../Cargo.toml"),
-    include_str!("../source_parsers/grammar_names/Cargo.toml"),
-    include_str!("../source_parsers/grammar_names/macros/Cargo.toml"),
-];
-const DENIED: &str = "private_interfaces = \"deny\"\nprivate_bounds = \"deny\"\n";
+const DENIED: &str = "[lints.rust]\nprivate_interfaces = \"deny\"\nprivate_bounds = \"deny\"\n";
 const UNREAD: [&str; 14] = [
     ".git",
     ".git/**",
@@ -32,7 +24,6 @@ const UNREAD: [&str; 14] = [
     "Project/structural_lint/source_parsers/tree-sitter-rust",
     "Project/structural_lint/source_parsers/tree-sitter-rust/**",
 ];
-const UNCHECKED: [&str; 3] = ["tests", "tree-sitter-rust", "target"];
 const TEST_CODE_EXCLUDED: [&str; 55] = [
     "unopened-pub",
     "panic-path",
@@ -163,75 +154,6 @@ fn description_names_its_skill(kind: &str) {
     assert!(human.contains("--example"), "{human}");
 }
 
-fn sources(directory: &Path) -> BTreeMap<PathBuf, String> {
-    let mut found = BTreeMap::new();
-    for item in fs::read_dir(directory).unwrap() {
-        let path = item.unwrap().path();
-        let unchecked = UNCHECKED.iter().any(|name| path.ends_with(name));
-        if unchecked {
-            continue;
-        }
-        let nested = path.is_dir();
-        if nested {
-            found.extend(sources(&path));
-            continue;
-        }
-        let source = path.extension().is_some_and(|extension| extension == "rs");
-        if source {
-            let text = fs::read_to_string(&path).unwrap();
-            found.insert(path, text);
-        }
-    }
-    found
-}
-
-fn crate_wide(sources: &BTreeMap<PathBuf, String>) -> Vec<String> {
-    let mut found = Vec::new();
-    for (path, text) in sources {
-        let lines = text.lines();
-        let wide = lines.filter(|line| line.starts_with("pub(crate) "));
-        let items = wide.filter(|line| !line.starts_with("pub(crate) mod "));
-        found.extend(items.map(|line| format!("{} {line}", path.display())));
-    }
-    found
-}
-
-fn words(text: &str) -> BTreeSet<&str> {
-    let part = |character: char| character.is_alphanumeric() || character == '_';
-    text.split(|character| !part(character)).collect()
-}
-
-fn opened_functions(entry: &str) -> Vec<&str> {
-    let lines = entry.split(';').map(str::trim);
-    let opened = lines.filter_map(|line| line.strip_prefix("pub use "));
-    let names = opened.flat_map(|line| {
-        let group = line.split_once('{').map(|(_, group)| group);
-        group.unwrap_or(line).split(',')
-    });
-    let names =
-        names.filter_map(|name| name.trim_end_matches(['}', '\n']).rsplit([' ', ':']).next());
-    names
-        .filter(|name| name.starts_with(char::is_lowercase))
-        .collect()
-}
-
-fn opened_without_need(sources: &BTreeMap<PathBuf, String>) -> Vec<String> {
-    let written = sources.iter().map(|(path, text)| (path, words(text)));
-    let written: Vec<_> = written.collect();
-    let mut found = Vec::new();
-    for (path, text) in sources.iter().filter(|(path, _)| path.ends_with("mod.rs")) {
-        let directory = path.parent().unwrap();
-        let users = written
-            .iter()
-            .filter(|(user, _)| !user.starts_with(directory));
-        let users: Vec<_> = users.map(|(_, words)| words).collect();
-        let opened = opened_functions(text).into_iter();
-        let unneeded = opened.filter(|name| !users.iter().any(|words| words.contains(name)));
-        found.extend(unneeded.map(|name| format!("{} {name}", path.display())));
-    }
-    found
-}
-
 // INVARIANT: I047
 #[test]
 fn the_rig_passes_its_own_lint_with_every_pub_opened() {
@@ -251,10 +173,14 @@ fn the_rig_passes_its_own_lint_with_every_pub_opened() {
     assert_eq!(rule.extensions, [".rs"]);
     assert!(rule.level.is_some_and(|level| level.blocking()));
     assert!(!kind.descriptor().accepts_exception);
-    assert!(MANIFESTS.iter().all(|manifest| manifest.contains(DENIED)));
-    let sources = sources(&repository().join("Project"));
-    assert_eq!(crate_wide(&sources), Vec::<String>::new());
-    assert_eq!(opened_without_need(&sources), Vec::<String>::new());
+    let mut rules = config.rules.iter();
+    let modules = rules.find(|rule| rule.id == "architecture").unwrap();
+    assert_eq!(modules.include, ["Project", "Project/**"]);
+    assert!(modules.exclude.is_empty());
+    let sources = Sources::read(&repository().join("Project"));
+    assert_eq!(sources.manifests_without(DENIED), Vec::<&Path>::new());
+    assert_eq!(sources.crate_wide(), Vec::<String>::new());
+    assert_eq!(sources.opened_without_need(), Vec::<String>::new());
     let found = analyze(location, Mode::Lint { clippy: None }).unwrap();
     let sized = |rule: &str| ["file-size", "directory-size"].contains(&rule);
     let found: Vec<String> = found

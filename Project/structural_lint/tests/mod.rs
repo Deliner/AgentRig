@@ -7,5 +7,6 @@ mod discovery;
 mod inspection;
 mod languages;
 mod lost_file_errors;
+mod opened_names;
 mod portable;
 mod unsynced_rename;

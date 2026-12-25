@@ -1,4 +1,5 @@
-use super::{initialized, lint, text};
+use super::{example, initialized, lint, text};
+use crate::project_setup::init;
 use crate::tests::write;
 use serde_json::Value;
 use std::{
@@ -10,6 +11,14 @@ use tempfile::TempDir;
 const ENTRY: &str = "Project/parser/mod.rs";
 const LEXER: &str = "Project/parser/lexer.rs";
 const SOURCES: &str = "Project/architecture.yaml";
+const LIBRARY: &str = "Project/lib.rs";
+const MANIFEST: &str = "Project/Cargo.toml";
+const BINARY: &str = "\n[[bin]]\nname = \"tool\"\npath = \"main.rs\"\n";
+const MAIN: &str = "fn main() {\n    assert_eq!(portable_example::app::run(), 1);\n}\n";
+const PROGRAM_ADVICE: [&str; 2] = [
+    "- A program of the package, such as `main.rs` or a file in `bin/`, uses it.",
+    "Open the item and leave the program and `pub mod` as they are",
+];
 const CONTRACT: &str = "purpose: Read tokens
 files:
   mod.rs: Entry of the parser
@@ -45,9 +54,9 @@ impl Tree {
 const ADVICE: [&str; 5] = [
     "The rule `unopened-pub` reports",
     "Only its own file uses it: remove the modifier.",
-    "Other files of its directory use it: write `pub(super)`.",
+    "Other files of its directory in the same crate use it: write `pub(super)`.",
     "In both cases leave the entry `mod.rs` or `lib.rs` as it is.",
-    "Open the item in the entry with `pub use file::Item;` and keep its `pub` in two cases, because it already is part of the API: - It is a type or trait in the signature of an opened function",
+    "Open the item in the entry with `pub use file::Item;` and keep its `pub` in three cases, because it already is part of the API: - It is a type or trait in the signature of an opened function",
 ];
 
 fn project() -> (TempDir, PathBuf) {
@@ -85,13 +94,17 @@ fn refused(root: &Path, name: &str) {
     assert_eq!(text(&refusal, "level"), "error");
     let named = text(&refusal, "message").starts_with(&format!("{name} is pub"));
     assert!(named, "{refusal}");
-    let skill = text(&refusal, "skill");
-    assert!(skill.ends_with("/narrow-visibility/SKILL.md"), "{skill}");
-    let guide = fs::read_to_string(root.join(skill)).unwrap();
-    let guide = guide.split_whitespace().collect::<Vec<_>>().join(" ");
+    let guide = guide(root, &refusal);
     for advice in ADVICE {
         assert!(guide.contains(advice), "{advice}");
     }
+}
+
+fn guide(root: &Path, refusal: &Value) -> String {
+    let skill = text(refusal, "skill");
+    assert!(skill.ends_with("/narrow-visibility/SKILL.md"), "{skill}");
+    let guide = fs::read_to_string(root.join(skill)).unwrap();
+    guide.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn accepted(root: &Path) {
@@ -150,5 +163,37 @@ fn a_skill_of_a_refused_visibility_does_not_advise_a_path() {
         assert!(!guide.contains("pub(in crate"), "{skill}");
     }
     write(&root, LEXER, &METHOD.replace("pub(in super::super)", "pub"));
+    accepted(&root);
+}
+
+#[test]
+fn an_item_a_program_uses_is_opened_and_its_module_stays_reachable() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    example("rust", &root);
+    let manifest = fs::read_to_string(root.join(MANIFEST)).unwrap();
+    write(&root, MANIFEST, &format!("{manifest}{BINARY}"));
+    let sources = fs::read_to_string(root.join(SOURCES)).unwrap();
+    let listed = "files:\n  main.rs: Program\n  app.rs: Work of the program\n";
+    write(&root, SOURCES, &sources.replace("files:\n", listed));
+    write(
+        &root,
+        "Project/app.rs",
+        "pub fn run() -> usize {\n    1\n}\n",
+    );
+    write(&root, "Project/main.rs", MAIN);
+    let library = fs::read_to_string(root.join(LIBRARY)).unwrap();
+    write(&root, LIBRARY, &format!("pub mod app;\n{library}"));
+    let args = ["--key", "RIG", "--language", "rust"].map(str::to_owned);
+    assert_eq!(init(&root, &args).unwrap(), 0);
+    let refusal = only(&root);
+    assert_eq!(text(&refusal, "rule"), "unopened-pub");
+    assert_eq!(text(&refusal, "path"), "Project/app.rs");
+    let guide = guide(&root, &refusal);
+    for advice in PROGRAM_ADVICE {
+        assert!(guide.contains(advice), "{advice}");
+    }
+    let opened = format!("pub mod app;\npub use app::run;\n{library}");
+    write(&root, LIBRARY, &opened);
     accepted(&root);
 }
