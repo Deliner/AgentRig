@@ -15,12 +15,13 @@ const OWNERS: [&str; 3] = [
     "structural_lint/source_parsers/tree-sitter-rust",
     "structural_lint/source_parsers/tests",
 ];
-const IO_ERROR_KINDS: [&str; 5] = [
+const IO_ERROR_KINDS: [&str; 6] = [
     "system_access/atomic_files/replaced_file.rs",
     "command_runner/sandbox/program_run.rs",
     "command_runner/jobs/streams.rs",
     "system_access/fs_with_context/path_errors.rs",
     "system_access/fs_with_context/tests/mod.rs",
+    "structural_lint/tests/lost_file_errors.rs",
 ];
 
 // DECISION: D279

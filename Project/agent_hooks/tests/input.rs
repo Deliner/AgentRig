@@ -6,13 +6,24 @@ use std::fs;
 fn missing_invalid_and_non_object_state_start_empty() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("state.json");
-    assert_eq!(object(&path), json!({}));
+    assert_eq!(object(&path).unwrap(), json!({}));
     for contents in ["invalid", "null", "[]", "42", "\"text\""] {
         fs::write(&path, contents).unwrap();
-        assert_eq!(object(&path), json!({}));
+        assert_eq!(object(&path).unwrap(), json!({}));
     }
     fs::write(&path, r#"{"session_id":"abc","offset":3}"#).unwrap();
-    assert_eq!(object(&path), json!({"session_id": "abc", "offset": 3}));
+    let state = json!({"session_id": "abc", "offset": 3});
+    assert_eq!(object(&path).unwrap(), state);
+}
+
+#[test]
+fn unreadable_state_is_an_error() {
+    let directory = tempfile::tempdir().unwrap();
+    let error = object(directory.path()).unwrap_err().to_string();
+    assert!(
+        error.contains(directory.path().to_str().unwrap()),
+        "{error}"
+    );
 }
 
 #[test]

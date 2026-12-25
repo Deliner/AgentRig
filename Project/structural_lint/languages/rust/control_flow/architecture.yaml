@@ -1,4 +1,4 @@
-purpose: Detect Rust control flow whose shape hides which loop it leaves, which case it handles, whether the length suffices, that a macro exits its caller, that a checked path can change before the action or that a classification repeats one written elsewhere
+purpose: Detect Rust control flow whose shape hides which loop it leaves, which case it handles, whether the length suffices, that a macro exits its caller, that a checked path can change before the action, that a renamed file may not be on disk or that a classification repeats one written elsewhere
 files:
   mod.rs: Table of contents of the directory
   hidden_exit.rs: Rust macro_rules! transcriber that returns, propagates with ? or leaves the caller's loop, re-parsed as a function body, unless the macro name says it exits
@@ -9,5 +9,6 @@ files:
   unlabeled_exit.rs: Rust break or continue without a label inside a loop nested in another loop of the same function
   variant_equality.rs: Rust equality test or matches! pattern that names an enum variant instead of matching all variants
   variant_list.rs: Rust array literal of three or more paths naming every unit variant of an enum of the same file in declaration order, which a new variant leaves stale
+  unsynced_rename.rs: Rust rename of a file the same function wrote without a sync between the last write and the rename
   detectors.rs: Send each syntax node to the control-flow detectors that measure its kind
 directories: {}

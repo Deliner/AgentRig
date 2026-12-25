@@ -9,4 +9,5 @@ files:
   stale_check.rs: Rust exists, is_file and is_dir checks in an if condition or a tested let, followed by a propagated filesystem action on the same path in the presence branch or after a skipping absence branch, with failing absence branches, unguarded, unpropagated, independent, other-path and test-only checks skipped, from native analysis
   variant_equality.rs: Rust equality with an enum variant path and matches! naming a variant, with constants, calls, literal patterns and test-only sites skipped, from native analysis
   variant_list.rs: Rust arrays listing every unit variant of a same-file enum in declaration order, with partial, reordered, short, foreign, mixed, repeated and test-only lists skipped, from native analysis
+  unsynced_rename.rs: Rust renames of a path the same function wrote before, with a sync between them, a sync of another path, unwritten paths and test-only renames skipped or kept, from native analysis
 directories: {}

@@ -6,4 +6,6 @@ mod diagnostics;
 mod discovery;
 mod inspection;
 mod languages;
+mod lost_file_errors;
 mod portable;
+mod unsynced_rename;

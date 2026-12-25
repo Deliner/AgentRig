@@ -9,7 +9,7 @@ files:
   debug_macros.rs: Rust dbg! macros and assertions that a release build drops
   macro_arguments.rs: Measure the arguments of a Rust macro call as the code they hold
 directories:
-  control_flow: Detect Rust control flow whose shape hides which loop it leaves, which case it handles, whether the length suffices, that a macro exits its caller, that a checked path can change before the action or that a classification repeats one written elsewhere
+  control_flow: Detect Rust control flow whose shape hides which loop it leaves, which case it handles, whether the length suffices, that a macro exits its caller, that a checked path can change before the action, that a renamed file may not be on disk or that a classification repeats one written elsewhere
   errors: Detect Rust code where an error disappears without a trace instead of being handled or propagated
   ownership: Detect Rust resources, locks, process-global state and wrapped values whose lifetime or access bypasses an owner
   signature: Detect Rust signatures, type shapes, trait implementations and conversions that misstate or hide what a type or function promises

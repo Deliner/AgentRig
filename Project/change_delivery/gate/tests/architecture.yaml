@@ -5,6 +5,7 @@ files:
   revision.rs: Exact revision inputs, check evidence and invalid selection rejection
   revision_export.rs: Revision exports preserve file contents and kinds and reject submodules
   affected_checks.rs: Affected groups select commit and merge targets, record whether the full gate passed and refuse a merge of files a sparse checkout leaves out
+  test_inputs.rs: A configuration check, a commit and a merge refuse a check with tests that does not see a file whose path the tested code holds
   test_map.rs: A commit and a merge refuse a test that no affected group selects, a target that names no test and an include entry that selects nothing
   staged.rs: Staged checks see what a commit of the index would hold, keep their logs, rerun after the export and refuse a file a check adds to it
   staged_builds.rs: Staged checks reuse cargo builds of unchanged content only and refuse a run whose inputs changed

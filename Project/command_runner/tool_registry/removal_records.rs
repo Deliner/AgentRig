@@ -3,6 +3,7 @@ use crate::settings_model::project_model::Removed;
 use crate::settings_model::project_model::{Context, module};
 use crate::system_access::fs_with_context as fs;
 use crate::system_access::vcs::Repository;
+use anyhow::Result;
 use std::path::Path;
 
 fn record_problems(
@@ -34,19 +35,29 @@ fn record_problems(
     }
     problems
 }
+fn own_text(path: &Path) -> Result<Option<String>> {
+    let metadata = fs::present(fs::symlink_metadata(path))?;
+    let regular = metadata.is_some_and(|metadata| metadata.is_file());
+    if regular {
+        return Ok(String::from_utf8(fs::read(path)?).ok());
+    }
+    Ok(None)
+}
 pub(super) fn removed(
     context: &Context,
     repository: &Repository<'_>,
     files: &[String],
     findings: &mut Findings,
-) {
+) -> Result<()> {
     let memory = Path::new(&context.config.paths.memory);
     let registry = module("tools");
-    let readers: Vec<_> = files
+    let mut readers = Vec::new();
+    for file in files
         .iter()
         .filter(|file| !Path::new(file).starts_with(memory) && **file != registry)
-        .filter_map(|file| Some((file, fs::read_to_string(context.root.join(file)).ok()?)))
-        .collect();
+    {
+        readers.extend(own_text(&context.root.join(file))?.map(|text| (file, text)));
+    }
     for (name, item) in &context.config.tools.removed {
         findings.extend(
             record_problems(context, repository, name, item)
@@ -66,4 +77,5 @@ pub(super) fn removed(
             }
         }
     }
+    Ok(())
 }

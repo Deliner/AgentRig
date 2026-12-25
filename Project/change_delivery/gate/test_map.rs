@@ -1,7 +1,8 @@
 // DECISION: D035
 use super::affected_checks::AffectedMap;
-use super::cargo_tests::{CargoTests, EVERYTHING, rust_source};
+use super::cargo_tests::{CargoTests, EVERYTHING, Selection, rust_source};
 use super::checked_files::{files, included};
+use super::test_inputs::{TestInput, test_inputs};
 use crate::project_config::settings_load::check_entries;
 use crate::settings_model::diagnostics::{guidance::Guidance, rerun_command::rerun};
 use crate::settings_model::project_model::{Check, Command, Context};
@@ -18,19 +19,33 @@ enum Runner<'a> {
     Pytest,
 }
 
-impl<'a> Runner<'a> {
-    fn infer(root: &'a Path, files: &'a [PathBuf], command: &Command) -> Result<Option<Self>> {
+enum Program {
+    Cargo,
+    Pytest,
+}
+
+impl Program {
+    fn testing(command: &Command) -> Option<Self> {
         let argv = &command.argv;
         let named =
             |arg: &String, name: &str| Path::new(arg).file_name().is_some_and(|file| file == name);
         let pytest = argv.iter().any(|arg| named(arg, "pytest"));
         if pytest {
-            return Ok(Some(Self::Pytest));
+            return Some(Self::Pytest);
         }
         let cargo = argv.iter().skip_while(|arg| !named(arg, "cargo"));
         let testing = cargo.skip(1).any(|arg| arg == "test");
-        testing
-            .then(|| CargoTests::collect(root, files, command).map(Self::Cargo))
+        testing.then_some(Self::Cargo)
+    }
+}
+
+impl<'a> Runner<'a> {
+    fn infer(root: &'a Path, files: &'a [PathBuf], command: &Command) -> Result<Option<Self>> {
+        Program::testing(command)
+            .map(|program| match program {
+                Program::Cargo => CargoTests::collect(root, files, command).map(Self::Cargo),
+                Program::Pytest => Ok(Self::Pytest),
+            })
             .transpose()
     }
     fn reads(&self, path: &Path) -> bool {
@@ -72,7 +87,9 @@ pub fn reconciled(context: &Context, only: Option<&str>) -> Result<bool> {
     {
         let mapped = mapped(context, check, &files)?;
         let untested = mapped.as_ref().map(gaps).transpose()?.unwrap_or_default();
-        for gap in misfits(check, &files)?.into_iter().chain(untested) {
+        let unseen = unseen(context, check, mapped.as_ref(), &files)?;
+        let gaps = misfits(check, &files)?.into_iter().chain(untested);
+        for gap in gaps.chain(unseen) {
             complete = false;
             console::stderr(Guidance {
                 level: "ERROR",
@@ -96,6 +113,70 @@ fn misfits(check: &Check, files: &[PathBuf]) -> Result<Vec<Gap>> {
         }));
     }
     Ok(misfits)
+}
+
+fn unseen(
+    context: &Context,
+    check: &Check,
+    mapped: Option<&Mapped<'_>>,
+    files: &[PathBuf],
+) -> Result<Vec<Gap>> {
+    let command = check
+        .command
+        .as_ref()
+        .and_then(|name| context.config.commands.get(name));
+    let runs_tests = command.and_then(Program::testing).is_some();
+    let without_tests = !runs_tests && check.affected.is_empty();
+    if without_tests {
+        return Ok(Vec::new());
+    }
+    let seen: BTreeSet<&PathBuf> = included(check, files)?.collect();
+    let map = AffectedMap::new(check)?;
+    let inputs = test_inputs(&context.root, files, &seen)?;
+    Ok(inputs
+        .iter()
+        .filter_map(|input| {
+            let included = seen.contains(&input.file);
+            let message = if included {
+                unselected(input, &map, mapped)
+            } else {
+                Some("include of this check does not match the file".to_owned())
+            }?;
+            Some(Gap {
+                location: input.file.display().to_string(),
+                message: format!(
+                    "{} holds the path of this file, but {message}; a change of the file alone would not be tested",
+                    input.source.display()
+                ),
+            })
+        })
+        .collect())
+}
+
+fn unselected(
+    input: &TestInput,
+    map: &AffectedMap<'_>,
+    mapped: Option<&Mapped<'_>>,
+) -> Option<String> {
+    let selection = Selection {
+        expected: map.targets(&input.source),
+        actual: map.targets(&input.file)?,
+    };
+    let silent = selection.actual.is_empty();
+    if silent {
+        return Some("only affected groups without targets match the file".to_owned());
+    }
+    let tests = match &mapped?.runner {
+        Runner::Cargo(tests) => {
+            let own = tests.unselected(&input.source, &selection.actual);
+            own.into_iter().chain(tests.unshared(&selection)).collect()
+        }
+        Runner::Pytest => Vec::new(),
+    };
+    let example = tests.first()?;
+    Some(format!(
+        "the affected groups that match the file leave out tests that a change of that source runs, such as {example}"
+    ))
 }
 
 fn mapped<'a>(

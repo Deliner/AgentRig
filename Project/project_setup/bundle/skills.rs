@@ -82,6 +82,10 @@ const SKILLS: &[(&str, &str)] = &[
         include_str!("../skills/control-flow/act-and-match-the-error/SKILL.md"),
     ),
     (
+        "sync-before-rename",
+        include_str!("../skills/control-flow/sync-before-rename/SKILL.md"),
+    ),
+    (
         "derive-the-variants",
         include_str!("../skills/control-flow/derive-the-variants/SKILL.md"),
     ),

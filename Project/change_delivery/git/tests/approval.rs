@@ -16,6 +16,13 @@ const CATALOG: &str = ".agentrig/commands.yaml";
 const PROPOSAL: &str = ".cache/runtime/proposal";
 const PROJECT_RECIPES: &str = ".agentrig/just/project.just";
 const APPROVED: &str = ".cache/runtime/records/approved";
+const CACHE: &str = "pub fn save(path: &Path, draft: &Path, text: &str) -> io::Result<()> {
+    std::fs::write(draft, text)?;
+    std::fs::rename(draft, path)
+}
+";
+const ALLOWS: &str = "    // DECISION: D001 unsynced-rename\n";
+const RENAMES: &str = "    std::fs::rename";
 const ADDED: &str = "extra:\n  purpose: Run an approved addition\n  argv: [sh, -c, 'true']\n";
 
 #[test]
@@ -185,6 +192,71 @@ fn a_new_lint_exception_commits_only_after_the_user_approves_its_line() {
     fs::write(root.join("mark.yaml"), "# DECISION: D001\n").unwrap();
     let removed = committed(&root, "removed");
     assert_eq!(removed.code, Some(0), "{}", removed.output());
+}
+
+fn unsynced(root: &Path, source: &str) -> usize {
+    fs::write(root.join("src/cache.rs"), source).unwrap();
+    git(root, &["add", "."]);
+    let linted = invoke(root, &["lint", "--json"]);
+    let findings: Vec<Value> = serde_json::from_str(&linted.stdout).unwrap();
+    let found = i32::from(!findings.is_empty());
+    assert_eq!(linted.code, Some(found), "{}", linted.output());
+    findings.len()
+}
+
+fn recorded(root: &Path, reason: &str) {
+    let listed = "\n## Исключения\n\n[exception unsynced-rename](../../src/cache.rs)\n";
+    let reasoned = RECORD.replace("## Почему\n\nText.", &format!("## Почему\n\n{reason}"));
+    fs::write(
+        root.join("Ledger/Decisions/001.md"),
+        format!("{reasoned}{listed}"),
+    )
+    .unwrap();
+}
+
+fn refused(root: &Path, commit: &str, named: &[&str]) {
+    let refused = committed(root, commit);
+    assert_eq!(refused.code, Some(1), "{commit}: {}", refused.output());
+    for named in named {
+        assert!(refused.output().contains(named), "{}", refused.output());
+    }
+}
+
+// INVARIANT: I035
+#[test]
+fn an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason() {
+    let (_temp, root) = installed();
+    edit_yaml(&root.join(".agentrig/lint.yaml"), |lint: &mut Value| {
+        let rules = lint["rules"].as_array_mut().unwrap();
+        rules.retain(|rule| rule["id"] == "unsynced-rename");
+        assert_eq!(rules.len(), 1);
+    });
+    git(&root, &["add", "."]);
+    unhooked(&root, "one rule");
+    start(&root, "cache");
+    decide(&root.join("Ledger"));
+    fs::create_dir_all(root.join("src")).unwrap();
+    let excepted = CACHE.replace(RENAMES, &[ALLOWS, RENAMES].concat());
+    assert_eq!(unsynced(&root, CACHE), 1);
+    assert_eq!(unsynced(&root, &excepted), 0);
+    let shown = "D001 unsynced-rename above std::fs::rename(draft, path)";
+    let reason = "A lost cache is built again.";
+    recorded(&root, reason);
+    refused(&root, "unapproved", &["has not approved", shown]);
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    assert!(approved.stdout.contains(shown), "{}", approved.stdout);
+    recorded(&root, "");
+    refused(&root, "unreasoned", &["001.md: empty section"]);
+    recorded(&root, reason);
+    let accepted = committed(&root, "approved");
+    assert_eq!(accepted.code, Some(0), "{}", accepted.output());
+    assert_eq!(unsynced(&root, &excepted), 0);
+    fs::write(root.join("src/other.rs"), &excepted).unwrap();
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    let unlisted = "an exception counts only when its decision lists it";
+    refused(&root, "unlisted", &[unlisted]);
 }
 
 fn propose(root: &Path, name: &str, content: &str) {

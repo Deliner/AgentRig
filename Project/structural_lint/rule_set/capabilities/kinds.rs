@@ -92,6 +92,7 @@ pub const RULE_KINDS: &[Kind] = &[
     Kind::Reference(Reference::InterpolatedShell),
     Kind::ControlFlow(ControlFlow::HiddenExit),
     Kind::ControlFlow(ControlFlow::StaleCheck),
+    Kind::ControlFlow(ControlFlow::UnsyncedRename),
     Kind::Signature(Signature::UntypedConversion),
     Kind::Reference(Reference::SupersededForm),
     Kind::Reference(Reference::EpsilonTolerance),

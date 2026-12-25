@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I029
+Next: I036
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -31,3 +31,8 @@ Next: I029
 | [I026](Invariants/026.md) | A card enters the archive only when each of its criteria names recorded invariants or is marked `Check: manual`; otherwise `ledger archive` and the commit refuse and name the card with the criterion or with the invariant that the registry lacks. | [a_card_is_delivered_only_with_a_recorded_invariant_for_each_criterion](../Project/project_memory/tests/criteria.rs) |
 | [I027](Invariants/027.md) | A criterion marked `Check: manual` enters the archive without an invariant, and one that carries both the mark and an invariant is refused. | [a_criterion_no_program_can_check_is_delivered_by_its_manual_mark](../Project/project_memory/tests/criteria.rs) |
 | [I028](Invariants/028.md) | A project after init holds the verbatim task that compares the scenarios of a card with the tests of its invariants, and its skills for invariants, delivery and tests describe the binding of a criterion, the manual mark and the comparison by a new subagent. | [a_new_project_receives_the_comparison_of_scenarios_with_tests](../Project/project_memory/tests/criteria.rs) |
+| [I029](Invariants/029.md) | A file whose path Rust code of a check with tests holds belongs to that check: config-check refuses an `include` that misses it, and a change of the file alone runs the tests. | [a_check_with_tests_sees_the_files_whose_paths_the_code_holds](../Project/change_delivery/gate/tests/test_inputs.rs) |
+| [I030](Invariants/030.md) | The lint reports a Rust file write, deletion, rename or change of the current directory whose result is dropped or reduced to `bool`. | [a_lost_result_of_a_file_change_is_a_finding](../Project/structural_lint/tests/lost_file_errors.rs) |
+| [I031](Invariants/031.md) | The lint reports a Rust file read whose every error is answered like an absent file, and accepts that answer for `NotFound` alone. | [a_read_error_is_an_absent_file_only_when_it_says_so](../Project/structural_lint/tests/lost_file_errors.rs) |
+| [I034](Invariants/034.md) | The lint reports the rename of a file that the same Rust function wrote without a sync in between. | [a_file_is_synced_between_its_write_and_its_rename](../Project/structural_lint/tests/unsynced_rename.rs) |
+| [I035](Invariants/035.md) | A rename without a sync is allowed only by an exception that its decision lists and the user has approved. | [an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason](../Project/change_delivery/git/tests/approval.rs) |

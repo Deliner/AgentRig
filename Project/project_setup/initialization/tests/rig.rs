@@ -56,7 +56,7 @@ fn consumer() -> (TempDir, PathBuf) {
 
 fn parsed(path: &Path) -> Value {
     let name = path.to_string_lossy();
-    let Ok(text) = fs::read_to_string(path) else {
+    let Ok(text) = String::from_utf8(fs::read(path).unwrap()) else {
         return Value::from("binary");
     };
     let yaml = name.ends_with(".yaml");

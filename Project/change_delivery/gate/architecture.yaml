@@ -7,7 +7,8 @@ files:
   checked_files.rs: List the project files checks read and those one check includes
   affected_checks.rs: Map changed paths to configured affected check targets
   cargo_tests.rs: Name the tests of the Rust files a cargo check reaches and judge which of them a target selects and whether a target names any
-  test_map.rs: Report the include entries of a check that select nothing or need no empty mark, the tests that the affected map of a cargo or pytest check leaves unselected and its targets that match no test
+  test_inputs.rs: Find the project files whose paths the Rust sources of a check hold
+  test_map.rs: Report the include entries of a check that select nothing or need no empty mark, the tests that the affected map of a cargo or pytest check leaves unselected, its targets that match no test and the files read by tested code that the check does not see
   revision_export.rs: Export one revision's validated repository tree into an isolated directory
   staged.rs: Export the tree a commit of the index would have and move it to a reused temporary path with reusable modification times and a cargo target
   README.md: Gate inputs and affected-test selection guide

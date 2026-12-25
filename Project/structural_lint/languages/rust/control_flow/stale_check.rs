@@ -1,31 +1,19 @@
+use crate::structural_lint::languages::file_calls::{
+    enclosing_function, ends_in_failure, own_nodes, viewed_path,
+};
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
-use crate::structural_lint::source_reading::{
-    Code, descendants, in_test_context, last_segment, text,
-};
+use crate::structural_lint::source_reading::{Code, descendants, in_test_context, text};
 use grammar_names::{NodeName, Syntax, field, node};
 use tree_sitter::Node;
 
 const CHECKS: [&str; 3] = ["exists", "is_file", "is_dir"];
-const FAILURES: [&str; 6] = [
-    "bail",
-    "ensure",
-    "panic",
-    "unreachable",
-    "todo",
-    "unimplemented",
-];
 const EXITS: [NodeName; 3] = [
     node!(rust "return_expression"),
     node!(rust "continue_expression"),
     node!(rust "break_expression"),
 ];
 const ADAPTERS: [&str; 3] = ["context", "with_context", "map_err"];
-const BOUNDARIES: [NodeName; 2] = [
-    node!(rust "closure_expression"),
-    node!(rust "function_item"),
-];
-
 struct Check<'tree, 'text> {
     call: Node<'tree>,
     scope: Node<'tree>,
@@ -63,7 +51,7 @@ fn checked<'tree, 'text>(call: Node<'tree>, source: Code<'text>) -> Option<Check
         .filter(|function| function.node_name() == node!(rust "field_expression"))?;
     let name = text(access.field(field!(rust "field"))?, source);
     let empty = call.field(field!(rust "arguments"))?.named_child_count() == 0;
-    let receiver = stripped(access.field(field!(rust "value"))?, source);
+    let receiver = viewed_path(access.field(field!(rust "value"))?, source);
     let checking = empty && CHECKS.contains(&name);
     let scope = checking.then(|| enclosing_function(call)).flatten()?;
     Some(Check {
@@ -156,22 +144,15 @@ fn negation(node: Node<'_>) -> bool {
             .is_some_and(|operator| operator.node_name() == node!(rust "!"))
 }
 fn normal(absent: Option<Node<'_>>, source: Code<'_>) -> bool {
-    absent.is_none_or(|branch| own(branch).into_iter().all(|node| !failing(node, source)))
+    absent.is_none_or(|branch| {
+        own_nodes(branch)
+            .into_iter()
+            .all(|node| !failing(node, source))
+    })
 }
 fn failing(node: Node<'_>, source: Code<'_>) -> bool {
-    match node.node_name() {
-        node!(rust "try_expression") => true,
-        node!(rust "macro_invocation") => node
-            .field(field!(rust "macro"))
-            .is_some_and(|name| FAILURES.contains(&last_segment(name, source))),
-        node!(rust "call_expression") => {
-            let erroneous = node
-                .field(field!(rust "function"))
-                .is_some_and(|function| last_segment(function, source) == "Err");
-            erroneous || filesystem(node, source)
-        }
-        _ => false,
-    }
+    let action = node.node_name() == node!(rust "call_expression") && filesystem(node, source);
+    action || ends_in_failure(node, source)
 }
 fn acted(check: &Check<'_, '_>, guard: &Guard<'_>, source: Code<'_>) -> bool {
     descendants(check.scope)
@@ -193,7 +174,7 @@ fn reached(action: Node<'_>, guard: &Guard<'_>) -> bool {
 }
 fn skips(absent: Option<Node<'_>>) -> bool {
     absent.is_some_and(|branch| {
-        own(branch)
+        own_nodes(branch)
             .iter()
             .any(|node| EXITS.contains(&node.node_name()))
     })
@@ -204,7 +185,7 @@ fn acts_on(call: Node<'_>, path: &str, source: Code<'_>) -> bool {
         .is_some_and(|arguments| {
             named_children(arguments)
                 .into_iter()
-                .any(|argument| text(stripped(argument, source), source) == path)
+                .any(|argument| text(viewed_path(argument, source), source) == path)
         });
     matched && filesystem(call, source)
 }
@@ -244,44 +225,7 @@ fn adapted<'a>(access: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
         .parent()
         .filter(|call| adapter && call.node_name() == node!(rust "call_expression"))
 }
-fn stripped<'a>(node: Node<'a>, source: Code<'_>) -> Node<'a> {
-    let mut current = node;
-    while let Some(inner) = wrapped(current, source) {
-        current = inner;
-    }
-    current
-}
-fn wrapped<'a>(node: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    match node.node_name() {
-        node!(rust "reference_expression") => node.field(field!(rust "value")),
-        node!(rust "call_expression") => {
-            let access = node
-                .field(field!(rust "function"))
-                .filter(|function| function.node_name() == node!(rust "field_expression"))?;
-            let empty = node.field(field!(rust "arguments"))?.named_child_count() == 0;
-            let viewed = empty && text(access.field(field!(rust "field"))?, source) == "as_path";
-            viewed.then(|| access.field(field!(rust "value"))).flatten()
-        }
-        _ => None,
-    }
-}
-fn own(node: Node<'_>) -> Vec<Node<'_>> {
-    let mut found = Vec::new();
-    let mut pending = vec![node];
-    while let Some(current) = pending.pop() {
-        let inner = named_children(current)
-            .into_iter()
-            .filter(|child| !BOUNDARIES.contains(&child.node_name()));
-        pending.extend(inner);
-        found.push(current);
-    }
-    found
-}
 fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor).collect()
-}
-fn enclosing_function(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.parent(), |ancestor| ancestor.parent())
-        .find(|ancestor| ancestor.node_name() == node!(rust "function_item"))
 }

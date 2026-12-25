@@ -6,24 +6,10 @@ use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(function) = node.field(field!(rust "function")) else {
+    let Some(name) = collapsing_method(node, source) else {
         return;
     };
-    let Some(field) = function
-        .field(field!(rust "field"))
-        .filter(|field| field.node_name() == node!(rust "field_identifier"))
-    else {
-        return;
-    };
-    let Some(receiver) = function.field(field!(rust "value")) else {
-        return;
-    };
-    let Some(arguments) = node.field(field!(rust "arguments")) else {
-        return;
-    };
-    let name = text(field, source);
-    let dropped = drops_error(name, &values(arguments), receiver, source);
-    let allowed = !dropped || in_test_context(node, source);
+    let allowed = in_test_context(node, source);
     if allowed {
         return;
     }
@@ -33,6 +19,23 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
         symbol: name.into(),
         actual: 1,
     });
+}
+pub(super) fn collapses(value: Node<'_>, source: Code<'_>) -> bool {
+    std::iter::successors(value.parent(), |ancestor| ancestor.parent())
+        .find(|ancestor| ancestor.node_name() == node!(rust "closure_expression"))
+        .filter(|closure| ok_receiver(*closure, source) == Some(value))
+        .and_then(|closure| closure.parent()?.parent())
+        .is_some_and(|chain| collapsing_method(chain, source).is_some())
+}
+fn collapsing_method<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {
+    let function = call.field(field!(rust "function"))?;
+    let field = function
+        .field(field!(rust "field"))
+        .filter(|field| field.node_name() == node!(rust "field_identifier"))?;
+    let receiver = function.field(field!(rust "value"))?;
+    let arguments = values(call.field(field!(rust "arguments"))?);
+    let name = text(field, source);
+    drops_error(name, &arguments, receiver, source).then_some(name)
 }
 fn drops_error(name: &str, arguments: &[Node<'_>], receiver: Node<'_>, source: Code<'_>) -> bool {
     match (name, arguments) {

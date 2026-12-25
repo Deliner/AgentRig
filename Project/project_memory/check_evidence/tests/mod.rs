@@ -1,5 +1,6 @@
 use super::resume;
 use crate::settings_model::project_model::Context;
+use crate::system_access::fs_with_context::{self, present};
 use crate::tests::{
     checked_repository, commit_identity, configure, git, hermetic, invoke, run, runtime, snapshot,
     write,
@@ -36,7 +37,7 @@ fn last_failures(checks: &Value) -> &Value {
 fn started(path: &Path) -> u32 {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
-        let written = fs::read_to_string(path).ok();
+        let written = present(fs_with_context::read_to_string(path)).unwrap();
         if let Some(pid) = written.and_then(|text| text.trim().parse().ok()) {
             return pid;
         }

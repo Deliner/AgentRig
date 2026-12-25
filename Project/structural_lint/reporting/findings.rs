@@ -111,8 +111,12 @@ pub(super) fn configuration_error(
     caller: &Caller,
     error: anyhow::Error,
 ) -> Diagnostic {
-    let skill = configuration_skill(path)
-        .map_or_else(|| CONFIG_SKILL.to_owned(), |skill| caller.skill(&skill));
+    let mut message = format!("{error:#}");
+    let declared = configuration_skill(path).unwrap_or_else(|unread| {
+        message.push_str(&format!("; config_skill is unknown: {unread}"));
+        None
+    });
+    let skill = declared.map_or_else(|| CONFIG_SKILL.to_owned(), |skill| caller.skill(&skill));
     Diagnostic {
         rule: "configuration".into(),
         path: path.display().to_string(),
@@ -120,15 +124,18 @@ pub(super) fn configuration_error(
         actual: None,
         limit: None,
         skill,
-        message: format!("{error:#}"),
+        message,
         line: None,
         symbol: None,
         rerun: String::new(),
     }
 }
-fn configuration_skill(path: &Path) -> Option<String> {
-    let source = fs::read_to_string(path).ok()?;
-    let value: serde_json::Value = crate::settings_model::strict_yaml::decode(&source).ok()?;
+fn configuration_skill(path: &Path) -> fs::Result<Option<String>> {
+    let source = fs::present(fs::read_to_string(path))?;
+    Ok(source.and_then(|source| declared_skill(path, &source)))
+}
+fn declared_skill(path: &Path, source: &str) -> Option<String> {
+    let value: serde_json::Value = crate::settings_model::strict_yaml::decode(source).ok()?;
     let skill = value.get("config_skill")?.as_str()?;
     match value.get("skill_root").and_then(serde_json::Value::as_str) {
         Some(root) => {

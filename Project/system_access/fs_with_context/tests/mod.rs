@@ -51,6 +51,17 @@ fn existence_and_handle_metadata_name_the_path() {
 }
 
 #[test]
+fn a_path_that_can_name_no_file_leads_to_none() {
+    let directory = tempfile::tempdir().unwrap();
+    let looped = directory.path().join("loop");
+    super::symlink(OsStr::new("loop"), &looped).unwrap();
+    let long = directory.path().join("x".repeat(300));
+    for path in [&looped, &long, &directory.path().join("missing")] {
+        assert_eq!(super::file(super::read(path)).unwrap(), None);
+    }
+}
+
+#[test]
 fn only_a_missing_path_or_a_non_directory_is_absent() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("file");

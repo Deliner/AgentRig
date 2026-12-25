@@ -36,7 +36,7 @@ pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
         actual: 1,
     });
 }
-fn discarded_method<'a>(inner: Node<'_>, source: Code<'a>) -> Option<&'a str> {
+pub(super) fn discarded_method<'a>(inner: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     let propagated = inner.node_name() == node!(rust "try_expression");
     let call = if propagated {
         inner.named_child(0)?
