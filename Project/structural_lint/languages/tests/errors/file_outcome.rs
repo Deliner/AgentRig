@@ -75,9 +75,23 @@ fn rust_flags_a_lost_write_through_a_file_the_function_holds() {
         "match File::create(path) { Ok(mut file) => { let _ = file.write_all(text); } Err(error) => return Err(error) }",
         "let mut file = File::create(path)?; let saved = file.write(text).is_ok();",
         "let mut file = BufWriter::new(File::create(path)?); let _ = file.flush();",
+        "let file = File::create(path); if let Ok(mut file) = file { let _ = file.write_all(text); } else { return Err(Failure::Unsaved); }",
+        "if let Some(file) = place && let Ok(mut file) = File::create(file) { let _ = file.write_all(text); } else { return Err(Failure::Unsaved); }",
     ] {
         let expected = [(3, Reference::DiscardedResult)];
         assert_eq!(lost(&body(statement)), expected, "{statement}");
+    }
+}
+
+#[test]
+fn rust_leaves_a_socket_alone_that_a_condition_names_again() {
+    for statement in [
+        "if let Some(mut out) = out { let _ = out.write_all(text); }",
+        "if let Some(out) = &mut out { let _ = out.flush(); }",
+        "while let Some(mut out) = out { let _ = out.write_all(text); }",
+        "if let Ok(out) = File::create(path) && let Some(mut out) = peer(&out) { let _ = out.write_all(text); } else { return Err(Failure::Unsaved); }",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
     }
 }
 

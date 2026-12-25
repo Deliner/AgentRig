@@ -15,6 +15,14 @@ impl<'a> Binding<'a> {
         })
     }
 
+    fn precedes(&self, name: Node<'_>) -> bool {
+        self.value
+            .unwrap_or(self.pattern)
+            .end_byte()
+            .max(self.pattern.end_byte())
+            <= name.start_byte()
+    }
+
     fn of_parameters(closure: Node<'a>) -> Vec<Self> {
         closure
             .field(field!(rust "parameters"))
@@ -42,8 +50,9 @@ pub(super) fn binding<'a>(name: Node<'a>, source: Code<'_>) -> Option<Binding<'a
     while let Some(outer) = inner.parent() {
         let bound = bindings(outer, name.start_byte())
             .into_iter()
-            .filter(|binding| binding.pattern.end_byte() <= name.start_byte())
-            .rfind(|binding| mentions(binding.pattern, text(name, source), source));
+            .filter(|binding| binding.precedes(name))
+            .filter(|binding| mentions(binding.pattern, text(name, source), source))
+            .max_by_key(|binding| binding.pattern.start_byte());
         let found = bound.is_some();
         if found {
             return bound.map(|binding| {
