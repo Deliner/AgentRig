@@ -27,6 +27,7 @@ fn clean(source: &str) {
     }
 }
 
+// INVARIANT: I030
 #[test]
 fn a_lost_result_of_a_file_change_is_a_finding() {
     for change in [
@@ -52,6 +53,7 @@ fn a_lost_result_of_a_file_change_is_a_finding() {
     }
 }
 
+// INVARIANT: I031
 #[test]
 fn a_read_error_is_an_absent_file_only_when_it_says_so() {
     reported(

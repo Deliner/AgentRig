@@ -76,6 +76,7 @@ fn change_only_the_level(root: &Path) {
     git(root, &["add", "."]);
 }
 
+// INVARIANT: I029
 #[test]
 fn a_check_with_tests_sees_the_files_whose_paths_the_code_holds() {
     refused(&checked(&[SOURCES], EMBEDDED));

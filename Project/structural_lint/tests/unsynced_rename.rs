@@ -31,6 +31,7 @@ fn linted(source: &str) -> Vec<Value> {
     findings
 }
 
+// INVARIANT: I032
 #[test]
 fn a_file_is_synced_between_its_write_and_its_rename() {
     let findings = linted(UNSYNCED);

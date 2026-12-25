@@ -2,27 +2,23 @@
 
 ## Focus
 
-RIG-239, VAC 1: config-check names files whose paths Rust code holds and whose change alone runs no tests; the lint
-finds a lost error of a file change, a read error passed off as an absent file and a rename without a sync.
+RIG-239, VAC 2: the rig and every new project run unsynced-rename, and invariants I029-I032 bind the criteria.
 
 ## Workspace
 
 Branch: feature/RIG-239-inputs-errors-sync
-Revision: 3afefc00b727321bb4c2c662b1d751bdb7b44d9f
+Revision: 7841d61d45e259f79d34f699b6edd6187d92a89b
 
 ## Progress
 
-- Code and tests of AC1, AC2, AC3 are written; skill sync-before-rename is added, handle-error and handle-discarded
-  are extended; ten places where the rig itself lost a read error pass it on.
-- The kind unsynced-rename is not yet in .agentrig/lint.yaml nor in the init catalog: the installed program does not
-  know it before the pin.
+- VAC 1 holds the code and the tests of AC1, AC2 and AC3; its revision is pinned.
+- unsynced-rename stands in .agentrig/lint.yaml and in the init catalog.
+- I029 binds AC1, I030 and I031 bind AC2, I032 binds AC3; D297 records how test inputs are found.
 
 ## Verification
 
-- just lint, config-check, candidate-lint passed; 287 tests of the touched directories passed.
-- Trial on a copy of tiny-wings 5a913434: 341 inputs outside include (the program before: none), and the lost errors
-  and the rename the audit of RIG-240 named; no finding in parsing through .ok()?.
-- The full suite was not run on this content.
+- The full suite passed on the code of this VAC, before the marks of invariants and of D297 were added.
+- just lint passed with the pinned program and the new rule.
 
 ## Blockers
 
@@ -30,4 +26,4 @@ None.
 
 ## Next action
 
-Commit, review by a new agent, pin, then enable unsynced-rename in lint.yaml and the init catalog together.
+Commit; a new agent reviews the branch, another compares the scenarios with the tests; then archive, pin and merge.

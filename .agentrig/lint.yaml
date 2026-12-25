@@ -820,6 +820,18 @@ rules:
   level: error
   warning_skill: .agentrig/skills/act-and-match-the-error/SKILL.md
   error_skill: .agentrig/skills/act-and-match-the-error/SKILL.md
+- id: unsynced-rename
+  kind: unsynced-rename
+  target: file
+  include:
+  - '**'
+  exclude:
+  - '**/tests/**'
+  extensions:
+  - .rs
+  level: error
+  warning_skill: .agentrig/skills/sync-before-rename/SKILL.md
+  error_skill: .agentrig/skills/sync-before-rename/SKILL.md
 - id: untyped-conversion
   kind: untyped-conversion
   target: file

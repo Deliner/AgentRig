@@ -12,6 +12,7 @@ pub struct TestInput {
     pub file: PathBuf,
 }
 
+// DECISION: D297
 pub fn test_inputs(root: &Path, files: &[PathBuf]) -> Result<Vec<TestInput>> {
     let known: BTreeSet<&Path> = files.iter().map(PathBuf::as_path).collect();
     let mut inputs = Vec::new();
