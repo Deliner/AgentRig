@@ -103,6 +103,18 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
             name: compact(source.text(name)),
             scope: scope(source, node),
             offered: visibility::offered(source, node),
+            is_type: is_type(node),
         });
     }
+}
+
+fn is_type(node: Node<'_>) -> bool {
+    matches!(
+        node.node_name(),
+        node!(rust "struct_item")
+            | node!(rust "enum_item")
+            | node!(rust "union_item")
+            | node!(rust "type_item")
+            | node!(rust "trait_item")
+    )
 }

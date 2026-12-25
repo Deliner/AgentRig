@@ -59,8 +59,9 @@ use source files in at most `fan_out` (default 10) other project directories; cr
 `unopened-pub` reads the same modules. It reports a `pub` item at the top level of a Rust file when the entry `mod.rs`
 or `lib.rs` of that file's directory opens it with no `pub use`, and every `pub(in path)`. A name opens every item it
 stands for, also one that a nearer item of the same name shadows. The rule does not check items of a nested `mod`, of
-a macro call or an `extern` block, nor a directory whose entry opens names by an import it cannot resolve or by a
-path through a name that only `*` or a macro may bring.
+a macro call, an `extern` block or a file taken by `include!`. It skips a directory whose entry opens names by an
+import it cannot resolve, or by a path through a name that `*` or a macro in that file may bring as a module; a
+module or type the file declares and an import of a module of the crate leave no such doubt.
 
 ## Analysis limits
 

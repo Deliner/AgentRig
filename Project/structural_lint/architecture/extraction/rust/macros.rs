@@ -89,6 +89,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
             name: compact(source.text(name)),
             scope: scope(source, node),
             offered: None,
+            is_type: false,
         };
         source.output.rust_macros.push(item);
     }

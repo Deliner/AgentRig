@@ -320,8 +320,18 @@ fn an_item_opened_by_an_included_file_is_open() {
 fn a_path_through_an_enum_or_another_crate_opens_nothing_else() {
     for opening in ["pub use lexer::Kind::A;\n", "pub use std::lexer::Debug;\n"] {
         let entry = ["mod lexer;\npub use lexer::Kind;\n", opening].concat();
-        let lexer = ["pub enum Kind { A }\n", PUBLIC].concat();
-        assert_eq!(parser(&entry, &lexer), [unopened(2, "next_token")]);
+        for beside in [
+            "\n",
+            "thread_local! { static C: u8 = 0; }\n",
+            "use Kind::*;\n",
+        ] {
+            let lexer = ["pub enum Kind { A }\n", beside, PUBLIC].concat();
+            assert_eq!(
+                parser(&entry, &lexer),
+                [unopened(3, "next_token")],
+                "{beside}"
+            );
+        }
     }
 }
 

@@ -60,8 +60,8 @@ static at the top level of a Rust file whose directory has an entry `mod.rs` or
 `lib.rs` in the same crate, when that entry has no `pub use` that leads to the
 item by name, in a group, under a new name or through a glob. Only the entry of
 the file's own directory decides. It also reports every `pub(in path)`. Fields,
-methods, macros, items inside a nested `mod`, files in a directory without an
-entry and test code keep their `pub`. A needless `pub(crate)` is left to
+methods, macros, items inside a nested `mod` or a file taken by `include!`,
+files in a directory without an entry and test code keep their `pub`. A needless `pub(crate)` is left to
 `clippy::redundant_pub_crate`. The modules come from the project's
 directory-architecture rule, and the rule accepts no exception. Do not exclude
 the file or weaken the rule merely to pass. Build, run the affected tests and

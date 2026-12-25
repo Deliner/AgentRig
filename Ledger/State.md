@@ -2,24 +2,24 @@
 
 ## Focus
 
-RIG-234, VAC: `unopened-pub` finds the module of a path by what its scope binds and reads included files.
+RIG-234, VAC: a type the file declares settles a path of `pub use`; the limit of included files is written down.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: 8ae81ffc0f207a3dbc4bab1d68db645f5f105f48
+Revision: 1d8edd93b4ecdb44deab0cf5e42f65d9609e52f6
 
 ## Progress
 
-- Review 13 proved three errors of the branch: a private import of another module behind `*` gave a false refusal;
-  so did a `pub use` in a file brought by `include!`; a module of the same name anywhere in the crate silenced the rule.
-- The rule now takes a declared module or an explicit import, and is silent where only `*` or a macro may bring it.
-- The shared lookup is the base form with one extracted function; the search over the crate is gone.
+- Review 14 found no false refusal and two misses. An entry that opens variants of an enum silenced the rule for its
+  directory when the file of the enum had a macro call or `*`; now the declared type settles the path.
+- A `pub` in a file taken by `include!` is not checked; README and the skill narrow-visibility now say so.
+- The comparison of AC4 on 1d8edd9: 64 equal warnings on the base code; on the branch code only sizes differ.
 
 ## Verification
 
-- Three new tests failed before the repair; 447 tests of the lint and of visibility pass, lint is clean.
-- The scripts of reviews 11, 12 and 13 give no false refusal, and the real violation in them is reported.
+- The extended test failed before the repair; 546 tests of the lint and of the project setup pass, lint is clean.
+- The scripts of reviews 11 to 14 give no false refusal and report each real violation.
 - No marked test of an invariant changed since comparison 10.
 
 ## Blockers
@@ -28,4 +28,4 @@ None.
 
 ## Next action
 
-Review 14 of the new commit and the comparison of AC4 on it; then results, archive, pin and merge.
+Review 15 of the new commit; then results, archive, pin and merge.

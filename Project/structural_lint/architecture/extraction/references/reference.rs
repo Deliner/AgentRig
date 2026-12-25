@@ -30,6 +30,7 @@ pub struct RustItem {
     pub name: String,
     pub scope: Vec<String>,
     pub offered: Option<usize>,
+    pub is_type: bool,
 }
 
 #[derive(Debug)]

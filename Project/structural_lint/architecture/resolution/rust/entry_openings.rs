@@ -2,7 +2,7 @@ use super::{
     resolver::Rust,
     use_aliases::{Asker, Located},
 };
-use crate::structural_lint::architecture::extraction::RustImport;
+use crate::structural_lint::architecture::extraction::{References, RustImport};
 use anyhow::{Context as _, Result, ensure};
 use std::{collections::BTreeSet, iter::once, path::Path, slice::from_ref};
 
@@ -17,6 +17,11 @@ pub struct Unopened<'a> {
 }
 
 type Openings = BTreeSet<Vec<String>>;
+
+struct Part<'a> {
+    source: &'a References,
+    inside: &'a [String],
+}
 
 impl Rust<'_> {
     pub fn unopened(&self) -> Vec<Unopened<'_>> {
@@ -121,7 +126,11 @@ impl Rust<'_> {
         if declared {
             return Ok(Some(key));
         }
-        let (_, owner) = key.split_last().context("empty Rust name")?;
+        let (name, owner) = key.split_last().context("empty Rust name")?;
+        let declares_type = self.declares_type(name, owner);
+        if declares_type {
+            return Ok(None);
+        }
         let imported = match self.imports.get(&key) {
             Some(import) => self.module_at(import, owner)?,
             None => None,
@@ -134,19 +143,32 @@ impl Rust<'_> {
         Ok(imported)
     }
 
-    fn public_imports(&self, module: &[String]) -> Vec<&RustImport> {
+    fn declares_type(&self, name: &str, module: &[String]) -> bool {
+        self.parts(module).iter().any(|part| {
+            let mut items = part.source.rust_items.iter();
+            items.any(|item| item.is_type && item.name == name && item.scope == part.inside)
+        })
+    }
+
+    fn public_imports<'s>(&'s self, module: &'s [String]) -> Vec<&'s RustImport> {
+        let parts = self.parts(module).into_iter();
+        parts
+            .flat_map(|part| {
+                let imports = part.source.rust_imports.iter();
+                imports.filter(move |import| import.public && import.scope == part.inside)
+            })
+            .collect()
+    }
+
+    fn parts<'s>(&'s self, module: &'s [String]) -> Vec<Part<'s>> {
         let files = once(&self.modules[module].file).chain(self.included.keys());
         files
             .flat_map(|file| {
-                let imports = &self.sources[file].rust_imports;
+                let source = &self.sources[file];
                 let bases = self.bases(file).into_iter();
                 bases
                     .filter_map(|base| module.strip_prefix(base.as_slice()))
-                    .flat_map(move |inside| {
-                        imports
-                            .iter()
-                            .filter(move |import| import.public && import.scope == inside)
-                    })
+                    .map(move |inside| Part { source, inside })
             })
             .collect()
     }
