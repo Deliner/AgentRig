@@ -2,22 +2,21 @@
 
 ## Focus
 
-RIG-234, VAC: the delivered card is in the archive with its acceptance and the answer of the last review.
+RIG-234, VAC: the rig runs the revision that holds the visibility rule.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: a1d610429401ee162e6500e33849d3173d95a877
+Revision: 304a536e1e636015acc7b8c13835cd9eeec4464e
 
 ## Progress
 
-- Review 15 read a1d6104 and proved no error; review.md lists all fifteen reviews and the guesses left.
-- acceptance.md confirms AC1 to AC4 and lists the decisions taken where the card is silent.
+- `just propose-pin HEAD` installed 304a536 and pinned it in tooling/distribution/stable.txt.
+- The card is in Archive with review 15 of a1d6104; later commits change only cards and the pin.
 
 ## Verification
 
-- The comparison of AC4 on a1d6104: 64 equal warnings on the base code; on the branch code only sizes differ.
-- The gate passed on a1d6104; this commit changes only cards.
+- The gate passed on 304a536.
 
 ## Blockers
 
@@ -25,4 +24,4 @@ None.
 
 ## Next action
 
-`just propose-pin HEAD`, commit the pin, `just feature-merge`, report, compaction. No card of the set is left then.
+`just feature-merge`, report, compaction. No card of the selected set is left then.
