@@ -8,4 +8,5 @@ files:
   process_success.rs: Rust process success answering a verdict without reading the exit code, and the coded, unlaunched, argued, deferred or test checks kept
   file_answer.rs: Rust answers that stand in for the error of a file call, by a condition, a demand of a macro, another action or a lock, kept or flagged
   file_outcome.rs: Rust file changes and reads whose error is dropped, reduced or answered, and those that read it or pass it on, by path, imported name, options chain or handle
+  way_out.rs: Rust file calls whose caught failure ends in an error on every way through the rest of the block, or leaves by another way
 directories: {}

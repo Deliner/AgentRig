@@ -1,4 +1,5 @@
 use super::outcome::{Outcome, Subject};
+use super::way_out::always_fails;
 use crate::structural_lint::languages::file_calls::{constructs, fails, own_nodes};
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
@@ -90,6 +91,10 @@ impl<'a> Arm<'a> {
     pub(super) fn loses_error(&self, source: Code<'_>) -> bool {
         let seen = self.guards.iter().any(|guard| self.reads(*guard, source));
         self.catches_error(source) && !seen && !self.handles(source)
+    }
+
+    pub(super) fn fails_later(&self, choice: Node<'_>, source: Code<'_>) -> bool {
+        always_fails(self.answer, choice, source)
     }
 
     pub(super) fn uses_of_the_whole(&self, source: Code<'_>) -> Vec<Node<'a>> {

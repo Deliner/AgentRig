@@ -12,5 +12,6 @@ files:
   ignored_error.rs: Rust match arm, branch or closure that catches an error and answers without reading it, or answers None to a failed read it only logs
   other_action.rs: Whether another action that replaces a failed file change can succeed without changing a file itself
   outcome.rs: What a followed Rust Result is about, what carries its error now and the constructors of its failure and success
+  way_out.rs: Whether every way from a branch through the rest of its Rust block ends in a failure
   detectors.rs: Send each syntax node to the lost-error detectors that measure its kind
 directories: {}

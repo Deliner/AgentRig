@@ -5,6 +5,7 @@ mod except_pass;
 mod file_answer;
 mod file_outcome;
 mod process_success;
+mod way_out;
 
 use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Reference};

@@ -10,5 +10,6 @@ mod other_action;
 mod outcome;
 mod process_success;
 mod result_fate;
+mod way_out;
 
 pub(super) use detectors::inspect;

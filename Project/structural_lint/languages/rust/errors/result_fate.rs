@@ -4,7 +4,8 @@ use super::ignored_error::{
 };
 use super::other_action::succeeds_without_acting;
 use super::outcome::{Carrier, Outcome, Subject};
-use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes, returned_scope};
+use super::way_out::always_fails;
+use crate::structural_lint::languages::file_calls::{leaves, returned_scope};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -239,7 +240,7 @@ fn condition_loses(condition: Node<'_>, outcome: Outcome, source: Code<'_>) -> b
         if guarded {
             arm.catches_error(source) && !arm.takes_the_rest(source) && otherwise()
         } else {
-            arm.loses_error(source)
+            arm.loses_error(source) && !branch.is_some_and(|branch| arm.fails_later(branch, source))
         }
     })
 }
@@ -261,7 +262,8 @@ fn match_loses(choice: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
                 && uses
                     .into_iter()
                     .all(|node| error_lost(node, outcome, source));
-            arm.loses_error(source) || given_up
+            let lost = arm.loses_error(source) && !arm.fails_later(choice, source);
+            lost || given_up
         })
 }
 
@@ -306,7 +308,7 @@ fn check_loses(call: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     };
     branch.is_none_or(|branch| {
         if failed {
-            answers(branch.field(field!(rust "consequence")), source)
+            way_loses(branch.field(field!(rust "consequence")), branch, source)
         } else {
             otherwise_loses(branch, source)
         }
@@ -314,55 +316,9 @@ fn check_loses(call: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
 }
 
 fn otherwise_loses(branch: Node<'_>, source: Code<'_>) -> bool {
-    answers(branch.field(field!(rust "alternative")), source) && !failure_follows(branch, source)
+    way_loses(branch.field(field!(rust "alternative")), branch, source)
 }
 
-fn failure_follows(branch: Node<'_>, source: Code<'_>) -> bool {
-    let first = std::iter::successors(Some(branch), |inner| {
-        inner
-            .parent()
-            .filter(|parent| parent.node_name() == node!(rust "else_clause"))?
-            .parent()
-    })
-    .last()
-    .unwrap_or(branch);
-    let whole = first
-        .parent()
-        .filter(|parent| parent.node_name() == node!(rust "expression_statement"))
-        .unwrap_or(first);
-    whole
-        .parent()
-        .filter(|scope| scope.node_name() == node!(rust "block"))
-        .map(values)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|item| item.start_byte() >= whole.end_byte())
-        .find(|item| surely_fails(*item, source) || may_exit(*item))
-        .is_some_and(|item| surely_fails(item, source))
-}
-
-fn surely_fails(item: Node<'_>, source: Code<'_>) -> bool {
-    let answer = std::iter::successors(Some(item), |item| match item.node_name() {
-        node!(rust "expression_statement") | node!(rust "return_expression") => item.named_child(0),
-        _ => None,
-    })
-    .last()
-    .unwrap_or(item);
-    let value = [
-        node!(rust "call_expression"),
-        node!(rust "scoped_identifier"),
-    ];
-    let certain = value.contains(&answer.node_name()) || leaves(answer, source);
-    certain && fails(answer, source)
-}
-
-fn may_exit(item: Node<'_>) -> bool {
-    let exits = [
-        node!(rust "return_expression"),
-        node!(rust "break_expression"),
-        node!(rust "continue_expression"),
-    ];
-    own_nodes(item)
-        .into_iter()
-        .any(|part| exits.contains(&part.node_name()))
+fn way_loses(way: Option<Node<'_>>, choice: Node<'_>, source: Code<'_>) -> bool {
+    answers(way, source) && !always_fails(way, choice, source)
 }
