@@ -37,7 +37,7 @@ fn placed(context: &Context, card: &str) -> Result<Option<Place>> {
     }
     Ok(None)
 }
-pub fn admit_branch(context: &Context, repository: &Repository, name: &str) -> Result<()> {
+pub fn admit_branch(context: &Context, name: &str) -> Result<String> {
     let key = &context.config.key;
     let numbered = name
         .strip_prefix(&format!("{key}-"))
@@ -64,14 +64,11 @@ pub fn admit_branch(context: &Context, repository: &Repository, name: &str) -> R
         "{card} is delivered and lies in {}/; further work needs a new card, `just ledger new \"title\"`",
         place.shelf.directory()
     );
-    let branches = branches(context, repository)?;
-    let carrying = |branch: &&String| carried_card(context, branch).as_ref() == Some(&card);
-    if let Some(branch) = branches.iter().find(carrying) {
-        bail!(
-            "{card} already has the branch {branch}; continue on it: `just write -- git switch {branch}`"
-        );
-    }
-    Ok(())
+    Ok(card)
+}
+pub fn branch_of(context: &Context, repository: &Repository, card: &str) -> Result<Option<String>> {
+    let carrying = |branch: &String| carried_card(context, branch).as_deref() == Some(card);
+    Ok(branches(context, repository)?.into_iter().find(carrying))
 }
 pub fn branches(context: &Context, repository: &Repository) -> Result<Vec<String>> {
     let remote = context.config.git.remote.iter();

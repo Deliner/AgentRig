@@ -10,14 +10,20 @@ use crate::command_runner::jobs;
 use crate::project_memory;
 use crate::settings_model::project_model::{Context, Mode};
 use crate::system_access::console;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 
 pub fn start(context: &Context, name: &str) -> Result<i32> {
     let settings = &context.config.git;
     let repository =
         crate::system_access::vcs::Repository::require(&context.root, "feature-start")?;
     let _turn = project_memory::queue_turn(context)?;
-    project_memory::admit_branch(context, &repository, name)?;
+    let card = project_memory::admit_branch(context, name)?;
+    if let Some(branch) = project_memory::branch_of(context, &repository, &card)? {
+        project_memory::open_scratch(context, &branch)?;
+        bail!(
+            "{card} already has the branch {branch}; continue on it: `just write -- git switch {branch}`"
+        );
+    }
     let branch = integration::start(&repository, settings, name)?;
     console::stdout(&branch);
     let scratch = project_memory::open_scratch(context, &branch)

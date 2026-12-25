@@ -195,6 +195,8 @@ fn a_branch_known_only_from_the_configured_remote_belongs_to_its_card() {
     git(&root, &["update-ref", pushed, "HEAD"]);
     configure(&root, "git", "remote: origin\n");
     refused_for(&root, "RIG-300-again", "task/RIG-300-keys");
+    write(&root, ".tmp/RIG-300/probe.sh", "echo probe\n");
+    assert_eq!(git(&root, &["status", "--porcelain", "--", ".tmp"]), "");
     git(&root, &["update-ref", "-d", pushed]);
     start_card(&root, "RIG-300-again");
 }
