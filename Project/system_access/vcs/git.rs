@@ -79,7 +79,7 @@ pub(super) fn command(root: &Path, args: &[&str]) -> Command {
     command
 }
 
-pub fn run(root: &Path, args: &[&str]) -> Result<Vec<u8>> {
+pub(super) fn run(root: &Path, args: &[&str]) -> Result<Vec<u8>> {
     finish(&mut command(root, args))
 }
 

@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D302
+Next: D303
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -121,4 +121,4 @@ Next: D302
 | D298 | Project skills lie in a directory of their own and name their paths in the frontmatter | структура | простота |
 | D299 | Ship the Rust capability list as one embedded text file checked against the rig's project skill | структура | простота |
 | D300 | The directory of the project skills may be missing and is then held absent, not created | исполнение | цена для агента |
-| D301 | Clippy runs with warnings, and its two messages that reject the visibility unopened-pub asks for are dropped | алгоритм | корректность |
+| D302 | Clippy's denied profile is capped at warnings, and its two messages that reject the visibility unopened-pub asks for are dropped | алгоритм | корректность |

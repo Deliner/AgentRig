@@ -11,12 +11,12 @@ use std::{
 };
 
 // DECISION: D284
-pub enum Scope<T> {
+pub(super) enum Scope<T> {
     Full,
     Only(Vec<T>),
 }
 
-pub fn changes(root: &Path, source: Source<'_>) -> Result<Scope<PathBuf>> {
+pub(super) fn changes(root: &Path, source: Source<'_>) -> Result<Scope<PathBuf>> {
     let changes = match source {
         Source::Worktree | Source::Revision(_) => return Ok(Scope::Full),
         Source::Index => repository(root)?.staged_changes()?,
@@ -42,7 +42,7 @@ struct Group<'a> {
     targets: &'a [String],
 }
 
-pub struct AffectedMap<'a> {
+pub(super) struct AffectedMap<'a> {
     groups: Vec<Group<'a>>,
 }
 
@@ -71,7 +71,7 @@ impl<'a> AffectedMap<'a> {
     }
 }
 
-pub fn targets(check: &Check, changes: &Scope<PathBuf>) -> Result<Scope<String>> {
+pub(super) fn targets(check: &Check, changes: &Scope<PathBuf>) -> Result<Scope<String>> {
     let changes = match changes {
         Scope::Full => return Ok(Scope::Full),
         Scope::Only(changes) => changes,

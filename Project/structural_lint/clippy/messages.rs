@@ -72,7 +72,7 @@ impl Locations<'_> {
         }
         Ok(messages)
     }
-    // DECISION: D301
+    // DECISION: D302
     fn contradicts(&self, compiled: &Compiled) -> Result<bool> {
         let Some(code) = &compiled.code else {
             return Ok(false);

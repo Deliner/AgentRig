@@ -24,7 +24,9 @@ enum Written {
     Kind(String),
 }
 
-pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Arguments, D::Error> {
+pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Arguments, D::Error> {
     match Written::deserialize(deserializer)? {
         Written::Accepted(true) => Ok(Arguments::Any),
         Written::Accepted(false) => Ok(Arguments::None),
@@ -35,7 +37,10 @@ pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Argumen
     }
 }
 
-pub fn serialize<S: Serializer>(arguments: &Arguments, serializer: S) -> Result<S::Ok, S::Error> {
+pub(super) fn serialize<S: Serializer>(
+    arguments: &Arguments,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
     match arguments {
         Arguments::None => serializer.serialize_bool(false),
         Arguments::Any => serializer.serialize_bool(true),

@@ -8,4 +8,4 @@ mod recursive_deletion;
 mod unit_lock;
 mod wrapper;
 
-pub(super) use detectors::{call, inspect};
+pub use detectors::{call, inspect};

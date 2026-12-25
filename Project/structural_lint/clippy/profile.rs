@@ -162,10 +162,16 @@ const PROFILE: &[Lint] = &[
     },
 ];
 
-// DECISION: D301
-pub(super) fn warned() -> Vec<String> {
+// DECISION: D302
+const CAPPED: [&str; 2] = ["--cap-lints", "warn"];
+
+pub(super) fn denials() -> Vec<String> {
     let profile = PROFILE.iter().map(|lint| format!("clippy::{}", lint.name));
-    profile.flat_map(|lint| ["-W".to_owned(), lint]).collect()
+    let denied = std::iter::once("warnings".to_owned()).chain(profile);
+    denied
+        .flat_map(|lint| ["-D".to_owned(), lint])
+        .chain(CAPPED.map(str::to_owned))
+        .collect()
 }
 
 pub(super) fn skill(rule: &str, skills: &Path) -> Option<PathBuf> {

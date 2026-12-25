@@ -2,7 +2,7 @@ use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::path::Path;
 
-pub const STATE_SECTIONS: &[&str] = &[
+pub(super) const STATE_SECTIONS: &[&str] = &[
     "Focus",
     "Workspace",
     "Progress",

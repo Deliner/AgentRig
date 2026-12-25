@@ -43,7 +43,7 @@ impl Numbers {
     }
 }
 
-pub fn mentioned(line: &str) -> impl Iterator<Item = &str> {
+pub(super) fn mentioned(line: &str) -> impl Iterator<Item = &str> {
     line.split(|part: char| !part.is_ascii_alphanumeric() && part != '_')
         .filter(|word| {
             Catalog::ALL
@@ -58,7 +58,7 @@ pub struct Searched<'a> {
     pub cards: &'a [PathBuf],
 }
 
-pub fn refuse_cancelled(searched: &Searched<'_>, numbers: &Numbers) -> Result<()> {
+pub(super) fn refuse_cancelled(searched: &Searched<'_>, numbers: &Numbers) -> Result<()> {
     let mut found = Vec::new();
     let outside_cards = searched
         .files

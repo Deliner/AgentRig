@@ -27,16 +27,16 @@ const MOTIVES: [&str; 8] = [
 ];
 const AREA: &str = "Область";
 const MOTIVE: &str = "Мотив";
-pub const WHY: &str = "Почему";
-pub const EXCEPTIONS: &str = "Исключения";
+pub(super) const WHY: &str = "Почему";
+pub(super) const EXCEPTIONS: &str = "Исключения";
 
-pub struct Line<'a> {
+pub(super) struct Line<'a> {
     pub number: usize,
     pub section: &'a str,
     pub text: &'a str,
 }
 
-pub fn lines(source: &str) -> impl Iterator<Item = Line<'_>> {
+pub(super) fn lines(source: &str) -> impl Iterator<Item = Line<'_>> {
     source
         .lines()
         .enumerate()
@@ -53,7 +53,7 @@ pub fn lines(source: &str) -> impl Iterator<Item = Line<'_>> {
 }
 
 #[derive(Clone, Copy)]
-pub struct Record<'a>(pub &'a str);
+pub(super) struct Record<'a>(pub &'a str);
 
 impl<'a> Record<'a> {
     pub fn section(self, name: &'a str) -> impl Iterator<Item = &'a str> {
@@ -81,7 +81,7 @@ fn layout(source: &str) -> Vec<&'static str> {
     required
 }
 
-pub fn headed(source: &str, row: &Row, catalog: Catalog) -> Result<()> {
+pub(super) fn headed(source: &str, row: &Row, catalog: Catalog) -> Result<()> {
     let id = &row.id;
     let mut preamble = lines(source)
         .take_while(|line| line.section.is_empty())
@@ -125,7 +125,7 @@ fn excepting(source: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn check(path: &Path, row: &Row) -> Result<()> {
+pub(super) fn check(path: &Path, row: &Row) -> Result<()> {
     let source = fs::read_to_string(path)?;
     headed(&source, row, Catalog::Decisions)?;
     let shown = path.display();

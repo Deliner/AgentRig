@@ -3,15 +3,15 @@ use super::replay::replay;
 use crate::system_access::vcs::Repository;
 use anyhow::Result;
 
-pub struct History {
+pub(super) struct History {
     pub granted: Vec<Change>,
     pub introduced: Vec<Change>,
 }
-pub struct Step {
+pub(super) struct Step {
     pub change: Change,
     pub covered: bool,
 }
-pub struct Coverage {
+pub(super) struct Coverage {
     pub steps: Vec<Step>,
     pub remaining: Vec<Change>,
 }

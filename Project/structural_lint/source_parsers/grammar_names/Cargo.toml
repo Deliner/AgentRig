@@ -7,6 +7,10 @@ license = "MIT"
 [lib]
 path = "lib.rs"
 
+[lints.rust]
+private_interfaces = "deny"
+private_bounds = "deny"
+
 [dependencies]
 tree-sitter = "0.26"
 name-macros = { path = "macros" }

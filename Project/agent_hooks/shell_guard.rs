@@ -79,12 +79,12 @@ fn outer_control(command: &str) -> bool {
     }
     quote.is_some() || escaped
 }
-pub fn command(event: &Value) -> Option<&str> {
+pub(super) fn command(event: &Value) -> Option<&str> {
     ["cmd", "command"]
         .iter()
         .find_map(|key| event["tool_input"][key].as_str())
 }
-pub fn words(command: &str) -> Result<Vec<String>> {
+pub(super) fn words(command: &str) -> Result<Vec<String>> {
     let has_outer_control = outer_control(command);
     if has_outer_control {
         bail!(
@@ -94,7 +94,7 @@ pub fn words(command: &str) -> Result<Vec<String>> {
     Ok(shell_words::split(command)?)
 }
 // DECISION: D201
-pub fn arguments(command: Option<&str>) -> Result<Vec<String>> {
+pub(super) fn arguments(command: Option<&str>) -> Result<Vec<String>> {
     let command =
         command.ok_or_else(|| anyhow::anyhow!("one top-level just invocation is required"))?;
     let argv = words(command)?;
@@ -127,7 +127,7 @@ fn nested_words(word: &str) -> Vec<String> {
     })
 }
 
-pub struct Inspection {
+pub(super) struct Inspection {
     pub check: bool,
     pub written: Vec<PathBuf>,
     pub queued: Vec<PathBuf>,
@@ -136,7 +136,7 @@ pub struct Inspection {
 }
 // DECISION: D247
 // DECISION: D251
-pub enum Report {
+pub(super) enum Report {
     Reading(PathBuf),
     Record(String),
     Reassessment,
@@ -153,7 +153,7 @@ enum Call<'a> {
 }
 
 // DECISION: D201
-pub fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
+pub(super) fn inspect(context: &Context, argv: &[String]) -> Result<Inspection> {
     let mut reported = None;
     let mut queued = Vec::new();
     let catalog = match call(argv)? {

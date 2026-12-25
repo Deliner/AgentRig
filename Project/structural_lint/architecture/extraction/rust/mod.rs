@@ -11,6 +11,6 @@ mod recording;
 mod tests;
 mod visibility;
 
-pub(super) use declared_only::declares_only;
-pub(super) use items::inspect;
+pub use declared_only::declares_only;
+pub use items::inspect;
 pub use prelude::origin as prelude_origin;

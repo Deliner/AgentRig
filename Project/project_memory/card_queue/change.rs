@@ -3,16 +3,16 @@ use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
-pub struct Relocation {
+pub(super) struct Relocation {
     pub from: PathBuf,
     pub to: PathBuf,
 }
-pub struct Writing {
+pub(super) struct Writing {
     pub path: PathBuf,
     pub text: String,
 }
 #[derive(Default)]
-pub struct Change {
+pub(super) struct Change {
     pub writes: Vec<Writing>,
     pub moves: Vec<Relocation>,
     pub removed: Vec<PathBuf>,

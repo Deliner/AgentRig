@@ -3,7 +3,7 @@ use crate::settings_model::project_model::Config;
 use anyhow::Result;
 use std::collections::BTreeMap;
 
-pub const CODEX_CONFIG: &str = "[features]\nhooks = true\n";
+pub(super) const CODEX_CONFIG: &str = "[features]\nhooks = true\n";
 const ROOT_COMMAND: &str = "git rev-parse --show-toplevel";
 
 fn launcher(service: &str) -> String {
@@ -14,7 +14,7 @@ pub(super) fn binary(service: &str) -> String {
     format!("\"$root\"/{}", launcher(service))
 }
 
-pub fn generated(config: &Config) -> Result<BTreeMap<String, String>> {
+pub(super) fn generated(config: &Config) -> Result<BTreeMap<String, String>> {
     crate::system_access::vcs::generate(&crate::system_access::vcs::Generation {
         binary: &launcher(&config.paths.service),
         directory: &config.paths.service_path("hooks"),
@@ -32,7 +32,7 @@ pub fn vcs_hooks(config: &Config) -> Result<Vec<(String, Vec<u8>)>> {
 
 // DECISION: D188
 // DECISION: D200
-pub fn settings(config: &Config, agent: Agent) -> serde_json::Value {
+pub(super) fn settings(config: &Config, agent: Agent) -> serde_json::Value {
     let command = format!(
         "root=$({ROOT_COMMAND}) && {binary} hook --root \"$root\" --agent {agent} || {{ echo 'AgentRig hook could not run; repair its launcher and runtime' >&2; exit 2; }}",
         binary = binary(&config.paths.service),

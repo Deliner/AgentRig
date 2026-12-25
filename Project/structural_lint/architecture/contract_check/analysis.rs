@@ -30,7 +30,7 @@ fn extract(root: &Path, files: &BTreeSet<PathBuf>) -> Result<BTreeMap<PathBuf, R
     Ok(files.into_iter().cloned().zip(parsed).collect())
 }
 
-pub struct Parsed<'s> {
+pub(super) struct Parsed<'s> {
     rust: BTreeMap<PathBuf, References>,
     others: BTreeMap<PathBuf, References>,
     scope: &'s BTreeSet<PathBuf>,
@@ -80,7 +80,7 @@ fn read(located: Rooted<'_>) -> Result<References> {
     extraction::extract(located.path, &fs::read_to_string(file)?)
 }
 
-pub fn incomplete(path: &Path, line: Option<usize>, error: anyhow::Error) -> Issue {
+fn incomplete(path: &Path, line: Option<usize>, error: anyhow::Error) -> Issue {
     Issue {
         path: path.into(),
         line,
@@ -89,7 +89,7 @@ pub fn incomplete(path: &Path, line: Option<usize>, error: anyhow::Error) -> Iss
 }
 
 #[derive(Default)]
-pub struct Externals {
+pub(super) struct Externals {
     pub rust: BTreeSet<String>,
     pub python: BTreeSet<String>,
 }
@@ -115,7 +115,7 @@ impl Externals {
     }
 }
 
-pub struct Resolvers<'a> {
+pub(super) struct Resolvers<'a> {
     root: &'a Path,
     files: &'a BTreeSet<PathBuf>,
     python: Python<'a>,
@@ -311,7 +311,7 @@ impl<'a> Resolvers<'a> {
 }
 
 // DECISION: D141
-pub struct Dependencies {
+pub(super) struct Dependencies {
     pub edges: Vec<Dependency>,
     pub incomplete: Vec<Issue>,
     pub violations: Vec<Issue>,

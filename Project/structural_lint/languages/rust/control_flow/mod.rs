@@ -9,4 +9,4 @@ mod unsynced_rename;
 mod variant_equality;
 mod variant_list;
 
-pub(super) use detectors::inspect;
+pub use detectors::inspect;

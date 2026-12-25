@@ -2,12 +2,12 @@ use super::sample::{Resources, Sample};
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result};
 
-pub fn boot() -> Result<String> {
+pub(super) fn boot() -> Result<String> {
     Ok(fs::read_to_string("/proc/sys/kernel/random/boot_id")?
         .trim()
         .into())
 }
-pub fn sample(pid: u32) -> Result<Sample> {
+pub(super) fn sample(pid: u32) -> Result<Sample> {
     let source = fs::read_to_string(format!("/proc/{pid}/stat"))?;
     let (_, fields) = source.rsplit_once(") ").context("invalid process stat")?;
     let fields: Vec<_> = fields.split_whitespace().collect();

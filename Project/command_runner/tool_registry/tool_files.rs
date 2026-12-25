@@ -5,7 +5,7 @@ use crate::system_access::fs_with_context::{self as fs, PermissionsExt};
 use anyhow::Result;
 use std::{io::Read, path::Path};
 
-pub fn tools(context: &Context, files: &[String]) -> Result<Vec<String>> {
+pub(super) fn tools(context: &Context, files: &[String]) -> Result<Vec<String>> {
     let recognized = globs(&context.config.tools.recognize)?;
     let mut tools = Vec::new();
     for path in files {
@@ -27,7 +27,7 @@ fn executable(path: &Path) -> Result<bool> {
     fs::open(path)?.take(2).read_to_end(&mut start)?;
     Ok(start == b"#!")
 }
-pub fn location<'a>(command: &'a Command, tools: &[String]) -> Option<&'a String> {
+pub(super) fn location<'a>(command: &'a Command, tools: &[String]) -> Option<&'a String> {
     command
         .argv
         .iter()

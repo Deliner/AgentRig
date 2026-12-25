@@ -6,12 +6,12 @@ use super::record::Approvals;
 use crate::system_access::vcs::Repository;
 use anyhow::Result;
 
-pub struct Claimed<'a> {
+pub(super) struct Claimed<'a> {
     pub path: &'a str,
     pub approvals: Approvals,
 }
 
-pub struct Standing {
+pub(super) struct Standing {
     coverage: Coverage,
     approvals: Approvals,
     introduced: Vec<Added>,
@@ -108,7 +108,7 @@ impl Standing {
     }
 }
 #[derive(Clone, Copy)]
-pub enum Stage {
+pub(super) enum Stage {
     Pending,
     Committed,
 }

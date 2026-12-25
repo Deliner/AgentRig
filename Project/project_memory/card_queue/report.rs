@@ -7,7 +7,7 @@ use anyhow::Result;
 
 const EMPTY: &str = "  (empty)";
 
-pub fn reported(queue: &Queue<'_>, request: &Request, change: &Change) -> Result<String> {
+pub(super) fn reported(queue: &Queue<'_>, request: &Request, change: &Change) -> Result<String> {
     match request {
         Request::List => overview(queue),
         Request::Archived => listed(queue, Shelf::Archive),

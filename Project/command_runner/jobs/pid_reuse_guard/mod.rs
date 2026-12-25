@@ -7,3 +7,4 @@ mod macos;
 mod sample;
 
 pub use identity::Identity;
+pub use sample::Resources;

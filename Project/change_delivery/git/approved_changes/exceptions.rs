@@ -10,7 +10,7 @@ use std::path::Path;
 const WHOLE_CONSTRUCT: &str = "unsafe-justification";
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Key {
+pub(super) struct Key {
     path: String,
     decision: String,
     rule: String,
@@ -18,8 +18,8 @@ pub struct Key {
 }
 #[derive(Clone)]
 pub struct Added {
-    pub key: Key,
-    pub line: usize,
+    pub(super) key: Key,
+    pub(super) line: usize,
 }
 impl Added {
     pub fn path(&self) -> &str {
@@ -59,7 +59,7 @@ struct Request<'a> {
     found: &'a mut Vec<Added>,
 }
 
-pub fn added(repository: &Repository<'_>, changes: &[Changed]) -> Result<Vec<Added>> {
+pub(super) fn added(repository: &Repository<'_>, changes: &[Changed]) -> Result<Vec<Added>> {
     let mut compared: Vec<Compared<'_>> = changes
         .iter()
         .filter(|changed| holds_exceptions(Path::new(&changed.path)))
@@ -103,7 +103,7 @@ fn requests_for<'r>(compared: &'r mut [Compared<'_>]) -> Vec<Request<'r>> {
     }
     requests
 }
-pub fn beyond<T: AsRef<Key>>(found: Vec<T>, known: &[impl AsRef<Key>]) -> Vec<T> {
+pub(super) fn beyond<T: AsRef<Key>>(found: Vec<T>, known: &[impl AsRef<Key>]) -> Vec<T> {
     let mut counts: BTreeMap<&Key, usize> = BTreeMap::new();
     for key in known {
         *counts.entry(key.as_ref()).or_default() += 1;

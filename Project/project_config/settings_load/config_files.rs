@@ -57,7 +57,7 @@ pub fn read(root: &Path) -> Result<Config> {
     })
 }
 // DECISION: D276
-pub fn path_settings(root: &Path) -> Result<Paths> {
+pub(super) fn path_settings(root: &Path) -> Result<Paths> {
     let mut document: serde_json::Value = yaml(&root.join(FILE))?;
     Ok(serde_json::from_value(document["paths"].take())?)
 }
@@ -116,6 +116,6 @@ pub fn files(config: &Config) -> Result<Vec<ModuleFile>> {
     });
     Ok(files)
 }
-pub fn project_root(path: &Path) -> Result<PathBuf> {
+pub(super) fn project_root(path: &Path) -> Result<PathBuf> {
     Ok(crate::system_access::fs_with_context::canonicalize(path)?)
 }

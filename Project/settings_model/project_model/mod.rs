@@ -29,7 +29,7 @@ pub use git_settings::Git;
 pub use key::Key;
 pub use mode::Mode;
 pub use protection::{
-    Enforcement, Kind, Located, Named, Protection, RECORDS, enforced_values, fixed_values,
+    Closed, Enforcement, Kind, Located, Named, Protection, RECORDS, enforced_values, fixed_values,
     kept_values,
 };
 pub use rig_commands::{RIG_GROUPS, RigCommand, RigGroup, Target, rig_command};

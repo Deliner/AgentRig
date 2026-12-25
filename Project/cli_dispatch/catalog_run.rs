@@ -5,7 +5,7 @@ use crate::system_access::console;
 use crate::system_access::program_options::forwarded;
 use anyhow::Result;
 
-pub fn run_command(context: &Context, args: &[String]) -> Result<i32> {
+pub(super) fn run_command(context: &Context, args: &[String]) -> Result<i32> {
     let (name, extra) = args
         .split_first()
         .ok_or_else(|| anyhow::anyhow!("run COMMAND [-- ARGS]"))?;

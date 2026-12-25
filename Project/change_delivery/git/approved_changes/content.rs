@@ -65,7 +65,7 @@ pub struct Changed {
     pub change: Change,
 }
 
-pub fn committed(repository: &Repository<'_>) -> Result<BTreeMap<String, Entry>> {
+pub(super) fn committed(repository: &Repository<'_>) -> Result<BTreeMap<String, Entry>> {
     match repository.head()? {
         Some(head) => repository.tree(&head),
         None => Ok(BTreeMap::new()),
@@ -73,7 +73,7 @@ pub fn committed(repository: &Repository<'_>) -> Result<BTreeMap<String, Entry>>
 }
 
 #[derive(Clone, Copy)]
-pub struct Trees<'a> {
+pub(super) struct Trees<'a> {
     pub before: &'a BTreeMap<String, Entry>,
     pub after: &'a BTreeMap<String, Entry>,
 }

@@ -8,4 +8,4 @@ mod indexed_array;
 mod max_fallback;
 mod superseded_form;
 
-pub(super) use detectors::{call, inspect};
+pub use detectors::{call, inspect};

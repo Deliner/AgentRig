@@ -1,14 +1,14 @@
 // DECISION: D240
 mod coverage;
 
-use super::profile::{skill, warned};
+use super::profile::{denials, skill};
 use crate::tests::repository;
 use std::fs;
 
 #[test]
 fn each_profile_lint_leads_to_a_skill_that_names_it() {
     let skills = repository().join("Project/project_setup/skills");
-    let rules = warned()
+    let rules = denials()
         .into_iter()
         .filter(|lint| lint.starts_with("clippy::"));
     let unnamed: Vec<String> = rules

@@ -12,6 +12,6 @@ pub use git::{
     PathHistory, Replay, Replayed, Revisions, Staging, branch_name, context_text as git_context,
 };
 pub use hooks::{Generation, generate};
-pub use observation::Observation;
+pub use observation::{Observation, Operation};
 pub use repository::{Repository, initialize};
 pub use tree_entry::{Entry, FileKind, Replaced, validate_entry_path};

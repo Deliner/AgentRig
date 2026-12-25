@@ -6,4 +6,4 @@ mod test_in_code_file;
 mod test_placement;
 mod tests_in_product;
 
-pub(super) use detectors::inspect;
+pub use detectors::inspect;

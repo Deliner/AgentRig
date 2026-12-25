@@ -1,4 +1,4 @@
-use super::profile::warned;
+use super::profile::denials;
 use toml::Value;
 
 // DECISION: D159
@@ -41,7 +41,7 @@ impl Invocation<'_> {
         let fixed = fixed("CLIPPY_ARGS", "")
             .into_iter()
             .chain(fixed("CLIPPY_CONF_DIR", self.settings));
-        let compiler = std::iter::once("--".to_owned()).chain(warned());
+        let compiler = std::iter::once("--".to_owned()).chain(denials());
         selected.chain(fixed).chain(compiler).collect()
     }
 }

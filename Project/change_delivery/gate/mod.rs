@@ -10,7 +10,7 @@ mod test_inputs;
 mod test_map;
 #[cfg(test)]
 mod tests;
-pub use options::arguments;
+pub use options::{Options, Source, arguments};
 pub use run::{branch, selected};
 pub use staged::lock_file as staged_lock;
 pub use test_map::reconciled as checks_select;

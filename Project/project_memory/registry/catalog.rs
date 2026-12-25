@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-pub struct Heading<'a> {
+pub(super) struct Heading<'a> {
     pub line: &'a str,
     pub id: &'a str,
 }
@@ -58,7 +58,7 @@ impl Catalog {
         let id = format!("{}{digits}", self.prefix());
         self.number(&id).map(|_| id)
     }
-    pub fn heads(self, heading: Heading<'_>) -> bool {
+    pub(super) fn heads(self, heading: Heading<'_>) -> bool {
         let written = heading.line.strip_prefix("# ");
         let title = written.and_then(|written| written.strip_prefix(heading.id));
         title.is_some_and(|title| match self {
@@ -70,13 +70,13 @@ impl Catalog {
 
 pub const NEXT: &str = "Next: ";
 
-pub struct Row {
+pub(super) struct Row {
     pub id: String,
     pub detail: String,
     pub cells: Vec<String>,
 }
 
-pub struct Index {
+pub(super) struct Index {
     pub rows: Vec<Row>,
     pub next: u32,
 }
@@ -88,7 +88,7 @@ fn recorded_next(source: &str, catalog: Catalog) -> Option<u32> {
         .and_then(|id| catalog.number(id.trim()))
 }
 
-pub fn index(memory: &Path, catalog: Catalog) -> Result<Index> {
+pub(super) fn index(memory: &Path, catalog: Catalog) -> Result<Index> {
     let path = memory.join(catalog.index());
     let source = fs::read_to_string(&path)?;
     let rows = table(&source, &path, catalog)?;
@@ -190,17 +190,17 @@ fn row(cells: Vec<String>, catalog: Catalog) -> Result<Row> {
     Ok(Row { id, detail, cells })
 }
 
-pub struct Entry {
+pub(super) struct Entry {
     pub id: String,
     pub phrase: String,
 }
 
-pub struct Earlier {
+pub(super) struct Earlier {
     pub entries: Vec<Entry>,
     pub next: u32,
 }
 
-pub fn earlier(source: &str, catalog: Catalog) -> Earlier {
+pub(super) fn earlier(source: &str, catalog: Catalog) -> Earlier {
     let entries: Vec<Entry> = source
         .lines()
         .filter(|line| line.trim_start().starts_with('|'))
@@ -224,7 +224,7 @@ pub fn earlier(source: &str, catalog: Catalog) -> Earlier {
     }
 }
 
-pub fn exception_links(section: &str) -> Vec<Link> {
+pub(super) fn exception_links(section: &str) -> Vec<Link> {
     section
         .split("[exception ")
         .skip(1)

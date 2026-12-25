@@ -8,6 +8,6 @@ mod scope;
 mod unused_externals;
 mod visibility;
 
-pub use architecture_run::{contains_directory, edges, run, validate};
+pub use architecture_run::{Checked, contains_directory, edges, run, validate};
 pub use dependency_rules::{Edges, entry_bypasses, entry_uses, file_cycles, unopened_pubs};
 pub use measurement::Sources;

@@ -5,7 +5,7 @@ use crate::structural_lint::architecture::extraction::references::Source;
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-pub fn path(source: &Source<'_>, node: Node<'_>, path: String) -> String {
+pub(super) fn path(source: &Source<'_>, node: Node<'_>, path: String) -> String {
     let name = path.split("::").next().unwrap_or(&path);
     match origin(&path) {
         Some(origin) if !shadowed(source, node, name) => origin,

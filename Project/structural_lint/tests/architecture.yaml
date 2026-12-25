@@ -3,7 +3,7 @@ files:
   clippy.rs: Clippy messages of the configured workspace's libraries, binaries and examples as lint findings naming the skill that repairs each, the causes that keep Clippy from checking and the suppressions and manifest denials that change its findings
   consumer.rs: Seed a consumer with the size rule and read its lint and configuration check findings
   configuration.rs: Invalid rule, selector, language and setting scenarios of configuration check
-  discovery.rs: Rule catalog, examples that pass configuration check and invalid discovery arguments
+  discovery.rs: The rig's own lint without a finding, rule catalog, examples that pass configuration check and invalid discovery arguments
   diagnostics.rs: Threshold, override, invalid configuration and staged snapshot diagnostics
   languages.rs: Rust and Python branch conditions, comment references, syntax errors, language selection and defaults, condition policies, single junctions and classifications repeated across files through lint
   lost_file_errors.rs: A lost result of a file change and a read error passed off as an absent file through lint

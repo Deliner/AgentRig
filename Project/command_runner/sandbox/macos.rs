@@ -6,7 +6,7 @@ use std::process::Command;
 use tempfile::TempDir;
 
 // DECISION: D203
-pub fn sandbox(
+pub(super) fn sandbox(
     root: &Path,
     argv: &[String],
     scratch: &TempDir,

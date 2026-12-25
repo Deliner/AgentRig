@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub fn run(root: &Path) -> Result<i32> {
+pub(super) fn run(root: &Path) -> Result<i32> {
     console::stdout(
         "AgentRig setup. Enter accepts the displayed default; 'cancel' or EOF cancels before installation.",
     );

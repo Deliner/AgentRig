@@ -4,5 +4,5 @@ mod schema;
 mod validation;
 
 pub use extension_match::extension_matches;
-pub use schema::{Config, Rule};
+pub use schema::{Config, Override, Rule};
 pub use validation::Thresholds;

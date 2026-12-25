@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub fn maintained_directories(
+pub(super) fn maintained_directories(
     repository: &Repository<'_>,
     root: &Path,
     files: &[String],

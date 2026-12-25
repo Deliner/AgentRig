@@ -155,3 +155,15 @@ I044:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::architecture::dependency_rules::unopened_pub::only_the_entry_of_the_file_directory_decides
+I045:
+  check: rust-test
+  runner: cargo
+  target: project_setup::tests::visibility::a_new_project_repairs_an_unopened_pub_by_the_skill_the_refusal_names
+I046:
+  check: rust-test
+  runner: cargo
+  target: project_setup::tests::visibility::a_needless_pub_crate_is_reported_by_clippy_alone
+I047:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::discovery::the_rig_passes_its_own_lint_with_every_pub_opened

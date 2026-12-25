@@ -2,23 +2,24 @@
 
 ## Focus
 
-RIG-234, rebase onto the master that holds RIG-207: the pin of the revision that knows the rule unopened-pub.
+RIG-234, rebase stage 2 of 2: unopened-pub is on and the code of the rig follows it, on the master with RIG-207.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: ecce9a7246f4bd1dbbed3903eb49fd40cb04ed6b
+Revision: a4231cad17a181190e6d9fab82c52a0c1fa44979
 
 ## Progress
 
-- Stage 1 is committed: the rule kind and its Clippy part on c62298e, records D301 and I042-I044. It is pinned here.
-- The other five commits wait at 355778447b4a56110113e25f2ef2595cf400d884, the head before the rebase: ef07d19,
-  2df1fe0, 418cdde, 4757b1a, 3557784.
-- The user agreed to `Check: manual` on AC4.
+- The commits ef07d19, 2df1fe0, 418cdde, 4757b1a and 3557784 of the head before the rebase are one commit here.
+- Every file outside the memory equals the three-way merge of dd061e7, c62298e and 3557784, by `.tmp/RIG-234/stage2.py`.
+  Resolved by hand: `events` in skill_requirements.rs, the `pub use` of settings_load/mod.rs; skill_refs.rs is master's.
+- Records: D302 replaces the decision of stage 1; the invariants of the card are I042-I047.
+- The card has `Check: manual` on AC4, to which the user agreed.
 
 ## Verification
 
-- The gate passed at ecce9a7 and `just propose-pin HEAD` installed it.
+- `just lint` is clean, so the code of RIG-207 follows the rule too; 733 tests of the touched modules pass.
 
 ## Blockers
 
@@ -26,5 +27,4 @@ None.
 
 ## Next action
 
-Cherry-pick the five commits, compare each file with the three-way merge by `.tmp/RIG-234/stage2.py`, give the
-records the next free numbers, then a new review of the whole branch, archive, pin and merge.
+A new review and a new comparison of the whole branch, since the rebase changed code by hand; then archive, pin, merge.

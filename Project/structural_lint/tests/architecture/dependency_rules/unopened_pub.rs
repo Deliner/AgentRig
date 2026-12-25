@@ -42,10 +42,14 @@ fn project(files: &[(&str, &str)]) -> Consumer {
 }
 
 fn found(files: &[(&str, &str)]) -> Vec<String> {
-    let findings = project(files).lint().into_iter();
+    listed(&project(files))
+}
+
+fn listed(consumer: &Consumer) -> Vec<String> {
+    let findings = consumer.lint().into_iter();
     let mut found: Vec<String> = findings
-        .filter(|item| item.rule == RULE)
         .map(|item| {
+            assert_eq!(item.rule, RULE, "{}", item.message);
             assert!(item.level.blocking(), "{}", item.message);
             let line = item.line.unwrap_or_default();
             let subject = item.message.split(';').next().unwrap_or_default();
@@ -80,11 +84,21 @@ fn a_pub_item_its_directory_entry_does_not_open_is_a_finding() {
         .map(|(index, name)| unopened(index + 1, name))
         .collect();
     assert_eq!(parser(CLOSED, ITEMS), each);
+    let every = "mod lexer;\npub use lexer::{S, E, U, T, R, C, V};\n";
+    assert!(parser(every, ITEMS).is_empty());
+    for modifier in ["pub(super) ", "pub(crate) ", ""] {
+        let lowered = ITEMS.replace("pub ", modifier);
+        assert!(parser(CLOSED, &lowered).is_empty(), "{modifier}");
+    }
     let parse = "mod lexer;\npub use lexer::parse;\n";
     assert_eq!(parser(parse, SIGNATURE), [unopened(1, "Tree")]);
     let tree = "mod lexer;\npub use lexer::Tree;\n";
-    assert!(parser(tree, MEMBERS).is_empty());
-    let rules = "macro_rules! token { () => {}; }\n";
+    for modifier in ["pub ", "pub(super) ", "pub(crate) "] {
+        let members = MEMBERS.replace("{ pub ", &format!("{{ {modifier}"));
+        let members = members.replace("    pub ", &format!("    {modifier}"));
+        assert!(parser(tree, &members).is_empty(), "{members}");
+    }
+    let rules = "macro_rules! token { () => { pub fn made() {} }; }\n";
     assert!(parser(CLOSED, rules).is_empty());
 }
 
@@ -114,12 +128,20 @@ fn only_the_entry_of_the_file_directory_decides() {
     let above = "pub mod parser;\npub use parser::lexer::next_token;\n";
     let refused = unopened(1, "next_token").replace("src/", "src/a/");
     assert_eq!(nested("pub mod lexer;\n", above), [refused]);
+    let beside_root = [("src/lib.rs", "mod lexer;\n"), ("src/lexer.rs", PUBLIC)];
+    let refused = unopened(1, "next_token")
+        .replace(PARSER, "src/lib.rs")
+        .replace(LEXER, "src/lexer.rs");
+    assert_eq!(found(&beside_root), [refused]);
     let without_entry = [
         ("src/lib.rs", "mod loose { pub mod demo; }\n"),
         ("src/loose/demo.rs", PUBLIC),
         ("src/examples/sample.rs", PUBLIC),
     ];
-    assert!(found(&without_entry).is_empty());
+    let consumer = project(&without_entry);
+    let roots = "rust_roots: [src/lib.rs, src/examples/sample.rs]\n";
+    consumer.configure("rust_roots: [src/lib.rs]\n", roots);
+    assert!(listed(&consumer).is_empty());
 }
 
 #[test]
@@ -138,6 +160,37 @@ fn every_form_of_pub_use_opens_an_item_and_a_narrower_use_does_not() {
         let entry = format!("mod lexer;\n{narrow} lexer::next_token;\n");
         assert_eq!(parser(&entry, PUBLIC), [unopened(1, "next_token")]);
     }
+}
+
+#[test]
+fn an_opened_item_may_share_its_name_with_an_import_or_a_module() {
+    for namesake in ["use std::env as next_token;\n", "mod next_token {}\n"] {
+        let lexer = [namesake, PUBLIC].concat();
+        for path in ["lexer", "facade"] {
+            let entry = format!("mod facade;\nmod lexer;\npub use {path}::next_token;\n");
+            let files = [
+                ("src/lib.rs", LIB),
+                (PARSER, &entry),
+                (
+                    "src/parser/facade.rs",
+                    "pub use super::lexer::next_token;\n",
+                ),
+                (LEXER, &lexer),
+            ];
+            assert!(found(&files).is_empty(), "{path} {namesake}");
+        }
+    }
+    let entry = "mod inner;\nmod lexer;\npub use inner::lexer::*;\n";
+    let files = [
+        ("src/lib.rs", LIB),
+        (PARSER, entry),
+        (
+            "src/parser/inner.rs",
+            "pub(super) use super::lexer;\nfn lexer() {}\n",
+        ),
+        (LEXER, PUBLIC),
+    ];
+    assert!(found(&files).is_empty());
 }
 
 #[test]

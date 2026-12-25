@@ -8,7 +8,7 @@ use std::{
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-pub struct Manifest {
+pub(super) struct Manifest {
     pub package: Option<Package>,
     pub lib: Target,
     pub bin: Vec<Target>,
@@ -22,7 +22,7 @@ pub struct Manifest {
 }
 
 #[derive(Deserialize)]
-pub struct Package {
+pub(super) struct Package {
     pub name: String,
     pub build: Option<toml::Value>,
     #[serde(default = "discovered_by_default")]
@@ -35,7 +35,7 @@ fn discovered_by_default() -> bool {
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-pub struct Dependencies {
+pub(super) struct Dependencies {
     pub dependencies: BTreeMap<String, IgnoredAny>,
     #[serde(rename = "dev-dependencies")]
     pub development: BTreeMap<String, IgnoredAny>,
@@ -45,14 +45,14 @@ pub struct Dependencies {
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-pub struct Target {
+pub(super) struct Target {
     pub name: Option<String>,
     pub path: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-pub struct Workspace {
+pub(super) struct Workspace {
     pub members: Vec<String>,
     pub exclude: Vec<String>,
 }
@@ -71,11 +71,11 @@ pub struct PackageDirectory<'a> {
 }
 
 impl PackageDirectory<'_> {
-    pub fn library(self, manifest: &Manifest) -> Option<String> {
+    pub(super) fn library(self, manifest: &Manifest) -> Option<String> {
         self.existing(manifest.lib.path.as_deref().unwrap_or("src/lib.rs"))
     }
 
-    pub fn programs(self, manifest: &Manifest, package: &Package) -> Result<Vec<String>> {
+    pub(super) fn programs(self, manifest: &Manifest, package: &Package) -> Result<Vec<String>> {
         let declared = manifest.bin.iter();
         let mut found: Vec<String> = declared
             .filter_map(|target| self.declared_program(target, package))
@@ -119,7 +119,7 @@ impl PackageDirectory<'_> {
         Ok(found)
     }
 
-    pub fn existing(self, path: &str) -> Option<String> {
+    pub(super) fn existing(self, path: &str) -> Option<String> {
         let mut relative = PathBuf::new();
         for component in self.directory.join(path).components() {
             match component {

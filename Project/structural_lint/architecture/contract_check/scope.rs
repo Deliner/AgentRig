@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub struct Scope {
+pub(super) struct Scope {
     pub directories: BTreeSet<PathBuf>,
     pub files: BTreeSet<PathBuf>,
     pub inventory: Inventory,

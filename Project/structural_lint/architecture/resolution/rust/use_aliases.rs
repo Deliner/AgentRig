@@ -19,12 +19,22 @@ impl Item {
     fn unnamed(module: Vec<String>) -> Self {
         Self { module, name: None }
     }
+
+    fn found(module: Vec<String>, parts: &[&str]) -> Self {
+        let name = match parts {
+            [name] => Some((*name).to_owned()),
+            _ => None,
+        };
+        Self { module, name }
+    }
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum Asker<'a> {
     File(&'a Path),
     OtherCrate,
     Definition,
+    Container,
 }
 
 impl Asker<'_> {
@@ -32,14 +42,28 @@ impl Asker<'_> {
         match self {
             Self::File(source) => *source != facade,
             Self::OtherCrate => true,
-            Self::Definition => false,
+            Self::Definition | Self::Container => false,
         }
     }
 
     fn stops_at_external(&self, facade: &Path) -> bool {
         match self {
             Self::File(source) => *source != facade,
-            Self::OtherCrate | Self::Definition => false,
+            Self::OtherCrate | Self::Definition | Self::Container => false,
+        }
+    }
+
+    fn seeks_item(self) -> bool {
+        match self {
+            Self::Definition => true,
+            Self::File(_) | Self::OtherCrate | Self::Container => false,
+        }
+    }
+
+    fn leading_to(self, suffix: &[&str]) -> Self {
+        match self {
+            Self::Definition if !suffix.is_empty() => Self::Container,
+            Self::File(_) | Self::OtherCrate | Self::Definition | Self::Container => self,
         }
     }
 }
@@ -75,6 +99,10 @@ impl Rust<'_> {
 
     pub(super) fn definition(&self, path: &str, scope: &[String]) -> Result<Located> {
         self.path(scope, path, &mut Query::new(Asker::Definition, scope))
+    }
+
+    pub(super) fn container(&self, path: &str, scope: &[String]) -> Result<Located> {
+        self.path(scope, path, &mut Query::new(Asker::Container, scope))
     }
 
     fn asked(&self, path: &str, scope: &[String], asker: Asker<'_>) -> Result<Resolved> {
@@ -138,6 +166,11 @@ impl Rust<'_> {
         for (index, part) in parts.iter().enumerate() {
             let mut key = module.clone();
             key.push((*part).into());
+            let item = self.items.contains(&key);
+            let sought = item && index + 1 == parts.len() && query.asker.seeks_item();
+            if sought {
+                return Ok(Located::Item(Item::found(module, &parts[index..])));
+            }
             let inside = query.written.starts_with(&module);
             let child_module = self
                 .modules
@@ -151,11 +184,8 @@ impl Rust<'_> {
             if imported {
                 return self.import(&key, &parts[index + 1..], query);
             }
-            let item = self.items.contains(&key);
             if item {
-                let last = index + 1 == parts.len();
-                let name = last.then(|| (*part).to_owned());
-                return Ok(Located::Item(Item { module, name }));
+                return Ok(Located::Item(Item::found(module, &parts[index..])));
             }
             // DECISION: D136
             return self.unbound(module, &parts[index..], query);
@@ -173,7 +203,10 @@ impl Rust<'_> {
         let name = parts[0];
         let globs = self.glob_sources(&module, query)?;
         if let Some(target) = glob_module(&globs, |target| self.binds(target, name)) {
+            let asker = query.asker;
+            query.asker = asker.leading_to(&parts[1..]);
             let found = self.walk(target, &parts[..1], query)?;
+            query.asker = asker;
             return self.reexport(&module, found, &parts[1..], query);
         }
         let prelude = (!globs.is_empty())
@@ -212,6 +245,8 @@ impl Rust<'_> {
         if cyclic {
             return Ok(Vec::new());
         }
+        let asker = query.asker;
+        query.asker = asker.leading_to(&["*"]);
         let mut sources = Vec::new();
         for glob in self.globs.get(scope).into_iter().flatten() {
             let found = self.path(scope, glob, query)?;
@@ -222,6 +257,7 @@ impl Rust<'_> {
             sources.push(found);
             sources.extend(nested);
         }
+        query.asker = asker;
         query.visiting.remove(&key);
         Ok(sources)
     }
@@ -241,7 +277,10 @@ impl Rust<'_> {
             "cyclic Rust import alias {}",
             key.join("::")
         );
+        let asker = query.asker;
+        query.asker = asker.leading_to(suffix);
         let imported = self.path(owner, &self.imports[key], query);
+        query.asker = asker;
         query.visiting.remove(key);
         self.reexport(owner, imported?, suffix, query)
     }

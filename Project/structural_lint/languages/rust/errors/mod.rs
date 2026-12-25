@@ -12,4 +12,4 @@ mod process_success;
 mod result_fate;
 mod way_out;
 
-pub(super) use detectors::inspect;
+pub use detectors::inspect;

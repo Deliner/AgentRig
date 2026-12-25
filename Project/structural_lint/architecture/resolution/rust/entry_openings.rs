@@ -60,7 +60,11 @@ impl Rust<'_> {
             }
             for import in self.public_imports(&module) {
                 let glob = import.name == "*";
-                match self.definition(&import.path, &module)? {
+                let located = match glob {
+                    true => self.container(&import.path, &module)?,
+                    false => self.definition(&import.path, &module)?,
+                };
+                match located {
                     Located::Module(target) if glob => {
                         opened.extend(self.items_of(&target));
                         pending.push(target);

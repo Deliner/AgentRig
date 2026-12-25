@@ -444,7 +444,7 @@ const SKILLS: &[(&str, &str)] = &[
         include_str!("../skills/structure/narrow-visibility/SKILL.md"),
     ),
 ];
-pub fn bodies() -> BTreeMap<&'static str, String> {
+pub(super) fn bodies() -> BTreeMap<&'static str, String> {
     SKILLS
         .iter()
         .map(|(name, source)| (*name, (*source).to_owned()))

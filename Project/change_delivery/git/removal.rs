@@ -8,13 +8,13 @@ use std::{
 const IGNORE_FILE: &str = ".gitignore";
 const BARE_REPOSITORY: [&str; 3] = ["HEAD", "objects", "refs"];
 
-pub struct Removed {
+pub(super) struct Removed {
     pub path: PathBuf,
     pub bytes: u64,
 }
 
 #[derive(Default)]
-pub struct Removal {
+pub(super) struct Removal {
     pub removed: Vec<Removed>,
     pub repositories: Vec<PathBuf>,
     pub busy: Vec<PathBuf>,
@@ -22,13 +22,13 @@ pub struct Removal {
 }
 
 #[derive(Clone, Copy)]
-pub enum Care {
+pub(super) enum Care {
     Nothing,
     Files,
     Everything,
 }
 
-pub fn remove_ignored(entries: &[PathBuf], care: &dyn Fn(&Path) -> Care) -> Removal {
+pub(super) fn remove_ignored(entries: &[PathBuf], care: &dyn Fn(&Path) -> Care) -> Removal {
     let mut sweep = Sweep {
         care,
         removal: Removal::default(),

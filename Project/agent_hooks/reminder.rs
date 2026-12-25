@@ -13,11 +13,11 @@ use std::{
 };
 
 // DECISION: D015
-pub const FULL: &str = "COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED";
-pub const OWED: &str = "reassessment";
+pub(super) const FULL: &str = "COMPLEXITY_DISCIPLINE_FULL_REFRESH_REQUIRED";
+pub(super) const OWED: &str = "reassessment";
 const ATTENTION: &str = include_str!("attention.txt");
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Refresh {
+pub(super) enum Refresh {
     Attention,
     Full,
 }
@@ -48,7 +48,7 @@ fn save(path: &Path, state: &Value) -> Result<()> {
     Ok(())
 }
 // DECISION: D246
-pub fn start_at(event: &Value, directory: &Path, mode: Option<Mode>) -> Result<()> {
+pub(super) fn start_at(event: &Value, directory: &Path, mode: Option<Mode>) -> Result<()> {
     let transcript = text(event, "transcript_path");
     let (tokens, offset) = client_protocol::tokens(Path::new(transcript), 0).unwrap_or_default();
     let baseline = tokens.last().copied().unwrap_or(0);
@@ -59,7 +59,7 @@ pub fn start_at(event: &Value, directory: &Path, mode: Option<Mode>) -> Result<(
         "baseline_tokens": baseline, "latest_tokens": baseline, "mode": mode}),
     )
 }
-pub struct Session {
+pub(super) struct Session {
     _lock: File,
     path: PathBuf,
     state: Value,
@@ -73,7 +73,7 @@ impl Session {
     }
 }
 // DECISION: D047
-pub fn open(event: &Value, directory: &Path) -> Result<Session> {
+pub(super) fn open(event: &Value, directory: &Path) -> Result<Session> {
     let (lock, path) = state_path(event, directory)?;
     let state = object(&path)?;
     Ok(Session {
@@ -82,7 +82,7 @@ pub fn open(event: &Value, directory: &Path) -> Result<Session> {
         state,
     })
 }
-pub struct Schedule {
+pub(super) struct Schedule {
     attention: u64,
     full: u64,
     message: String,
