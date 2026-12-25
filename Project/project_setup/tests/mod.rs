@@ -8,6 +8,7 @@ use std::{
 use tempfile::TempDir;
 
 mod clippy;
+mod clone;
 mod coverage;
 mod defaults;
 mod delivery;

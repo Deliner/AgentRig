@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I049
+Next: I051
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -48,3 +48,5 @@ Next: I049
 | [I045](Invariants/045.md) | In a new Rust project a refusal of `unopened-pub` names a skill whose advice removes the finding. | [a_new_project_repairs_an_unopened_pub_by_the_skill_the_refusal_names](../Project/project_setup/tests/visibility.rs) |
 | [I047](Invariants/047.md) | The rig passes its own structural lint without a blocking finding, with `unopened-pub` in force for the code it reads outside tests and unopened items lowered to `pub(super)` or no modifier. | [the_rig_passes_its_own_lint_with_every_pub_opened](../Project/structural_lint/tests/discovery.rs) |
 | [I048](Invariants/048.md) | In a new Rust project a `pub(crate)` is left to `clippy::redundant_pub_crate`, which reports it in a module that is not visible outside the crate. | [a_pub_crate_is_left_to_clippy_which_reports_it_in_a_private_module](../Project/project_setup/tests/visibility.rs) |
+| [I049](Invariants/049.md) | In a clone of a project with the rig Git does not see the temporary files of a card, and they do not stop its merge. | [a_clone_hides_the_temporary_files_of_a_card_from_git](../Project/project_setup/tests/clone.rs) |
+| [I050](Invariants/050.md) | `init` leaves the root `.gitignore` with the line `.tmp/` and every rule it already held. | [init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file](../Project/project_setup/initialization/tests/mod.rs) |

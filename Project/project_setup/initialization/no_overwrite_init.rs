@@ -1,3 +1,4 @@
+use super::scratch_rule::{IGNORE_FILE, ScratchRule};
 use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
 use crate::project_setup::rust::clippy_settings;
 use crate::settings_model::project_model::Config;
@@ -13,8 +14,8 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<i32> {
     let options = bundle::options(root, args)?;
     let scaffold = bundle::scaffold(root, &options)?;
     let files = bundle::files(&scaffold)?;
-    prepare(root, &scaffold, &files)?;
-    install(root, &scaffold, &files)?;
+    let rule = prepare(root, &scaffold, &files)?;
+    install(root, &scaffold, &files, rule.as_ref())?;
     console::stdout(format!(
         "Initialized {language} scaffold with runtime {version}. Run config-check and doctor; source files remain yours to create.",
         language = options["language"],
@@ -41,7 +42,11 @@ pub(super) fn report_lint_errors(root: &Path, config: &Config) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn prepare(root: &Path, scaffold: &Scaffold, files: &Files) -> Result<()> {
+pub(super) fn prepare(
+    root: &Path,
+    scaffold: &Scaffold,
+    files: &Files,
+) -> Result<Option<ScratchRule>> {
     let config = &scaffold.config;
     check_collisions(root, files.keys().chain(skill_links(config).keys()))?;
     check_clippy(root, scaffold)?;
@@ -55,10 +60,12 @@ pub(super) fn prepare(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
         );
     }
     let shared = |path: &&String| !UNSHARED.iter().any(|directory| path.starts_with(directory));
-    let stored: Vec<String> = files.keys().filter(shared).cloned().collect();
+    let shared = files.keys().filter(shared).cloned();
+    let stored: Vec<String> = shared.chain([IGNORE_FILE.to_owned()]).collect();
     let present = fs::present(fs::canonicalize(root))?;
     crate::system_access::vcs::ensure_storable(present.as_deref(), &stored)?;
-    validate_bundle(files)
+    validate_bundle(files)?;
+    ScratchRule::missing(root)
 }
 // DECISION: D284
 fn check_clippy(root: &Path, scaffold: &Scaffold) -> Result<()> {
@@ -108,7 +115,12 @@ fn validate_bundle(files: &Files) -> Result<()> {
     crate::project_config::settings_load::load(&root)?;
     Ok(())
 }
-pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result<()> {
+pub(super) fn install(
+    root: &Path,
+    scaffold: &Scaffold,
+    files: &Files,
+    rule: Option<&ScratchRule>,
+) -> Result<()> {
     let config = &scaffold.config;
     fs::create_dir_all(root)?;
     for (path, contents) in files {
@@ -124,16 +136,12 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
             fs::set_permissions(&path, Permissions::from_mode(0o755))?;
         }
     }
-    for (path, target) in skill_links(config) {
-        let link = fs::relative(root, &path)?;
-        let parent = link
-            .parent()
-            .ok_or_else(|| anyhow::anyhow!("link path has no parent"))?;
-        fs::create_dir_all(parent)?;
-        fs::symlink(target.as_os_str(), &link)?;
-    }
+    link_skills(root, config)?;
     if let Some(settings) = &scaffold.clippy {
         settings.write()?;
+    }
+    if let Some(rule) = rule {
+        rule.append()?;
     }
     crate::system_access::vcs::initialize(root, &config.git.base)?;
     create_directories(root, config)?;
@@ -142,6 +150,17 @@ pub(super) fn install(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
     // DECISION: D213
     let context = crate::project_config::settings_load::load(root)?;
     crate::change_delivery::record_approval(&context, &repository)?;
+    Ok(())
+}
+fn link_skills(root: &Path, config: &Config) -> Result<()> {
+    for (path, target) in skill_links(config) {
+        let link = fs::relative(root, &path)?;
+        let parent = link
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("link path has no parent"))?;
+        fs::create_dir_all(parent)?;
+        fs::symlink(target.as_os_str(), &link)?;
+    }
     Ok(())
 }
 // DECISION: D282

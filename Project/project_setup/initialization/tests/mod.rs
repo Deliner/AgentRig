@@ -196,6 +196,38 @@ fn init_refuses_ignore_rules_that_keep_the_runtime_out_of_git() {
 }
 
 #[test]
+fn init_refuses_an_ignore_file_that_git_would_not_keep() {
+    let (_temp, root) = consumer();
+    git(&root, &["init", "-q"]);
+    write(&root, ".git/info/exclude", "/.gitignore\n");
+    let refusal = refused(&root);
+    let named = refusal.contains(".gitignore by /.gitignore");
+    assert!(named, "{refusal}");
+}
+
+// INVARIANT: I050
+#[test]
+fn init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file() {
+    let cases = [
+        (None, ".tmp/\n"),
+        (Some("target/\n"), "target/\n.tmp/\n"),
+        (Some("target/"), "target/\n.tmp/\n"),
+        (Some("# .tmp/\n/.tmp/\n"), "# .tmp/\n/.tmp/\n.tmp/\n"),
+        (Some(".tmp/\ntarget/\n"), ".tmp/\ntarget/\n"),
+        (Some(".tmp/"), ".tmp/"),
+    ];
+    for (existing, expected) in cases {
+        let (_temp, root) = consumer();
+        if let Some(existing) = existing {
+            write(&root, ".gitignore", existing);
+        }
+        assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+        let ignored = fs::read_to_string(root.join(".gitignore")).unwrap();
+        assert_eq!(ignored, expected, "{existing:?}");
+    }
+}
+
+#[test]
 fn init_marks_the_include_entries_that_select_nothing_yet() {
     let marks = |root: &Path| {
         let marked = |module: &str, entries: fn(&Value) -> &Value| {

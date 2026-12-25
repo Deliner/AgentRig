@@ -16,7 +16,8 @@ const QUESTIONS: usize = 9;
 const KEY: usize = 6;
 const CONFIRMATION: &str = "Install this environment?";
 const CHANGE: &str = "# User change after preview.\n";
-const COMPARED: [&str; 11] = [
+const COMPARED: [&str; 12] = [
+    ".gitignore",
     ".agentrig/project.yaml",
     ".agentrig/git.yaml",
     ".agentrig/commands.yaml",
@@ -72,6 +73,8 @@ fn matches_declarative(language: &str) {
         "{}",
         result.stdout
     );
+    let listed = result.stdout.lines().any(|line| line == ".gitignore");
+    assert!(listed, "{}", result.stdout);
     let ordinary = base.join("ordinary");
     fs::create_dir(&ordinary).unwrap();
     let declared = ["--key", "RIG", "--language", language].map(str::to_owned);
