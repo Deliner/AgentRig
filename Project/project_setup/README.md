@@ -39,7 +39,7 @@ Every command accepts `--root PATH` (default: the current directory, first one c
 | `commands` / `run NAME -- ARGS` | List rig and project commands and tools, or execute one; arguments stay argv. |
 | `lint` / `lint-config-check` / `lint-rules` | Lint (`--warnings`; exit 1 findings, 2 settings), check, list rules. |
 | `check [--staged \| --revision REV] [--only ID]` | Run the [gate](../change_delivery/gate/README.md). |
-| `feature-start NAME` / `feature-merge` | Create a card's branch `KEY-N-words` or integrate it; merge keeps it. |
+| `feature-start NAME` / `feature-merge` | Create a card's only branch `KEY-N-words` or integrate it; merge keeps it. |
 | `hook --agent NAME` | Read an agent event as JSON on stdin and emit guidance or denial. |
 
 ## Configuration

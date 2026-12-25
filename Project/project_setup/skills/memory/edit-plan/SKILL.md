@@ -24,7 +24,8 @@ criterion IDs, wording and the executor's ownership of implementation choices.
 Backlog holds only ready cards, read blind on their way in (edit-backlog), so
 selection asks no new reading and no new confirmation of the text. One
 instruction to execute a selected set authorizes all of its cards without
-repeated permission. Interruption or context reset does not cancel unfinished
+repeated permission; only the acceptance that mode slave asks before each merge
+remains (execute-plan-feature). Interruption or context reset does not cancel unfinished
 authorized work.
 
 An After line must justify execution order, not introduce unrelated outcomes.

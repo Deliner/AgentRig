@@ -1,5 +1,5 @@
 use crate::change_delivery::git::tests::{committed, installed, read, start_card};
-use crate::tests::{git, invoke, write};
+use crate::tests::{configure, git, invoke, write};
 use std::{fs, os::unix::fs::symlink, path::Path};
 
 fn changed(root: &Path, text: &str) {
@@ -54,12 +54,13 @@ fn feature_start_rejects_a_pending_merge_and_an_invalid_name() {
     start_card(&root, "RIG-300-product");
     changed(&root, "feature\n");
     git(&root, &["switch", "trunk"]);
+    write(&root, "Ledger/Drafts/RIG-301.md", "# RIG-301 — Keys\n");
     let base = git(&root, &["rev-parse", "HEAD"]);
     git(
         &root,
         &["merge", "--no-ff", "--no-commit", "task/RIG-300-product"],
     );
-    let merging = invoke(&root, &["feature-start", "RIG-300-other"]);
+    let merging = invoke(&root, &["feature-start", "RIG-301-other"]);
     assert_eq!(merging.code, Some(2), "{}", merging.output());
     let named = merging.stderr.contains("pending VCS operation");
     assert!(named, "{}", merging.stderr);
@@ -128,4 +129,37 @@ fn a_branch_starts_only_for_a_card_that_waits_for_delivery() {
         );
         git(&root, &["switch", "-q", "trunk"]);
     }
+}
+
+fn refused_for(root: &Path, name: &str, branch: &str) {
+    let branches = git(root, &["for-each-ref"]);
+    let refused = invoke(root, &["feature-start", name]);
+    assert_eq!(refused.code, Some(2), "{name}: {}", refused.output());
+    let named = refused.stderr.contains(&format!("the branch {branch},"));
+    assert!(named, "{name}: {}", refused.stderr);
+    assert_eq!(git(root, &["for-each-ref"]), branches);
+    assert_eq!(git(root, &["branch", "--show-current"]), "trunk");
+}
+
+#[test]
+fn a_card_with_a_branch_gets_no_second_one() {
+    let (_temp, root) = installed();
+    start_card(&root, "RIG-300-keys");
+    git(&root, &["switch", "-q", "trunk"]);
+    for name in ["RIG-300-again", "RIG-300-keys", "RIG-300"] {
+        refused_for(&root, name, "task/RIG-300-keys");
+    }
+    write(&root, "Ledger/Drafts/RIG-30.md", "# RIG-30 — Keys\n");
+    start_card(&root, "RIG-30-keys");
+}
+
+#[test]
+fn a_branch_known_only_from_the_configured_remote_belongs_to_its_card() {
+    let (_temp, root) = installed();
+    let pushed = "refs/remotes/origin/task/RIG-300-keys";
+    git(&root, &["update-ref", pushed, "HEAD"]);
+    configure(&root, "git", "remote: origin\n");
+    refused_for(&root, "RIG-300-again", "task/RIG-300-keys");
+    git(&root, &["update-ref", "-d", pushed]);
+    start_card(&root, "RIG-300-again");
 }
