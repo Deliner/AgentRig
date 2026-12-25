@@ -6,6 +6,7 @@ mod options;
 mod revision_export;
 mod run;
 mod staged;
+mod test_inputs;
 mod test_map;
 #[cfg(test)]
 mod tests;

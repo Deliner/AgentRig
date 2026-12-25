@@ -1,6 +1,6 @@
 ---
 name: handle-discarded
-description: Handle or propagate a Result, a combined value or a spawn handle instead of dropping it with a bare .ok(), .err(), Option-combinator, .status()?, .output()? or spawn statement or a let _ binding of a must_use value, or record why the outcome is ignored.
+description: Handle or propagate a Result, the error of a file change, a combined value or a spawn handle instead of dropping it with a bare .ok(), .err(), Option-combinator, .status()?, .output()? or spawn statement or a let _ binding of a must_use value, or record why the outcome is ignored.
 ---
 
 # Handle the Result instead of discarding it
@@ -17,6 +17,9 @@ or `Output`, so a command that ran and failed looks like a success. A bare
 `thread::spawn(…);`, `tokio::spawn(…);` or `cmd.spawn()?;` statement, or a
 `let _ =` binding of one, drops the handle: the thread or task runs detached,
 its panic or error is never observed, and a child process is never waited for.
+A write, delete, rename or change of the current directory whose error is lost
+leaves the caller sure of a change that did not happen: the settings are not
+saved, the old file is still there.
 
 1. Decide what the failure means here. Propagate it with `?`, return a `Result`,
    or match the variants and handle both.
@@ -31,6 +34,11 @@ its panic or error is never observed, and a child process is never waited for.
    the documented answer codes and refuse the others, or call an owner that
    does. Keep a spawn handle in a named binding or with its owner, then `join`,
    `await` or `wait` it and handle the result it returns.
+   Pass the error of a file change to the caller, or read it where it is
+   handled, such as in the log line that names the path. A deletion of a file
+   that may be absent accepts only that case:
+   `Err(error) if error.kind() == io::ErrorKind::NotFound => {}`. A `bool` or an
+   `Option` instead of the `Result` hides why the change failed.
 3. For a deliberate best-effort call whose failure is genuinely ignorable (a
    cleanup on an already-failing path, a command whose exit status carries no
    meaning here, a background task deliberately detached for the process
@@ -70,7 +78,14 @@ is `.ok()`, `.err()`, `.map(…)`, `.and_then(…)`, `.map_or(…)` or
 `.map_or_else(…)`, every bare statement `….status()?` or `….output()?` whose
 call has no arguments, and every bare statement or `let _ =` binding whose
 value, through `?`, `.unwrap()` and `.expect(…)`, is a call whose path or method
-ends in `spawn`, outside test code. A named `let`-binding such as `let handle =` or
+ends in `spawn`, outside test code. It also flags `fs::write`, `copy`, `rename`,
+`remove_file`, `remove_dir` and `remove_dir_all`, `env::set_current_dir`,
+`File::create` and `create_new`, an `OpenOptions` chain that opens for writing,
+and `write_all`, `sync_all` and `sync_data` on a file handle of the same
+function, by path or imported name, when their `Result` is a bare statement,
+bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
+`.is_err()` or a fallback, or met by an `if let` or `match` that neither reads
+the error nor fails. A named `let`-binding such as `let handle =` or
 `let _guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
 `….status()?.success()` or `spawn(…).join()` chain and an argument position
 keep or propagate the outcome and are not flagged here; a `.success()` returned

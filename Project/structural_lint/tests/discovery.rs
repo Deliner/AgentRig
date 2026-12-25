@@ -4,7 +4,7 @@ use crate::tests::{Run, hermetic, repository, run, worker, write};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs, path::Path};
 
-const TEST_CODE_EXCLUDED: [&str; 53] = [
+const TEST_CODE_EXCLUDED: [&str; 54] = [
     "panic-path",
     "debug-assertion",
     "wildcard-import",
@@ -48,6 +48,7 @@ const TEST_CODE_EXCLUDED: [&str; 53] = [
     "interpolated-shell",
     "hidden-exit",
     "stale-check",
+    "unsynced-rename",
     "untyped-conversion",
     "epsilon-tolerance",
     "trait-path-call",

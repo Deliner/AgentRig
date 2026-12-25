@@ -3,6 +3,7 @@ use crate::settings_model::project_model::Removed;
 use crate::settings_model::project_model::{Context, module};
 use crate::system_access::fs_with_context as fs;
 use crate::system_access::vcs::Repository;
+use anyhow::Result;
 use std::path::Path;
 
 fn record_problems(
@@ -39,14 +40,18 @@ pub(super) fn removed(
     repository: &Repository<'_>,
     files: &[String],
     findings: &mut Findings,
-) {
+) -> Result<()> {
     let memory = Path::new(&context.config.paths.memory);
     let registry = module("tools");
-    let readers: Vec<_> = files
+    let mut readers = Vec::new();
+    for file in files
         .iter()
         .filter(|file| !Path::new(file).starts_with(memory) && **file != registry)
-        .filter_map(|file| Some((file, fs::read_to_string(context.root.join(file)).ok()?)))
-        .collect();
+    {
+        let bytes = fs::file(fs::read(context.root.join(file)))?;
+        let text = bytes.and_then(|bytes| String::from_utf8(bytes).ok());
+        readers.extend(text.map(|text| (file, text)));
+    }
     for (name, item) in &context.config.tools.removed {
         findings.extend(
             record_problems(context, repository, name, item)
@@ -66,4 +71,5 @@ pub(super) fn removed(
             }
         }
     }
+    Ok(())
 }

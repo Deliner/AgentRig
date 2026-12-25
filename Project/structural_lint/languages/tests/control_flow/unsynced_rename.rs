@@ -1,0 +1,38 @@
+use super::measured;
+use crate::structural_lint::rule_identities::ControlFlow;
+
+fn unsynced(body: &str) -> usize {
+    let source = format!("fn save(draft: &Path, path: &Path) -> Result<()> {{\n{body}\n}}\n");
+    measured(&source, ControlFlow::UnsyncedRename).len()
+}
+
+#[test]
+fn rust_flags_a_rename_after_an_unsynced_write_of_the_same_path() {
+    for body in [
+        "fs::write(&draft, text)?; fs::rename(draft, path)?;",
+        "fs::copy(source, draft)?; fs::rename(draft.as_path(), path)?;",
+        "let file = File::create(draft)?; fs::rename(draft, path)?;",
+        "let mut file = OpenOptions::new().write(true).open(draft)?; file.write_all(text)?; fs::rename(draft, path)?;",
+        "let mut file = File::create(draft)?; file.sync_all()?; file.write_all(text)?; fs::rename(draft, path)?;",
+        "let other = File::create(log)?; fs::write(draft, text)?; other.sync_all()?; fs::rename(draft, path)?;",
+    ] {
+        assert_eq!(unsynced(body), 1, "{body}");
+    }
+}
+
+#[test]
+fn rust_keeps_a_rename_after_a_sync_or_of_a_file_it_did_not_write() {
+    for body in [
+        "fs::write(draft, text)?; File::open(draft)?.sync_all()?; fs::rename(draft, path)?;",
+        "let file = File::create(draft)?; file.sync_data()?; fs::rename(draft, path)?;",
+        "fs::write(draft, text)?; held.sync_all()?; fs::rename(draft, path)?;",
+        "fs::copy(draft, backup)?; fs::rename(draft, path)?;",
+        "fs::rename(draft, path)?; fs::write(draft, text)?;",
+        "let file = File::open(draft)?; fs::rename(draft, path)?;",
+        "store.rename(draft, path)?;",
+    ] {
+        assert_eq!(unsynced(body), 0, "{body}");
+    }
+    let test = "#[cfg(test)]\nmod tests {\nfn save() {\nfs::write(draft, text).unwrap();\nfs::rename(draft, path).unwrap();\n}\n}\n";
+    assert!(measured(test, ControlFlow::UnsyncedRename).is_empty());
+}

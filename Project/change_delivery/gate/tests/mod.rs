@@ -4,6 +4,7 @@ mod revision;
 mod revision_export;
 mod staged;
 mod staged_builds;
+mod test_inputs;
 mod test_map;
 
 use crate::tests::{FAIL, GATE, Run, commit_identity, configure, git, invoke, project, reviewed};

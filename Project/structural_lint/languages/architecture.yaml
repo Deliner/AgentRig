@@ -11,6 +11,7 @@ files:
   test_files.rs: Rust and Python test file names, the test functions of a Rust file with their path in it and the test file that lies outside a tests directory
   source_analysis.rs: Parse a source and measure every node with the handler of its language
 directories:
+  file_calls: Recognize Rust calls that act on a file, the paths they hold as literals and the function and import around them
   neutral_metrics: Define the per-file analysis and the language-neutral measurements shared by syntax handlers and their detectors
   rust: Measure Rust conditions, function lengths, parameters, comments and the Rust-only source rules
   tests: Verify language-specific measurements from native analysis

@@ -88,7 +88,7 @@ pub fn checkpoint(
     let schedule = Schedule::read(&client_protocol::object(&fs::relative(
         &configured.root,
         path,
-    )?))?;
+    )?)?)?;
     let observed = schedule.observe(event, state);
     let reader = Reader::of(event);
     if let Some(pending) = owed(state, reader)? {

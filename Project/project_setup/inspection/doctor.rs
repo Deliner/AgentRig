@@ -32,8 +32,8 @@ pub fn run(context: &Context) -> Result<i32> {
     failed |= !rust_toolchain(context)?;
     failed |= !sandbox_availability(context);
     failed |= !vcs_registration(context)?;
-    failed |= !codex_registration(context);
-    failed |= !bundle::claude_registration(context);
+    failed |= !codex_registration(context)?;
+    failed |= !bundle::claude_registration(context)?;
     if failed {
         let rerun = crate::settings_model::diagnostics::rerun_command::rerun(
             &context.root,
@@ -137,15 +137,12 @@ fn sandbox_availability(context: &Context) -> bool {
     !failed
 }
 fn vcs_registration(context: &Context) -> Result<bool> {
-    let registered = crate::system_access::vcs::Repository::new(&context.root)
+    let mut registered = crate::system_access::vcs::Repository::new(&context.root)
         .hooks_registered(&context.config.paths.service_path("hooks"))?;
-    let registered = registered
-        && bundle::vcs_hooks(&context.config)?
-            .iter()
-            .all(|(path, contents)| {
-                available(path, &context.root)
-                    && fs::read(context.root.join(path)).is_ok_and(|actual| actual == *contents)
-            });
+    for (path, contents) in bundle::vcs_hooks(&context.config)? {
+        let actual = fs::present(fs::read(context.root.join(&path)))?;
+        registered &= available(&path, &context.root) && actual == Some(contents);
+    }
     console::stdout(format!(
         "git hooks: {}",
         if registered {
@@ -156,9 +153,8 @@ fn vcs_registration(context: &Context) -> Result<bool> {
     ));
     Ok(registered)
 }
-fn codex_registration(context: &Context) -> bool {
-    let settings = fs::read_to_string(context.root.join(".codex/config.toml"))
-        .ok()
+fn codex_registration(context: &Context) -> Result<bool> {
+    let settings = fs::present(fs::read_to_string(context.root.join(".codex/config.toml")))?
         .and_then(|text| toml::from_str::<toml::Value>(&text).ok());
     let enabled = settings
         .as_ref()
@@ -166,8 +162,7 @@ fn codex_registration(context: &Context) -> bool {
         .and_then(|value| value.get("hooks"))
         .and_then(toml::Value::as_bool)
         == Some(true);
-    let configured = fs::read(context.root.join(".codex/hooks.json"))
-        .ok()
+    let configured = fs::present(fs::read(context.root.join(".codex/hooks.json")))?
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
     let codex =
         enabled && bundle::hooks_registered(&context.config, configured.as_ref(), Agent::Codex);
@@ -179,5 +174,5 @@ fn codex_registration(context: &Context) -> bool {
             "MISSING OR CHANGED; inspect .codex/config.toml and .codex/hooks.json"
         }
     ));
-    codex
+    Ok(codex)
 }

@@ -4,7 +4,7 @@ use crate::project_memory::{CARD_DIRECTORIES, GLOSSARY, NORTH_STAR, STORED_MATER
 use crate::settings_model::paths::IncludeEntries;
 use crate::settings_model::project_model::Paths;
 use crate::structural_lint::architecture::CargoLayout;
-use crate::structural_lint::rule_identities::{Kind, RUST_SEED, Structure};
+use crate::structural_lint::rule_identities::{ControlFlow, Kind, RUST_SEED, Structure};
 use crate::structural_lint::rule_set::capabilities::{RULE_KINDS, example_rule};
 use crate::structural_lint::targeting::inventory::Inventory;
 use anyhow::Result;
@@ -112,7 +112,8 @@ fn cataloged(kind: Kind) -> bool {
             | Structure::LineWidth
             | Structure::ForbiddenFile
             | Structure::ProgramLanguage,
-        ) => false,
+        )
+        | Kind::ControlFlow(ControlFlow::UnsyncedRename) => false,
         Kind::Structure(
             Structure::NonblankLines
             | Structure::SameText

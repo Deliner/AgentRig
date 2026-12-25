@@ -17,6 +17,7 @@ pub enum ControlFlow {
     RangeChain,
     HiddenExit,
     StaleCheck,
+    UnsyncedRename,
     VariantList,
     RepeatedClassification,
 }
@@ -33,6 +34,7 @@ impl ControlFlow {
             Self::RangeChain => &RANGECHAIN,
             Self::HiddenExit => &HIDDENEXIT,
             Self::StaleCheck => &STALECHECK,
+            Self::UnsyncedRename => &UNSYNCEDRENAME,
             Self::VariantList => &VARIANTLIST,
             Self::RepeatedClassification => &REPEATEDCLASSIFICATION,
         }
@@ -175,6 +177,18 @@ const STALECHECK: Descriptor = Descriptor {
     parameters: Parameters::Level {
         default: Severity::Error,
         violation: "the path can appear, vanish or change its kind between the check and the action, so the action fails or is skipped where its own error would tell what happened; perform the action and match its error kind such as NotFound or AlreadyExists",
+    },
+    accepts_exception: true,
+};
+const UNSYNCEDRENAME: Descriptor = Descriptor {
+    default_id: "unsynced-rename",
+    exclude: TEST_CODE,
+    target: "file",
+    metric: "every Rust fs::rename call whose first argument is a path the same fn wrote before it through fs::write, the target of fs::copy, File::create, File::create_new, an OpenOptions chain that opens for writing or write_all on a handle one of them returned, compared as text once & and .as_path() are removed, with no .sync_all() or .sync_data() call between the last write and the rename except on a handle of another path, outside test code, reported at the rename",
+    skill: "sync-before-rename",
+    parameters: Parameters::Level {
+        default: Severity::Error,
+        violation: "the rename can reach the disk before the content, so a power loss leaves an empty or partial file under the final name; call sync_all on the written file before the rename",
     },
     accepts_exception: true,
 };

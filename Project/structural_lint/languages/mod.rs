@@ -1,3 +1,4 @@
+mod file_calls;
 mod flag_list;
 mod manifest;
 mod neutral_metrics;
@@ -13,6 +14,7 @@ mod test_files;
 #[cfg(test)]
 mod tests;
 
+pub use file_calls::{Base, WrittenPath, written_paths};
 pub use neutral_metrics::{Analysis, Context};
 pub use program::{SHEBANG_BYTES, program_language, program_languages};
 pub use program_modules::declared_modules;

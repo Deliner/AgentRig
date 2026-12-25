@@ -75,7 +75,7 @@ impl Session {
 // DECISION: D047
 pub fn open(event: &Value, directory: &Path) -> Result<Session> {
     let (lock, path) = state_path(event, directory)?;
-    let state = object(&path);
+    let state = object(&path)?;
     Ok(Session {
         _lock: lock,
         path,

@@ -70,22 +70,19 @@ fn runs_hooks(settings: &Value) -> bool {
     disabled.is_none_or(|value| value == false)
 }
 
-fn personal_settings_run_hooks(context: &Context) -> bool {
+fn personal_settings_run_hooks(context: &Context) -> Result<bool> {
     let personal = fs::read(context.root.join(".claude/settings.local.json"));
-    fs::present(personal).is_ok_and(|bytes| {
-        bytes.is_none_or(|bytes| {
-            serde_json::from_slice::<Value>(&bytes).is_ok_and(|settings| runs_hooks(&settings))
-        })
-    })
+    Ok(fs::present(personal)?.is_none_or(|bytes| {
+        serde_json::from_slice::<Value>(&bytes).is_ok_and(|settings| runs_hooks(&settings))
+    }))
 }
 
-pub fn registration(context: &Context) -> bool {
-    let settings = fs::read(context.root.join(".claude/settings.json"))
-        .ok()
+pub fn registration(context: &Context) -> Result<bool> {
+    let settings = fs::present(fs::read(context.root.join(".claude/settings.json")))?
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
     let enabled = settings.as_ref().is_some_and(runs_hooks);
     let registered = enabled
-        && personal_settings_run_hooks(context)
+        && personal_settings_run_hooks(context)?
         && adapters::hooks_registered(&context.config, settings.as_ref(), Agent::ClaudeCode);
     console::stdout(format!(
         "Claude Code registration: {}",
@@ -95,5 +92,5 @@ pub fn registration(context: &Context) -> bool {
             "MISSING OR CHANGED; inspect .claude/settings.json and .claude/settings.local.json"
         }
     ));
-    registered
+    Ok(registered)
 }

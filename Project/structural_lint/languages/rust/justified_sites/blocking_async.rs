@@ -1,3 +1,4 @@
+use crate::structural_lint::languages::file_calls::{Item, imports};
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use crate::structural_lint::source_reading::{
@@ -39,7 +40,15 @@ fn blocking<'a>(function: Node<'_>, source: Code<'a>) -> Option<&'a str> {
         }
         node!(rust "identifier") => {
             let name = text(function, source);
-            let sleeping = name == "sleep" && imports_thread_sleep(function, source);
+            let sleeping = name == "sleep"
+                && imports(
+                    function,
+                    &Item {
+                        module: "thread",
+                        name: "sleep",
+                    },
+                    source,
+                );
             (name == "block_on" || sleeping).then_some(name)
         }
         node!(rust "generic_function") => {
@@ -47,38 +56,4 @@ fn blocking<'a>(function: Node<'_>, source: Code<'a>) -> Option<&'a str> {
         }
         _ => None,
     }
-}
-fn imports_thread_sleep(node: Node<'_>, source: Code<'_>) -> bool {
-    let mut root = node;
-    while let Some(parent) = root.parent() {
-        root = parent;
-    }
-    let mut pending = vec![(root, false)];
-    while let Some((current, imported)) = pending.pop() {
-        let inside = imported || current.node_name() == node!(rust "use_declaration");
-        let named =
-            current.node_name() == node!(rust "identifier") && text(current, source) == "sleep";
-        let found = inside && named && from_thread(current, source);
-        if found {
-            return true;
-        }
-        let mut cursor = current.walk();
-        pending.extend(
-            current
-                .named_children(&mut cursor)
-                .map(|child| (child, inside)),
-        );
-    }
-    false
-}
-fn from_thread(name: Node<'_>, source: Code<'_>) -> bool {
-    let parent = name.parent();
-    let prefix = parent.and_then(|parent| match parent.node_name() {
-        node!(rust "scoped_identifier") => parent.field(field!(rust "path")),
-        node!(rust "use_list") => parent
-            .parent()
-            .and_then(|list| list.field(field!(rust "path"))),
-        _ => None,
-    });
-    prefix.is_some_and(|path| path != name && last_segment(path, source) == "thread")
 }

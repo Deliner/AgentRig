@@ -7,20 +7,25 @@ use std::{io::Read, path::Path};
 
 pub fn tools(context: &Context, files: &[String]) -> Result<Vec<String>> {
     let recognized = globs(&context.config.tools.recognize)?;
-    Ok(files
-        .iter()
-        .filter(|path| recognized.is_match(path) || executable(&context.root.join(path)))
-        .cloned()
-        .collect())
+    let mut tools = Vec::new();
+    for path in files {
+        let tool = recognized.is_match(path) || executable(&context.root.join(path))?;
+        tools.extend(tool.then(|| path.clone()));
+    }
+    Ok(tools)
 }
-fn executable(path: &Path) -> bool {
-    let regular = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
-    let mut start = [0; 2];
-    let shebang =
-        fs::open(path).is_ok_and(|mut file| file.read_exact(&mut start).is_ok() && &start == b"#!");
-    let mode = fs::metadata(path).is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0);
-    let runnable = shebang || mode;
-    regular && runnable
+fn executable(path: &Path) -> Result<bool> {
+    let metadata = fs::present(fs::symlink_metadata(path))?;
+    let Some(regular) = metadata.filter(|metadata| metadata.is_file()) else {
+        return Ok(false);
+    };
+    let runnable = regular.permissions().mode() & 0o111 != 0;
+    if runnable {
+        return Ok(true);
+    }
+    let mut start = Vec::new();
+    fs::open(path)?.take(2).read_to_end(&mut start)?;
+    Ok(start == b"#!")
 }
 pub fn location<'a>(command: &'a Command, tools: &[String]) -> Option<&'a String> {
     command

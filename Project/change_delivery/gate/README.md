@@ -55,6 +55,13 @@ directory and file overlaps can drop cases.
 selects no file of the project. An entry whose files do not exist yet is listed under `empty` beside its `include`, and
 is refused there once it selects a file. The lint check of a gate refuses such entries of the lint rules the same way.
 
+They refuse as well a check with tests, whose command runs `cargo … test` or `pytest` or which has groups, that does
+not see a project file whose path its included Rust sources hold: the file is outside `include`, or the groups matching
+it have no targets or leave out a test of that source. Paths are read from the code, nothing is run: a literal or a
+`concat!` of literals in `include!`, `include_str!`, `include_bytes!`, relative to the source, and in `fs::read`,
+`fs::read_to_string` and `File::open`, relative to the package; `env!("CARGO_MANIFEST_DIR")` may start the `concat!`. A
+path built at run time or read by another program is not seen.
+
 They also refuse the gaps a map leaves for a check whose command runs `cargo … test` or `pytest`; for another command
 they print `UNCHECKED [id]`. Among the inventory files with that language's extension (`.rs` or `.py`) that the check's
 include matches, they name each file that matches only groups without targets and each test that no target of the groups

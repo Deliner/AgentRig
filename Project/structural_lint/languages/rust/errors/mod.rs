@@ -3,6 +3,9 @@ mod collapsed_chain;
 mod detectors;
 mod discarded_result;
 mod error_verdict;
+mod file_outcome;
+mod ignored_error;
 mod process_success;
+mod result_fate;
 
 pub(super) use detectors::inspect;

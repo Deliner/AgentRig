@@ -30,7 +30,7 @@ pub fn run(
     let mut findings = Findings::new();
     placement(context, &tools, &mut findings)?;
     catalog(context, &files, &mut findings);
-    removal_records::removed(context, &repository, &files, &mut findings);
+    removal_records::removed(context, &repository, &files, &mut findings)?;
     let skill = context.caller.skill(&check.skill);
     let diagnostics: Vec<_> = findings
         .into_iter()

@@ -22,6 +22,8 @@ returned `Ok(status.success())` in such a function, with the status from
 `.status()?` or `.output()?.status` and no `.code()` read, turns a failed
 command into the answer no: `git merge-base --is-ancestor` exits 1 for no and
 128 for an error, and `.success()` is false for both.
+A file read whose every error becomes `None`, a default or an empty text tells
+the caller that the file is absent when the disk failed or access was denied.
 Decide what the handler owes its caller instead of discarding the error.
 
 1. Read the guarded operation and establish which error it catches and what
@@ -40,6 +42,17 @@ Decide what the handler owes its caller instead of discarding the error.
    option. Let a joined thread's panic continue with
    `match handle.join() { Ok(value) => value, Err(panic) => resume_unwind(panic) }`
    or turn it into an error with `.map_err(..)?`.
+   When an absent file is an ordinary case, answer only that error and pass the
+   others on:
+
+   ```rust
+   match fs::read_to_string(path) {
+       Ok(text) => Ok(Some(text)),
+       Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+       Err(error) => Err(error),
+   }
+   ```
+
    For a command whose exit code is the answer, compare `status.code()` with
    the codes the command documents as answers, such as `Some(0 | 1)`, refuse
    every other code with an error, then answer; or call an owner that already
@@ -93,8 +106,14 @@ every Rust `.join()` without arguments directly followed by `.ok()`,
 `Ok(false)` or a `return` of one inside a function declared to return
 `Result<bool, …>`, and every `Ok(<status>.success())` such a function returns
 as its tail or with `return` when the status comes from `.status()?`,
-`.output()?.status` or a `let` binding of them and the body reads no `.code()`,
-outside Rust test code. An exception naming this rule on the line directly
+`.output()?.status` or a `let` binding of them and the body reads no `.code()`.
+It also flags `fs::read`, `fs::read_to_string`, `fs::open`, `File::open`, an
+`OpenOptions` chain that opens for reading, and `read_to_string` and
+`read_to_end` on a file handle of the same function when the error becomes an
+ordinary answer: through `.ok()`, `.is_ok()`, a fallback, or an `if let`, `let
+else` or `match` that neither reads the error nor fails. An `.ok()` that
+`.context(..)?` or `.ok_or(..)?` turns back into an error is not flagged, nor is
+an `.ok()?` on the parsing of text already read. Rust test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and
 relevant behavior checks. Do not weaken the rule or its selectors merely to
 pass. Apply complexity-discipline; stop when the finding is resolved and the

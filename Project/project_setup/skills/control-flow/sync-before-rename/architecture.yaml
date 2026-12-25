@@ -1,0 +1,4 @@
+purpose: "Sync a written file to the disk before renaming it to its final name, or justify a file that may be lost with an exception"
+files:
+  SKILL.md: "Canonical agent instructions to call sync_all between the last write of a Rust file and its rename"
+directories: {}
