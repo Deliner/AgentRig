@@ -14,11 +14,12 @@ const SOURCES: &str = "Project/architecture.yaml";
 const LIBRARY: &str = "Project/lib.rs";
 const MANIFEST: &str = "Project/Cargo.toml";
 const BINARY: &str = "\n[[bin]]\nname = \"tool\"\npath = \"main.rs\"\n";
-const MAIN: &str = "fn main() {\n    assert_eq!(portable_example::app::run(), 1);\n}\n";
-const PROGRAM_ADVICE: [&str; 2] = [
-    "- A program of the package, such as `main.rs` or a file in `bin/`, uses it.",
-    "Open the item and leave the program and `pub mod` as they are",
+const INSIDE_ADVICE: [&str; 2] = [
+    "- Another crate inside the directory uses it, such as `main.rs`, a file in `bin/` or a nested package below `lib.rs`.",
+    "Open the item and leave that crate and `pub mod` as they are",
 ];
+const OUTSIDE_ADVICE: &str = "- Code outside the directory uses it through `pub mod`. Open it, let that code name it through the entry and declare the module with a private `mod`.";
+const REACHABLE: &str = "pub mod lexer;\nmod words;\npub use words::count;\n";
 const CONTRACT: &str = "purpose: Read tokens
 files:
   mod.rs: Entry of the parser
@@ -61,17 +62,55 @@ const ADVICE: [&str; 5] = [
 
 fn project() -> (TempDir, PathBuf) {
     let (temp, root) = initialized("rust");
-    let library = root.join("Project/lib.rs");
-    let crate_root = fs::read_to_string(&library).unwrap();
-    fs::write(&library, format!("pub mod parser;\n{crate_root}")).unwrap();
+    parser(&root);
+    write(&root, ENTRY, CLOSED);
+    (temp, root)
+}
+
+fn with_program(call: &str, module: fn(&Path)) -> (TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    example("rust", &root);
+    let manifest = fs::read_to_string(root.join(MANIFEST)).unwrap();
+    write(&root, MANIFEST, &format!("{manifest}{BINARY}"));
+    let sources = fs::read_to_string(root.join(SOURCES)).unwrap();
+    let listed = sources.replace("files:\n", "files:\n  main.rs: Program\n");
+    write(&root, SOURCES, &listed);
+    write(&root, "Project/main.rs", &main(call));
+    module(&root);
+    let args = ["--key", "RIG", "--language", "rust"].map(str::to_owned);
+    assert_eq!(init(&root, &args).unwrap(), 0);
+    (temp, root)
+}
+
+fn main(call: &str) -> String {
+    format!("fn main() {{\n    assert_eq!(portable_example::{call}, 1);\n}}\n")
+}
+
+fn app(root: &Path) {
+    let library = fs::read_to_string(root.join(LIBRARY)).unwrap();
+    write(root, LIBRARY, &format!("pub mod app;\n{library}"));
+    let sources = fs::read_to_string(root.join(SOURCES)).unwrap();
+    let listed = sources.replace("files:\n", "files:\n  app.rs: Work of the program\n");
+    write(root, SOURCES, &listed);
+    write(
+        root,
+        "Project/app.rs",
+        "pub fn run() -> usize {\n    1\n}\n",
+    );
+}
+
+fn parser(root: &Path) {
+    let library = fs::read_to_string(root.join(LIBRARY)).unwrap();
+    write(root, LIBRARY, &format!("pub mod parser;\n{library}"));
     let sources = fs::read_to_string(root.join(SOURCES)).unwrap();
     let listed = sources.replace("directories:\n", "directories:\n  parser: Read tokens\n");
-    write(&root, SOURCES, &listed);
+    write(root, SOURCES, &listed);
     let contract = format!("{CONTRACT}  words.rs: Words of a text\ndirectories: {{}}\n");
-    write(&root, "Project/parser/architecture.yaml", &contract);
-    write(&root, ENTRY, CLOSED);
-    write(&root, "Project/parser/words.rs", WORDS);
-    (temp, root)
+    write(root, "Project/parser/architecture.yaml", &contract);
+    write(root, ENTRY, REACHABLE);
+    write(root, LEXER, PUBLIC);
+    write(root, "Project/parser/words.rs", WORDS);
 }
 
 fn without_words(root: &Path) {
@@ -167,33 +206,43 @@ fn a_skill_of_a_refused_visibility_does_not_advise_a_path() {
 }
 
 #[test]
-fn an_item_a_program_uses_is_opened_and_its_module_stays_reachable() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().canonicalize().unwrap();
-    example("rust", &root);
-    let manifest = fs::read_to_string(root.join(MANIFEST)).unwrap();
-    write(&root, MANIFEST, &format!("{manifest}{BINARY}"));
-    let sources = fs::read_to_string(root.join(SOURCES)).unwrap();
-    let listed = "files:\n  main.rs: Program\n  app.rs: Work of the program\n";
-    write(&root, SOURCES, &sources.replace("files:\n", listed));
-    write(
-        &root,
-        "Project/app.rs",
-        "pub fn run() -> usize {\n    1\n}\n",
-    );
-    write(&root, "Project/main.rs", MAIN);
-    let library = fs::read_to_string(root.join(LIBRARY)).unwrap();
-    write(&root, LIBRARY, &format!("pub mod app;\n{library}"));
-    let args = ["--key", "RIG", "--language", "rust"].map(str::to_owned);
-    assert_eq!(init(&root, &args).unwrap(), 0);
+fn an_item_a_program_beside_it_uses_is_opened_and_its_module_stays_reachable() {
+    let (_temp, root) = with_program("app::run()", app);
     let refusal = only(&root);
     assert_eq!(text(&refusal, "rule"), "unopened-pub");
     assert_eq!(text(&refusal, "path"), "Project/app.rs");
     let guide = guide(&root, &refusal);
-    for advice in PROGRAM_ADVICE {
+    for advice in INSIDE_ADVICE {
         assert!(guide.contains(advice), "{advice}");
     }
-    let opened = format!("pub mod app;\npub use app::run;\n{library}");
+    let library = fs::read_to_string(root.join(LIBRARY)).unwrap();
+    let opened = library.replace("pub mod app;\n", "pub mod app;\npub use app::run;\n");
     write(&root, LIBRARY, &opened);
+    accepted(&root);
+}
+
+#[test]
+fn an_item_a_program_outside_its_directory_uses_is_named_through_the_entry() {
+    let (_temp, root) = with_program("parser::lexer::next_token(\"a\")", parser);
+    let (_, found) = lint(&root);
+    let mut found = found.iter();
+    let refusal = found.find(|finding| text(finding, "rule") == "unopened-pub");
+    let guide = guide(&root, refusal.unwrap());
+    assert!(guide.contains(OUTSIDE_ADVICE));
+
+    write(
+        &root,
+        ENTRY,
+        &format!("pub use lexer::next_token;\n{REACHABLE}"),
+    );
+    let refusal = only(&root);
+    assert_eq!(text(&refusal, "rule"), "entry-bypass");
+    write(
+        &root,
+        ENTRY,
+        &format!("pub use lexer::next_token;\n{CLOSED}"),
+    );
+    let main = main("parser::next_token(\"a\")");
+    write(&root, "Project/main.rs", &main);
     accepted(&root);
 }

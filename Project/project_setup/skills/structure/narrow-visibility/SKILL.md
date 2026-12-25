@@ -30,13 +30,13 @@ cases, because it already is part of the API:
 - It is a type or trait in the signature of an opened function, in a `pub` field
   or method of an opened type, or in a bound. The compiler names such an item in
   its `private_interfaces` and `private_bounds` lints once it is lowered.
-- Code of the crate outside the directory uses it through `pub mod`. Open it, let
-  that code name it through the entry and declare the module with a private `mod`.
-- A program of the package, such as `main.rs` or a file in `bin/`, uses it. A
-  program is a crate of its own, so `pub(super)` does not reach it even in the same
-  directory. Open the item and leave the program and `pub mod` as they are: a
-  program names the file, `package::file::item`, since `entry-use` refuses a name
-  taken from the entry of its own directory or one above.
+- Code outside the directory uses it through `pub mod`. Open it, let that code
+  name it through the entry and declare the module with a private `mod`.
+- Another crate inside the directory uses it, such as `main.rs`, a file in `bin/`
+  or a nested package below `lib.rs`. `pub(super)` does not reach another crate.
+  Open the item and leave that crate and `pub mod` as they are: there the code
+  names the file, `package::file::item`, since `entry-use` refuses a name taken
+  from the entry of its own directory or one above.
 
 When nobody outside writes the name of an opened type, `cargo build` warns that
 its `pub use` is unused. Keep the line: the lint check drops that warning when an

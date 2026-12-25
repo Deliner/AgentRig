@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -7,6 +7,7 @@ use std::{
 const UNREAD: [&str; 3] = ["tests", "tree-sitter-rust", "target"];
 const DECLARATIONS: [&str; 6] = ["struct", "enum", "trait", "type", "const", "static"];
 const CALLABLE: [&str; 4] = ["fn ", "const fn ", "async fn ", "unsafe fn "];
+const LEADING: [&str; 6] = ["pub", "fn", "async", "unsafe", "mut", "impl"];
 
 pub(super) struct Sources(BTreeMap<PathBuf, String>);
 
@@ -53,63 +54,182 @@ impl Sources {
     }
     pub fn opened_without_need(&self) -> Vec<String> {
         let mut found = Vec::new();
-        for (path, text) in self.0.iter().filter(|(path, _)| path.ends_with("mod.rs")) {
-            let directory = path.parent().unwrap();
-            let users = self.users(directory);
-            let used = |name: &str| users.iter().any(|words| words.contains(&name));
-            let needed = |name: &str| used(name) || self.exposes(directory, name);
-            let unneeded = opened(text).into_iter().filter(|name| !needed(name));
-            found.extend(unneeded.map(|name| format!("{} {name}", path.display())));
+        for (path, text) in &self.0 {
+            let opened = opened(text);
+            let entry = path.ends_with("mod.rs") || path.ends_with("lib.rs");
+            if entry {
+                let used = self.used(path, &opened);
+                let shown = self.shown(path.parent().unwrap(), &opened);
+                let unneeded = opened
+                    .iter()
+                    .filter(|item| !used.contains(item.name) && !shown.contains(item.source));
+                found.extend(unneeded.map(|item| format!("{} {}", path.display(), item.name)));
+            }
         }
         found
     }
-    fn users(&self, directory: &Path) -> Vec<Vec<&str>> {
+    fn used(&self, entry: &Path, opened: &[Opened<'_>]) -> BTreeSet<&str> {
+        let directory = entry.parent().unwrap();
+        let parent = directory.parent().unwrap();
         let module = directory.file_name().unwrap().to_str().unwrap();
-        let outside = self
-            .0
-            .iter()
-            .filter(|(path, text)| !path.starts_with(directory) || text.contains("fn main() "));
-        let users = outside.map(|(_, text)| words(text));
-        users.filter(|words| words.contains(&module)).collect()
+        let above = parent.file_name().unwrap().to_str().unwrap();
+        let library = entry.ends_with("lib.rs");
+        let mut used = BTreeSet::new();
+        for (path, text) in &self.0 {
+            let inside = path.starts_with(directory);
+            let near = library || path.starts_with(parent) || words(text).contains(&above);
+            let program = inside && text.contains("fn main() ");
+            let outside = near && !inside;
+            if program {
+                used.extend(opened.iter().flat_map(|item| reached(text, item.file)));
+            } else if outside {
+                used.extend(reached(text, module));
+            }
+        }
+        used
     }
-    fn exposes(&self, directory: &Path, name: &str) -> bool {
-        let files = self
-            .0
-            .iter()
-            .filter(|(path, _)| path.starts_with(directory));
-        let mut files = files.filter(|(path, _)| !path.ends_with("mod.rs"));
-        let function = name.starts_with(char::is_lowercase);
-        !function && files.any(|(_, text)| text.split("pub ").skip(1).any(|item| names(item, name)))
+    fn shown(&self, directory: &Path, opened: &[Opened<'_>]) -> BTreeSet<&str> {
+        let files = self.0.iter();
+        let inside = files.filter(|(path, _)| path.starts_with(directory));
+        let mut shown = BTreeSet::new();
+        for item in inside.flat_map(|(_, text)| items(text)) {
+            let owner = owner(item);
+            let public = opened.iter().any(|name| name.source == owner);
+            if public {
+                shown.extend(signatures(item).filter(|word| *word != owner));
+            }
+        }
+        shown
     }
 }
 
+struct Opened<'a> {
+    file: &'a str,
+    source: &'a str,
+    name: &'a str,
+}
+
 fn words(text: &str) -> Vec<&str> {
-    let part = |character: char| character.is_alphanumeric() || character == '_';
     let words = text.split(|character| !part(character));
     words.filter(|word| !word.is_empty()).collect()
 }
 
-fn opened(entry: &str) -> Vec<String> {
-    let lines = entry.lines().filter(|line| !line.starts_with(['/', '#']));
-    let lines = lines.collect::<Vec<_>>().join(" ");
-    let statements = lines.split(';').map(str::trim);
-    let mut names = Vec::new();
-    for line in statements.filter_map(|line| line.strip_prefix("pub use ")) {
-        let group = line.split_once('{').map_or(line, |(_, group)| group);
-        let last = group.split(',').filter_map(|name| words(name).pop());
-        names.extend(last.map(str::to_owned));
-    }
-    names
+fn part(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
 }
 
-fn names(item: &str, name: &str) -> bool {
+fn opened(entry: &str) -> Vec<Opened<'_>> {
+    let mut found = Vec::new();
+    for line in entry.split("\npub use ").skip(1) {
+        let line = line.split(';').next().unwrap();
+        let file = words(line)[0];
+        let group = line.split_once('{').map_or(line, |(_, group)| group);
+        for path in group.split(',') {
+            let path = path.split(" as ").filter_map(|side| words(side).pop());
+            let sides: Vec<&str> = path.collect();
+            let named = sides.first().zip(sides.last());
+            found.extend(named.map(|(source, name)| Opened { file, source, name }));
+        }
+    }
+    found
+}
+
+fn reached<'a>(text: &'a str, module: &str) -> Vec<&'a str> {
+    let mut found = Vec::new();
+    for name in called(text, module) {
+        for (_, rest) in occurrences(text, &format!("{name}::")) {
+            let group = rest.starts_with('{');
+            let path = if group {
+                enclosed(rest, ['{', '}'])
+            } else {
+                rest.split(|character| !part(character)).next().unwrap()
+            };
+            found.extend(words(path));
+        }
+    }
+    found
+}
+
+fn called<'a>(text: &'a str, module: &'a str) -> Vec<&'a str> {
+    let renamed = [format!("{module} as "), format!("{module}::{{self as ")];
+    let renamed = renamed.iter().flat_map(|start| occurrences(text, start));
+    let renamed = renamed.map(|(_, rest)| words(rest)[0]);
+    renamed.chain([module]).collect()
+}
+
+fn occurrences<'a>(text: &'a str, start: &str) -> Vec<(&'a str, &'a str)> {
+    let found = text.match_indices(start).map(|(index, _)| {
+        let (before, rest) = text.split_at(index);
+        (before, rest.split_at(start.len()).1)
+    });
+    found
+        .filter(|(before, _)| !before.ends_with(part))
+        .collect()
+}
+
+fn enclosed(text: &str, pair: [char; 2]) -> &str {
+    let mut depth = 0_usize;
+    let end = text.char_indices().find(|(_, character)| {
+        depth += usize::from(*character == pair[0]);
+        depth -= usize::from(*character == pair[1]);
+        depth == 0
+    });
+    text.split_at(end.map_or(text.len(), |(index, _)| index)).0
+}
+
+fn items(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    for (index, _) in text.match_indices('\n') {
+        let next = text.split_at(index + 1).1;
+        let begins = next.starts_with(char::is_alphabetic) && !next.starts_with("where");
+        if begins {
+            found.push(text.split_at(index + 1).0.split_at(start).1);
+            start = index + 1;
+        }
+    }
+    found.push(text.split_at(start).1);
+    found
+}
+
+fn owner(item: &str) -> &str {
+    let header = item.split(['{', ';']).next().unwrap();
+    let generic = header
+        .strip_prefix("impl")
+        .filter(|rest| rest.starts_with('<'));
+    let header = generic.map_or(header, |rest| {
+        rest.split_at(enclosed(rest, ['<', '>']).len()).1
+    });
+    let own = header.rsplit(" for ").next().unwrap();
+    let mut words = words(own).into_iter();
+    let name = words.find(|word| !LEADING.contains(word) && !DECLARATIONS.contains(word));
+    name.unwrap_or_default()
+}
+
+fn signatures(item: &str) -> impl Iterator<Item = &str> {
+    let public = item.split("pub ").skip(1).map(signature);
+    let associated = item.split("\n    type ").skip(1);
+    let associated = associated.map(|line| line.split(';').next().unwrap());
+    public.chain(associated).flat_map(words)
+}
+
+fn signature(item: &str) -> &str {
+    let kind = words(item)[0];
     let callable = CALLABLE.iter().any(|start| item.starts_with(start));
-    let mut parts = if callable {
-        item.split("{")
+    let structure = kind == "struct";
+    let whole = ["enum", "trait"].contains(&kind);
+    let valued = DECLARATIONS.contains(&kind);
+    let ends: &[&str] = if callable {
+        &["{"]
+    } else if structure {
+        &["{", "(", ";"]
+    } else if whole {
+        &["\n}"]
+    } else if valued {
+        &[";"]
     } else {
-        item.split("\n}")
+        &[",\n", ");"]
     };
-    let shown = words(parts.next().unwrap());
-    let declared = DECLARATIONS.contains(&shown[0]) && shown[1] == name;
-    !declared && shown.contains(&name)
+    let shortest = ends.iter().map(|end| item.split(end).next().unwrap());
+    shortest.min_by_key(|part| part.len()).unwrap()
 }

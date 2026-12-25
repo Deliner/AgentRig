@@ -9,5 +9,5 @@ mod writes;
 
 pub use arguments::argv;
 pub use background_run::{background, background_run};
-pub use execution::{collect, execute, output, report, requested, run};
+pub use execution::{collect, output, report, requested, run};
 pub use writes::declared_writes;

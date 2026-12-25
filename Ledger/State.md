@@ -2,26 +2,26 @@
 
 ## Focus
 
-RIG-234: repair what the seventh review and the sixth comparison of scenarios with tests proved.
+RIG-234: repair what the eighth review and the seventh comparison of scenarios with tests proved.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: b442b980f5d3d26497b2e8e487ad6cf4f8b0e3b8
+Revision: 212c447a8ff4be2ce6bb4d9b0c68ebfdeadbfa8f
 Base: master at c62298e.
 
 ## Progress
 
-- narrow-visibility had no working advice for an item that a program of the package uses: both cases ended in a new
-  refusal. It has that case now, and move-into-lib-rs no longer offers `pub mod` alone.
-- The test of I047 also reports a type opened without need and finds the manifests itself; its scan of the sources
-  lives in structural_lint/tests/opened_names.rs. Limit: a name also written elsewhere beside the directory's name
-  counts as used.
+- narrow-visibility now divides by place: another crate inside the directory names the file, any other code outside
+  goes through the entry. The text of 212c447 divided by the word program and led one outside into entry-bypass.
+- The scan of the I047 test follows paths instead of words, reads lib.rs entries, and counts a signature only when the
+  entry opens its owner. It found two items opened without need, jobs::status and catalog_commands::execute: lowered.
 
 ## Verification
 
-- Both visibility tests failed on the old skill texts; the I047 test failed on a type and a function opened on purpose.
-- 271 tests of project_setup, structural_lint, skills, source parsers and the sandbox pass; lint is clean.
+- Both tests about a program failed on the old skill text; the I047 test named all five items opened on purpose: a
+  coinciding name, a type of a private field, its holder, a type of an unopened owner, an item of a lib.rs entry.
+- 321 tests of project_setup, structural_lint, skills and command_runner pass; lint is clean.
 
 ## Blockers
 
@@ -29,4 +29,4 @@ None.
 
 ## Next action
 
-An eighth review of the whole branch and a seventh comparison; then results, archive, pin, merge.
+A ninth review of the whole branch and an eighth comparison; then results, archive, pin, merge.
