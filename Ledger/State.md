@@ -2,20 +2,19 @@
 
 ## Focus
 
-RIG-212: delivery of the card with its results, invariant lines and Defect.
+RIG-212: pin of the gate-accepted head bc027f1.
 
 ## Workspace
 
-Branch: feature/RIG-212-criteria-as-invariants, after cdcd7a7. After it come RIG-239, RIG-234 and RIG-207.
+Branch: feature/RIG-212-criteria-as-invariants, after bc027f1. After it come RIG-239, RIG-234 and RIG-207.
 
 ## Progress
 
-The seventh review of cdcd7a7 found nothing; the marked tests have not changed since the fourth comparison.
-The card lies in the archive with review, acceptance and blind reading.
+The card is delivered in bc027f1; propose-pin installed and pinned that revision.
 
 ## Verification
 
-The gate accepted cdcd7a7. The installed program does not know the new binding rule; the lines were checked by hand.
+The gate accepted bc027f1. From this commit on the installed program enforces the binding of criteria itself.
 
 ## Blockers
 
@@ -23,4 +22,4 @@ None. The exception for the invariant lines in AGENTS.md and CLAUDE.md waits for
 
 ## Next action
 
-Pin the gate-accepted head, commit the pin, merge the branch, report and compact; then RIG-239.
+Merge the branch by `just feature-merge`, report and compact; then start RIG-239.
