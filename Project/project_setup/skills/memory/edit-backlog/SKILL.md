@@ -199,21 +199,23 @@ and that it is not empty; whether a card repairs an error only you can tell.
 
 The journal of errors is all cards with this section, in any of the four
 directories; there is no other file. Every project under the rig keeps its own.
-Read it with the memory directory and the key from .agentrig/project.yaml:
+Take MEMORY and KEY from paths.memory and key in the .agentrig/project.yaml of that
+project:
 
 ```
-just read -- ls MEMORY/Archive
+just read -- ls MEMORY
 just read -- grep -rlE "^##[[:space:]]+Defect" MEMORY --include="KEY-*.md"
 ```
 
-The first shows that the path and the key are right. Then a search that prints
-nothing and exits with 1 means an empty journal; with a wrong path or key it
-looks the same.
+The first fails on a wrong path, where the search alone would look as it does on an
+empty journal: it prints nothing and exits with 1. A project that delivered no card
+may have no Archive/, and its journal is empty too.
 
 ## Propose a new rule only on evidence
 
 A rule here is any new check that stops or reports work: a lint rule, a hook, a
-gate check. When the user orders one, make it: an order needs no evidence.
+gate check. Enabling one the rig already has makes no new rule. When the user orders
+a new one, make it: an order needs no evidence.
 Propose one of your own only when you can name at least one of these:
 
 - entries of the journal, by card, that the rule would have caught;

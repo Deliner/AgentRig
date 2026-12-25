@@ -48,8 +48,8 @@ owner. Apply complexity-discipline. A no-op or pure prose change needs no test.
 
 A principle can become a lint rule only when it can be checked statically without
 false positives, and an agent proposes one only on the evidence edit-backlog names.
-The decidable parts are rules: `test-placement` reports Rust and Python test code outside a `tests/` directory (1), `test-in-code-file` Rust test
-code inside a code file, where it reaches the file's private items (2, 4),
+The decidable parts are rules: `test-placement` reports Rust and Python test code
+outside a `tests/` directory (1), `test-in-code-file` Rust test code inside a code file, where it reaches the file's private items (2, 4),
 `untargeted-panic` a `#[should_panic]` without `expected` (3),
 `fixed-test-port` a test bound to a fixed port (7), `test-substitution` an item
 compiled only outside tests, such as under `cfg(not(test))` (8), and

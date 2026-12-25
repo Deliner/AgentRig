@@ -2,25 +2,23 @@
 
 ## Focus
 
-RIG-238, the journal of errors found after a merge. VAC: repair the four findings of the first branch review.
+RIG-238, the journal of errors found after a merge. VAC: repair what the second branch review proved.
 
 ## Workspace
 
 Branch: feature/RIG-238-defect-journal
-Revision: b5dac0f
+Revision: 3131df3
 
 ## Progress
 
-- The rule that a card changes only on the user's word excepts the section Defect, in edit-backlog and in the
-  instructions `init` writes; AGENTS.md and CLAUDE.md of this repository are left to the user and go in the report.
-- The search of the journal finds a heading with extra spaces, and the skill tells an empty journal from a wrong path.
-- testing-discipline no longer gives another condition for a new rule.
+- The skill checks the path of a journal by the memory directory itself, not by Archive/, which a new project lacks.
+- Enabling a rule the rig already has is named as no new rule.
+- Left to the user: the exception for the section Defect in AGENTS.md and CLAUDE.md of this repository.
 - The set selected by the user goes on after this card: 211, 212, 239, 234, 207.
 
 ## Verification
 
-- `just test project_memory::tests::cards project_setup`: 107 passed.
-- `just lint`: exit 0.
+- `just lint`: exit 0. Only the text of two skills changed.
 
 ## Blockers
 
