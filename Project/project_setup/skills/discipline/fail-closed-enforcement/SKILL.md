@@ -43,5 +43,5 @@ that own verdicts (AgentRig routes `Project/agent_hooks/**` and
 syntax: `unwrap_or(false)` is a safe default in one enforcement zone and a
 fail-open hole in another, so no rule flags it; only the visible `Result<bool>`
 collapse ships as a rule. The repository's own guards are the precedent: the
-reference guard fails its transaction on a Git error (I021) and the commit and
+reference guard fails its transaction on a Git error, and the commit and
 hook guards deny with the reason.

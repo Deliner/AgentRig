@@ -53,19 +53,19 @@ impl Current {
 }
 
 // DECISION: D020
-pub fn check<const N: usize>(
+pub fn check(
     context: &Context,
     candidate: &Candidate<'_>,
-    listed: [&str; N],
-) -> Result<[BTreeSet<String>; N]> {
-    let mut named = listed.map(|_| BTreeSet::new());
+    listed: &str,
+) -> Result<BTreeSet<String>> {
     let Some(repository) = Repository::discover(candidate.root)? else {
-        return Ok(named);
+        return Ok(BTreeSet::new());
     };
     let Checked { parents, fork } = revisions(context, &repository, candidate.revision)?;
     let unlisted = fork.as_ref().filter(|fork| !parents.contains(fork));
     let current = Current::read(context)?;
     let mut issued = Catalog::ALL.map(|_| Issued::default());
+    let mut named = BTreeSet::new();
     for revision in parents.iter().chain(unlisted) {
         let mut prior = Snapshot::load(context, &repository, revision)?;
         let parent = parents.contains(revision);
@@ -84,7 +84,7 @@ pub fn check<const N: usize>(
             }
         }
         if parent {
-            gather(&prior, &listed, &mut named);
+            named.extend(prior.names(listed));
         }
     }
     for (catalog, issued) in Catalog::ALL.into_iter().zip(&issued) {
@@ -93,10 +93,27 @@ pub fn check<const N: usize>(
     Ok(named)
 }
 
-fn gather(prior: &Snapshot<'_>, listed: &[&str], named: &mut [BTreeSet<String>]) {
-    for (directory, named) in listed.iter().zip(named) {
-        named.extend(prior.names(directory));
+pub fn merged(
+    context: &Context,
+    candidate: &Candidate<'_>,
+    listed: &str,
+) -> Result<BTreeSet<String>> {
+    let Some(repository) = Repository::discover(candidate.root)? else {
+        return Ok(BTreeSet::new());
+    };
+    let Checked { parents, fork } = revisions(context, &repository, candidate.revision)?;
+    let revision = candidate.revision.map(|name| repository.resolve(name));
+    let in_base = fork.is_none() || fork == revision.transpose()?;
+    let compared = if in_base {
+        parents
+    } else {
+        vec![repository.tip(&context.config.git.base)?]
+    };
+    let mut names = BTreeSet::new();
+    for revision in compared {
+        names.extend(Snapshot::load(context, &repository, &revision)?.names(listed));
     }
+    Ok(names)
 }
 
 fn revisions(

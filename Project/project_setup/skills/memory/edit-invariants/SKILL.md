@@ -43,7 +43,8 @@ user agrees to the change of the card.
 
 `just ledger archive KEY-N` and the commit that brings a card into Archive/ refuse
 a criterion with neither line, with both, or with an invariant that Invariants.md
-does not hold. Cards already in Archive/ are not checked again.
+does not hold. A card that Archive/ of the base branch holds is not checked again;
+until the merge every commit of the branch checks it.
 
 ## Compare the scenarios with the tests
 
@@ -60,7 +61,8 @@ comparison. For each mismatch it names, repair the test and repeat the compariso
 When you disagree with one, let a run decide: break the scenario in the code on
 purpose and run the test. If the test fails, the mismatch is dropped; if it passes,
 repair the test and repeat the comparison. Remove the break from the code either
-way. Deliver the card once no mismatch is left. The rig does not check that the
+way. Deliver the card once no mismatch is left. When such a test changes afterwards,
+as in a repair after the review, repeat the comparison before the merge. The rig does not check that the
 comparison took place.
 
 ## Repository binding

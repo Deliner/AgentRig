@@ -16,10 +16,9 @@ const ASSETS: &str = "Assets";
 pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>) -> Result<i32> {
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let candidate = registry::Candidate { root, revision };
-    let [planned, archived] = registry::check_history(context, &candidate, [PLAN, ARCHIVE])?;
     let known = Known {
-        planned,
-        archived,
+        planned: registry::check_history(context, &candidate, PLAN)?,
+        archived: registry::merged(context, &candidate, ARCHIVE)?,
         invariants: registry::invariants(&memory)?,
     };
     cards::check(context, &memory, &known)?;
