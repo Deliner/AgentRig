@@ -2,25 +2,25 @@
 
 ## Focus
 
-RIG-212: repair of the findings of the sixth review, all brought by the commit before it.
+RIG-212: delivery of the card with its results, invariant lines and Defect.
 
 ## Workspace
 
-Branch: feature/RIG-212-criteria-as-invariants, after 1bf0da1. After it come RIG-239, RIG-234 and RIG-207.
+Branch: feature/RIG-212-criteria-as-invariants, after cdcd7a7. After it come RIG-239, RIG-234 and RIG-207.
 
 ## Progress
 
-The base is the local branch and the one of the remote that git.yaml names; a foreign remote decides nothing.
-The skill edit-invariants gives this definition and the way out when the base here is behind.
+The seventh review of cdcd7a7 found nothing; the marked tests have not changed since the fourth comparison.
+The card lies in the archive with review, acceptance and blind reading.
 
 ## Verification
 
-The nine criteria tests and lint passed; the new one failed on the previous code. The full suite was not run.
+The gate accepted cdcd7a7. The installed program does not know the new binding rule; the lines were checked by hand.
 
 ## Blockers
 
-None. The same exception in AGENTS.md and CLAUDE.md waits for the user; it does not stop the merge.
+None. The exception for the invariant lines in AGENTS.md and CLAUDE.md waits for the user; it does not stop the merge.
 
 ## Next action
 
-Seventh review by a new agent, then results, Defect, archive, pin and merge.
+Pin the gate-accepted head, commit the pin, merge the branch, report and compact; then RIG-239.
