@@ -2,23 +2,21 @@
 
 ## Focus
 
-RIG-207, VAC 11: archive the card with its acceptance, reviews and blind reading.
+RIG-207, VAC 12: pin the revision with the project skills.
 
 ## Workspace
 
 Branch: feature/RIG-207-project-skills
-Revision: 63ceb1fe00564165910ef049d4cf74b704d1b81b (base dd061e71be579493ea5f9fa4598c74203ca9acff)
+Revision: 1a4cd593dc53a66fd2ad953b15f261140bb87299 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
 
 ## Progress
 
-- Nine reviews are recorded in the results of the card; the ninth, of 63ceb1f, found no error of the branch.
-- Each criterion names its invariant, I036 to I041.
+- The card is archived with its results; `just propose-pin HEAD` installed and pinned 1a4cd59.
 
 ## Verification
 
-- The gate accepted 63ceb1f. The fifth comparison of scenarios with tests left none without a check, and no marked
-  test has changed since.
-- Not done: the pin of the final head and the merge.
+- The gate accepted 1a4cd59. The ninth review, of 63ceb1f, found no error; since then only records and the pin changed.
+- Not done: the merge.
 
 ## Blockers
 
@@ -26,4 +24,4 @@ Revision: 63ceb1fe00564165910ef049d4cf74b704d1b81b (base dd061e71be579493ea5f9fa
 
 ## Next action
 
-Commit, pin the head by `just propose-pin HEAD`, commit the pin, run `just feature-merge`; then deliver RIG-234.
+Commit, run `just feature-merge`, report on RIG-207, compact; then deliver RIG-234.
