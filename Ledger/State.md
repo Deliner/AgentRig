@@ -2,24 +2,23 @@
 
 ## Focus
 
-RIG-234, VAC 2 of 3: the rig's Clippy run no longer contradicts the rule unopened-pub.
+RIG-234, rebase onto the master that holds RIG-207, stage 1 of 2: the rule kind unopened-pub with its Clippy part.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: c9a74c26a52371dfc6bda7d738faa0712e734e13
+Revision: 68f7be09050deb8baec22d4c5b3fc0c8b7096a3c
 
 ## Progress
 
-- VAC 1 (c9a74c2) added the kind unopened-pub, its skill and I036-I038; its revision is pinned in this commit.
-- This VAC runs the Clippy profile as warnings and drops two messages: `redundant_pub_crate` on `pub(super)` and
-  `unused_imports` on a type an entry `mod.rs` opens (D298). Both skills on visibility say so.
-- Unstaged in the worktree: the visibility cleanup of about 110 files for VAC 3. On a copy with the rule enabled it
-  leaves no finding of the rule.
+- The first two commits of the branch lie on c62298e; their records took the free numbers D301 and I042-I044.
+- The other five commits wait at 355778447b4a56110113e25f2ef2595cf400d884, the head before the rebase: ef07d19,
+  2df1fe0, 418cdde, 4757b1a, 3557784. They turn the rule on, so the pinned revision must know it first.
+- The user agreed to `Check: manual` on AC4.
 
 ## Verification
 
-- 23 Clippy tests pass, three of them new; one older test now expects the program's finding beside the library's.
+- 67 tests of the Clippy run, of the dependency rules and of the project setup pass on the rebased code.
 
 ## Blockers
 
@@ -27,5 +26,5 @@ None.
 
 ## Next action
 
-Pin this commit, then VAC 3: enable the rule in .agentrig/lint.yaml and init (`.tmp/RIG-234/fix/inert.py on`), commit
-the cleanup with the tests and invariants of AC2-AC4, then review, comparison, archive, merge.
+Pin this commit, cherry-pick the five commits, give their records the next free numbers, compare each file with the
+three-way merge, then a new review of the whole branch, archive, pin and merge.

@@ -291,7 +291,7 @@ fn a_finding_in_a_library_does_not_hide_those_of_the_program_that_uses_it() {
     assert_eq!(located(&found), expected);
 }
 
-// DECISION: D298
+// DECISION: D301
 #[test]
 fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported() {
     let (_temp, root) = rust_project(&[("src/lib.rs", BESIDE), ("src/words.rs", WORDS)]);
@@ -303,7 +303,7 @@ fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported()
     assert_eq!(located(&found), expected);
 }
 
-// DECISION: D298
+// DECISION: D301
 #[test]
 fn an_entry_may_open_a_type_nobody_names_but_not_an_unused_function_or_a_private_import() {
     let sources = [

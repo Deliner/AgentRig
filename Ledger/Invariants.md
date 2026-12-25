@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I042
+Next: I045
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -42,3 +42,6 @@ Next: I042
 | [I039](Invariants/039.md) | A new or changed project skill commits in mode slave only with the user's approval and in mode master without it. | [a_project_skill_and_its_paths_wait_for_the_user_in_slave_and_pass_in_master](../Project/change_delivery/git/tests/modes.rs) |
 | [I040](Invariants/040.md) | An update of the rig keeps the project skills, and init creates none and no directory for them. | [a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets](../Project/project_setup/synchronization/tests/rig_files.rs) |
 | [I041](Invariants/041.md) | The Rust section of the rig is a project skill that comes with Rust files, and its instructions hold none. | [the_rust_section_of_the_rig_is_its_project_skill_for_rust_files](../Project/agent_hooks/tests/skills/project_skills.rs) |
+| [I042](Invariants/042.md) | The lint reports a Rust item marked `pub` that the entry of its directory does not open with `pub use`. | [a_pub_item_its_directory_entry_does_not_open_is_a_finding](../Project/structural_lint/tests/architecture/dependency_rules/unopened_pub.rs) |
+| [I043](Invariants/043.md) | The lint reports `pub(in path)` on a Rust function, method, field or `use`. | [a_visibility_that_names_a_directory_by_its_path_is_a_finding](../Project/structural_lint/tests/architecture/dependency_rules/unopened_pub.rs) |
+| [I044](Invariants/044.md) | Only the entry of the directory that holds a Rust file decides whether an item of that file is open. | [only_the_entry_of_the_file_directory_decides](../Project/structural_lint/tests/architecture/dependency_rules/unopened_pub.rs) |

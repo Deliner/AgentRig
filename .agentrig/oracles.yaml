@@ -143,3 +143,15 @@ I041:
   check: rust-test
   runner: cargo
   target: agent_hooks::tests::skills::project_skills::the_rust_section_of_the_rig_is_its_project_skill_for_rust_files
+I042:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::dependency_rules::unopened_pub::a_pub_item_its_directory_entry_does_not_open_is_a_finding
+I043:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::dependency_rules::unopened_pub::a_visibility_that_names_a_directory_by_its_path_is_a_finding
+I044:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::dependency_rules::unopened_pub::only_the_entry_of_the_file_directory_decides

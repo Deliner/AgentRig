@@ -162,7 +162,7 @@ const PROFILE: &[Lint] = &[
     },
 ];
 
-// DECISION: D298
+// DECISION: D301
 pub(super) fn warned() -> Vec<String> {
     let profile = PROFILE.iter().map(|lint| format!("clippy::{}", lint.name));
     profile.flat_map(|lint| ["-W".to_owned(), lint]).collect()

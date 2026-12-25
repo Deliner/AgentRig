@@ -64,7 +64,7 @@ fn unopened(line: usize, name: &str) -> String {
     format!("{LEXER}:{line} {name} is pub, but the entry {PARSER} does not open it with pub use")
 }
 
-// INVARIANT: I036
+// INVARIANT: I042
 #[test]
 fn a_pub_item_its_directory_entry_does_not_open_is_a_finding() {
     for entry in [CLOSED, "pub mod lexer;\n"] {
@@ -88,7 +88,7 @@ fn a_pub_item_its_directory_entry_does_not_open_is_a_finding() {
     assert!(parser(CLOSED, rules).is_empty());
 }
 
-// INVARIANT: I037
+// INVARIANT: I043
 #[test]
 fn a_visibility_that_names_a_directory_by_its_path_is_a_finding() {
     let named =
@@ -99,7 +99,7 @@ fn a_visibility_that_names_a_directory_by_its_path_is_a_finding() {
     assert_eq!(parser(CLOSED, import), [named(1)]);
 }
 
-// INVARIANT: I038
+// INVARIANT: I044
 #[test]
 fn only_the_entry_of_the_file_directory_decides() {
     let nested = |entry, above| {

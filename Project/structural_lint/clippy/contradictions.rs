@@ -1,4 +1,4 @@
-// DECISION: D298
+// DECISION: D301
 use crate::structural_lint::source_parsers;
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result};
