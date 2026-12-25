@@ -13,8 +13,8 @@ mod revision_memory;
 mod source;
 
 pub use cancellation::unnamed_cancellations;
-pub use catalog::{Catalog, NEXT, next_decision};
+pub use catalog::{Catalog, NEXT, invariants, next_decision};
 pub use consistency::check;
-pub use history::{Candidate, check as check_history};
+pub use history::{Candidate, check as check_history, merged};
 pub use lookup::lookup;
 pub use mentions::{Numbers, Searched};

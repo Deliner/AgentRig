@@ -42,7 +42,8 @@ with that record through execute-plan-feature; interruption alone is not
 deferral.
 
 Archive a completed card automatically in the final VAC without another
-confirmation: record its acceptance verification in results/, write the section
+confirmation: record its acceptance verification in results/, bind each criterion
+to its invariant and have the scenarios compared with the tests (edit-invariants), write the section
 Defect if the card repairs an error found in the base branch (edit-backlog), and
 run `just ledger archive KEY-N`; a card of small work goes there straight from
 Drafts (edit-backlog). An archived card keeps its number and is not an

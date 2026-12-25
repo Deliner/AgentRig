@@ -11,4 +11,4 @@ pub use removal::remove;
 pub use scratch::{kept_scratch, open_scratch, remove_scratch, scratch_of};
 pub use shelf::{ARCHIVE, BACKLOG, CARD_DIRECTORIES, Card, PLAN, STORED_MATERIALS, Shelf};
 pub use shelf::{held, parse};
-pub use validation::{check, delivered, ready};
+pub use validation::{Known, bound, check, delivered, ready};

@@ -80,5 +80,5 @@ runs `guard-commit`, refusing an empty or old State, and `check --staged`. On a 
 `KEY-N: text` in 100 characters and the numbers of cancelled decisions and invariants. Post-commit resets State, not
 newer notes. With `remote`, merge pushes the base, and both the feature, over only its own last push.
 
-Memory holds cards, which `ledger` moves, Decisions, Invariants and State. A decision is marked `DECISION: DNNN` in
-code and is never rewritten, only cancelled. Invariants link a test with `INVARIANT: INNN` and a configured oracle.
+Memory holds cards, which `ledger` moves, Decisions, Invariants and State. `DECISION: DNNN` in code marks a decision,
+cancelled but never rewritten, `INVARIANT: INNN` the test of an invariant; archived criteria name one or are manual.

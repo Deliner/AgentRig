@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I026
+Next: I029
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -28,3 +28,6 @@ Next: I026
 | [I023](Invariants/023.md) | init output for a Rust project with origin equals this repository's setup except the differences `rig_differences.yaml` lists with reasons. | [init_matches_the_rig_setup_except_listed_differences](../Project/project_setup/initialization/tests/rig.rs) |
 | [I024](Invariants/024.md) | The ledger check rejects a decision that no mark in code names. | [decision_source_markers](../Project/project_memory/tests/validation.rs) |
 | [I025](Invariants/025.md) | The ledger check rejects a rewritten committed choice and accepts the removal of a decision with its record. | [committed_decisions_checked_against_staged_memory](../Project/project_memory/tests/validation.rs) |
+| [I026](Invariants/026.md) | A card enters the archive only when each of its criteria names recorded invariants or is marked `Check: manual`; otherwise `ledger archive` and the commit refuse and name the card with the criterion or with the invariant that the registry lacks. | [a_card_is_delivered_only_with_a_recorded_invariant_for_each_criterion](../Project/project_memory/tests/criteria.rs) |
+| [I027](Invariants/027.md) | A criterion marked `Check: manual` enters the archive without an invariant, and one that carries both the mark and an invariant is refused. | [a_criterion_no_program_can_check_is_delivered_by_its_manual_mark](../Project/project_memory/tests/criteria.rs) |
+| [I028](Invariants/028.md) | A project after init holds the verbatim task that compares the scenarios of a card with the tests of its invariants, and its skills for invariants, delivery and tests describe the binding of a criterion, the manual mark and the comparison by a new subagent. | [a_new_project_receives_the_comparison_of_scenarios_with_tests](../Project/project_memory/tests/criteria.rs) |

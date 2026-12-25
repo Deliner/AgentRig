@@ -93,6 +93,41 @@ pub fn check(
     Ok(named)
 }
 
+pub fn merged(
+    context: &Context,
+    candidate: &Candidate<'_>,
+    listed: &str,
+) -> Result<BTreeSet<String>> {
+    let Some(repository) = Repository::discover(candidate.root)? else {
+        return Ok(BTreeSet::new());
+    };
+    let mut compared = base_tips(context, &repository)?;
+    let baseless = compared.is_empty();
+    if baseless {
+        compared.extend(match candidate.revision {
+            Some(name) => Some(repository.resolve(name)?),
+            None => repository.head()?,
+        });
+    }
+    let mut names = BTreeSet::new();
+    for revision in compared {
+        names.extend(Snapshot::load(context, &repository, &revision)?.names(listed));
+    }
+    Ok(names)
+}
+
+fn base_tips(context: &Context, repository: &Repository<'_>) -> Result<Vec<String>> {
+    let git = &context.config.git;
+    let base = &git.base;
+    let local = format!("refs/heads/{base}");
+    let fetched = git.remote.as_ref();
+    let fetched = fetched.map(|remote| format!("refs/remotes/{remote}/{base}"));
+    let mut arguments = vec!["for-each-ref", "--format=%(objectname)", &local];
+    arguments.extend(fetched.as_deref());
+    let listed = String::from_utf8(repository.run(&arguments)?)?;
+    Ok(listed.lines().map(str::to_owned).collect())
+}
+
 fn revisions(
     context: &Context,
     repository: &Repository<'_>,

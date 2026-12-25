@@ -40,6 +40,12 @@ this way it survives refactoring and never forces internals to leak.
    carries the decision that names that boundary: as the exception
    `// DECISION: DNNN RULE` above a line a rule such as `test-substitution`
    reports, otherwise as a `// DECISION: DNNN` reference.
+9. Test a criterion of a card with the values of its scenarios. The test of the
+   invariant that a line `Invariant: INNN` names creates what Given states, does
+   what When states and checks what Then states: a refusal at 101 characters is
+   tested at 101, not at 200. Before the card is delivered, a new subagent
+   compares the scenarios with the tests by edit-invariants. A criterion marked
+   `Check: manual` has no test; only the user agrees to that mark.
 
 Stop when each changed behavior is pinned through its public surface at its
 owner. Apply complexity-discipline. A no-op or pure prose change needs no test.
