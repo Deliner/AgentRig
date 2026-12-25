@@ -39,7 +39,7 @@ const TEXT: [(&str, &str, &str); 8] = [
     (
         "checks up.\n",
         "checks up.\n\n## Result\n\nDone.\n",
-        "notes/Backlog/RIG-1.md: Result is no card section; a card has the sections Goal, Criteria, Out of scope, then Constraints, Materials, Open",
+        "notes/Backlog/RIG-1.md: Result is no card section; a card has the sections Goal, Criteria, Out of scope, then Constraints, Materials, Open, Defect",
     ),
     (
         "checks up.\n",
@@ -67,6 +67,8 @@ const AC2: &str =
     "\n### AC2. Show the slowest check first\n\nThe gate orders the checks by time.\n";
 const AC2_ROWS: &str = "## AC2\n\n| Given | When | Then |\n| --- | --- | --- |\n| two checks | the gate runs | the slower one comes first |\n";
 const OPEN: &str = "\n## Open\n\nWhich checks count as slow?\n";
+const DEFECT: &str =
+    "\n## Defect\n\nThe gate lost the time of a check. No check could have caught it.\n";
 const PRIOR: &str = "## Context\n\nA check appeared slow.\n\n## Proposal\n\nShow which check takes the time.\n\n## Expected benefit\n\nLocate avoidable delays.\n";
 const LAYOUTS: [(&str, &str, Option<&str>); 4] = [
     ("notes/Archive/RIG-1.md", "", None),
@@ -153,6 +155,27 @@ fn card_text_is_checked() {
         let path = card(&root, "notes/Backlog/RIG-1.md", "");
         edit(&path, before, after);
         rejects(&root, CHECK, diagnostic);
+    }
+}
+
+#[test]
+fn a_card_that_repairs_an_error_records_it_as_its_last_section() {
+    for shelf in ["Drafts", "Backlog", "Plan", "Archive"] {
+        let (_temp, root) = consumer();
+        append(&card(&root, &format!("notes/{shelf}/RIG-1.md"), ""), DEFECT);
+        accepts(&root);
+    }
+    for (sections, diagnostic) in [
+        ("\n## Defect\n".to_owned(), "the section Defect is empty"),
+        (
+            format!("{DEFECT}\n## Constraints\n\nKeep the report.\n"),
+            "the section Constraints comes twice or out of order",
+        ),
+    ] {
+        let (_temp, root) = consumer();
+        append(&card(&root, "notes/Plan/RIG-1.md", ""), &sections);
+        let refusal = format!("notes/Plan/RIG-1.md: {diagnostic}");
+        rejects(&root, CHECK, &refusal);
     }
 }
 
