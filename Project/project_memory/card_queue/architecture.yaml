@@ -7,6 +7,6 @@ files:
   refusal.rs: Refuse an unready, misplaced, still referenced or untitled card before anything changes
   change.rs: A planned change and its application to the working tree
   links.rs: Find the Markdown links that reach a card and rewrite those a move would break, leaving registry records and standards files as they are
-  numbering.rs: Give a card number above every card held or ever committed
+  numbering.rs: Give a card number above every card held, ever committed or carried by a branch
   report.rs: Word what a command shows
   run.rs: Refuse, plan, report and apply one request, holding back other changing requests until its outcome is dropped, and name the paths it would write

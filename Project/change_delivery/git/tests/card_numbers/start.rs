@@ -1,6 +1,6 @@
 use crate::change_delivery::git::tests::{committed, installed, read, start_card};
-use crate::tests::{git, invoke, write};
-use std::{fs, os::unix::fs::symlink, path::Path};
+use crate::tests::{configure, git, invoke, write};
+use std::{fs, os::unix::fs::symlink, path::Path, thread};
 
 fn changed(root: &Path, text: &str) {
     fs::write(root.join("shared.txt"), text).unwrap();
@@ -20,13 +20,17 @@ fn feature_start_preserves_the_parent_and_rejects_an_existing_branch() {
         git(&root, &["branch", "--show-current"]),
         "task/RIG-300-product"
     );
-    let nested = invoke(&root, &["feature-start", "RIG-300-another"]);
-    assert_eq!(nested.code, Some(2), "{}", nested.output());
     changed(&root, "changed\n");
+    write(&root, "Ledger/Drafts/RIG-301.md", "# RIG-301 — Keys\n");
+    let nested = invoke(&root, &["feature-start", "RIG-301-another"]);
+    assert_eq!(nested.code, Some(2), "{}", nested.output());
+    let named = nested.stderr.contains("start from trunk");
+    assert!(named, "{}", nested.stderr);
     git(&root, &["switch", "trunk"]);
     let existing = invoke(&root, &["feature-start", "RIG-300-product"]);
     assert_eq!(existing.code, Some(2), "{}", existing.output());
-    assert!(existing.stderr.contains("exists"), "{}", existing.stderr);
+    let named = existing.stderr.contains("already has the branch");
+    assert!(named, "{}", existing.stderr);
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), base);
     assert_eq!(read(&root, "shared.txt"), "initial\n");
 }
@@ -54,12 +58,13 @@ fn feature_start_rejects_a_pending_merge_and_an_invalid_name() {
     start_card(&root, "RIG-300-product");
     changed(&root, "feature\n");
     git(&root, &["switch", "trunk"]);
+    write(&root, "Ledger/Drafts/RIG-301.md", "# RIG-301 — Keys\n");
     let base = git(&root, &["rev-parse", "HEAD"]);
     git(
         &root,
         &["merge", "--no-ff", "--no-commit", "task/RIG-300-product"],
     );
-    let merging = invoke(&root, &["feature-start", "RIG-300-other"]);
+    let merging = invoke(&root, &["feature-start", "RIG-301-other"]);
     assert_eq!(merging.code, Some(2), "{}", merging.output());
     let named = merging.stderr.contains("pending VCS operation");
     assert!(named, "{}", merging.stderr);
@@ -128,4 +133,74 @@ fn a_branch_starts_only_for_a_card_that_waits_for_delivery() {
         );
         git(&root, &["switch", "-q", "trunk"]);
     }
+}
+
+fn refused_for(root: &Path, name: &str, branch: &str) {
+    let branches = git(root, &["for-each-ref"]);
+    let refused = invoke(root, &["feature-start", name]);
+    assert_eq!(refused.code, Some(2), "{name}: {}", refused.output());
+    let named = refused
+        .stderr
+        .contains(&format!("already has the branch {branch};"));
+    assert!(named, "{name}: {}", refused.stderr);
+    assert_eq!(git(root, &["for-each-ref"]), branches);
+    assert_eq!(git(root, &["branch", "--show-current"]), "trunk");
+}
+
+#[test]
+fn a_card_with_a_branch_gets_no_second_one() {
+    let (_temp, root) = installed();
+    start_card(&root, "RIG-300-keys");
+    git(&root, &["switch", "-q", "trunk"]);
+    for name in ["RIG-300-again", "RIG-300-keys", "RIG-300"] {
+        refused_for(&root, name, "task/RIG-300-keys");
+    }
+    write(&root, "Ledger/Drafts/RIG-30.md", "# RIG-30 — Keys\n");
+    start_card(&root, "RIG-30-keys");
+    git(&root, &["switch", "-q", "trunk"]);
+    fs::remove_dir_all(root.join(".tmp")).unwrap();
+    fs::write(root.join(".tmp"), "").unwrap();
+    refused_for(&root, "RIG-300-again", "task/RIG-300-keys");
+}
+
+#[test]
+fn branches_started_at_once_for_one_card_leave_it_one() {
+    let (_temp, root) = installed();
+    let names = ["RIG-300-a", "RIG-300-b", "RIG-300-c", "RIG-300-d"];
+    let started = thread::scope(|scope| {
+        let running = names.map(|name| {
+            let root = &root;
+            scope.spawn(move || invoke(root, &["feature-start", name]))
+        });
+        running.map(|start| start.join().unwrap())
+    });
+    let succeeded = started.iter().filter(|start| start.code == Some(0));
+    assert_eq!(succeeded.count(), 1);
+    let refused = started.iter().filter(|start| start.code == Some(2));
+    assert_eq!(refused.count(), 3);
+    let branches = git(&root, &["for-each-ref", "refs/heads/task"]);
+    assert_eq!(branches.lines().count(), 1, "{branches}");
+}
+
+#[test]
+fn a_branch_whose_name_is_no_text_stops_no_card() {
+    let (_temp, root) = installed();
+    let head = git(&root, &["rev-parse", "HEAD"]);
+    let mut packed = format!("{head} refs/heads/old-").into_bytes();
+    packed.extend_from_slice(b"\xff\n");
+    fs::write(root.join(".git/packed-refs"), packed).unwrap();
+    start_card(&root, "RIG-300-keys");
+}
+
+#[test]
+fn a_branch_known_only_from_the_configured_remote_belongs_to_its_card() {
+    let (_temp, root) = installed();
+    let pushed = "refs/remotes/origin/task/RIG-300-keys";
+    git(&root, &["update-ref", pushed, "HEAD"]);
+    configure(&root, "git", "remote: origin\n");
+    refused_for(&root, "RIG-300-again", "task/RIG-300-keys");
+    write(&root, ".tmp/RIG-300/probe.sh", "echo probe\n");
+    assert_eq!(git(&root, &["status", "--porcelain", "--", ".tmp"]), "");
+    git(&root, &["update-ref", "-d", pushed]);
+    start_card(&root, "RIG-300-again");
 }

@@ -37,7 +37,7 @@ fn placed(context: &Context, card: &str) -> Result<Option<Place>> {
     }
     Ok(None)
 }
-pub fn admit_branch(context: &Context, name: &str) -> Result<()> {
+pub fn admit_branch(context: &Context, name: &str) -> Result<String> {
     let key = &context.config.key;
     let numbered = name
         .strip_prefix(&format!("{key}-"))
@@ -64,7 +64,23 @@ pub fn admit_branch(context: &Context, name: &str) -> Result<()> {
         "{card} is delivered and lies in {}/; further work needs a new card, `just ledger new \"title\"`",
         place.shelf.directory()
     );
-    Ok(())
+    Ok(card)
+}
+pub fn branch_of(context: &Context, repository: &Repository, card: &str) -> Result<Option<String>> {
+    let carrying = |branch: &String| carried_card(context, branch).as_deref() == Some(card);
+    Ok(branches(context, repository)?.into_iter().find(carrying))
+}
+pub fn branches(context: &Context, repository: &Repository) -> Result<Vec<String>> {
+    let remote = context.config.git.remote.iter();
+    let remote = remote.map(|remote| format!("refs/remotes/{remote}/"));
+    let mut branches = Vec::new();
+    for place in std::iter::once("refs/heads/".to_owned()).chain(remote) {
+        let listed = repository.run(&["for-each-ref", "--format=%(refname)", &place])?;
+        let listed = String::from_utf8_lossy(&listed);
+        let names = listed.lines().filter_map(|name| name.strip_prefix(&place));
+        branches.extend(names.map(str::to_owned));
+    }
+    Ok(branches)
 }
 pub fn carried_card(context: &Context, branch: &str) -> Option<String> {
     let key = &context.config.key;
