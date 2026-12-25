@@ -2,29 +2,29 @@
 
 ## Focus
 
-RIG-207, VAC 5: the section «Rust 1.100» left the instructions of the rig, and a test holds AC6.
+RIG-207, VAC 6: repair what the fourth review and the fourth comparison of the project skills found.
 
 ## Workspace
 
 Branch: feature/RIG-207-project-skills
-Revision: a17465b2653a79094e1c3db7039a24d149de082f (base dd061e71be579493ea5f9fa4598c74203ca9acff)
+Revision: c1171e2449921d851fccbc371f8df11ad65194a2 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
 
 ## Progress
 
-- The user removed the section from AGENTS.md and CLAUDE.md; both files stay the same text.
-- I041 with its test: the project skill for Rust holds the whole list, comes with Rust files and not with a card, and
-  neither file of the instructions holds the section.
+- The map in `.agentrig/checks.yaml` leads AGENTS.md and CLAUDE.md to the test of I041; it still named the toolchain
+  tests, which no longer read the instructions of the rig, so a returned section would have passed the gate.
+- The test of I041 also refuses each line of the list, the test of I036 looks at the whole answer of the hook.
 
 ## Verification
 
-- 40 affected tests and `just lint` pass; the files of a17465b hold the section, which the new check refuses.
-- Not done: the fourth review and the fourth comparison.
+- The script of the fourth review shows on c1171e2 that a changed AGENTS.md does not select the test of I041.
+- `just config-check`, the 10 tests of the project skills and `just lint` pass.
+- Not done: the same script on this commit, the fifth review and the fifth comparison.
 
 ## Blockers
 
-- The commit of AGENTS.md and CLAUDE.md needs `! just approve` of the user.
-- RIG-234 waits on its own branch: the user agreed on 2026-12-25 to `Check: manual` on AC4, it is not written yet.
+- None. The user agreed on 2026-12-25 to `Check: manual` on AC4 of RIG-234; it is not written on its branch yet.
 
 ## Next action
 
-After the approval commit, then run review 4 and comparison 4 with new agents, write the results and deliver.
+Commit, run review 5 and comparison 5 with new agents, then write the results and deliver RIG-207; then RIG-234.

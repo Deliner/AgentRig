@@ -27,8 +27,8 @@
   - {include: ['**'], targets: ['structural_lint::tests::configuration::', 'structural_lint::tests::discovery::']}
   - include: ['.agentrig/**', 'rust-toolchain.toml', 'Project/Cargo.*', 'Project/lib.rs', 'Project/cli_dispatch/main.rs', 'Project/system_access/mod.rs', 'Project/settings_model/mod.rs', 'Project/system_access/console/**']
     targets: ['::']
-  - include: ['AGENTS.md']
-    targets: ['project_setup::tests::toolchain::']
+  - include: ['AGENTS.md', 'CLAUDE.md']
+    targets: ['agent_hooks::tests::skills::project_skills::']
   - include: ['AGENTS.md', 'README.md', '**/README.md', 'Project/project_setup/skills/**']
     targets: ['agent_hooks::tests::named_commands::']
   - include: ['AGENTS.md', 'CLAUDE.md']

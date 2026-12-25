@@ -35,7 +35,7 @@ fn a_project_skill_is_printed_by_its_name_and_its_reading_is_recorded() {
     assert_eq!(absent.code, Some(2), "{}", absent.output());
     let unknown = "no skill named `money`";
     assert!(absent.stderr.contains(unknown), "{}", absent.output());
-    assert_eq!(edit(&root, INVOICE), "");
+    assert_eq!(answer(&root, INVOICE), Value::Null);
     owned(&root, "'src/billing/**'");
     let printed = invoke(&root, &["skill", "money"]);
     assert_eq!(printed.code, Some(0), "{}", printed.output());
@@ -203,5 +203,8 @@ fn the_rust_section_of_the_rig_is_its_project_skill_for_rust_files() {
     for instructions in ["AGENTS.md", "CLAUDE.md"] {
         let text = fs::read_to_string(repository().join(instructions)).unwrap();
         assert!(!text.contains("## Rust "), "{instructions}");
+        let mut listed = section.lines().filter(|line| !line.is_empty());
+        let kept = listed.find(|line| text.contains(line));
+        assert_eq!(kept, None, "{instructions}");
     }
 }
