@@ -252,33 +252,67 @@ fn a_namesake_behind_another_glob_does_not_hide_an_opened_item() {
 }
 
 #[test]
-fn an_item_named_like_the_module_of_a_path_does_not_hide_an_opened_item() {
+fn a_namesake_of_the_module_in_a_path_does_not_hide_an_opened_item() {
     let words = "use super::words::*;\n";
     let group = "use super::group::*;\n";
     let named = "use super::words::lexer;\n";
     let external = "use std::mem::drop as lexer;\n";
-    for imports in [
+    let orders = [
         [words, group],
         [group, words],
         [named, group],
         [external, group],
-    ] {
+    ];
+    let function = "pub(super) fn lexer() {}\n";
+    let module = "use super::other as lexer;\npub(super) fn word() {}\n";
+    for (imports, namesake) in orders
+        .iter()
+        .map(|order| (order, function))
+        .chain(orders[..2].iter().map(|order| (order, module)))
+    {
         for opening in ["pub use lexer::next_token;\n", "pub use lexer::*;\n"] {
             let facade = [imports.concat().as_str(), opening].concat();
+            let entry = "mod facade;\nmod group;\nmod lexer;\nmod other;\nmod words;\n";
             let files = [
                 ("src/lib.rs", LIB),
-                (
-                    PARSER,
-                    "mod facade;\nmod group;\nmod lexer;\nmod words;\npub use facade::next_token;\n",
-                ),
+                (PARSER, &[entry, "pub use facade::next_token;\n"].concat()),
                 ("src/parser/facade.rs", &facade),
                 ("src/parser/group.rs", "pub(super) use super::lexer;\n"),
-                ("src/parser/words.rs", "pub(super) fn lexer() {}\n"),
+                ("src/parser/other.rs", "pub(super) fn next_token() {}\n"),
+                ("src/parser/words.rs", namesake),
                 (LEXER, PUBLIC),
             ];
             let findings = project(&files).lint();
-            assert!(findings.iter().all(|item| item.rule != RULE), "{facade}");
+            assert!(
+                findings.iter().all(|item| item.rule != RULE),
+                "{facade}{namesake}"
+            );
         }
+    }
+}
+
+#[test]
+fn a_module_elsewhere_in_the_crate_does_not_silence_the_rule() {
+    let files = [
+        ("src/lib.rs", "mod fmt {}\npub mod parser;\n"),
+        (PARSER, "mod lexer;\nuse std::fmt;\npub use fmt::Debug;\n"),
+        (LEXER, PUBLIC),
+    ];
+    assert_eq!(found(&files), [unopened(1, "next_token")]);
+}
+
+#[test]
+fn an_item_opened_by_an_included_file_is_open() {
+    for opening in ["pub use facade::next_token;\n", "pub use facade::*;\n"] {
+        let entry = ["mod facade;\nmod lexer;\n", opening].concat();
+        let files = [
+            ("src/lib.rs", LIB),
+            (PARSER, &entry),
+            ("src/parser/facade.rs", "include!(\"names.rs\");\n"),
+            ("src/parser/names.rs", "pub use super::lexer::next_token;\n"),
+            (LEXER, PUBLIC),
+        ];
+        assert!(found(&files).is_empty(), "{opening}");
     }
 }
 

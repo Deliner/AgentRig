@@ -1,9 +1,13 @@
-use super::resolver::Rust;
+use super::{
+    resolver::Rust,
+    use_aliases::{Asker, Located},
+};
 use crate::structural_lint::architecture::extraction::RustImport;
-use anyhow::{Context as _, Result};
-use std::{collections::BTreeSet, path::Path, slice::from_ref};
+use anyhow::{Context as _, Result, ensure};
+use std::{collections::BTreeSet, iter::once, path::Path, slice::from_ref};
 
 const ENTRIES: [&str; 2] = ["mod.rs", "lib.rs"];
+const KEYWORDS: [&str; 3] = ["crate", "self", "super"];
 
 pub struct Unopened<'a> {
     pub file: &'a Path,
@@ -100,12 +104,50 @@ impl Rust<'_> {
         Ok(module.map(|module| [module, vec![name.to_owned()]].concat()))
     }
 
+    fn module_at(&self, path: &str, scope: &[String]) -> Result<Option<Vec<String>>> {
+        let keyword = path
+            .rsplit("::")
+            .next()
+            .is_some_and(|name| KEYWORDS.contains(&name));
+        match self.located(path, scope, Asker::OtherCrate)? {
+            Located::Module(module) if keyword => return Ok(Some(module)),
+            Located::External(origin) if origin == path => return Ok(None),
+            Located::Module(_) | Located::Item(_) | Located::External(_) => {}
+        }
+        let Some(key) = self.written(path, scope)? else {
+            return Ok(None);
+        };
+        let declared = self.modules.contains_key(&key);
+        if declared {
+            return Ok(Some(key));
+        }
+        let (_, owner) = key.split_last().context("empty Rust name")?;
+        let imported = match self.imports.get(&key) {
+            Some(import) => self.module_at(import, owner)?,
+            None => None,
+        };
+        let unseen = self.globs.contains_key(owner) || self.generated.contains(owner);
+        ensure!(
+            imported.is_some() || !unseen,
+            "{path} may name a module that `*` or a macro brings"
+        );
+        Ok(imported)
+    }
+
     fn public_imports(&self, module: &[String]) -> Vec<&RustImport> {
-        let file = &self.modules[module].file;
-        let inside = module.trim_prefix(self.files[file].as_slice());
-        let imports = self.sources[file].rust_imports.iter();
-        imports
-            .filter(|import| import.public && import.scope == inside)
+        let files = once(&self.modules[module].file).chain(self.included.keys());
+        files
+            .flat_map(|file| {
+                let imports = &self.sources[file].rust_imports;
+                let bases = self.bases(file).into_iter();
+                bases
+                    .filter_map(|base| module.strip_prefix(base.as_slice()))
+                    .flat_map(move |inside| {
+                        imports
+                            .iter()
+                            .filter(move |import| import.public && import.scope == inside)
+                    })
+            })
             .collect()
     }
 
