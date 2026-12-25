@@ -22,6 +22,15 @@ impl Test {
             path.contains(target) || case_of.is_some_and(|(test, _)| path.ends_with(test))
         })
     }
+
+    fn selected_by_any(&self, targets: &[&String]) -> bool {
+        targets.iter().any(|target| self.selected_by(target))
+    }
+}
+
+pub struct Selection<'a> {
+    pub expected: Option<Vec<&'a String>>,
+    pub actual: Vec<&'a String>,
 }
 
 struct Remainder<'t>(&'t str);
@@ -81,9 +90,24 @@ impl<'a> CargoTests<'a> {
     pub fn unselected(&self, path: &Path, targets: &[&String]) -> Vec<&str> {
         let tests = self.tests.get(path).into_iter().flatten();
         tests
-            .filter(|test| !targets.iter().any(|target| test.selected_by(target)))
+            .filter(|test| !test.selected_by_any(targets))
             .map(|test| test.name.as_str())
             .collect()
+    }
+
+    pub fn unshared(&self, selection: &Selection<'_>) -> Vec<&str> {
+        let expected = |test: &&Test| {
+            let targets = selection.expected.as_ref();
+            targets.is_none_or(|targets| test.selected_by_any(targets))
+        };
+        let tests: Vec<&Test> = self.tests.values().flatten().filter(expected).collect();
+        let shared = tests
+            .iter()
+            .any(|test| test.selected_by_any(&selection.actual));
+        if shared {
+            return Vec::new();
+        }
+        tests.into_iter().map(|test| test.name.as_str()).collect()
     }
 
     pub fn named_by(&self, target: &str) -> Result<bool> {

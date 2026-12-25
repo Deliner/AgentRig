@@ -59,7 +59,7 @@ impl<'tree, 'text> BoundName<'tree, 'text> {
             |part: Option<Node<'tree>>| part.is_some_and(|part| part.byte_range().contains(&place));
         let pattern = outer.field(field!(rust "pattern"));
         match outer.node_name() {
-            node!(rust "match_arm") => self.binds(pattern),
+            node!(rust "match_arm") => self.binds(pattern.and_then(|whole| whole.child(0))),
             node!(rust "closure_expression") => self.binds(outer.field(field!(rust "parameters"))),
             node!(rust "let_declaration") | node!(rust "let_condition") => holds(pattern),
             node!(rust "for_expression") => {

@@ -45,20 +45,28 @@ impl<'tree> Route<'tree> {
     }
 
     fn abandoned_by(&self, scope: Node<'tree>, source: Code<'_>) -> bool {
-        let last = values(scope).into_iter().next_back();
         match scope.node_name() {
             node!(rust "return_expression") => true,
-            node!(rust "block") => last.is_some_and(|last| {
-                let statement = last.node_name() == node!(rust "expression_statement");
-                let ending = if statement {
-                    last.named_child(0)
-                } else {
-                    Some(last)
-                };
-                ending
-                    .is_some_and(|ending| leaves(ending, source) || self.turned_by(ending, source))
-            }),
+            node!(rust "block") => self.exits(scope, source),
             _ => false,
+        }
+    }
+
+    fn exits(&self, node: Node<'tree>, source: Code<'_>) -> bool {
+        let part = |part: Option<Node<'tree>>| part.is_some_and(|part| self.exits(part, source));
+        match node.node_name() {
+            node!(rust "block")
+            | node!(rust "expression_statement")
+            | node!(rust "else_clause") => part(values(node).into_iter().next_back()),
+            node!(rust "if_expression") => {
+                part(node.field(field!(rust "consequence")))
+                    && part(node.field(field!(rust "alternative")))
+            }
+            node!(rust "match_expression") => node
+                .field(field!(rust "body"))
+                .map(values)
+                .is_some_and(|arms| arms.iter().all(|arm| part(arm.field(field!(rust "value"))))),
+            _ => leaves(node, source) || self.turned_by(node, source),
         }
     }
 
@@ -68,16 +76,17 @@ impl<'tree> Route<'tree> {
             node!(rust "continue_expression") | node!(rust "break_expression")
         );
         let target = label(exit, source);
-        let turned = std::iter::successors(exit.parent(), |ancestor| ancestor.parent())
-            .filter(|outer| {
-                matches!(
-                    outer.node_name(),
+        let named = |outer: Node<'tree>| label(outer, source) == target;
+        let turned =
+            std::iter::successors(exit.parent(), |ancestor| ancestor.parent()).find(|outer| {
+                match outer.node_name() {
                     node!(rust "loop_expression")
-                        | node!(rust "while_expression")
-                        | node!(rust "for_expression")
-                )
-            })
-            .find(|outer| target.is_none() || label(*outer, source) == target);
+                    | node!(rust "while_expression")
+                    | node!(rust "for_expression") => target.is_none() || named(*outer),
+                    node!(rust "block") => target.is_some() && named(*outer),
+                    _ => false,
+                }
+            });
         jumps && turned.is_some_and(|turned| self.ends_in(turned))
     }
 }

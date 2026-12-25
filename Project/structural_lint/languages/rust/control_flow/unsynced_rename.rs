@@ -42,6 +42,7 @@ fn unsynced(rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
     let earlier: Vec<_> = descendants(rename.function)
         .into_iter()
         .filter(|node| node.start_byte() < rename.call.start_byte())
+        .filter(|node| enclosing_function(*node) == Some(rename.function))
         .collect();
     let leading = |node: &Node<'_>| {
         let route = Route {

@@ -184,7 +184,7 @@ const UNSYNCEDRENAME: Descriptor = Descriptor {
     default_id: "unsynced-rename",
     exclude: TEST_CODE,
     target: "file",
-    metric: "every Rust fs::rename call whose first argument is a path the same fn wrote before it through fs::write, the target of fs::copy, File::create, File::create_new, an OpenOptions chain that opens for writing or write, write_all or flush on a handle one of them returned, compared as text once &, .as_path() and .clone() are removed, not counting a write or a sync in another branch of the same if or match or in a block that leaves the fn or ends the turn of the loop holding the rename, when one such write has no .sync_all() or .sync_data() call between it and the rename except on a handle of another path or in another branch than the write, outside test code, reported at the rename",
+    metric: "every Rust fs::rename call whose first argument is a path the same fn wrote before it through fs::write, the target of fs::copy, File::create, File::create_new, an OpenOptions chain that opens for writing or write, write_all or flush on a handle one of them returned, compared as text once &, .as_path() and .clone() are removed, not counting a write or a sync in another branch of the same if or match or in a block that leaves the fn or ends the turn of the loop or leaves the labelled block holding the rename, when one such write has no .sync_all() or .sync_data() call between it and the rename except on a handle of another path or in another branch than the write, outside test code, reported at the rename",
     skill: "sync-before-rename",
     parameters: Parameters::Level {
         default: Severity::Error,

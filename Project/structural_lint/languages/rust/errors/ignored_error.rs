@@ -159,7 +159,16 @@ pub(super) fn names(node: Node<'_>, name: &str, source: Code<'_>) -> bool {
         let shown = [format!("{{{name}}}"), format!("{{{name}:")];
         return shown.iter().any(|form| written.contains(form));
     }
-    written == name
+    written == name && !names_an_item(node)
+}
+
+fn names_an_item(node: Node<'_>) -> bool {
+    let field = node.node_name() == node!(rust "field_identifier");
+    let named = node.parent().is_some_and(|parent| {
+        parent.node_name() == node!(rust "scoped_identifier")
+            || parent.field(field!(rust "macro")) == Some(node)
+    });
+    field || named
 }
 
 fn absent(answer: Node<'_>, source: Code<'_>) -> bool {

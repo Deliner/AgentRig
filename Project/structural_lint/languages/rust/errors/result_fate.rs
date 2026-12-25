@@ -236,10 +236,18 @@ fn otherwise_loses(branch: Node<'_>, source: Code<'_>) -> bool {
 }
 
 fn failure_follows(branch: Node<'_>, source: Code<'_>) -> bool {
-    let whole = branch
+    let first = std::iter::successors(Some(branch), |inner| {
+        inner
+            .parent()
+            .filter(|parent| parent.node_name() == node!(rust "else_clause"))?
+            .parent()
+    })
+    .last()
+    .unwrap_or(branch);
+    let whole = first
         .parent()
         .filter(|parent| parent.node_name() == node!(rust "expression_statement"))
-        .unwrap_or(branch);
+        .unwrap_or(first);
     let next = whole
         .parent()
         .filter(|scope| scope.node_name() == node!(rust "block"))

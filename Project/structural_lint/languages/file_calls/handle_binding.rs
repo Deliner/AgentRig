@@ -2,9 +2,9 @@ use crate::structural_lint::source_reading::{Code, descendants, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-struct Binding<'a> {
+pub(super) struct Binding<'a> {
     pattern: Node<'a>,
-    value: Option<Node<'a>>,
+    pub(super) value: Option<Node<'a>>,
 }
 
 impl<'a> Binding<'a> {
@@ -37,15 +37,16 @@ impl<'a> Binding<'a> {
     }
 }
 
-pub(super) fn bound_value<'a>(name: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
+pub(super) fn binding<'a>(name: Node<'a>, source: Code<'_>) -> Option<Binding<'a>> {
     let mut inner = name;
     while let Some(outer) = inner.parent() {
         let bound = bindings(outer, name.start_byte())
             .into_iter()
             .filter(|binding| binding.pattern.end_byte() <= name.start_byte())
             .rfind(|binding| binds(binding.pattern, text(name, source), source));
-        if let Some(binding) = bound {
-            return binding.value;
+        let found = bound.is_some();
+        if found {
+            return bound;
         }
         let whole = outer.node_name() == node!(rust "function_item");
         if whole {

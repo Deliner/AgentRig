@@ -32,6 +32,14 @@ const ELSEWHERE: &str = "  affected:
   - {include: ['src/**'], targets: ['known::', 'other::']}
   - {include: ['test-data/**'], targets: ['other::']}
 ";
+const APART: &str = "  affected:
+  - {include: ['src/lib.rs', 'src/known**'], targets: ['known::']}
+  - {include: ['src/other.rs', 'test-data/**'], targets: ['other::']}
+";
+const SHARED: &str = "  affected:
+  - {include: ['src/**'], targets: ['known::', 'other::']}
+  - {include: ['test-data/**'], targets: ['known::']}
+";
 const MANIFEST: &str = "[package]\nname = \"sample\"\nversion = \"0.1.0\"\n";
 const OTHER: &str = "#[test]\nfn stays() {}\n";
 const SCRIPT: &str = "print(open(\"test-data/level.json\").read())\n";
@@ -62,6 +70,7 @@ fn checked(settings: &[&str], expression: &str) -> Run {
 
 fn refused(result: &Run) {
     assert_ne!(result.code, Some(0), "{}", result.output());
+    assert!(!result.stdout.contains("RAN="), "{}", result.stdout);
     let location = format!("ERROR [rust-test] {LEVEL}");
     for expected in [location.as_str(), "src/known.rs"] {
         assert!(result.stderr.contains(expected), "{}", result.stderr);
@@ -70,7 +79,9 @@ fn refused(result: &Run) {
 
 fn accepted(result: &Run) {
     assert_eq!(result.code, Some(0), "{}", result.output());
-    assert!(!result.output().contains(LEVEL), "{}", result.output());
+    for unexpected in [LEVEL, "RAN="] {
+        assert!(!result.output().contains(unexpected), "{}", result.output());
+    }
 }
 
 fn change_only_the_level(root: &Path) {
@@ -113,9 +124,27 @@ fn a_group_that_leaves_out_the_test_holding_the_path_is_refused() {
         for gate in [staged, merge] {
             let (_temp, root) = embedding(COMMAND, &[INPUTS, map], EMBEDDED);
             change_only_the_level(&root);
-            let result = gate(&root);
+            refused(&gate(&root));
+        }
+    }
+}
+
+#[test]
+fn a_file_of_product_code_shares_tests_with_its_source() {
+    let product = format!(
+        "pub fn level() -> &'static str {{\n    {EMBEDDED}\n}}\n#[cfg(test)]\nmod tests;\n"
+    );
+    for (map, complete) in [(MAPPED, true), (SHARED, true), (APART, false)] {
+        let (_temp, root) = embedding(COMMAND, &[INPUTS, map], EMBEDDED);
+        write(&root, "src/known.rs", &product);
+        write(&root, "src/known/tests.rs", OTHER);
+        git(&root, &["add", "."]);
+        let result = invoke(&root, &["config-check"]);
+        if complete {
+            accepted(&result);
+        } else {
             refused(&result);
-            assert!(!result.stdout.contains("RAN="), "{}", result.stdout);
+            assert!(result.stderr.contains("such as stays"), "{}", result.stderr);
         }
     }
 }

@@ -30,6 +30,9 @@ fn rust_flags_a_rename_after_an_unsynced_write_of_the_same_path() {
         "match mode { Mode::Fast => { fs::write(draft, text)?; } Mode::Save => { let file = File::create(draft)?; file.sync_all()?; } } fs::rename(draft, path)?;",
         "for part in parts { if last { fs::write(draft, part)?; break; } } fs::rename(draft, path)?;",
         "let file = File::create(draft)?; if let Ok(file) = File::open(log) { file.sync_all()?; } fs::rename(draft, path)?;",
+        "'save: { let file = File::create(draft)?; if durable { file.sync_all()?; break 'save; } fs::rename(draft, path)?; }",
+        "if fresh { fs::write(draft, text)?; if strict { return Ok(()); } else { note(); } } fs::rename(draft, path)?;",
+        "let file = File::open(draft)?; let mut out = BufWriter::new(File::create(draft)?); out.flush()?; fs::rename(draft, path)?;",
     ] {
         assert_eq!(unsynced(body), 1, "{body}");
     }
@@ -56,6 +59,9 @@ fn rust_keeps_a_rename_after_a_sync_or_of_a_file_it_did_not_write() {
         "loop { if fresh { fs::write(draft, text)?; break Ok(None); } fs::rename(draft, path)?; }",
         "if fast { fs::write(draft, text)?; } else { File::create(draft)?; } File::open(draft)?.sync_all()?; fs::rename(draft, path)?;",
         "File::create(draft)?.sync_all()?; fs::rename(draft, path)?;",
+        "fn noted(draft: &Path) -> Result<()> { fs::write(draft, text) } noted(log)?; fs::rename(draft, path)?;",
+        "if fresh { fs::write(draft, text)?; if strict { return Err(failure); } else { return Ok(()); } } fs::rename(draft, path)?;",
+        "if fresh { fs::write(draft, text)?; match mode { Mode::Save => return Ok(()), Mode::Keep => bail!(mode) } } fs::rename(draft, path)?;",
         "for draft in drafts { if fresh { fs::write(draft, text)?; continue; } fs::rename(draft, path)?; }",
         "let file = File::create(draft)?; if ready { let file = 1; note(file); } file.sync_all()?; fs::rename(draft, path)?;",
     ] {

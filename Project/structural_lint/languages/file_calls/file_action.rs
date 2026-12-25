@@ -1,10 +1,11 @@
 use super::function_scope::enclosing_function;
-use super::handle_binding::bound_value;
+use super::handle_binding::binding;
 use super::imports::{Item, imports};
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
+const WRAPPERS: [&str; 3] = ["BufReader", "BufWriter", "LineWriter"];
 const MODULES: [&str; 2] = ["fs", "env"];
 const OPTIONS: [&str; 2] = ["OpenOptions", "File::options"];
 const WRITING: [&str; 4] = [
@@ -42,21 +43,49 @@ impl FileAction {
     }
 }
 
+enum Origin<'a> {
+    Opened(Node<'a>),
+    Given,
+}
+
 pub fn file_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
     path_action(call, source).or_else(|| handle_action(call, source))
 }
 
 pub fn handle_origin<'a>(call: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
     let receiver = method(call)?.field(field!(rust "value"))?;
-    let named = receiver.node_name() == node!(rust "identifier");
-    let value = if named {
-        bound_value(receiver, source)?
-    } else {
-        receiver
-    };
-    descendants(value)
+    match origin(receiver, source)? {
+        Origin::Opened(opening) => Some(opening),
+        Origin::Given => None,
+    }
+}
+
+fn origin<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Origin<'a>> {
+    let named = handle.node_name() == node!(rust "identifier");
+    if named {
+        return match binding(handle, source) {
+            Some(bound) => origin(bound.value?, source),
+            None => given_file(handle, source).then_some(Origin::Given),
+        };
+    }
+    descendants(handle)
         .into_iter()
         .find(|node| path_action(*node, source).is_some_and(FileAction::gives_handle))
+        .map(Origin::Opened)
+        .or_else(|| origin(wrapped(handle, source)?, source))
+}
+
+fn wrapped<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
+    match handle.node_name() {
+        node!(rust "reference_expression") => values(handle).into_iter().next_back(),
+        node!(rust "call_expression") => {
+            let kind = called(handle)?.field(field!(rust "path"))?;
+            let wraps = WRAPPERS.contains(&last_segment(kind, source));
+            let arguments = wraps.then(|| handle.field(field!(rust "arguments")));
+            values(arguments.flatten()?).into_iter().next_back()
+        }
+        _ => None,
+    }
 }
 
 fn path_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
@@ -117,7 +146,7 @@ fn handle_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
         _ => return None,
     };
     let receiver = access.field(field!(rust "value"))?;
-    let held = handle_origin(call, source).is_some() || given_file(receiver, source);
+    let held = origin(receiver, source).is_some();
     held.then_some(action)
 }
 

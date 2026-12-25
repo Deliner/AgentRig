@@ -121,6 +121,29 @@ fn rust_keeps_file_changes_whose_error_is_read_or_passed_on() {
 }
 
 #[test]
+fn rust_tells_a_name_of_the_function_from_the_same_name_elsewhere() {
+    for statement in [
+        "let saved = fs::write(path, text); match attempt { last if last == LIMIT || saved.is_ok() => return saved, _ => {} }",
+        "for given in sockets { let _ = given.write_all(text); }",
+        "let mut given = TcpStream::connect(path)?; let _ = given.write_all(text);",
+        "let mut out = BufWriter::new(socket); let _ = out.write_all(text);",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
+    }
+    for statement in [
+        "if let Err(error) = fs::remove_file(path) { log::error!(\"cannot remove\"); }",
+        "if let Err(error) = fs::remove_file(path) { error!(\"cannot remove\"); }",
+        "if let Err(error) = fs::remove_file(path) { note(state.error); }",
+        "let file = File::create(path)?; let mut out = BufWriter::new(file); let done = out.write_all(text).is_ok();",
+        "let mut out = LineWriter::with_capacity(64, &mut given); let _ = out.flush();",
+        "let mut out = given; let _ = out.write_all(text);",
+    ] {
+        let expected = [(3, Reference::DiscardedResult)];
+        assert_eq!(lost(&body(statement)), expected, "{statement}");
+    }
+}
+
+#[test]
 fn rust_flags_file_reads_whose_every_error_becomes_an_answer() {
     for statement in [
         "fs::read(path).ok()",
@@ -198,6 +221,7 @@ fn rust_keeps_file_reads_whose_error_stays_an_error() {
         "let text = fs::read(path).ok(); if text.is_none() { return Err(Failure::Absent); }",
         "match fs::read(path) { Err(error) => Err(error), _ => Ok(None) }",
         "if fs::read(path).is_ok() { return Ok(()); } Err(Failure::Absent)",
+        "if ready { note(); } else if let Ok(text) = fs::read(path) { return Ok(text); } Err(Failure::Absent)",
     ] {
         assert_eq!(lost(&body(statement)), [], "{statement}");
     }

@@ -1,6 +1,6 @@
 // DECISION: D035
 use super::affected_checks::AffectedMap;
-use super::cargo_tests::{CargoTests, EVERYTHING, rust_source};
+use super::cargo_tests::{CargoTests, EVERYTHING, Selection, rust_source};
 use super::checked_files::{files, included};
 use super::test_inputs::{TestInput, test_inputs};
 use crate::project_config::settings_load::check_entries;
@@ -138,7 +138,7 @@ fn unseen(
         .filter_map(|input| {
             let included = seen.contains(&input.file);
             let message = if included {
-                unselected(input, map.targets(&input.file)?, mapped)
+                unselected(input, &map, mapped)
             } else {
                 Some("include of this check does not match the file".to_owned())
             }?;
@@ -155,24 +155,28 @@ fn unseen(
 
 fn unselected(
     input: &TestInput,
-    targets: Vec<&String>,
+    map: &AffectedMap<'_>,
     mapped: Option<&Mapped<'_>>,
 ) -> Option<String> {
-    let silent = targets.is_empty();
+    let selection = Selection {
+        expected: map.targets(&input.source),
+        actual: map.targets(&input.file)?,
+    };
+    let silent = selection.actual.is_empty();
     if silent {
         return Some("only affected groups without targets match the file".to_owned());
     }
     let tests = match &mapped?.runner {
-        Runner::Cargo(tests) => tests.unselected(&input.source, &targets),
+        Runner::Cargo(tests) => {
+            let own = tests.unselected(&input.source, &selection.actual);
+            own.into_iter().chain(tests.unshared(&selection)).collect()
+        }
         Runner::Pytest => Vec::new(),
     };
-    let complete = tests.is_empty();
-    (!complete).then(|| {
-        format!(
-            "no affected group that matches the file targets the tests of that source: {}",
-            tests.join(", ")
-        )
-    })
+    let example = tests.first()?;
+    Some(format!(
+        "the affected groups that match the file leave out tests that a change of that source runs, such as {example}"
+    ))
 }
 
 fn mapped<'a>(

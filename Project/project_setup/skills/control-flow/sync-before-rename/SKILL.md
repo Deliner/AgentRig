@@ -40,8 +40,8 @@ same function wrote before it: through `fs::write`, as the target of `fs::copy`,
 through `File::create`, `File::create_new` or an `OpenOptions` chain that opens
 for writing, or by `write`, `write_all` or `flush` on a handle one of them
 returned. A write or a sync in another branch of the same `if` or `match`, or in
-a block that leaves the function or ends the turn of the loop holding the
-rename, does not count. A `.sync_all()` or `.sync_data()` call between a
+a block that leaves the function, ends the turn of the loop or leaves the
+labelled block holding the rename, does not count. A `.sync_all()` or `.sync_data()` call between a
 write and the rename clears that write, unless its handle belongs to another path
 or it stands in another branch than the write; every write needs one.
 A sync under a condition of its own, such as `if durable`, clears it too.
