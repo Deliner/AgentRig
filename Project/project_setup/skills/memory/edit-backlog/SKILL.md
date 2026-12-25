@@ -24,8 +24,8 @@ without new evidence or instruction.
 ## Save and change on the user's word
 
 In both modes a card is saved, changed, cleared of an open question, moved or
-deleted only on the user's word, an error found by a branch review and the
-section Defect of a delivered repair aside;
+deleted only on the user's word, an error found by a branch review, the section
+Defect of a delivered repair and the `Invariant: INNN` lines of a delivery aside;
 propose in chat every change the user did not ask for. Praise, discussion,
 silence and elapsed time are not that word. Offer unrelated ideas without
 stopping authorized work, then continue the task.
@@ -40,7 +40,8 @@ stopping authorized work, then continue the task.
   ideas may stay brief: fewer scenarios, not another form.
 - Small work: when the user orders the work of a settled draft at once, it needs
   no blind reading, Backlog or Plan. Start its branch from the draft, record in
-  its results/ what confirms each criterion, by ACn, and run
+  its results/ what confirms each criterion, by ACn, bind the criteria by
+  edit-invariants, and run
   `just ledger archive KEY-N`, which refuses a card with Open or with a
   criterion that lacks a scenario or evidence.
 - Backlog and Plan: show the complete changed card in the user's language with
@@ -49,7 +50,7 @@ stopping authorized work, then continue the task.
   closed now sends the card to Drafts/ first, `just ledger draft KEY-N`, from
   Plan/ after `just ledger defer KEY-N`, and is written there.
 - Archive: a delivered card changes only in the links a move rewrites and, until
-  its branch is merged, in its section Defect.
+  its branch is merged, in its section Defect and its `Invariant: INNN` lines.
 - Delete: `just ledger delete KEY-N`, only when the user asks; it refuses a card
   that an After line or a link still names.
 
@@ -161,11 +162,15 @@ Goal, Criteria and Out of scope, each present and not empty, then Constraints,
 Materials, Open and Defect when it needs them, in this order and no others. Each
 criterion is a heading `### ACn. Rule in one sentence` over a scenario table
 with the columns Given, When and Then, holding real values in product words,
-not code; no number repeats within the card. The tables may move to
+not code; no number repeats within the card. A criterion that no program can
+check, such as a rule of a skill or the result of a study, has the line
+`Check: manual` under its heading; show it with the card, for only the user's
+agreement to the card allows it. The other criteria get their lines
+`Invariant: INNN` there at delivery (edit-invariants). The tables may move to
 scenarios.md under `## ACn` headings while each rule stays in the card.
 Materials lists every file under assets/ as `- assets/NAME — requirement`
-(follow exactly) or `- assets/NAME — reference` (a guide). Defect aside, the card
-holds no history, result or course of work; a decision lives in the decision registry
+(follow exactly) or `- assets/NAME — reference` (a guide). Defect and the
+`Invariant: INNN` lines aside, the card holds no history, result or course of work; a decision lives in the decision registry
 and the card names its number. Preserve criterion IDs.
 
 Read paths.memory and key in .agentrig/project.yaml. A card is KEY-N.md, or the

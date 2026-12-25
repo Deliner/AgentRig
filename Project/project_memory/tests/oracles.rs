@@ -14,7 +14,7 @@ const COMMAND: &str = "test:
 ";
 const DETAIL: &str = "# I001\n\n## Predicate\n\nDoubles correctly.\n\n## Oracle\n\nRun I001.\n\n## Почему\n\nText.\n";
 
-struct Runner {
+pub struct Runner {
     language: &'static str,
     runner: &'static str,
     check: &'static str,
@@ -22,7 +22,7 @@ struct Runner {
     file: &'static str,
     function: &'static str,
     marker: &'static str,
-    valid: &'static str,
+    pub valid: &'static str,
     misbound: &'static [&'static str],
     missing: &'static str,
     undiscoverable: &'static str,
@@ -30,7 +30,7 @@ struct Runner {
     discovery: &'static str,
 }
 
-const PYTEST: Runner = Runner {
+pub const PYTEST: Runner = Runner {
     language: "python",
     runner: "pytest",
     check: "tests",
@@ -65,10 +65,11 @@ const CARGO: Runner = Runner {
     discovery: "--list",
 };
 
-fn project(runner: &Runner, tests: &str) -> (TempDir, PathBuf) {
+pub fn project(runner: &Runner, tests: &str) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     git(&root, &["init", "-q", "-b", "trunk"]);
+    write(&root, runner, tests);
     let args = ["init", "--key", "RIG", "--language", runner.language];
     let initialized = invoke(&root, &args);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
@@ -82,7 +83,6 @@ fn project(runner: &Runner, tests: &str) -> (TempDir, PathBuf) {
         fs::write(module, "#[cfg(test)]\nmod tests;\n").unwrap();
     }
     bind(&root, runner, runner.target);
-    write(&root, runner, tests);
     let index = root.join("Ledger/Invariants.md");
     let row = format!(
         "| [I001](Invariants/001.md) | Doubles correctly | [{}](../{}) |\n",

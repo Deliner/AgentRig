@@ -1,7 +1,8 @@
 use super::links;
 use super::open_queue::Queue;
 use super::request::{Request, Step, Transfer};
-use crate::project_memory::cards::{Card, Shelf, delivered, ready};
+use crate::project_memory::cards::{Card, Shelf, bound, delivered, ready};
+use crate::project_memory::registry::invariants;
 use anyhow::{Result, ensure};
 
 pub fn refuse(queue: &Queue<'_>, request: &Request) -> Result<()> {
@@ -44,10 +45,14 @@ fn entering(queue: &Queue<'_>, card: &Card, step: Step) -> Result<()> {
     let key = &queue.context.config.key;
     match step {
         Step::Accept | Step::Select => ready(card, key, &card.read(key)?, step.to()),
-        Step::Archive => match card.shelf {
-            Shelf::Drafts => delivered(card, key, &card.read(key)?),
-            Shelf::Backlog | Shelf::Plan | Shelf::Archive => Ok(()),
-        },
+        Step::Archive => {
+            let text = card.read(key)?;
+            match card.shelf {
+                Shelf::Drafts => delivered(card, key, &text)?,
+                Shelf::Backlog | Shelf::Plan | Shelf::Archive => {}
+            }
+            bound(card, key, &text, &invariants(&queue.memory)?)
+        }
         Step::Defer | Step::Draft => Ok(()),
     }
 }

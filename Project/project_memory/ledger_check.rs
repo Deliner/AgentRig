@@ -1,5 +1,5 @@
 use super::cards;
-use super::cards::{CARD_DIRECTORIES, PLAN};
+use super::cards::{ARCHIVE, CARD_DIRECTORIES, Known, PLAN};
 use super::documents;
 use super::glossary;
 use super::registry;
@@ -16,8 +16,13 @@ const ASSETS: &str = "Assets";
 pub fn check_with_history(context: &Context, root: &Path, revision: Option<&str>) -> Result<i32> {
     let memory = fs::relative(&context.root, &context.config.paths.memory)?;
     let candidate = registry::Candidate { root, revision };
-    let planned = registry::check_history(context, &candidate, PLAN)?;
-    cards::check(context, &memory, &planned)?;
+    let [planned, archived] = registry::check_history(context, &candidate, [PLAN, ARCHIVE])?;
+    let known = Known {
+        planned,
+        archived,
+        invariants: registry::invariants(&memory)?,
+    };
+    cards::check(context, &memory, &known)?;
     let files = file_discovery::maintained_files(&context.root, &globs(&[])?)?;
     let kept: Vec<PathBuf> = CARD_DIRECTORIES
         .into_iter()

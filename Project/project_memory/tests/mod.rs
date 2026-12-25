@@ -1,5 +1,6 @@
 mod cards;
 mod consumer;
+mod criteria;
 mod glossary;
 mod history;
 mod oracles;

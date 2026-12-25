@@ -17,20 +17,24 @@ const OPTIONAL: [&str; 4] = ["Constraints", MATERIALS, OPEN, DEFECT];
 const PRIOR: [&str; 3] = ["Context", "Proposal", "Expected benefit"];
 const LABEL: &str = "AC";
 const SCENARIO: [&str; 3] = ["Given", "When", "Then"];
+const INVARIANT: &str = "Invariant:";
+const MANUAL: &str = "Check: manual";
 const ITEM: &str = "- ";
 const KIND: &str = " — ";
 const KINDS: [&str; 2] = ["requirement", "reference"];
 
 pub(super) struct Layout<'a> {
     file: &'a Path,
-    criteria: BTreeMap<u32, Criterion>,
+    criteria: BTreeMap<u32, Criterion<'a>>,
     open: Option<usize>,
     materials: BTreeSet<&'a str>,
     listed: usize,
     ruled: usize,
 }
-struct Criterion {
+struct Criterion<'a> {
     scenarios: usize,
+    invariants: Vec<&'a str>,
+    manual: bool,
     line: usize,
 }
 struct Block<'a> {
@@ -122,6 +126,28 @@ impl Layout<'_> {
         }
         Ok(())
     }
+    pub(super) fn bound(&self, recorded: &BTreeSet<String>) -> Result<()> {
+        let file = self.file.display();
+        for (criterion, stated) in &self.criteria {
+            let line = stated.line;
+            match (stated.invariants.is_empty(), stated.manual) {
+                (true, false) => bail!(
+                    "{file}: {LABEL}{criterion} has neither `{INVARIANT} INNN` nor `{MANUAL}`; record what it demands as an invariant and name it under the heading, by the skill edit-invariants; only the user agrees to `{MANUAL}` (line {line})"
+                ),
+                (false, true) => bail!(
+                    "{file}: {LABEL}{criterion} has both `{INVARIANT} INNN` and `{MANUAL}`; a criterion that no program can check is no invariant (line {line})"
+                ),
+                (true, true) | (false, false) => {}
+            }
+            let unrecorded = stated.invariants.iter().find(|id| !recorded.contains(**id));
+            if let Some(id) = unrecorded {
+                bail!(
+                    "{file}: {LABEL}{criterion} names the invariant {id}, which Invariants.md does not hold; each line `{INVARIANT} INNN` names one recorded invariant (line {line})"
+                );
+            }
+        }
+        Ok(())
+    }
 }
 fn blocks<'a>(lines: &[&'a str], prefix: &str) -> Vec<Block<'a>> {
     let mut blocks: Vec<Block<'a>> = Vec::new();
@@ -191,7 +217,11 @@ fn order() -> String {
         "a card has the sections {required}, then {optional} when it needs them, each once and in this order"
     )
 }
-fn criteria(lines: &[&str], section: usize, file: &Path) -> Result<BTreeMap<u32, Criterion>> {
+fn criteria<'a>(
+    lines: &[&'a str],
+    section: usize,
+    file: &Path,
+) -> Result<BTreeMap<u32, Criterion<'a>>> {
     let file = file.display();
     let mut criteria = BTreeMap::new();
     for block in blocks(lines, CRITERION) {
@@ -202,8 +232,12 @@ fn criteria(lines: &[&str], section: usize, file: &Path) -> Result<BTreeMap<u32,
                 "{file}: {CRITERION}{heading} is no criterion; a criterion is headed {CRITERION}{LABEL}1. followed by its rule (line {line})"
             )
         })?;
+        let invariants = block.lines.iter();
+        let invariants = invariants.filter_map(|line| line.strip_prefix(INVARIANT));
         let stated = Criterion {
             scenarios: scenarios(&block.lines),
+            invariants: invariants.map(str::trim).collect(),
+            manual: block.lines.iter().any(|line| line.trim_end() == MANUAL),
             line,
         };
         let first = criteria.insert(numbered, stated).is_none();

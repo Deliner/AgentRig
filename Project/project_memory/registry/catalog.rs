@@ -1,7 +1,10 @@
 use crate::project_memory::documents::{Link, link, table_cells};
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::Path,
+};
 
 pub struct Heading<'a> {
     pub line: &'a str,
@@ -112,6 +115,11 @@ pub fn index(memory: &Path, catalog: Catalog) -> Result<Index> {
 pub fn next_decision(memory: &Path) -> Result<String> {
     let catalog = Catalog::Decisions;
     Ok(catalog.id(index(memory, catalog)?.next))
+}
+
+pub fn invariants(memory: &Path) -> Result<BTreeSet<String>> {
+    let rows = index(memory, Catalog::Invariants)?.rows;
+    Ok(rows.into_iter().map(|row| row.id).collect())
 }
 
 fn table(source: &str, path: &Path, catalog: Catalog) -> Result<Vec<Row>> {

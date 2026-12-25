@@ -86,4 +86,16 @@ I025:
   check: rust-test
   runner: cargo
   target: project_memory::tests::validation::committed_decisions_checked_against_staged_memory
+I026:
+  check: rust-test
+  runner: cargo
+  target: project_memory::tests::criteria::a_card_is_delivered_only_with_a_recorded_invariant_for_each_criterion
+I027:
+  check: rust-test
+  runner: cargo
+  target: project_memory::tests::criteria::a_criterion_no_program_can_check_is_delivered_by_its_manual_mark
+I028:
+  check: rust-test
+  runner: cargo
+  target: project_memory::tests::criteria::a_new_project_receives_the_comparison_of_scenarios_with_tests
 

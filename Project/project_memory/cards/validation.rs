@@ -11,17 +11,19 @@ use std::{
     path::Path,
 };
 
-pub fn check(context: &Context, memory: &Path, planned: &BTreeSet<String>) -> Result<()> {
+pub struct Known {
+    pub planned: BTreeSet<String>,
+    pub archived: BTreeSet<String>,
+    pub invariants: BTreeSet<String>,
+}
+
+pub fn check(context: &Context, memory: &Path, known: &Known) -> Result<()> {
     let key = &context.config.key;
-    let planned: BTreeSet<u32> = planned
-        .iter()
-        .filter_map(|name| parse(key, name.trim_suffix(".md")))
-        .collect();
     let cards = held(context, memory)?;
     let mut order = BTreeMap::new();
     for (number, card) in &cards {
         let text = titled(card, key)?;
-        laid_out(card, key, &text, &planned)?;
+        laid_out(card, key, &text, known)?;
         let after = card.prerequisites(key, &text)?;
         for (prior, line) in &after {
             ensure!(
@@ -53,13 +55,13 @@ fn titled(card: &Card, key: &Key) -> Result<String> {
     );
     Ok(text)
 }
-fn laid_out(card: &Card, key: &Key, text: &str, planned: &BTreeSet<u32>) -> Result<()> {
+fn laid_out(card: &Card, key: &Key, text: &str, known: &Known) -> Result<()> {
     let file = card.shown_file(key);
     match card.shelf {
         Shelf::Drafts => {}
         Shelf::Backlog => ready(card, key, text, Shelf::Backlog)?,
         Shelf::Plan => {
-            let entering = !planned.contains(&card.number);
+            let entering = !holds(&known.planned, card, key);
             if entering {
                 ready(card, key, text, Shelf::Plan)?;
             } else {
@@ -71,10 +73,20 @@ fn laid_out(card: &Card, key: &Key, text: &str, planned: &BTreeSet<u32>) -> Resu
             if prior_sections {
                 return Ok(());
             }
-            current(card, text, &file)?;
+            let layout = current(card, text, &file)?;
+            let entering = !holds(&known.archived, card, key);
+            if entering {
+                layout.bound(&known.invariants)?;
+            }
         }
     }
     Ok(())
+}
+fn holds(names: &BTreeSet<String>, card: &Card, key: &Key) -> bool {
+    let mut numbers = names
+        .iter()
+        .filter_map(|name| parse(key, name.trim_suffix(".md")));
+    numbers.any(|number| number == card.number)
 }
 pub fn ready(card: &Card, key: &Key, text: &str, entered: Shelf) -> Result<()> {
     let file = card.shown_file(key);
@@ -100,6 +112,10 @@ pub fn delivered(card: &Card, key: &Key, text: &str) -> Result<()> {
     }
     let file = card.shown_file(key);
     card_text::parse(text, &file)?.confirmed(&evidence)
+}
+pub fn bound(card: &Card, key: &Key, text: &str, invariants: &BTreeSet<String>) -> Result<()> {
+    let file = card.shown_file(key);
+    card_text::parse(text, &file)?.bound(invariants)
 }
 fn current<'a>(card: &Card, text: &'a str, file: &'a Path) -> Result<Layout<'a>> {
     let layout = card_text::parse(text, file)?;

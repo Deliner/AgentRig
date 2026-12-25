@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 const CHECKS: &str = "- id: ledger\n  kind: ledger\n  skill: guides/repair/SKILL.md\n";
 pub const LEDGER: &[&str] = &["check", "--only", "ledger"];
-const CARD: &str = "## Goal\n\nLocate avoidable delays.\n\n## Criteria\n\n### AC1. Show which check takes the time\n\n| Given | When | Then |\n| --- | --- | --- |\n| a slow check | the gate runs | its time is shown |\n\n## Out of scope\n\nSpeeding the checks up.\n";
+const CARD: &str = "## Goal\n\nLocate avoidable delays.\n\n## Criteria\n\n### AC1. Show which check takes the time\n\nCheck: manual\n\n| Given | When | Then |\n| --- | --- | --- |\n| a slow check | the gate runs | its time is shown |\n\n## Out of scope\n\nSpeeding the checks up.\n";
 
 pub fn card(root: &Path, place: &str, preamble: &str) -> PathBuf {
     let path = root.join(place);
