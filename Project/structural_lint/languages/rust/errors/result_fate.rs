@@ -3,7 +3,7 @@ use super::ignored_error::{
     Arm, Notice, answers, closure_loses_error, closure_notices, rest_loses_error, succeeds,
 };
 use super::outcome::{Carrier, Outcome, Subject};
-use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes};
+use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes, returned_scope};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -85,7 +85,8 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
                 Subject::Read => false,
                 Subject::Change => handler.is_some_and(|handler| logs(handler, source)),
             };
-            !logged && error_lost(call, outcome, source)
+            let kept = logged || handler.is_some_and(|handler| stores(handler, source));
+            !kept && error_lost(call, outcome, source)
         }
         "inspect_err" => {
             let read = handler
@@ -146,6 +147,11 @@ fn handler(call: Node<'_>) -> Option<Node<'_>> {
         .next()
 }
 
+fn stores(handler: Node<'_>, source: Code<'_>) -> bool {
+    let written = handler.node_name() == node!(rust "closure_expression");
+    written && closure_notices(handler, Notice::Stored, source)
+}
+
 fn logs(handler: Node<'_>, source: Code<'_>) -> bool {
     closure_notices(handler, Notice::Anywhere, source)
         && !closure_notices(handler, Notice::BeyondLogs, source)
@@ -157,7 +163,7 @@ fn binding_loses(binding: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool 
     };
     if let Some(name) = BoundName::of(binding, source) {
         let uses = name.uses();
-        return given_up_first(&uses, outcome, source)
+        return given_up_first(binding, &uses, outcome, source)
             || uses
                 .into_iter()
                 .all(|node| error_lost(node, outcome, source));
@@ -168,7 +174,12 @@ fn binding_loses(binding: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool 
     wildcard || refused || rest_loses_error(binding, outcome, source)
 }
 
-fn given_up_first(uses: &[Node<'_>], outcome: Outcome, source: Code<'_>) -> bool {
+fn given_up_first(
+    binding: Node<'_>,
+    uses: &[Node<'_>],
+    outcome: Outcome,
+    source: Code<'_>,
+) -> bool {
     let first = match outcome.carrier {
         Carrier::Result | Carrier::Option => uses.iter().min_by_key(|node| node.start_byte()),
         Carrier::Error => None,
@@ -180,7 +191,11 @@ fn given_up_first(uses: &[Node<'_>], outcome: Outcome, source: Code<'_>) -> bool
     let refusal = check
         .and_then(|check| Check::of(check, source))
         .filter(|check| check.failed)
-        .and_then(|check| check.branch?.field(field!(rust "consequence")));
+        .and_then(|check| check.branch?.field(field!(rust "consequence")))
+        .filter(|refusal| {
+            returned_scope(*refusal)
+                .is_none_or(|scope| scope.byte_range().contains(&binding.start_byte()))
+        });
     refusal.is_some_and(|refusal| {
         let kept = uses
             .iter()

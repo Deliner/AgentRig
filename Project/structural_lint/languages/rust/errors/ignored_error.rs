@@ -4,6 +4,7 @@ use crate::structural_lint::source_reading::{Code, descendants, last_segment, te
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
+const STORES: [&str; 5] = ["push", "push_back", "extend", "insert", "send"];
 const LOGS: [&str; 11] = [
     "print", "println", "eprint", "eprintln", "dbg", "error", "warn", "info", "debug", "trace",
     "log",
@@ -13,6 +14,7 @@ const LOGS: [&str; 11] = [
 pub(super) enum Notice {
     Anywhere,
     BeyondLogs,
+    Stored,
 }
 
 impl Notice {
@@ -215,10 +217,16 @@ fn absent(answer: Node<'_>, source: Code<'_>) -> bool {
     match answer.node_name() {
         node!(rust "block")
         | node!(rust "expression_statement")
+        | node!(rust "else_clause")
         | node!(rust "return_expression") => values(answer)
             .last()
             .is_some_and(|last| absent(*last, source)),
         node!(rust "identifier") => text(answer, source) == "None",
+        node!(rust "if_expression") | node!(rust "match_expression") => {
+            let complete = answer.node_name() == node!(rust "match_expression")
+                || answer.field(field!(rust "alternative")).is_some();
+            complete && branches(answer).iter().all(|way| absent(*way, source))
+        }
         node!(rust "call_expression") => {
             let passed = answer
                 .field(field!(rust "function"))
@@ -234,15 +242,48 @@ fn scope<'a>(part: Node<'a>, notice: Notice, source: Code<'_>) -> Vec<Node<'a>> 
     match notice {
         Notice::Anywhere => descendants(part),
         Notice::BeyondLogs => beyond_logs(part, source),
+        Notice::Stored => descendants(part)
+            .into_iter()
+            .filter_map(|node| stored(node, source))
+            .flat_map(descendants)
+            .collect(),
     }
+}
+
+fn stored<'a>(node: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
+    match node.node_name() {
+        node!(rust "assignment_expression") => node.field(field!(rust "right")),
+        node!(rust "call_expression") => {
+            let method = node
+                .field(field!(rust "function"))?
+                .field(field!(rust "field"))?;
+            let arguments = node.field(field!(rust "arguments"))?;
+            STORES.contains(&text(method, source)).then_some(arguments)
+        }
+        _ => None,
+    }
+}
+
+fn branches(choice: Node<'_>) -> Vec<Node<'_>> {
+    let ways = [
+        choice.field(field!(rust "consequence")),
+        choice.field(field!(rust "alternative")),
+    ];
+    let arms = choice
+        .field(field!(rust "body"))
+        .map(values)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|arm| arm.field(field!(rust "value")));
+    ways.into_iter().flatten().chain(arms).collect()
 }
 
 fn beyond_logs<'a>(part: Node<'a>, source: Code<'_>) -> Vec<Node<'a>> {
     let mut found = Vec::new();
     let mut pending = vec![part];
     while let Some(current) = pending.pop() {
-        let logging = only_logs(current, source);
-        if logging {
+        let silent = inert(current, source);
+        if silent {
             continue;
         }
         pending.extend(values(current));
@@ -251,23 +292,18 @@ fn beyond_logs<'a>(part: Node<'a>, source: Code<'_>) -> Vec<Node<'a>> {
     found
 }
 
-fn only_logs(node: Node<'_>, source: Code<'_>) -> bool {
-    let all_log = |parts: Vec<Node<'_>>| parts.into_iter().all(|part| only_logs(part, source));
+fn inert(node: Node<'_>, source: Code<'_>) -> bool {
+    let all_inert = |parts: Vec<Node<'_>>| parts.into_iter().all(|part| inert(part, source));
     match node.node_name() {
         node!(rust "macro_invocation") => node
             .field(field!(rust "macro"))
             .is_some_and(|name| LOGS.contains(&last_segment(name, source))),
         node!(rust "block") | node!(rust "expression_statement") | node!(rust "else_clause") => {
-            all_log(values(node))
+            all_inert(values(node))
         }
-        node!(rust "if_expression") => {
-            let branches = [
-                node.field(field!(rust "consequence")),
-                node.field(field!(rust "alternative")),
-            ];
-            all_log(branches.into_iter().flatten().collect())
-        }
-        _ => false,
+        node!(rust "if_expression") | node!(rust "match_expression") => all_inert(branches(node)),
+        node!(rust "unit_expression") => true,
+        _ => absent(node, source),
     }
 }
 
@@ -292,6 +328,7 @@ fn open(pattern: Node<'_>) -> bool {
         node!(rust "identifier")
             | node!(rust "_")
             | node!(rust "ref_pattern")
+            | node!(rust "mut_pattern")
             | node!(rust "remaining_field_pattern")
     )
 }

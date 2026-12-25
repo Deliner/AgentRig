@@ -116,7 +116,9 @@ is the whole condition of an `if`, negated or not, whose failed side ends in an
 error, an iterator over the result, such as `.into_iter()`, `for` or `flat_map`
 with a closure, or an `if let`, `while let`, `let else` or `match`, also by reference or on `.err()`,
 that neither reads the error nor fails; an error only logged, on a condition or
-always, before the answer `None` or `Ok(None)` is lost as well. A fallback that
+always, before the answer `None` or `Ok(None)` is lost as well, unless its text
+is first bound to a name. A `.map_err(…)` closure that stores the error by an
+assignment or by `push`, `push_back`, `extend`, `insert` or `send` keeps it. A fallback that
 is itself an `Err(…)` keeps the error. A guarded arm passes the other errors on
 only when each part its guard joins by `&&` excludes a cause, such as
 `error.kind() != ErrorKind::NotFound`, and its body reads the error or fails; an

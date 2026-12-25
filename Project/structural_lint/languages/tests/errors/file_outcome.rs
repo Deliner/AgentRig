@@ -123,6 +123,19 @@ fn rust_keeps_file_changes_whose_error_is_read_or_passed_on() {
 }
 
 #[test]
+fn rust_keeps_an_error_that_a_closure_stores() {
+    for statement in [
+        "let _ = fs::write(path, text).map_err(|error| failures.push(error));",
+        "let _ = fs::write(path, text).map_err(|error| { last = Some(error); });",
+        "fs::read(path).map_err(|error| failures.push(error)).ok()",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
+    }
+    let converted = "let _ = fs::write(path, text).map_err(|error| Failure::Write(error));";
+    assert_eq!(lost(&body(converted)).len(), 1);
+}
+
+#[test]
 fn rust_flags_an_error_that_a_condition_lets_pass() {
     for (statement, kind) in [
         (
@@ -202,6 +215,7 @@ fn rust_flags_a_checked_name_whose_failure_ends_the_function() {
     for statement in [
         "let text = fs::read(path); if text.is_err() { return Ok(None); } text.map(Some)",
         "let text = fs::read(path); if !text.is_ok() { return Ok(None); } text.map(Some)",
+        "let kept = || { let text = fs::read(path); if text.is_err() { return Ok(None); } text.map(Some) }; kept()",
     ] {
         assert_eq!(
             lost(&body(statement)),
@@ -215,6 +229,8 @@ fn rust_flags_a_checked_name_whose_failure_ends_the_function() {
         "let text = fs::read(path); if text.is_err() { return Err(Failure::Absent); } text.map(Some)",
         "let text = fs::read(path); if let Err(error) = &text && !error.missing() { return text.map(Some); } if text.is_err() { return Ok(None); } text.map(Some)",
         "let failure = fs::write(path, text).err(); if failure.is_none() { return true; } report(failure)",
+        "let saved = fs::write(path, text); let kept = names.filter(|name| { if saved.is_err() { return false; } name.used() }); note(kept); saved",
+        "let text = fs::read(path); let task = async { if text.is_err() { return false; } true }; note(task); text",
     ] {
         assert_eq!(lost(&body(statement)), [], "{statement}");
     }
@@ -324,6 +340,11 @@ fn rust_flags_a_read_error_only_logged_before_the_answer_none() {
         "fs::read(path).inspect_err(|error| eprintln!(\"{error}\")).ok()",
         "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(error) => { if !error.missing() { warn!(\"{error}\"); } Ok(None) } }",
         "fs::read(path).or_else(|error| { if error.missing() { debug!(); } else { warn!(\"{error}\"); } Ok(None) })",
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => { match cause(&error) { NotFound => {} _ => warn!(\"{error}\"), } None } }",
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => { if error.missing() { return None; } warn!(\"{error}\"); None } }",
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => match cause(&error) { NotFound => None, _ => { warn!(\"{error}\"); None } } }",
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => if error.missing() { None } else { warn!(\"{error}\"); None } }",
+        "match fs::read(path) { Ok(text) => Some(text), Err(mut error) => None }",
     ] {
         let expected = [(3, Reference::SilentError)];
         assert_eq!(lost(&body(statement)), expected, "{statement}");
@@ -355,6 +376,8 @@ fn rust_keeps_file_reads_whose_error_stays_an_error() {
         "if fs::read(path).is_err() { return Err(Failure::Absent); }",
         "let text = fs::read(path).ok(); if text.is_none() { return Err(Failure::Absent); }",
         "match fs::read(path) { Err(error) => Err(error), _ => Ok(None) }",
+        "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(error) => match cause(&error) { NotFound => Ok(None), _ => Err(error) } }",
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => { match cause(&error) { NotFound => {} _ => failures.push(error), } None } }",
         "if fs::read(path).is_ok() { return Ok(()); } Err(Failure::Absent)",
         "if ready { note(); } else if let Ok(text) = fs::read(path) { return Ok(text); } Err(Failure::Absent)",
     ] {

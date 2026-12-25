@@ -1,4 +1,4 @@
-use super::function_scope::leaves;
+use super::function_scope::{leaves, returned_scope};
 use crate::structural_lint::source_reading::{Code, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -72,14 +72,7 @@ impl<'tree> Route<'tree> {
     }
 
     fn returned_by(&self, exit: Node<'tree>) -> bool {
-        std::iter::successors(exit.parent(), |ancestor| ancestor.parent())
-            .find(|outer| {
-                matches!(
-                    outer.node_name(),
-                    node!(rust "closure_expression") | node!(rust "async_block")
-                )
-            })
-            .is_none_or(|inner| self.ends_in(inner))
+        returned_scope(exit).is_none_or(|inner| self.ends_in(inner))
     }
 
     fn turned_by(&self, exit: Node<'tree>, source: Code<'_>) -> bool {

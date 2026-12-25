@@ -2,23 +2,25 @@
 
 ## Focus
 
-RIG-239, VAC 11: repair the two findings of the ninth review of the three rules.
+RIG-239, VAC 12: repair the three findings of the tenth review of the three rules.
 
 ## Workspace
 
 - Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00
-- Revision: b83ca1dd1b712a18bf504406bd433639c1840789 before this VAC
+- Revision: f811e249c791ea630c7c9ebbb8e069f7a5d923ec before this VAC
 
 ## Progress
 
-- The body of `while let Err(error)` is read like the body of `if let`: a retry loop that returns the error is clean.
-- A file result iterated by `.iter()`, `.into_iter()`, `for` or `flat_map` with a closure is a finding.
-- A result flattened after `.map(…)` stays unseen; the skill names it.
+- A `return` in a closure or an `async` block no longer counts as giving up a result named outside it; the scope of
+  a `return` has one owner, `returned_scope` in `file_calls`.
+- A read error only logged through a `match`, or after an early `return None`, is a finding like the logging `if`.
+- A `.map_err(…)` closure that stores the error by an assignment, `push`, `push_back`, `extend`, `insert` or `send`
+  keeps it.
 
 ## Verification
 
-- 28 tests of the rules, the source parsers and the skills passed; `just lint` and candidate-lint clean; the samples of
-  reviews 3, 4, 8 and 9 give the expected lines, known bounds aside.
+- 29 tests of the rules, the source parsers and the skills passed; `just lint` and candidate-lint clean; the samples of
+  reviews 3, 4, 9 and 10 give the expected lines, known bounds aside.
 
 ## Blockers
 
@@ -26,4 +28,4 @@ None.
 
 ## Next action
 
-Tenth review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.
+Eleventh review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.

@@ -23,6 +23,15 @@ pub fn enclosing_function(node: Node<'_>) -> Option<Node<'_>> {
         .find(|ancestor| ancestor.node_name() == node!(rust "function_item"))
 }
 
+pub fn returned_scope(exit: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(exit.parent(), |ancestor| ancestor.parent()).find(|outer| {
+        matches!(
+            outer.node_name(),
+            node!(rust "closure_expression") | node!(rust "async_block")
+        )
+    })
+}
+
 pub fn own_nodes(node: Node<'_>) -> Vec<Node<'_>> {
     let mut found = Vec::new();
     let mut pending = vec![node];
