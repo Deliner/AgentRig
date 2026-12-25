@@ -147,6 +147,7 @@ fn rust_keeps_an_error_that_a_closure_stores() {
     for statement in [
         "let _ = fs::write(path, text).map_err(|error| failures.push(error));",
         "let _ = fs::write(path, text).map_err(|error| { last = Some(error); });",
+        "let _ = fs::write(path, text).map_err(|error| { warn!(\"{error}\"); error });",
         "fs::read(path).map_err(|error| failures.push(error)).ok()",
         "match fs::read(path) { Ok(text) => Some(text), Err(error) => { if let Err(lost) = failures.send(error) { eprintln!(\"{lost}\"); } None } }",
         "match fs::read(path) { Ok(text) => Some(text), Err(error) => { match last.replace(error) { None => {} _ => eprintln!(\"again\"), } None } }",

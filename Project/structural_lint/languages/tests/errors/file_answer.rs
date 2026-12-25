@@ -166,37 +166,27 @@ fn rust_tells_a_file_from_a_lock_around_it() {
 }
 
 #[test]
-fn rust_judges_a_captured_pattern_by_the_pattern_it_captures() {
-    for (statement, found) in [
-        (
-            "match fs::read(path) { Ok(text) => Ok(Some(text)), _all @ Err(_) => Ok(None) }",
-            1,
-        ),
-        (
-            "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(_all @ _) => Ok(None) }",
-            1,
-        ),
-        (
-            "match fs::write(path, text) { Ok(()) => {} _all @ Err(_) => {} }",
-            1,
-        ),
-        (
-            "if let done @ Ok(()) = fs::write(path, text) { note(done); }",
-            1,
-        ),
-        (
-            "match fs::write(path, text) { Ok(()) => Ok(()), all @ Err(_) => all }",
-            0,
-        ),
-        (
-            "match fs::read(path) { Ok(text) => Ok(text), Err(all @ _) => Err(all) }",
-            0,
-        ),
-        (
-            "match fs::read(path) { Err(_all @ NOT_FOUND) => Ok(None), other => other.map(Some) }",
-            0,
-        ),
+fn rust_flags_an_error_lost_in_a_captured_or_referenced_pattern() {
+    for statement in [
+        "match fs::read(path) { Ok(text) => Ok(Some(text)), _all @ Err(_) => Ok(None) }",
+        "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(_all @ _) => Ok(None) }",
+        "match &fs::read(path) { &Ok(ref text) => Ok(Some(text.len())), &Err(_) => Ok(None) }",
+        "match fs::write(path, text) { Ok(()) => {} _all @ Err(_) => {} }",
+        "let saved = fs::write(path, text); if let &Err(_) = &saved { note(); }",
+        "if let done @ Ok(()) = fs::write(path, text) { note(done); }",
     ] {
-        assert_eq!(lost(&body(statement)).len(), found, "{statement}");
+        assert_eq!(lost(&body(statement)).len(), 1, "{statement}");
+    }
+}
+
+#[test]
+fn rust_keeps_an_error_read_through_a_captured_or_referenced_pattern() {
+    for statement in [
+        "match fs::write(path, text) { Ok(()) => Ok(()), all @ Err(_) => all }",
+        "match fs::read(path) { Ok(text) => Ok(text), Err(all @ _) => Err(all) }",
+        "match fs::read(path) { Err(_all @ NOT_FOUND) => Ok(None), other => other.map(Some) }",
+        "if let &Err(ref error) = &fs::write(path, text) { warn!(\"{error}\"); }",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
     }
 }

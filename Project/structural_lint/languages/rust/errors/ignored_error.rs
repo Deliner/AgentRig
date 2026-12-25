@@ -16,6 +16,7 @@ const LOGS: [&str; 11] = [
 pub(super) enum Notice {
     Anywhere,
     BeyondLogs,
+    Logged,
     Stored,
 }
 
@@ -203,7 +204,7 @@ pub(super) fn rest_loses_error(binding: Node<'_>, outcome: Outcome, source: Code
 }
 
 pub(super) fn succeeds(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
-    let pattern = uncaptured(pattern);
+    let pattern = matched(pattern);
     let name = constructor(pattern, source).unwrap_or(text(pattern, source));
     name == outcome.success()
 }
@@ -254,6 +255,11 @@ fn scope<'a>(part: Node<'a>, notice: Notice, source: Code<'_>) -> Vec<Node<'a>> 
     match notice {
         Notice::Anywhere => descendants(part),
         Notice::BeyondLogs => beyond_logs(part, source),
+        Notice::Logged => descendants(part)
+            .into_iter()
+            .filter(|node| logs(*node, source))
+            .flat_map(descendants)
+            .collect(),
         Notice::Stored => descendants(part)
             .into_iter()
             .filter_map(|node| stored(node, source))
@@ -304,12 +310,15 @@ fn beyond_logs<'a>(part: Node<'a>, source: Code<'_>) -> Vec<Node<'a>> {
     found
 }
 
+fn logs(node: Node<'_>, source: Code<'_>) -> bool {
+    node.field(field!(rust "macro"))
+        .is_some_and(|name| LOGS.contains(&last_segment(name, source)))
+}
+
 fn inert(node: Node<'_>, source: Code<'_>) -> bool {
     let all_inert = |parts: Vec<Node<'_>>| parts.into_iter().all(|part| inert(part, source));
     match node.node_name() {
-        node!(rust "macro_invocation") => node
-            .field(field!(rust "macro"))
-            .is_some_and(|name| LOGS.contains(&last_segment(name, source))),
+        node!(rust "macro_invocation") => logs(node, source),
         node!(rust "block") | node!(rust "expression_statement") | node!(rust "else_clause") => {
             all_inert(values(node))
         }
@@ -330,9 +339,9 @@ fn inert(node: Node<'_>, source: Code<'_>) -> bool {
 }
 
 fn catches(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
-    let pattern = uncaptured(pattern);
+    let pattern = matched(pattern);
     let general = |part: Node<'_>| {
-        let part = uncaptured(part);
+        let part = matched(part);
         open(part) && !text(part, source).starts_with(char::is_uppercase)
     };
     match pattern.node_name() {
@@ -347,10 +356,14 @@ fn catches(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
     }
 }
 
-fn uncaptured(pattern: Node<'_>) -> Node<'_> {
-    let captured = |outer: &Node<'_>| outer.node_name() == node!(rust "captured_pattern");
+fn matched(pattern: Node<'_>) -> Node<'_> {
+    let wrappers = [
+        node!(rust "captured_pattern"),
+        node!(rust "reference_pattern"),
+    ];
     std::iter::successors(Some(pattern), |outer| {
-        captured(outer).then(|| values(*outer).pop()).flatten()
+        let wrapped = wrappers.contains(&outer.node_name());
+        wrapped.then(|| values(*outer).pop()).flatten()
     })
     .last()
     .unwrap_or(pattern)

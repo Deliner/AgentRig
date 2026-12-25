@@ -100,9 +100,12 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         "map_err" => {
             let logged = match subject {
                 Subject::Read => false,
-                Subject::Change => handler.is_some_and(|handler| logs(handler, source)),
+                Subject::Change => {
+                    handler.is_some_and(|handler| keeps(handler, Notice::Logged, source))
+                }
             };
-            let kept = logged || handler.is_some_and(|handler| stores(handler, source));
+            let kept =
+                logged || handler.is_some_and(|handler| keeps(handler, Notice::Stored, source));
             !kept && error_lost(call, outcome, source)
         }
         "inspect_err" => {
@@ -161,14 +164,9 @@ fn handler(call: Node<'_>) -> Option<Node<'_>> {
         .next()
 }
 
-fn stores(handler: Node<'_>, source: Code<'_>) -> bool {
+fn keeps(handler: Node<'_>, notice: Notice, source: Code<'_>) -> bool {
     let written = handler.node_name() == node!(rust "closure_expression");
-    written && closure_notices(handler, Notice::Stored, source)
-}
-
-fn logs(handler: Node<'_>, source: Code<'_>) -> bool {
-    closure_notices(handler, Notice::Anywhere, source)
-        && !closure_notices(handler, Notice::BeyondLogs, source)
+    written && closure_notices(handler, notice, source)
 }
 
 fn binding_loses(binding: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {

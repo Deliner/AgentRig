@@ -44,13 +44,13 @@ saved, the old file is still there.
    meaning here, a background task deliberately detached for the process
    lifetime), record the reasoning as a decision with edit-decisions and put
    its exception `// DECISION: DNNN RULE`, RULE being the rule ID the finding
-   names, alone on the line directly above the statement. List it in the
+   names, alone on the line directly above the line the finding names. List it in the
    decision as `[exception RULE](FILE)`; the user approves a new exception
    through propose-protected-change.
 4. Rerun the reported lint check and the affected behavior checks.
 
 An exception naming this rule, `discarded-result` by default, on the line
-directly above the statement keeps it; a bare `DECISION:` or `INVARIANT:`
+directly above the reported line lifts the finding; a bare `DECISION:` or `INVARIANT:`
 reference lifts nothing. Test code is out of scope.
 
 ## Clippy profile
