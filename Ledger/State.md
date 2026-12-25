@@ -2,25 +2,22 @@
 
 ## Focus
 
-RIG-211: repair what the third review proved.
+RIG-211: archive the card with its review and acceptance.
 
 ## Workspace
 
 Branch: feature/RIG-211-visible-decisions
-Revision: 9f5604c81f401436df0ef7d7674834f1cef94f28, read by the third review.
+Revision: 30db7b39666ed5f2df7535ea88a8b051261974f5, read by the fourth review without findings.
 
 ## Progress
 
-- The refusal of a second branch names it even when `.tmp` cannot be opened, and no longer offers a command that
-  fails when two remotes hold the branch.
-- The skill puts every commit the project requires, such as the pin, before the report in mode slave.
-- Left to the user: AGENTS.md and CLAUDE.md say master settles only technical choices; the card says behavior too.
+- The card holds its review, acceptance with the decisions taken for the user, blind reading and Defect.
+- RIG-247 drafts the older error the review proved: in a clone Git sees the temporary files of a card.
+- Left to the user: two places of AGENTS.md and CLAUDE.md, words in results/acceptance.md.
 
 ## Verification
 
-- card_numbers and project_setup: 109 passed; lint exit 0. The new assertion was not run on the code before the repair;
-  the third review showed the wrong answer there with its script.
-- Not verified yet: the fourth review.
+- The gate accepted 30db7b3; card_numbers and project_setup: 109 passed; lint exit 0.
 
 ## Blockers
 
@@ -28,4 +25,4 @@ None.
 
 ## Next action
 
-Commit, have a new agent review again, archive, pin, merge. Then RIG-212, 239, 234, 207.
+Commit, pin HEAD, commit the pin, `just feature-merge`, compact. Then RIG-212, 239, 234, 207.
