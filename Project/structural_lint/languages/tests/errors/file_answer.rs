@@ -1,0 +1,87 @@
+use super::file_outcome::{body, lost};
+use crate::structural_lint::rule_identities::Reference;
+
+#[test]
+fn rust_flags_another_way_that_succeeds_without_acting() {
+    for way in [
+        "Ok(())",
+        "{ if lenient { return Ok(()); } fs::copy(path, target)?; Ok(()) }",
+        "{ writeln!(io::stderr(), \"kept\")?; Ok(()) }",
+        "{ fs::create_dir_all(folder)?; Ok(()) }",
+        "{ if strict { fs::copy(path, target)?; } Ok(()) }",
+        "{ match mode { Mode::Strict => { fs::copy(path, target)?; } Mode::Lenient => {} } Ok(()) }",
+    ] {
+        let statement = format!("fs::rename(path, target).or_else(|_| {way})");
+        let expected = [(3, Reference::DiscardedResult)];
+        assert_eq!(lost(&body(&statement)), expected, "{way}");
+    }
+    for way in [
+        "{ fs::copy(path, target)?; fs::remove_file(path)?; Ok(()) }",
+        "{ if fs::copy(path, target)? == 0 { note(); } Ok(()) }",
+        "{ let mut file = File::create(target)?; file.write_all(text)?; Ok(()) }",
+        "{ match mode { Mode::Copy => { fs::copy(path, target)?; Ok(()) } Mode::Stop => Err(failure) } }",
+        "{ if ready { fs::copy(path, target)?; return Ok(()); } Err(failure) }",
+    ] {
+        let statement = format!("fs::rename(path, target).or_else(|_| {way})");
+        assert_eq!(lost(&body(&statement)), [], "{way}");
+    }
+}
+
+#[test]
+fn rust_takes_only_a_whole_demand_of_a_macro_for_a_failure() {
+    for demand in [
+        "assert!(text.is_some(), \"unreadable\")",
+        "anyhow::ensure!(text.is_some())",
+    ] {
+        let statement = format!("let text = fs::read(path).ok(); {demand};");
+        assert_eq!(lost(&body(&statement)), [], "{demand}");
+    }
+    for demand in [
+        "ensure!(text.is_some() || lenient)",
+        "assert!(lenient || text.is_some())",
+        "assert!(!text.is_some())",
+        "assert!(ready, \"{}\", text.is_some())",
+        "note!(text.is_some())",
+    ] {
+        let statement = format!("let text = fs::read(path).ok(); {demand};");
+        let expected = [(3, Reference::SilentError)];
+        assert_eq!(lost(&body(&statement)), expected, "{demand}");
+    }
+}
+
+#[test]
+fn rust_judges_a_check_of_the_content_by_its_failed_side() {
+    for statement in [
+        "if !fs::read(path).is_ok_and(|text| text == old) { return Err(Failure::Changed); } Ok(())",
+        "if fs::read(path).is_ok_and(|text| text == old) { return Ok(()); } Err(Failure::Changed)",
+        "let text = fs::read(path); if !text.is_ok_and(|text| text == old) { return Err(Failure::Changed); } Ok(())",
+        "if !fs::read(path).ok().is_some_and(|text| text == old) { return Err(Failure::Changed); } Ok(())",
+        "if fs::read(path).ok().is_none_or(|text| text != old) { return Err(Failure::Changed); } Ok(())",
+    ] {
+        assert_eq!(lost(&body(statement)), [], "{statement}");
+    }
+    for statement in [
+        "if !fs::read(path).is_ok_and(|text| text == old) { return Ok(None); } Ok(Some(old))",
+        "if fs::read(path).ok().is_none_or(|text| text != old) { return None; } Some(old)",
+        "let same = fs::read(path).ok().is_some_and(|text| text == old);",
+    ] {
+        let expected = [(3, Reference::SilentError)];
+        assert_eq!(lost(&body(statement)), expected, "{statement}");
+    }
+}
+
+#[test]
+fn rust_tells_a_file_from_a_lock_around_it() {
+    for (kind, found) in [
+        ("&RwLock<File>", 0),
+        ("&mut Encoder<File>", 0),
+        ("&mut std::fs::File", 1),
+        ("&mut BufWriter<File>", 1),
+        ("Option<File>", 1),
+    ] {
+        let source = format!(
+            "fn act(log: {kind}) {{\nif let Ok(mut file) = log.write() {{ note(file); }}\n}}\n"
+        );
+        assert_eq!(lost(&source).len(), found, "{kind}");
+    }
+}

@@ -195,6 +195,10 @@ fn a_path_through_a_symlink_names_the_file_it_leads_to() {
         git(&root, &["add", "."]);
         refused(&invoke(&root, &["config-check"]));
     }
+    let (_temp, root) = embedding(COMMAND, &[SOURCES], "std::fs::read(\"src/loop\")");
+    std::os::unix::fs::symlink("loop", root.join("src/loop")).unwrap();
+    git(&root, &["add", "."]);
+    accepted(&invoke(&root, &["config-check"]));
 }
 
 #[test]

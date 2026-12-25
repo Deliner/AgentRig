@@ -2,26 +2,26 @@
 
 ## Focus
 
-RIG-239, VAC 15: repair the four findings of the thirteenth review of the three rules.
+RIG-239, VAC 16: repair the six findings of the fourteenth review of the three rules.
 
 ## Workspace
 
 - Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00
-- Revision: d2f9f07abba97d511160bcb1b2218a4be2da0036 before this VAC
+- Revision: b74722729c7132a441dc0839d50d91fe016c88b5 before this VAC
 
 ## Progress
 
-- A file handle is followed only through the parts of an expression that hand it on (new `file_calls/handed_on.rs`); a
-  struct, a block or a chain that merely opens a file is no file.
-- A fallback that acts through `?` before `Ok(())` is clean; so is an option whose `is_some()` `assert!` or `ensure!`
-  demands.
-- A path literal that goes through a symlink names the project file it leads to.
-- Skills `handle-discarded` and `handle-error` and the gate README name these bounds.
+- A path literal that cannot be resolved, such as a symlink cycle, names no project file; the gate no longer stops.
+- A fallback before `Ok(…)` is clean only when it changes a file through `?` on every path to that `Ok(…)`; `assert!`
+  and `ensure!` count only when `is_some()` is all they demand.
+- `is_ok_and`, `is_some_and` and `is_none_or` of a read are judged by the failed side, like `is_ok`.
+- A parameter such as `&RwLock<File>` is no file; a handle opened in several branches is compared with every path.
+- New test file `tests/errors/file_answer.rs`; skills `handle-discarded` and `handle-error` name these bounds.
 
 ## Verification
 
-- 46 tests of the rules, the input check, the source parsers and the skills passed; `just lint` clean; the samples of
-  review 13 give the expected lines.
+- 49 tests of the rules, the input check, the source parsers and the skills passed; `just lint` clean; the samples of
+  reviews 12 to 14 give the expected lines.
 - The new build linted 924 files of the Cargo cache in 4 seconds with the same number of findings as before.
 
 ## Blockers
@@ -30,4 +30,4 @@ None.
 
 ## Next action
 
-Fourteenth review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.
+Fifteenth review of the whole branch by a new agent; then results, archive, pin and merge. After that RIG-234, RIG-207.

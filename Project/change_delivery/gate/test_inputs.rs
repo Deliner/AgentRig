@@ -27,11 +27,13 @@ pub fn test_inputs(
         };
         let written = written_paths(source, &code)?;
         let mut found = BTreeSet::new();
-        for path in written
+        'paths: for path in written
             .iter()
             .filter_map(|path| resolved(source, path, &known))
         {
-            let file = fs::resolve(&real.join(path))?;
+            let Ok(file) = fs::canonicalize(real.join(path)) else {
+                continue 'paths;
+            };
             let own = file.strip_prefix(&real).ok().and_then(|own| known.get(own));
             found.extend(own.map(|own| own.to_path_buf()));
         }

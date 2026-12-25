@@ -2,7 +2,7 @@ use crate::structural_lint::languages::{analyze, tests::DETACHED};
 use crate::structural_lint::rule_identities::{Kind, Reference};
 use std::path::Path;
 
-fn lost(source: &str) -> Vec<(usize, Reference)> {
+pub(super) fn lost(source: &str) -> Vec<(usize, Reference)> {
     let analysis = analyze(Path::new("source.rs"), source, DETACHED).unwrap();
     assert_eq!(analysis.parse_error, None, "{source}");
     let mut found: Vec<_> = analysis
@@ -19,7 +19,7 @@ fn lost(source: &str) -> Vec<(usize, Reference)> {
     found
 }
 
-fn body(statement: &str) -> String {
+pub(super) fn body(statement: &str) -> String {
     format!(
         "use std::fs::remove_file;\nfn act(path: &Path, given: &mut File) -> Answer {{\n{statement}\n}}\n"
     )
@@ -262,17 +262,6 @@ fn rust_flags_an_error_told_from_absence_and_lost_all_the_same() {
 }
 
 #[test]
-fn rust_flags_another_way_that_succeeds_without_acting() {
-    for statement in [
-        "fs::rename(path, target).or_else(|_| Ok(()))",
-        "fs::rename(path, target).or_else(|_| { if lenient { return Ok(()); } fs::copy(path, target)?; Ok(()) })",
-    ] {
-        let expected = [(3, Reference::DiscardedResult)];
-        assert_eq!(lost(&body(statement)), expected, "{statement}");
-    }
-}
-
-#[test]
 fn rust_flags_a_checked_name_whose_failure_ends_the_function() {
     for statement in [
         "let text = fs::read(path); if text.is_err() { return Ok(None); } text.map(Some)",
@@ -322,9 +311,6 @@ fn rust_keeps_an_error_that_another_way_passes_on() {
         "fs::read(path).ok().map_or(Err(Failure::Absent), |text| Ok(text.len()))",
         "match fs::write(path, text).err() { Some(error) => report(error), _ => {} }",
         "fs::rename(path, target).or_else(|_| fs::copy(path, target).map(note))?;",
-        "fs::rename(path, target).or_else(|_| { fs::copy(path, target)?; fs::remove_file(path)?; Ok(()) })",
-        "let text = fs::read(path).ok(); assert!(text.is_some(), \"unreadable\");",
-        "let text = fs::read(path).ok(); anyhow::ensure!(text.is_some());",
         "let child = Command::new(name).stdout(File::create(path)?).spawn()?; let _ = child.write_all(text);",
         "let done = fs::remove_file(path); if let Err(error) = &done && error.missing() { return Ok(()); } done",
     ] {

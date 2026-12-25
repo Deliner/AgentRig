@@ -3,9 +3,12 @@ use super::ignored_error::{
     Arm, DROPS, Notice, answers, closure_loses_error, closure_notices, rest_loses_error, succeeds,
 };
 use super::outcome::{Carrier, Outcome, Subject};
-use crate::structural_lint::languages::file_calls::{fails, leaves, own_nodes, returned_scope};
+use crate::structural_lint::languages::file_calls::{
+    fails, file_action, leaves, own_nodes, returned_scope,
+};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
+use std::ops::Range;
 use tree_sitter::Node;
 
 pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
@@ -44,15 +47,19 @@ pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) ->
 }
 
 fn demanded(value: Node<'_>, source: Code<'_>) -> bool {
-    let demanding = value
-        .parent()
-        .and_then(|tokens| tokens.parent())
-        .and_then(|call| call.field(field!(rust "macro")))
+    let tokens = value.parent();
+    let demanding = tokens
+        .and_then(|tokens| tokens.parent()?.field(field!(rust "macro")))
         .is_some_and(|name| ["assert", "ensure"].contains(&last_segment(name, source)));
-    let present = value
-        .next_named_sibling()
-        .is_some_and(|name| text(name, source) == "is_some");
-    demanding && present
+    let written: String = tokens
+        .map(|tokens| text(tokens, source).split_whitespace().collect())
+        .unwrap_or_default();
+    let present = format!("{}.is_some()", text(value, source));
+    let whole = written
+        .trim_start_matches(['(', '[', '{'])
+        .strip_prefix(&present)
+        .is_some_and(|rest| rest.starts_with([',', ')', ']', '}']));
+    demanding && whole
 }
 
 fn flattened(closure: Node<'_>, source: Code<'_>) -> bool {
@@ -77,7 +84,7 @@ fn method_loses(access: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
         Carrier::Error => ["is_some", "is_none"].contains(&name),
         Carrier::Result | Carrier::Option if passed => error_lost(call, outcome, source),
         Carrier::Result => result_method_loses(call, name, outcome, source),
-        Carrier::Option if ["is_some", "is_none"].contains(&name) => {
+        Carrier::Option if ["is_some", "is_none", "is_some_and", "is_none_or"].contains(&name) => {
             check_loses(call, outcome.subject, source)
         }
         Carrier::Option => option_method_loses(call, name, outcome, source),
@@ -107,8 +114,8 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         "ok" => error_lost(call, outcome.carried_by(Carrier::Option), source),
         "err" => error_lost(call, outcome.carried_by(Carrier::Error), source),
         "or" | "or_else" => other_way_loses(call, name, outcome, source),
-        "is_ok" | "is_err" => check_loses(call, subject, source),
-        "is_ok_and" | "unwrap_or_default" | "iter" | "into_iter" => true,
+        "is_ok" | "is_err" | "is_ok_and" => check_loses(call, subject, source),
+        "unwrap_or_default" | "iter" | "into_iter" => true,
         "unwrap_or" | "map_or" => answers(handler, source),
         "unwrap_or_else" | "map_or_else" | "is_err_and" => {
             handler.is_some_and(|handler| closure_loses_error(handler, subject, source))
@@ -147,15 +154,53 @@ fn other_way_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Code<'_
 
 fn has_success(answer: Node<'_>, source: Code<'_>) -> bool {
     let own = own_nodes(answer);
-    let acted = own
+    let branches: Vec<_> = own.iter().copied().flat_map(branches).collect();
+    let acted: Vec<_> = own
         .iter()
         .filter(|part| part.node_name() == node!(rust "try_expression"))
+        .filter(|part| changes_a_file(**part, source))
         .map(|part| part.start_byte())
-        .min();
+        .collect();
     own.iter()
-        .filter(|part| acted.is_none_or(|acted| part.end_byte() <= acted))
-        .filter_map(|part| part.field(field!(rust "function")))
-        .any(|function| last_segment(function, source) == "Ok")
+        .filter(|part| {
+            part.field(field!(rust "function"))
+                .is_some_and(|function| last_segment(function, source) == "Ok")
+        })
+        .any(|success| {
+            !acted
+                .iter()
+                .filter(|act| **act < success.end_byte())
+                .any(|act| {
+                    branches
+                        .iter()
+                        .filter(|branch| branch.contains(act))
+                        .all(|branch| branch.contains(&success.start_byte()))
+                })
+        })
+}
+
+fn branches(part: Node<'_>) -> Vec<Range<usize>> {
+    let chosen = match part.node_name() {
+        node!(rust "if_expression") => {
+            vec![field!(rust "consequence"), field!(rust "alternative")]
+        }
+        node!(rust "match_arm") => vec![field!(rust "value")],
+        node!(rust "let_declaration") => vec![field!(rust "alternative")],
+        node!(rust "while_expression") | node!(rust "for_expression") => vec![field!(rust "body")],
+        _ => Vec::new(),
+    };
+    chosen
+        .into_iter()
+        .filter_map(|name| part.field(name))
+        .map(|branch| branch.byte_range())
+        .collect()
+}
+
+fn changes_a_file(part: Node<'_>, source: Code<'_>) -> bool {
+    own_nodes(part)
+        .into_iter()
+        .filter_map(|call| file_action(call, source))
+        .any(|action| action.changes_a_file())
 }
 
 fn handler(call: Node<'_>) -> Option<Node<'_>> {
@@ -280,8 +325,8 @@ impl<'tree> Check<'tree> {
             .field(field!(rust "function"))?
             .field(field!(rust "field"))?;
         let failure = match text(name, source) {
-            "is_err" | "is_none" => true,
-            "is_ok" | "is_some" => false,
+            "is_err" | "is_none" | "is_none_or" => true,
+            "is_ok" | "is_some" | "is_ok_and" | "is_some_and" => false,
             _ => return None,
         };
         let negation = call.parent().filter(|parent| {

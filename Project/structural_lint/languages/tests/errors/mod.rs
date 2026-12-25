@@ -2,6 +2,7 @@ mod collapsed_chain;
 mod discarded_result;
 mod error_verdict;
 mod except_pass;
+mod file_answer;
 mod file_outcome;
 mod process_success;
 

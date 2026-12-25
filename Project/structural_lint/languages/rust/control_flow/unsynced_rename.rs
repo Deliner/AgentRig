@@ -1,5 +1,5 @@
 use crate::structural_lint::languages::file_calls::{
-    FileAction, NamedPath, Route, enclosing_function, file_action, handle_origin,
+    FileAction, NamedPath, Route, enclosing_function, file_action, handle_openings,
 };
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
@@ -60,7 +60,9 @@ fn unsynced(rename: &Rename<'_>, source: Code<'_>) -> bool {
     earlier
         .into_iter()
         .filter(|node| {
-            written(*node, source).is_some_and(|path| path.same_as(&rename.path, source))
+            written(*node, source)
+                .iter()
+                .any(|path| path.same_as(&rename.path, source))
         })
         .filter(leading)
         .any(|write| {
@@ -74,17 +76,27 @@ fn unsynced(rename: &Rename<'_>, source: Code<'_>) -> bool {
         })
 }
 
-fn written<'a>(call: Node<'a>, source: Code<'_>) -> Option<NamedPath<'a>> {
-    match file_action(call, source)? {
-        FileAction::Write | FileAction::Create => argument(call, 0, source),
-        FileAction::Copy => argument(call, 1, source),
-        FileAction::Fill => argument(handle_origin(call, source)?, 0, source),
+fn written<'a>(call: Node<'a>, source: Code<'_>) -> Vec<NamedPath<'a>> {
+    let Some(action) = file_action(call, source) else {
+        return Vec::new();
+    };
+    match action {
+        FileAction::Write | FileAction::Create => argument(call, 0, source).into_iter().collect(),
+        FileAction::Copy => argument(call, 1, source).into_iter().collect(),
+        FileAction::Fill => opened_paths(call, source),
         FileAction::Rename
         | FileAction::Sync
         | FileAction::Change
         | FileAction::Open
-        | FileAction::Read => None,
+        | FileAction::Read => Vec::new(),
     }
+}
+
+fn opened_paths<'a>(call: Node<'a>, source: Code<'_>) -> Vec<NamedPath<'a>> {
+    handle_openings(call, source)
+        .into_iter()
+        .filter_map(|opened| argument(opened, 0, source))
+        .collect()
 }
 
 fn syncs<'a>(call: Node<'a>, rename: &Rename<'a>, source: Code<'_>) -> bool {
@@ -95,9 +107,8 @@ fn syncs<'a>(call: Node<'a>, rename: &Rename<'a>, source: Code<'_>) -> bool {
         .is_some_and(|name| ["sync_all", "sync_data"].contains(&text(name, source)));
     let sync = direct || named;
     let same = || {
-        handle_origin(call, source)
-            .and_then(|opened| argument(opened, 0, source))
-            .is_none_or(|path| path.same_as(&rename.path, source))
+        let paths = opened_paths(call, source);
+        paths.is_empty() || paths.iter().any(|path| path.same_as(&rename.path, source))
     };
     sync && same()
 }

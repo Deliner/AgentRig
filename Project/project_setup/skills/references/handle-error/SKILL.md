@@ -111,7 +111,7 @@ binding of them and the body reads no `.code()`. It also flags `fs::read`,
 `fs::read_to_string`, `fs::open`, `File::open`, an `OpenOptions` chain that
 opens for reading, and `read_to_string` and `read_to_end` on a file handle of
 the same function when the error becomes an ordinary answer: through `.ok()`, a
-fallback, also one that reads another file, `.is_ok()` or `.is_err()` unless it
+fallback, also one that reads another file, `.is_ok()`, `.is_ok_and(…)` or `.is_err()` unless it
 is the whole condition of an `if`, negated or not, whose failed side ends in an
 error, an iterator over the result, such as `.into_iter()`, `for` or `flat_map`
 with a closure, or an `if let`, `while let`, `let else` or `match`, also by reference or on `.err()`,
@@ -133,7 +133,7 @@ exit through `if let`, `let else` or `match` on that name is not seen. A read
 written inside a macro call, such as `matches!`, called with explicit type
 arguments, assigned to a declared name, given as the value of an `if` or
 `match`, matched as a part of a tuple or flattened after `.map(…)` is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back
-into an error, or whose `is_some()` an `assert!` or `ensure!` demands, is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
+into an error, or whose `is_some()` is all that an `assert!` or `ensure!` demands, is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
 test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and
 relevant behavior checks. Do not weaken the rule or its selectors merely to

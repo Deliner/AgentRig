@@ -7,6 +7,18 @@ use grammar_names::{Syntax, field, node};
 use std::collections::HashSet;
 use tree_sitter::Node;
 
+const HOLDERS: [&str; 10] = [
+    "File",
+    "Option",
+    "Result",
+    "Vec",
+    "Box",
+    "Rc",
+    "Arc",
+    "BufReader",
+    "BufWriter",
+    "LineWriter",
+];
 const MODULES: [&str; 2] = ["fs", "env"];
 const OPTIONS: [&str; 2] = ["OpenOptions", "File::options"];
 const WRITING: [&str; 4] = [
@@ -30,6 +42,19 @@ pub enum FileAction {
 }
 
 impl FileAction {
+    pub fn changes_a_file(self) -> bool {
+        match self {
+            Self::Write
+            | Self::Copy
+            | Self::Create
+            | Self::Rename
+            | Self::Fill
+            | Self::Sync
+            | Self::Change => true,
+            Self::Open | Self::Read => false,
+        }
+    }
+
     fn gives_handle(self) -> bool {
         match self {
             Self::Create | Self::Open => true,
@@ -53,20 +78,27 @@ pub fn file_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
     path_action(call, source).or_else(|| handle_action(call, source))
 }
 
-pub fn handle_origin<'a>(call: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    let receiver = called(call)?.field(field!(rust "value"));
+pub fn handle_openings<'a>(call: Node<'a>, source: Code<'_>) -> Vec<Node<'a>> {
+    let receiver = called(call).and_then(|function| function.field(field!(rust "value")));
     let first = || {
-        values(call.field(field!(rust "arguments"))?)
-            .into_iter()
-            .next()
+        call.field(field!(rust "arguments"))
+            .map(values)
+            .and_then(|arguments| arguments.into_iter().next())
     };
-    match origin(receiver.or_else(first)?, source)? {
-        Origin::Opened(opening) => Some(opening),
-        Origin::Given => None,
-    }
+    receiver
+        .or_else(first)
+        .map(|handle| origins(handle, source))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|origin| match origin {
+            Origin::Opened(opening) => Some(opening),
+            Origin::Given => None,
+        })
+        .collect()
 }
 
-fn origin<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Origin<'a>> {
+fn origins<'a>(handle: Node<'a>, source: Code<'_>) -> Vec<Origin<'a>> {
+    let mut found = Vec::new();
     let mut seen = HashSet::new();
     let mut pending = vec![handle];
     while let Some(current) = pending.pop() {
@@ -76,18 +108,17 @@ fn origin<'a>(handle: Node<'a>, source: Code<'_>) -> Option<Origin<'a>> {
         }
         let opened = path_action(current, source).is_some_and(FileAction::gives_handle);
         if opened {
-            return Some(Origin::Opened(current));
+            found.push(Origin::Opened(current));
+            continue;
         }
         let named = current.node_name() == node!(rust "identifier");
         let bound = named.then(|| binding(current, source)).flatten();
         let given = named && bound.is_none() && given_file(current, source);
-        if given {
-            return Some(Origin::Given);
-        }
+        found.extend(given.then_some(Origin::Given));
         pending.extend(bound.and_then(|bound| bound.value));
         pending.extend(handed_on(current, source));
     }
-    None
+    found
 }
 
 fn path_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
@@ -149,7 +180,7 @@ fn handle_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
         _ => return None,
     };
     let receiver = access.field(field!(rust "value"))?;
-    let held = origin(receiver, source).is_some();
+    let held = !origins(receiver, source).is_empty();
     held.then_some(action)
 }
 
@@ -162,13 +193,18 @@ fn given_file(receiver: Node<'_>, source: Code<'_>) -> bool {
         let named = parameter
             .field(field!(rust "pattern"))
             .is_some_and(|pattern| text(pattern, source) == text(receiver, source));
-        let file = parameter.field(field!(rust "type")).is_some_and(|kind| {
-            descendants(kind).into_iter().any(|part| {
-                part.node_name() == node!(rust "type_identifier") && text(part, source) == "File"
-            })
-        });
-        named && file
+        let kind = parameter.field(field!(rust "type"));
+        named && kind.is_some_and(|kind| holds_a_file(kind, source))
     })
+}
+
+fn holds_a_file(kind: Node<'_>, source: Code<'_>) -> bool {
+    let names: Vec<_> = descendants(kind)
+        .into_iter()
+        .filter(|part| part.node_name() == node!(rust "type_identifier"))
+        .map(|part| text(part, source))
+        .collect();
+    names.contains(&"File") && names.iter().all(|name| HOLDERS.contains(name))
 }
 
 fn method(call: Node<'_>) -> Option<Node<'_>> {
