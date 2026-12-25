@@ -15,12 +15,11 @@ the path, and a reader has to climb the tree to learn whose item it is. A single
 1. Write the path from the crate root to the file that defines the item,
    `crate::feature::part::Item`, so the owner is readable at the use site and
    survives a move of this directory. A private module of an ancestor is
-   visible to its descendants, so only the item may need a restricted
-   visibility such as `pub(in crate::feature)`; several reaches into one
-   module can share a single `use crate::...::{self as owner, Item}` and call
-   `owner::function`. Write a restricted visibility the same way:
-   `pub(in super::super)` becomes `pub(in crate::feature)` naming the same
-   module, so the item stays exactly as visible.
+   visible to its descendants, so only the item may need another visibility;
+   narrow-visibility says which. Several reaches into one module can share a
+   single `use crate::...::{self as owner, Item}` and call `owner::function`.
+   Replace a `pub(in super::super)` as narrow-visibility says, not by a path
+   from the crate root: the rule `unopened-pub` rejects any path there.
 2. Never name an item that an ancestor's entry defines or reexports: a
    directory's own code does not use its entry, entry-use reports such a use,
    and move-out-of-entry moves the item into a file.

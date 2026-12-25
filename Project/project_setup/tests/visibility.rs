@@ -30,6 +30,18 @@ pub fn next_token(text: &str) -> usize {
 }
 ";
 const SIGNATURE: &str = "pub struct Tree;\npub fn parse() -> Tree {\n    Tree\n}\n";
+const METHOD: &str = "pub struct Tree {
+    size: usize,
+}
+impl Tree {
+    pub fn parse(text: &str) -> Self {
+        Self { size: text.len() }
+    }
+    pub(in super::super) fn size(&self) -> usize {
+        self.size
+    }
+}
+";
 const ADVICE: [&str; 5] = [
     "The rule `unopened-pub` reports",
     "Only its own file uses it: remove the modifier.",
@@ -119,5 +131,24 @@ fn a_needless_pub_crate_is_reported_by_clippy_alone() {
     assert_eq!(text(&refusal, "path"), LEXER);
     assert_eq!(refusal["line"], 1);
     write(&root, LEXER, &PUBLIC.replace("pub ", "pub(super) "));
+    accepted(&root);
+}
+
+#[test]
+fn a_skill_of_a_refused_visibility_does_not_advise_a_path() {
+    let (_temp, root) = project();
+    without_words(&root);
+    write(&root, ENTRY, "mod lexer;\npub use lexer::Tree;\n");
+    write(&root, LEXER, METHOD);
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    for rule in ["super-super-reach", "unopened-pub"] {
+        let refusal = found.iter().find(|finding| text(finding, "rule") == rule);
+        let skill = text(refusal.expect(rule), "skill");
+        let guide = fs::read_to_string(root.join(skill)).unwrap();
+        assert!(guide.contains("narrow-visibility"), "{skill}");
+        assert!(!guide.contains("pub(in crate"), "{skill}");
+    }
+    write(&root, LEXER, &METHOD.replace("pub(in super::super)", "pub"));
     accepted(&root);
 }

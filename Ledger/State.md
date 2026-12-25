@@ -2,24 +2,25 @@
 
 ## Focus
 
-RIG-234, rebase stage 2 of 2: unopened-pub is on and the code of the rig follows it, on the master with RIG-207.
+RIG-234: repair what the fifth review of the branch proved: skill texts that contradict the rule unopened-pub.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: a4231cad17a181190e6d9fab82c52a0c1fa44979
+Revision: 3d8c28f9770687272f44b2b733fe346a6094aff8
+Base: master at c62298e.
 
 ## Progress
 
-- The commits ef07d19, 2df1fe0, 418cdde, 4757b1a and 3557784 of the head before the rebase are one commit here.
-- Every file outside the memory equals the three-way merge of dd061e7, c62298e and 3557784, by `.tmp/RIG-234/stage2.py`.
-  Resolved by hand: `events` in skill_requirements.rs, the `pub use` of settings_load/mod.rs; skill_refs.rs is master's.
-- Records: D302 replaces the decision of stage 1; the invariants of the card are I042-I047.
-- The card has `Check: manual` on AC4, to which the user agreed.
+- The skill anchor-at-crate told to write `pub(in crate::feature)`, which unopened-pub reports; it now sends to
+  narrow-visibility.
+- The descriptions of use-plain-pub in two contracts now name `pub(super)` beside `pub`.
+- A new test checks the skills of both rules that report `pub(in super::super)`.
 
 ## Verification
 
-- `just lint` is clean, so the code of RIG-207 follows the rule too; 733 tests of the touched modules pass.
+- The new test failed on the old text of anchor-at-crate and passes on the new one.
+- 136 tests of project_setup, skills, discovery and source parsers pass; lint is clean.
 
 ## Blockers
 
@@ -27,4 +28,4 @@ None.
 
 ## Next action
 
-A new review and a new comparison of the whole branch, since the rebase changed code by hand; then archive, pin, merge.
+A new review of the whole branch and a comparison of the scenarios with the tests; then results, archive, pin, merge.
