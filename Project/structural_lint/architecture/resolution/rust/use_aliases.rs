@@ -6,13 +6,25 @@ use std::{collections::BTreeSet, path::Path};
 
 pub(super) enum Located {
     Module(Vec<String>),
-    Item(Vec<String>),
+    Item(Item),
     External(String),
+}
+
+pub(super) struct Item {
+    pub(super) module: Vec<String>,
+    pub(super) name: Option<String>,
+}
+
+impl Item {
+    fn unnamed(module: Vec<String>) -> Self {
+        Self { module, name: None }
+    }
 }
 
 pub(super) enum Asker<'a> {
     File(&'a Path),
     OtherCrate,
+    Definition,
 }
 
 impl Asker<'_> {
@@ -20,13 +32,14 @@ impl Asker<'_> {
         match self {
             Self::File(source) => *source != facade,
             Self::OtherCrate => true,
+            Self::Definition => false,
         }
     }
 
     fn stops_at_external(&self, facade: &Path) -> bool {
         match self {
             Self::File(source) => *source != facade,
-            Self::OtherCrate => false,
+            Self::OtherCrate | Self::Definition => false,
         }
     }
 }
@@ -35,6 +48,16 @@ pub(super) struct Query<'a> {
     pub(super) asker: Asker<'a>,
     pub(super) written: Vec<String>,
     pub(super) visiting: BTreeSet<Vec<String>>,
+}
+
+impl<'a> Query<'a> {
+    pub(super) fn new(asker: Asker<'a>, scope: &[String]) -> Self {
+        Self {
+            asker,
+            written: scope.to_vec(),
+            visiting: BTreeSet::new(),
+        }
+    }
 }
 
 impl Rust<'_> {
@@ -50,14 +73,14 @@ impl Rust<'_> {
         self.asked(path, scope, Asker::File(&module.file))
     }
 
+    pub(super) fn definition(&self, path: &str, scope: &[String]) -> Result<Located> {
+        self.path(scope, path, &mut Query::new(Asker::Definition, scope))
+    }
+
     fn asked(&self, path: &str, scope: &[String], asker: Asker<'_>) -> Result<Resolved> {
-        let mut query = Query {
-            asker,
-            written: scope.to_vec(),
-            visiting: BTreeSet::new(),
-        };
-        match self.path(scope, path, &mut query)? {
-            Located::Module(module) | Located::Item(module) => self.module_result(&module),
+        match self.path(scope, path, &mut Query::new(asker, scope))? {
+            Located::Module(module) => self.module_result(&module),
+            Located::Item(item) => self.module_result(&item.module),
             Located::External(path) => Ok(Resolved {
                 files: BTreeSet::new(),
                 initializers: BTreeSet::new(),
@@ -130,7 +153,9 @@ impl Rust<'_> {
             }
             let item = self.items.contains(&key);
             if item {
-                return Ok(Located::Item(module));
+                let last = index + 1 == parts.len();
+                let name = last.then(|| (*part).to_owned());
+                return Ok(Located::Item(Item { module, name }));
             }
             // DECISION: D136
             return self.unbound(module, &parts[index..], query);
@@ -159,10 +184,11 @@ impl Rust<'_> {
         }
         let generated_here = self.generated.contains(&module);
         if generated_here {
-            return Ok(Located::Item(module));
+            return Ok(Located::Item(Item::unnamed(module)));
         }
         if let Some(target) = glob_module(&globs, |target| self.generated.contains(target)) {
-            return self.reexport(&module, Located::Item(target), &parts[1..], query);
+            let generated = Located::Item(Item::unnamed(target));
+            return self.reexport(&module, generated, &parts[1..], query);
         }
         if let Some(path) = external_glob(&globs, name) {
             let found = Located::External(path);
@@ -229,19 +255,23 @@ impl Rust<'_> {
     ) -> Result<Located> {
         match imported {
             Located::Module(module) => self.walk(module, suffix, query),
-            Located::Item(module) => {
+            Located::Item(item) => {
                 let through_facade = query.asker.stops_at_item(&self.modules[owner].file);
                 let boundary = if through_facade {
                     owner.to_vec()
                 } else {
-                    module
+                    item.module
                 };
-                Ok(Located::Item(boundary))
+                let whole = suffix.is_empty();
+                Ok(Located::Item(Item {
+                    module: boundary,
+                    name: item.name.filter(|_| whole),
+                }))
             }
             Located::External(path) => {
                 let through_facade = query.asker.stops_at_external(&self.modules[owner].file);
                 if through_facade {
-                    return Ok(Located::Item(owner.to_vec()));
+                    return Ok(Located::Item(Item::unnamed(owner.to_vec())));
                 }
                 let path = match suffix.is_empty() {
                     true => path,

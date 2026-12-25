@@ -9,6 +9,7 @@ mod prelude;
 mod recording;
 #[cfg(test)]
 mod tests;
+mod visibility;
 
 pub(super) use declared_only::declares_only;
 pub(super) use items::inspect;

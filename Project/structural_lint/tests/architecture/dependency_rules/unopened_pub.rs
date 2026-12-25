@@ -1,0 +1,181 @@
+// DECISION: D225
+use super::measured::measured;
+use crate::structural_lint::tests::architecture::{Consumer, Language};
+
+const RULE: &str = "unopened-pub";
+const LIB: &str = "pub mod parser;\n";
+const PUBLIC: &str = "pub fn next_token() {}\n";
+const PARSER: &str = "src/parser/mod.rs";
+const LEXER: &str = "src/parser/lexer.rs";
+const CLOSED: &str = "mod lexer;\n";
+const OPENING: &str = "mod lexer;\npub use lexer::next_token;\n";
+const ITEMS: &str = "pub struct S;
+pub enum E {}
+pub union U { a: u8 }
+pub type T = u8;
+pub trait R {}
+pub const C: u8 = 0;
+pub static V: u8 = 0;
+";
+const SIGNATURE: &str = "pub struct Tree;\npub fn parse() -> Tree { Tree }\n";
+const MEMBERS: &str = "pub struct Tree { pub root: u8 }
+impl Tree {
+    pub fn depth(&self) {}
+}
+";
+const BY_PATH: &str = "pub(in crate::parser) fn next_token() {}
+pub struct Tree {
+    pub(in crate::parser) root: u8,
+}
+impl Tree {
+    pub(in crate::parser) fn depth(&self) {}
+}
+";
+
+fn project(files: &[(&str, &str)]) -> Consumer {
+    let consumer = measured(Language::Rust, RULE, files);
+    consumer.configure(
+        "target: directory\n    include: [src, 'src/**']\n",
+        "target: file\n    include: ['src/**']\n    exclude: ['**/tests/**']\n    extensions: [.rs]\n",
+    );
+    consumer
+}
+
+fn found(files: &[(&str, &str)]) -> Vec<String> {
+    let findings = project(files).lint().into_iter();
+    let mut found: Vec<String> = findings
+        .filter(|item| item.rule == RULE)
+        .map(|item| {
+            assert!(item.level.blocking(), "{}", item.message);
+            let line = item.line.unwrap_or_default();
+            let subject = item.message.split(';').next().unwrap_or_default();
+            format!("{path}:{line} {subject}", path = item.path)
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn parser(entry: &str, lexer: &str) -> Vec<String> {
+    found(&[("src/lib.rs", LIB), (PARSER, entry), (LEXER, lexer)])
+}
+
+fn unopened(line: usize, name: &str) -> String {
+    format!("{LEXER}:{line} {name} is pub, but the entry {PARSER} does not open it with pub use")
+}
+
+// INVARIANT: I036
+#[test]
+fn a_pub_item_its_directory_entry_does_not_open_is_a_finding() {
+    for entry in [CLOSED, "pub mod lexer;\n"] {
+        assert_eq!(parser(entry, PUBLIC), [unopened(1, "next_token")]);
+    }
+    assert!(parser(OPENING, PUBLIC).is_empty());
+    for modifier in ["pub(super) ", "pub(crate) ", ""] {
+        let lowered = PUBLIC.replace("pub ", modifier);
+        assert!(parser(CLOSED, &lowered).is_empty(), "{modifier}");
+    }
+    let names = ["S", "E", "U", "T", "R", "C", "V"].into_iter().enumerate();
+    let each: Vec<String> = names
+        .map(|(index, name)| unopened(index + 1, name))
+        .collect();
+    assert_eq!(parser(CLOSED, ITEMS), each);
+    let parse = "mod lexer;\npub use lexer::parse;\n";
+    assert_eq!(parser(parse, SIGNATURE), [unopened(1, "Tree")]);
+    let tree = "mod lexer;\npub use lexer::Tree;\n";
+    assert!(parser(tree, MEMBERS).is_empty());
+    let rules = "macro_rules! token { () => {}; }\n";
+    assert!(parser(CLOSED, rules).is_empty());
+}
+
+// INVARIANT: I037
+#[test]
+fn a_visibility_that_names_a_directory_by_its_path_is_a_finding() {
+    let named =
+        |line| format!("{LEXER}:{line} pub(in crate::parser) names a directory by its path");
+    let entry = "mod lexer;\npub use lexer::Tree;\n";
+    assert_eq!(parser(entry, BY_PATH), [1, 3, 6].map(named));
+    let import = "pub(in crate::parser) use std::fmt::Debug;\n";
+    assert_eq!(parser(CLOSED, import), [named(1)]);
+}
+
+// INVARIANT: I038
+#[test]
+fn only_the_entry_of_the_file_directory_decides() {
+    let nested = |entry, above| {
+        found(&[
+            ("src/lib.rs", "mod a;\n"),
+            ("src/a/mod.rs", above),
+            ("src/a/parser/mod.rs", entry),
+            ("src/a/parser/lexer.rs", PUBLIC),
+        ])
+    };
+    assert!(nested(OPENING, "mod parser;\n").is_empty());
+    let above = "pub mod parser;\npub use parser::lexer::next_token;\n";
+    let refused = unopened(1, "next_token").replace("src/", "src/a/");
+    assert_eq!(nested("pub mod lexer;\n", above), [refused]);
+    let without_entry = [
+        ("src/lib.rs", "mod loose { pub mod demo; }\n"),
+        ("src/loose/demo.rs", PUBLIC),
+        ("src/examples/sample.rs", PUBLIC),
+    ];
+    assert!(found(&without_entry).is_empty());
+}
+
+#[test]
+fn every_form_of_pub_use_opens_an_item_and_a_narrower_use_does_not() {
+    for opening in [
+        "pub use lexer::{next_token};\n",
+        "pub use lexer::next_token as advance;\n",
+        "pub use lexer::*;\n",
+        "pub use self::lexer::next_token;\n",
+        "pub use crate::parser::lexer::next_token;\n",
+    ] {
+        let entry = [CLOSED, opening].concat();
+        assert!(parser(&entry, PUBLIC).is_empty(), "{opening}");
+    }
+    for narrow in ["pub(super) use", "pub(crate) use", "use"] {
+        let entry = format!("mod lexer;\n{narrow} lexer::next_token;\n");
+        assert_eq!(parser(&entry, PUBLIC), [unopened(1, "next_token")]);
+    }
+}
+
+#[test]
+fn an_item_reexported_by_a_file_the_entry_opens_is_open() {
+    for opening in ["pub use facade::next_token;\n", "pub use facade::*;\n"] {
+        let entry = ["mod facade;\nmod lexer;\n", opening].concat();
+        let files = [
+            ("src/lib.rs", LIB),
+            (PARSER, &entry),
+            (
+                "src/parser/facade.rs",
+                "pub use super::lexer::next_token;\n",
+            ),
+            (LEXER, PUBLIC),
+        ];
+        assert!(found(&files).is_empty(), "{opening}");
+    }
+}
+
+#[test]
+fn test_code_and_items_of_a_nested_module_keep_their_pub() {
+    let lexer = "#[cfg(test)]\npub fn sample() {}\nmod sealed {\n    pub trait Sealed {}\n}\n";
+    let files = [
+        ("src/lib.rs", LIB),
+        (PARSER, "mod lexer;\n#[cfg(test)]\nmod tests;\n"),
+        (LEXER, lexer),
+        ("src/parser/tests/mod.rs", "mod fixture;\n"),
+        ("src/parser/tests/fixture.rs", PUBLIC),
+    ];
+    assert!(found(&files).is_empty());
+}
+
+#[test]
+fn unopened_pub_needs_an_enabled_directory_architecture_rule() {
+    let consumer = project(&[("src/lib.rs", "pub fn run() {}\n")]);
+    consumer.configure(
+        "kind: directory-architecture\n",
+        "kind: directory-architecture\n    enabled: false\n",
+    );
+    consumer.invalid();
+}

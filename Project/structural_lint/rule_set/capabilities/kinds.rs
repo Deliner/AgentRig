@@ -119,4 +119,5 @@ pub const RULE_KINDS: &[Kind] = &[
     Kind::Structure(Structure::EntryCode),
     Kind::Structure(Structure::ProgramRoot),
     Kind::Structure(Structure::TestsInProduct),
+    Kind::Structure(Structure::UnopenedPub),
 ];

@@ -57,7 +57,8 @@ pub(super) fn structural_measurements(
         | Structure::EntryBypass
         | Structure::EntryCode
         | Structure::ProgramRoot
-        | Structure::TestsInProduct => return Err(unmeasured()),
+        | Structure::TestsInProduct
+        | Structure::UnopenedPub => return Err(unmeasured()),
     })
 }
 fn measured_text(file: &Path, measure: fn(&str) -> Measures) -> Result<Measures> {

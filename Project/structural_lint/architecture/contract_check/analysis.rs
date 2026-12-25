@@ -3,7 +3,11 @@ use crate::settings_model::paths::globs;
 use crate::structural_lint::architecture::{
     contract_rules::{Dependency, Issue, Relation, Rooted},
     extraction::{self, Reference, References, Target},
-    resolution::{python::Python, resolved::Resolved, rust::Rust},
+    resolution::{
+        python::Python,
+        resolved::Resolved,
+        rust::{Rust, Unopened},
+    },
 };
 use crate::structural_lint::rule_identities::{Settings, TEST_CODE};
 use crate::system_access::fs_with_context as fs;
@@ -154,6 +158,10 @@ impl<'a> Resolvers<'a> {
             },
             issues,
         ))
+    }
+
+    pub fn unopened(&self) -> Vec<Unopened<'_>> {
+        self.rust.iter().flat_map(Rust::unopened).collect()
     }
 
     pub fn resolve(&self, path: &Path, target: &Target) -> Result<Resolved> {

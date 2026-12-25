@@ -1,0 +1,4 @@
+purpose: "Lower a Rust item its directory's entry does not open to pub(super) or no modifier, and open what the API names"
+files:
+  SKILL.md: "Canonical agent instructions to make the modifier of a Rust item show how far it reaches"
+directories: {}

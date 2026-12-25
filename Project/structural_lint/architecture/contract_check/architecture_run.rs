@@ -44,6 +44,7 @@ pub fn run(sources: Sources<'_>, rule: &Rule) -> Result<Checked> {
         mut issues,
         analyzed,
         open,
+        visibility,
     }) = measure(sources, rule)?
     else {
         return Ok(Checked::default());
@@ -62,6 +63,10 @@ pub fn run(sources: Sources<'_>, rule: &Rule) -> Result<Checked> {
         .into_iter()
         .map(|issue| diagnostic(rule, issue))
         .collect::<Result<_>>()?;
-    let edges = Edges::new(analyzed.edges, open);
+    let edges = Edges {
+        dependencies: analyzed.edges,
+        open,
+        visibility,
+    };
     Ok(Checked { findings, edges })
 }

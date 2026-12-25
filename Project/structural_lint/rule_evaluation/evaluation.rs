@@ -89,6 +89,9 @@ impl<'a> Evaluation<'a> {
             Kind::Structure(Structure::EntryBypass) => {
                 self.defer(rule, architecture::entry_bypasses);
             }
+            Kind::Structure(Structure::UnopenedPub) => {
+                self.defer(rule, architecture::unopened_pubs);
+            }
             Kind::Structure(Structure::DirectoryArchitecture) => {
                 self.check_architecture(root, rule, inventory)?;
             }

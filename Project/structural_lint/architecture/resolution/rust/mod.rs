@@ -1,3 +1,4 @@
+mod entry_openings;
 mod macro_origins;
 mod module_tree;
 mod resolver;
@@ -5,4 +6,5 @@ mod resolver;
 mod tests;
 mod use_aliases;
 
+pub use entry_openings::Unopened;
 pub use resolver::Rust;

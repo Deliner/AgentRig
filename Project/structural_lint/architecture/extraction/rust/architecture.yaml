@@ -10,5 +10,6 @@ files:
   recording.rs: Record normalized Rust path references and module-level imports with their test context
   declared_only.rs: Whether a Rust source holds nothing but module declarations without a body
   items.rs: Record the modules, items, imports and qualified paths of a Rust syntax node
+  visibility.rs: Whether an item or import is plain pub outside test code, and each visibility that names a path
 directories:
   tests: Verify which Rust cfg predicates the extraction analyzes as unconditional code

@@ -3,6 +3,7 @@ use super::calls;
 use super::macros;
 use super::path_syntax::{compact, module_item, scope, use_leaves};
 use super::recording::{import_leaf, record, use_leaf};
+use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{RustItem, Source, Target};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -10,6 +11,7 @@ use tree_sitter::Node;
 pub fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
     match node.node_name() {
         node!(rust "use_declaration") => {
+            visibility::of_use(source, node);
             imports(source, node);
             return false;
         }
@@ -38,7 +40,10 @@ pub fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
             return false;
         }
         node!(rust "call_expression") => calls::inspect(source, node),
-        node!(rust "visibility_modifier") => return false,
+        node!(rust "visibility_modifier") => {
+            visibility::inspect(source, node);
+            return false;
+        }
         _ => {}
     }
     true
@@ -97,6 +102,7 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
         source.output.rust_items.push(RustItem {
             name: compact(source.text(name)),
             scope: scope(source, node),
+            offered: visibility::offered(source, node),
         });
     }
 }

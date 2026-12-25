@@ -88,6 +88,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
         let item = RustItem {
             name: compact(source.text(name)),
             scope: scope(source, node),
+            offered: None,
         };
         source.output.rust_macros.push(item);
     }

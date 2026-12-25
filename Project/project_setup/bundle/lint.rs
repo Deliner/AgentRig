@@ -113,7 +113,8 @@ fn cataloged(kind: Kind) -> bool {
             Structure::DirectoryArchitecture
             | Structure::LineWidth
             | Structure::ForbiddenFile
-            | Structure::ProgramLanguage,
+            | Structure::ProgramLanguage
+            | Structure::UnopenedPub,
         ) => false,
         Kind::Structure(
             Structure::NonblankLines

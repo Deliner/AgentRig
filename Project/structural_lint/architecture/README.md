@@ -54,6 +54,12 @@ entry of each subdirectory. Contracts stay in the project.
 Cycles use resolved edges and cite source evidence across sibling subsystems; Rust `mod child;` forms none. A file may
 use source files in at most `fan_out` (default 10) other project directories; crate roots and `__main__.py` are exempt.
 
+## Visibility
+
+`unopened-pub` reads the same modules. It reports a `pub` item at the top level of a Rust file when the entry `mod.rs`
+or `lib.rs` of that file's directory opens it with no `pub use`, and every `pub(in path)`. It does not check items of a
+nested `mod`, of a macro call or an `extern` block, nor a directory whose entry has an import it cannot resolve.
+
 ## Analysis limits
 
 Tree-sitter extracts references without executing project code. Malformed syntax, unresolved references and

@@ -1,5 +1,6 @@
 use super::path_syntax::{UseLeaf, leaf_name, leaf_path, module_item, scope};
 use super::prelude;
+use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
     Reference, RustImport, Source, Target,
 };
@@ -49,6 +50,7 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
             name,
             path,
             scope: scope(source, node),
+            public: visibility::public(source, declaration),
         });
     }
 }

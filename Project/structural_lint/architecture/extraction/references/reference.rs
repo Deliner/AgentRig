@@ -9,6 +9,7 @@ pub struct References {
     pub rust_macros: Vec<RustItem>,
     pub rust_generated: Vec<Vec<String>>,
     pub propagated_calls: Vec<PropagatedCall>,
+    pub path_visibilities: Vec<PathVisibility>,
     pub declares_only: bool,
 }
 
@@ -19,9 +20,16 @@ pub struct PropagatedCall {
 }
 
 #[derive(Debug)]
+pub struct PathVisibility {
+    pub written: String,
+    pub line: usize,
+}
+
+#[derive(Debug)]
 pub struct RustItem {
     pub name: String,
     pub scope: Vec<String>,
+    pub offered: Option<usize>,
 }
 
 #[derive(Debug)]
@@ -29,6 +37,7 @@ pub struct RustImport {
     pub name: String,
     pub path: String,
     pub scope: Vec<String>,
+    pub public: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
