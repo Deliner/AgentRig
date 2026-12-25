@@ -50,7 +50,7 @@ pub fn ends_in_failure(node: Node<'_>, source: Code<'_>) -> bool {
     match node.node_name() {
         node!(rust "try_expression") => true,
         node!(rust "macro_invocation") => failing_macro(node, source).is_some(),
-        node!(rust "call_expression") => error_value(node, source),
+        node!(rust "call_expression") => constructs(node, "Err", source),
         _ => false,
     }
 }
@@ -58,7 +58,7 @@ pub fn ends_in_failure(node: Node<'_>, source: Code<'_>) -> bool {
 pub fn fails(node: Node<'_>, source: Code<'_>) -> bool {
     match node.node_name() {
         node!(rust "macro_invocation") => failing_macro(node, source).is_some(),
-        node!(rust "call_expression") => error_value(node, source) || exits(node, source),
+        node!(rust "call_expression") => constructs(node, "Err", source) || exits(node, source),
         node!(rust "scoped_identifier") => text(node, source).ends_with(FAILED_EXIT),
         _ => false,
     }
@@ -81,9 +81,16 @@ fn failing_macro<'a>(node: Node<'_>, source: Code<'a>) -> Option<&'a str> {
         .filter(|name| FAILURES.contains(name))
 }
 
-fn error_value(call: Node<'_>, source: Code<'_>) -> bool {
-    call.field(field!(rust "function"))
-        .is_some_and(|function| last_segment(function, source) == "Err")
+pub fn constructs(call: Node<'_>, name: &str, source: Code<'_>) -> bool {
+    let called = call.node_name() == node!(rust "call_expression");
+    called
+        && call.field(field!(rust "function")).is_some_and(|function| {
+            let plain = match function.node_name() {
+                node!(rust "generic_function") => function.field(field!(rust "function")),
+                _ => Some(function),
+            };
+            plain.is_some_and(|plain| last_segment(plain, source) == name)
+        })
 }
 
 fn exits(call: Node<'_>, source: Code<'_>) -> bool {

@@ -9,7 +9,7 @@ mod written_paths;
 
 pub(super) use file_action::{FileAction, file_action, handle_openings};
 pub(super) use function_scope::{
-    enclosing_function, ends_in_failure, fails, leaves, own_nodes, returned_scope,
+    constructs, enclosing_function, ends_in_failure, fails, leaves, own_nodes, returned_scope,
 };
 pub(super) use imports::{Item, imports};
 pub(super) use route::Route;

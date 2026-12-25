@@ -124,7 +124,9 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
 
 fn option_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Code<'_>) -> bool {
     match name {
-        "as_ref" | "as_deref" | "as_mut" | "filter" => error_lost(call, outcome, source),
+        "as_ref" | "as_deref" | "as_mut" | "filter" | "cloned" | "copied" | "zip" => {
+            error_lost(call, outcome, source)
+        }
         "context" | "with_context" | "ok_or" | "ok_or_else" | "unwrap" | "expect" => false,
         "unwrap_or" | "map_or" => answers(handler(call), source),
         "unwrap_or_else" | "map_or_else" => answers(

@@ -1,5 +1,5 @@
 use super::outcome::{Outcome, Subject};
-use crate::structural_lint::languages::file_calls::{fails, own_nodes};
+use crate::structural_lint::languages::file_calls::{constructs, fails, own_nodes};
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -243,9 +243,7 @@ fn absent(answer: Node<'_>, source: Code<'_>) -> bool {
             complete && branches(answer).iter().all(|way| absent(*way, source))
         }
         node!(rust "call_expression") => {
-            let passed = answer
-                .field(field!(rust "function"))
-                .is_some_and(|function| text(function, source) == "Ok");
+            let passed = constructs(answer, "Ok", source);
             let inner = answer.field(field!(rust "arguments")).map(values);
             passed && inner.is_some_and(|inner| inner.iter().any(|value| absent(*value, source)))
         }

@@ -5,10 +5,11 @@ use std::{
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-const NO_FILE: [io::ErrorKind; 3] = [
+const NO_FILE: [io::ErrorKind; 4] = [
     io::ErrorKind::NotFound,
     io::ErrorKind::NotADirectory,
     io::ErrorKind::IsADirectory,
+    io::ErrorKind::InvalidFilename,
 ];
 
 // DECISION: D290

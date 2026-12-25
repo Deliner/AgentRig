@@ -77,6 +77,34 @@ fn rust_judges_a_check_of_the_content_by_its_failed_side() {
 }
 
 #[test]
+fn rust_takes_an_imported_name_for_a_file_call_only_where_the_import_reaches() {
+    let copy = "fn act() { copy(from, target).is_ok(); }";
+    for (source, found) in [
+        (
+            format!("use std::io::copy;\n{copy}\nmod tests {{ use std::fs::copy; }}"),
+            0,
+        ),
+        (format!("use std::fs::copy;\nmod inner {{ {copy} }}"), 0),
+        (format!("fn other() {{ use std::fs::copy; }}\n{copy}"), 0),
+        (format!("use std::fs::copy;\n{copy}"), 1),
+        (
+            format!("use std::fs::copy;\nmod inner {{ use super::*; {copy} }}"),
+            1,
+        ),
+        (
+            format!("use std::fs::copy;\nmod inner {{ use super::copy; {copy} }}"),
+            1,
+        ),
+        (
+            "fn act() { use std::fs::copy; copy(from, target).is_ok(); }".to_owned(),
+            1,
+        ),
+    ] {
+        assert_eq!(lost(&source).len(), found, "{source}");
+    }
+}
+
+#[test]
 fn rust_tells_a_file_from_a_lock_around_it() {
     for (kind, found) in [
         ("&RwLock<File>", 0),

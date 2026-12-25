@@ -223,6 +223,22 @@ fn a_read_imported_by_name_is_seen_and_a_name_of_the_project_is_not() {
     ];
     write(&root, "src/known.rs", &imported.concat());
     refused(&invoke(&root, &["config-check"]));
+    let read = reading("read_to_string(\"test-data/level.json\")");
+    let apart = [
+        &read,
+        "mod tests {\nuse std::fs::read_to_string;\n",
+        &reading("read_to_string(path)"),
+        "}\n",
+    ];
+    write(&root, "src/known.rs", &apart.concat());
+    accepted(&invoke(&root, &["config-check"]));
+    let handed = [
+        "use std::fs::read_to_string;\nmod tests {\nuse super::*;\n",
+        &read,
+        "}\n",
+    ];
+    write(&root, "src/known.rs", &handed.concat());
+    refused(&invoke(&root, &["config-check"]));
 }
 
 #[test]

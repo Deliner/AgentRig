@@ -23,6 +23,7 @@ pub struct WrittenPath {
 enum Token<'a> {
     Literal(&'a str),
     Escaped,
+    ImportedRead,
     Word(&'a str),
 }
 
@@ -31,15 +32,7 @@ pub fn written_paths(path: &Path, source: &str) -> Result<Vec<WrittenPath>> {
     let root = tree.root_node();
     let code = Code::new(path, source);
     let tokens = tokens(root, code);
-    let imported: Vec<&str> = READS
-        .into_iter()
-        .filter(|name| imports(root, &Item { module: "fs", name }, code))
-        .collect();
-    let starts = 0..tokens.len();
-    let calls = starts.filter_map(|start| {
-        let (before, rest) = tokens.split_at_checked(start)?;
-        reader(rest).or_else(|| imported_reader(before.last(), rest, &imported))
-    });
+    let calls = (0..tokens.len()).filter_map(|start| reader(tokens.get(start..)?));
     Ok(calls
         .filter_map(|(base, rest)| written(base, &arguments(rest)))
         .collect())
@@ -59,13 +52,27 @@ fn tokens<'a>(root: Node<'_>, source: Code<'a>) -> Vec<Token<'a>> {
                 let children: Vec<_> = node.children(&mut cursor).collect();
                 let leaf = children.is_empty();
                 if leaf {
-                    tokens.push(Token::Word(text(node, source)));
+                    let imported = imported_read(node, source);
+                    tokens.push(if imported {
+                        Token::ImportedRead
+                    } else {
+                        Token::Word(text(node, source))
+                    });
                 }
                 pending.extend(children.into_iter().rev());
             }
         }
     }
     tokens
+}
+
+fn imported_read(leaf: Node<'_>, source: Code<'_>) -> bool {
+    let name = text(leaf, source);
+    let qualified = leaf
+        .prev_sibling()
+        .is_some_and(|before| ["::", ".", "fn"].contains(&text(before, source)));
+    let read = READS.contains(&name) && !qualified;
+    read && imports(leaf, &Item { module: "fs", name }, source)
 }
 
 fn literal<'a>(node: Node<'_>, source: Code<'a>) -> Token<'a> {
@@ -99,28 +106,8 @@ fn reader<'t, 'a>(tokens: &'t [Token<'a>]) -> Option<(Base, &'t [Token<'a>])> {
             Token::Word("open"),
             rest @ ..,
         ] => Some((Base::Package, rest)),
+        [Token::ImportedRead, Token::Word("("), ..] => Some((Base::Package, tokens.get(1..)?)),
         _ => None,
-    }
-}
-
-fn imported_reader<'t, 'a>(
-    before: Option<&Token<'a>>,
-    tokens: &'t [Token<'a>],
-    imported: &[&str],
-) -> Option<(Base, &'t [Token<'a>])> {
-    let (name, rest) = tokens.split_first()?;
-    let own = word(name).is_some_and(|name| imported.contains(&name));
-    let called = rest.first().and_then(word) == Some("(");
-    let qualified = before
-        .and_then(word)
-        .is_some_and(|before| ["::", ".", "fn"].contains(&before));
-    (own && called && !qualified).then_some((Base::Package, rest))
-}
-
-fn word<'a>(token: &Token<'a>) -> Option<&'a str> {
-    match token {
-        Token::Word(word) => Some(word),
-        Token::Literal(_) | Token::Escaped => None,
     }
 }
 
@@ -132,7 +119,9 @@ fn arguments<'t, 'a>(tokens: &'t [Token<'a>]) -> Vec<&'t Token<'a>> {
             Token::Word("(" | "[" | "{") => depth = depth.saturating_add(1),
             Token::Word(")" | "]" | "}") => depth = depth.saturating_sub(1),
             Token::Word("," | "&") => {}
-            Token::Word(_) | Token::Literal(_) | Token::Escaped => found.push(token),
+            Token::Word(_) | Token::Literal(_) | Token::Escaped | Token::ImportedRead => {
+                found.push(token);
+            }
         }
         let closed = depth == 0;
         if closed {
@@ -172,7 +161,7 @@ fn joined(parts: &[&Token<'_>]) -> Option<String> {
         .iter()
         .map(|part| match part {
             Token::Literal(text) => Some(*text),
-            Token::Escaped | Token::Word(_) => None,
+            Token::Escaped | Token::ImportedRead | Token::Word(_) => None,
         })
         .collect()
 }

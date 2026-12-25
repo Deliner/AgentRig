@@ -35,6 +35,14 @@ fn record_problems(
     }
     problems
 }
+fn own_text(path: &Path) -> Result<Option<String>> {
+    let metadata = fs::present(fs::symlink_metadata(path))?;
+    let regular = metadata.is_some_and(|metadata| metadata.is_file());
+    if regular {
+        return Ok(String::from_utf8(fs::read(path)?).ok());
+    }
+    Ok(None)
+}
 pub(super) fn removed(
     context: &Context,
     repository: &Repository<'_>,
@@ -48,9 +56,7 @@ pub(super) fn removed(
         .iter()
         .filter(|file| !Path::new(file).starts_with(memory) && **file != registry)
     {
-        let bytes = fs::file(fs::read(context.root.join(file)))?;
-        let text = bytes.and_then(|bytes| String::from_utf8(bytes).ok());
-        readers.extend(text.map(|text| (file, text)));
+        readers.extend(own_text(&context.root.join(file))?.map(|text| (file, text)));
     }
     for (name, item) in &context.config.tools.removed {
         findings.extend(
