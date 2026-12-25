@@ -10,7 +10,7 @@ files:
   context.rs: The loaded project with its root, settings, the paths its last commit names, runtime directory, caller and protection
   flag.rs: Program flags a catalog denies, parsed once, and every spelling the program reads as each flag
   git_settings.rs: The base branch, feature prefix, remote, pin, installer and kept ignored paths
-  hooks.rs: The hooks module with its skill routes, reminder, protected files and project hooks, each checked when read
+  hooks.rs: The hooks module with its skill routes, the name of a routed skill, reminder, protected files and project hooks, each checked when read
   key.rs: Queue key of the project, 2 to 10 uppercase Latin letters, checked when read or given to init
   mode.rs: The master or slave mode that the user switches and what each one means
   protection.rs: Enforcement files that commit only with the user's approval in each mode, those of them agents never write and the directory of runtime records among these

@@ -1,19 +1,11 @@
-use crate::settings_model::project_model::Paths;
+use crate::settings_model::project_model::{Paths, skill_name};
 use crate::settings_model::strict_yaml;
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
-use std::{
-    ffi::OsStr,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 pub(super) const SKILL_FILE: &str = "SKILL.md";
-
-pub fn skill_name(path: &str) -> &str {
-    let directory = Path::new(path).parent().and_then(Path::file_name);
-    directory.and_then(OsStr::to_str).unwrap_or(path)
-}
 
 // DECISION: D247
 pub(super) fn skill_names(skills: &Path) -> Result<Vec<String>> {
@@ -38,6 +30,20 @@ pub(super) fn project_skill_names(directory: &Path) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
     let mut names = Vec::new();
+    for name in visible_names(directory)? {
+        let path = directory.join(&name);
+        let own = fs::symlink_metadata(&path)?.is_dir();
+        let emptied = own && visible_names(&path)?.is_empty();
+        if emptied {
+            continue;
+        }
+        names.push(name);
+    }
+    names.sort();
+    Ok(names)
+}
+fn visible_names(directory: &Path) -> Result<Vec<String>> {
+    let mut names = Vec::new();
     for entry in fs::read_dir(directory)? {
         let name = entry?.file_name().into_string();
         let name = name.map_err(|name| anyhow::anyhow!("skill name {name:?} is not UTF-8"))?;
@@ -46,7 +52,6 @@ pub(super) fn project_skill_names(directory: &Path) -> Result<Vec<String>> {
             names.push(name);
         }
     }
-    names.sort();
     Ok(names)
 }
 
@@ -63,16 +68,19 @@ impl SkillDirectories {
         }
     }
     pub fn named(&self, name: &str) -> Result<Option<PathBuf>> {
-        let rig = skill_names(&self.rig)?;
-        let project = project_skill_names(&self.project)?;
-        for (directory, names) in [(&self.rig, rig), (&self.project, project)] {
-            let known = names.iter().any(|known| known == name);
-            if known {
-                let file = directory.join(name).join(SKILL_FILE);
-                return Ok(Some(fs::canonicalize(file)?));
+        let known = |names: Vec<String>| names.iter().any(|known| known == name);
+        let supplied = known(skill_names(&self.rig)?);
+        let directory = if supplied {
+            &self.rig
+        } else {
+            let unknown = !known(project_skill_names(&self.project)?);
+            if unknown {
+                return Ok(None);
             }
-        }
-        Ok(None)
+            &self.project
+        };
+        let file = directory.join(name).join(SKILL_FILE);
+        Ok(Some(fs::canonicalize(file)?))
     }
     pub fn text(&self, name: &str) -> Result<String> {
         let Some(file) = self.named(name)? else {

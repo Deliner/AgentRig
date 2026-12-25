@@ -1,5 +1,6 @@
 use anyhow::{Error, Result, ensure};
 use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
+use std::{ffi::OsStr, path::Path};
 
 #[derive(Deserialize, Serialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -24,6 +25,22 @@ pub struct Route {
     pub events: Vec<RouteEvent>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub block: bool,
+}
+impl Route {
+    // DECISION: D298
+    pub fn ensure_unclaimed<'a>(&self, mut rig: impl Iterator<Item = &'a str>) -> Result<()> {
+        let skill = &self.skill;
+        let taken = rig.any(|name| name.eq_ignore_ascii_case(skill_name(skill)));
+        ensure!(
+            !taken,
+            "{skill}: a skill of the rig has this name; ask the user to rename the directory of the project skill"
+        );
+        Ok(())
+    }
+}
+pub fn skill_name(path: &str) -> &str {
+    let directory = Path::new(path).parent().and_then(Path::file_name);
+    directory.and_then(OsStr::to_str).unwrap_or(path)
 }
 // DECISION: D047
 #[derive(Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]

@@ -1,6 +1,7 @@
 // DECISION: D298
-use crate::agent_hooks::tests::{edit, project, read_skill, skill_block};
+use crate::agent_hooks::tests::{edit, hook, project, read_skill, skill_block};
 use crate::tests::{initialized, invoke, repository, write};
+use serde_json::{Value, json};
 use std::os::unix::fs::symlink;
 use std::{fs, path::Path};
 
@@ -14,6 +15,10 @@ fn skill(paths: &str) -> String {
 
 fn owned(root: &Path, paths: &str) {
     write(root, MONEY, &skill(&format!("paths: [{paths}]\n")));
+}
+
+fn answer(root: &Path, path: &str) -> Value {
+    hook(root, "Write", json!({"file_path": path}))
 }
 
 fn refused(root: &Path) -> String {
@@ -45,7 +50,7 @@ fn a_project_skill_is_printed_by_its_name_and_its_reading_is_recorded() {
 fn a_project_skill_comes_with_the_edits_of_its_paths_alone() {
     let (_temp, root) = project();
     owned(&root, "'src/billing/**'");
-    assert_eq!(edit(&root, "src/ui/menu.rs"), "");
+    assert_eq!(answer(&root, "src/ui/menu.rs"), Value::Null);
     let stopped = edit(&root, INVOICE);
     let file = root.join(MONEY).display().to_string();
     for expected in [
@@ -57,6 +62,8 @@ fn a_project_skill_comes_with_the_edits_of_its_paths_alone() {
     ] {
         assert!(stopped.contains(expected), "{expected}: {stopped}");
     }
+    read_skill(&root, "money");
+    assert_eq!(answer(&root, INVOICE), Value::Null);
 }
 
 // INVARIANT: I038
@@ -124,14 +131,25 @@ fn only_skills_lie_among_the_project_skills() {
         assert!(refused(&root).contains(form), "{target}");
         fs::remove_file(directory.join("money")).unwrap();
     }
-    for stray in ["money.md", "group/money/SKILL.md"] {
+    for stray in ["money.md", "money/README.md", "group/money/SKILL.md"] {
         write(&directory, stray, &text);
         assert!(refused(&root).contains(form), "{stray}");
         fs::remove_dir_all(&directory).unwrap();
     }
-    write(&directory, ".DS_Store", "");
-    let checked = invoke(&root, &["config-check"]);
-    assert_eq!(checked.code, Some(0), "{}", checked.output());
+    for hidden in [".DS_Store", "money/.DS_Store"] {
+        write(&directory, hidden, "");
+        let checked = invoke(&root, &["config-check"]);
+        assert_eq!(checked.code, Some(0), "{hidden}: {}", checked.output());
+    }
+}
+
+#[test]
+fn a_skill_of_the_rig_is_printed_while_the_project_skills_cannot_be_read() {
+    let (_temp, root) = project();
+    write(&root, ".agentrig/project-skills", "");
+    refused(&root);
+    let printed = invoke(&root, &["skill", "repair"]);
+    assert_eq!(printed.code, Some(0), "{}", printed.output());
 }
 
 #[test]
@@ -158,8 +176,10 @@ fn the_rust_section_of_the_rig_is_its_project_skill_for_rust_files() {
     let section = fs::read_to_string(repository().join(section)).unwrap();
     let whole = printed.stdout.contains(section.trim());
     assert!(whole, "{}", printed.output());
-    let stopped = edit(&root, "src/main.rs");
-    assert!(stopped.contains("`just skill rust-1-100`"), "{stopped}");
-    let card = edit(&root, "Ledger/Plan/RIG-7.md");
+    for source in ["src/main.rs", "Project/billing/mod.rs"] {
+        let stopped = edit(&root, source);
+        assert!(stopped.contains("`just skill rust-1-100`"), "{stopped}");
+    }
+    let card = answer(&root, "Ledger/Plan/RIG-7.md").to_string();
     assert!(!card.contains("rust-1-100"), "{card}");
 }

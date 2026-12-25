@@ -23,7 +23,7 @@ pub use config::{
 };
 pub use context::Context;
 pub use flag::Flag;
-pub use hooks::{HookEvent, Hooks, ProjectHook, Route, RouteEvent};
+pub use hooks::{HookEvent, Hooks, ProjectHook, Route, RouteEvent, skill_name};
 // DECISION: D005
 pub use git_settings::Git;
 pub use key::Key;

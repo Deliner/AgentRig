@@ -65,7 +65,7 @@ module, such as [`lint.yaml`](../cli_dispatch/README.md#lint), holds one section
 - `hooks.yaml`: ordered skill routes with paths, events (`edit`, `shell`, `check`) and optional `block`, the reminder
   schedule and discipline skill. A block waits for `just skill`, a checkpoint for `just reassess TEXT`. `project` lists
   hooks (`name`, `argv`, `event` `PreToolUse` or `SessionStart`) run in order, event on stdin, `AGENTRIG_AGENT` set: a
-  failure or 10 seconds for all refuses an allowed call, a session start gets the output. Files in `argv` are protected.
+  failure or 10 seconds for all refuses an allowed call; only session starts get output. Files in `argv` are protected.
 - `project-skills/NAME/SKILL.md`: the project's own skill, which the edits its frontmatter `paths` match wait for.
 - `oracles.yaml`: per invariant, check, runner (`pytest` or `cargo`) and target, for cargo the test's module path.
 - `rust.yaml`: `rustflags`, the only compiler flags of rig-launched cargo runs, without `@file` items, and `manifest`.

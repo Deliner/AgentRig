@@ -4,6 +4,4 @@ mod skill_refs;
 
 pub use project_skills::{project_routes, project_skill_files};
 pub use skill_demand::{Force, SkillCall, explanation, proposal};
-pub use skill_refs::{
-    InstalledSkills, SkillDirectories, skill_name, validate_named_skill, validate_skill,
-};
+pub use skill_refs::{InstalledSkills, SkillDirectories, validate_named_skill, validate_skill};

@@ -1,4 +1,5 @@
-use super::skill_refs::{frontmatter, skill_name};
+use super::skill_refs::frontmatter;
+use crate::settings_model::project_model::skill_name;
 use anyhow::{Context, Result};
 use std::path::Path;
 

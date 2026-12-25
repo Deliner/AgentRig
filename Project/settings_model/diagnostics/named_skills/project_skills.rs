@@ -1,7 +1,6 @@
 // DECISION: D298
 use super::skill_refs::{
-    SKILL_FILE, SkillDirectories, frontmatter, project_skill_names, skill_name, skill_names,
-    validate_skill,
+    SKILL_FILE, SkillDirectories, frontmatter, project_skill_names, skill_names, validate_skill,
 };
 use crate::settings_model::paths::globs;
 use crate::settings_model::project_model::{Paths, Route, RouteEvent};
@@ -36,14 +35,9 @@ pub fn project_routes(root: &Path, paths: &Paths) -> Result<Vec<Route>> {
     let mut routes = Vec::new();
     for file in files {
         let skill = file.to_str().context("skill paths must be UTF-8")?;
-        let taken = rig
-            .iter()
-            .any(|name| name.eq_ignore_ascii_case(skill_name(skill)));
-        ensure!(
-            !taken,
-            "{skill}: a skill of the rig has this name; ask the user to rename the directory of the project skill"
-        );
-        routes.push(route(root, skill).with_context(|| skill.to_owned())?);
+        let route = route(root, skill).with_context(|| skill.to_owned())?;
+        route.ensure_unclaimed(rig.iter().map(String::as_str))?;
+        routes.push(route);
     }
     Ok(routes)
 }
