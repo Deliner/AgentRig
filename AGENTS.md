@@ -26,9 +26,11 @@ verification configuration, and repository memory is Ledger (D289); project sett
 
 Start only work the user assigned; a selected set stays assigned across resets. Both modes keep the same standards; in
 both a card is saved, changed, cleared of an open question, moved or deleted only on the user's word, but an older error
-a branch review proves is drafted at once. Mode slave asks for every decision, agreement and approval that instructions
-and skills require. Mode master lifts only the wait for approval and questions on technical choices in an agreed card:
-decide by the standards, report in chat, and name there each change left undone until the user's `! just approve`.
+a branch review proves is drafted at once, and a card that repairs an error of the base branch gets its section Defect
+at delivery, as each criterion a test proves gets its line `Invariant: INNN`. Mode slave asks for every decision,
+agreement and approval that instructions and skills require. Mode master lifts only the wait for approval and questions
+on what an agreed card leaves open: decide by the standards, report in chat, and name there each change left undone
+until the user's `! just approve`.
 
 ## Commands and verification
 
@@ -52,12 +54,14 @@ tests affected by the whole branch; retain the branch. Never commit directly to 
 
 Before editing Plan, Archive, Backlog, Decisions, Invariants or State (including detail files), read the matching
 edit-* skill. Skills keep one copy in Project/project_setup/skills, which Codex reads via .agents/skills and Claude Code
-via .claude/skills. Hook routes in .agentrig/hooks.yaml name skills, and a blocking route stops a matching edit, command
-or check until `just skill NAME` has printed its skill in the current context window (D047, D247).
+via .claude/skills; the project's own lie in .agentrig/project-skills (D298). Hook routes in .agentrig/hooks.yaml name
+skills, and a blocking route stops a matching edit, command or check until `just skill NAME` has printed its skill in
+the current context window (D047, D247).
 
 A card goes by `just ledger` from Drafts, an unfinished thought, to Backlog, once edit-backlog has agreed it and had it
 read blind, then to Plan. New product outcomes pass through Backlog, which has no priority; Plan holds selected work.
-A selected set runs autonomously without repeated questions between cards; completed work rotates into Archive/.
+A selected set runs autonomously without repeated questions between cards, in slave each merged once the user accepts
+it; completed work rotates into Archive/.
 
 State describes only the current VAC, with its verification and next action, and each feature commit carries it; the
 commit guard refuses the empty template that post-commit restores, and feature-merge commits it. Git owns history.
