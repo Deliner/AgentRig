@@ -107,13 +107,29 @@ pub fn merged(
     let compared = if in_base {
         parents
     } else {
-        vec![repository.tip(&context.config.git.base)?]
+        base_tips(context, &repository)?
     };
     let mut names = BTreeSet::new();
     for revision in compared {
         names.extend(Snapshot::load(context, &repository, &revision)?.names(listed));
     }
     Ok(names)
+}
+
+fn base_tips(context: &Context, repository: &Repository<'_>) -> Result<Vec<String>> {
+    let git = &context.config.git;
+    let base = &git.base;
+    let fetched = git.remote.iter();
+    let fetched = fetched.map(|remote| format!("refs/remotes/{remote}/{base}"));
+    let mut arguments = vec![
+        "for-each-ref".to_owned(),
+        "--format=%(objectname)".to_owned(),
+        format!("refs/heads/{base}"),
+    ];
+    arguments.extend(fetched);
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let listed = String::from_utf8(repository.run(&arguments)?)?;
+    Ok(listed.lines().map(str::to_owned).collect())
 }
 
 fn revisions(

@@ -2,7 +2,8 @@
 use super::consumer::{card, edit};
 use super::oracles::{PYTEST, project};
 use crate::tests::{
-    Run, commit_identity, describe_state, git, hermetic, python_path, run, runtime, write,
+    Run, commit_identity, configure, describe_state, git, hermetic, python_path, run, runtime,
+    write,
 };
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
@@ -13,7 +14,7 @@ const UNBOUND: &str = "RIG-1.md: AC3 has neither `Invariant: INNN` nor `Check: m
 const UNRECORDED: &str =
     "RIG-1.md: AC3 names the invariant I031, which Invariants.md does not hold";
 const CONTRADICTORY: &str = "RIG-1.md: AC3 has both `Invariant: INNN` and `Check: manual`";
-const TAUGHT: [(&str, &str); 14] = [
+const TAUGHT: [(&str, &str); 16] = [
     (
         "edit-invariants",
         "> Для каждого сценария найди место в тесте, которое создаёт условия из `Given`, выполняет действие из `When` и проверяет исход из `Then` с теми же значениями. Назови сценарии без такой проверки; проверки, которые проверяют не то, что сказано в сценарии, или меньше; проверки, которые пройдут и при нарушенном сценарии. Изменённый тест другого инварианта сверь так же с его правилом. Для каждого случая приведи строку сценария или правило и место в тесте. Ничего не исправляй. Отвечай на языке карточки.",
@@ -24,7 +25,7 @@ const TAUGHT: [(&str, &str); 14] = [
     ),
     (
         "edit-invariants",
-        "a criterion without it cannot have a test, do not add it: leave the card undelivered",
+        "A criterion that no program can check, such as a rule of a skill or the result of a study, has the line `Check: manual` instead and becomes no invariant. Only the user agrees to that line, together with the card (edit-backlog). When it turns out at delivery that a criterion without it cannot have a test, do not add it: leave the card undelivered",
     ),
     (
         "edit-invariants",
@@ -32,7 +33,7 @@ const TAUGHT: [(&str, &str); 14] = [
     ),
     (
         "edit-invariants",
-        "Give it the card with its scenarios.md, the tests of the invariants its criteria name, and each test of another invariant that the branch changed together with the rule of that invariant",
+        "Before `just ledger archive KEY-N`, start a new subagent. Give it the card with its scenarios.md, the tests of the invariants its criteria name, and each test of another invariant that the branch changed together with the rule of that invariant",
     ),
     (
         "edit-invariants",
@@ -40,11 +41,19 @@ const TAUGHT: [(&str, &str); 14] = [
     ),
     (
         "edit-invariants",
-        "break the scenario in the code on purpose and run the test. If the test fails, the mismatch is dropped; if it passes, repair the test and repeat the comparison. Remove the break from the code either way.",
+        "When you disagree with one, let a run decide: break the scenario in the code on purpose and run the test. If the test fails, the mismatch is dropped; if it passes, repair the test and repeat the comparison. Remove the break from the code either way.",
     ),
     (
         "edit-invariants",
         "Deliver the card once no mismatch is left.",
+    ),
+    (
+        "edit-invariants",
+        "`just ledger archive KEY-N` and the commit that brings a card into Archive/ refuse a criterion with neither line, with both, or with an invariant that Invariants.md does not hold.",
+    ),
+    (
+        "edit-invariants",
+        "A record that gets another number at a rebase gets it in these lines too",
     ),
     (
         "execute-plan-feature",
@@ -56,7 +65,7 @@ const TAUGHT: [(&str, &str); 14] = [
     ),
     (
         "execute-plan-feature",
-        "name in the report what confirms it. Never add that mark yourself",
+        "A criterion the user agreed to mark `Check: manual` has no invariant: name in the report what confirms it. Never add that mark yourself",
     ),
     (
         "testing-discipline",
@@ -210,6 +219,23 @@ fn a_card_in_the_archive_of_the_base_is_not_checked_again() {
     hookless(&root, "RIG-1: Deliver the card");
     git(&root, &["switch", "-q", "feature/RIG-1-times"]);
     git(&root, &["merge", "-q", "--no-ff", "--no-commit", "main"]);
+    let merged = committed(&root);
+    assert_eq!(merged.code, Some(0), "{}", merged.output());
+}
+
+#[test]
+fn a_card_in_the_archive_of_the_remote_base_is_not_checked_again() {
+    let (_temp, root) = planned("I001", "");
+    configure(&root, "git", "remote: origin\n");
+    hookless(&root, "remote");
+    git(&root, &["branch", "-qf", "main"]);
+    git(&root, &["switch", "-qc", "delivery"]);
+    archived_by_hand(&root);
+    hookless(&root, "RIG-1: Deliver the card");
+    let fetched = "refs/remotes/origin/main";
+    git(&root, &["update-ref", fetched, "delivery"]);
+    git(&root, &["switch", "-q", "feature/RIG-1-times"]);
+    git(&root, &["merge", "-q", "--no-ff", "--no-commit", fetched]);
     let merged = committed(&root);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
 }
