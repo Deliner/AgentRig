@@ -1,4 +1,4 @@
-use crate::tests::{initialized, synchronize};
+use crate::tests::{initialized, invoke, synchronize};
 use std::{fs, os::unix::fs::symlink, path::Path};
 
 const REPAIR: &str = ".agentrig/skills/repair/SKILL.md";
@@ -49,6 +49,31 @@ fn sync_brings_the_rig_skills_and_mods_and_leaves_what_the_project_wrote() {
     for path in PROJECT_TEXT {
         assert_eq!(read(&root, path), "written by the project\n", "{path}");
     }
+}
+
+// DECISION: D298
+// INVARIANT: I040
+#[test]
+fn a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets() {
+    let (_temp, root) = initialized();
+    let directory = root.join(".agentrig/project-skills");
+    let written = invoke(&root, &["run", "write", "--", "touch", "note"]);
+    assert_eq!(written.code, Some(0), "{}", written.output());
+    assert!(!directory.exists());
+    let money = ".agentrig/project-skills/money/SKILL.md";
+    let text = "---\nname: money\ndescription: Rules for money.\npaths: ['src/billing/**']\n---\n";
+    overwrite(&root, money, text);
+    let project = ".agentrig/project.yaml";
+    let older = read(&root, project).replace("runtime: ", "runtime: 0.0.1 # ");
+    overwrite(&root, project, &older);
+    extend(&root, REPAIR, "an older rig wrote this\n");
+    let synced = synchronize(&root);
+    for renewed in [REPAIR, project] {
+        assert!(synced.contains(&format!("updated {renewed}\n")), "{synced}");
+    }
+    assert_eq!(read(&root, money), text);
+    let skills = fs::read_dir(directory).unwrap().count();
+    assert_eq!(skills, 1);
 }
 
 #[test]

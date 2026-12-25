@@ -41,8 +41,9 @@ lists as editable, `cat` of its listed files and of this skill, `just skill` and
 names as protected are readable but not editable, and when the error lies in one
 of them, ask the user to correct it. In mode slave, or when the mode cannot be
 read, these are `.agentrig/project.yaml`, `git.yaml`, `commands.yaml`,
-`checks.yaml`, `hooks.yaml`, `tools.yaml` and `rust.yaml`; in mode master only
-`hooks.yaml`, and you correct the others yourself. Apply the named skill, then
+`checks.yaml`, `hooks.yaml`, `tools.yaml`, `rust.yaml` and the project skills in
+`project-skills/`; in mode master only `hooks.yaml`, and you correct the others
+yourself. Apply the named skill, then
 rerun through Just: a RERUN line names the runtime binary, which the shell guard
 does not run. Rerun the recipe that
 failed, and a gate check as `just check` with the arguments that follow

@@ -1,3 +1,4 @@
+use crate::settings_model::diagnostics::named_skills::project_skill_files;
 use crate::settings_model::project_model::{Config, FILE, Paths, module};
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
@@ -78,6 +79,8 @@ pub fn sources(root: &Path) -> Vec<PathBuf> {
             .and_then(|path| path.strip_prefix(root).ok().map(Path::to_owned));
         sources.extend(referenced);
     }
+    let skills = path_settings(root).and_then(|paths| project_skill_files(root, &paths));
+    sources.extend(skills.into_iter().flatten());
     sources
 }
 pub struct ModuleFile {

@@ -3,10 +3,9 @@ use super::reassessment::stated_reassessment;
 use crate::change_delivery;
 use crate::command_runner::catalog_commands;
 use crate::project_memory;
-use crate::settings_model::diagnostics::named_skills::{named_skill, proposal};
+use crate::settings_model::diagnostics::named_skills::{SkillDirectories, proposal};
 use crate::settings_model::paths::literal;
 use crate::settings_model::project_model::{Context, RigCommand, Target, rig_command};
-use crate::system_access::fs_with_context as fs;
 use crate::system_access::fs_with_context::resolve;
 use crate::system_access::program_options::forwarded;
 use anyhow::{Result, bail, ensure};
@@ -214,10 +213,7 @@ fn read_skill(context: &Context, args: &[String]) -> Result<Option<PathBuf>> {
     let [name] = args else {
         return Ok(None);
     };
-    named_skill(
-        &fs::relative(&context.root, &context.config.paths.skills)?,
-        name,
-    )
+    SkillDirectories::of(&context.root, &context.config.paths).named(name)
 }
 // DECISION: D281
 fn read_record(context: &Context, command: &str, args: &[String]) -> Result<Option<String>> {

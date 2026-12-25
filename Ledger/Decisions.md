@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D298
+Next: D299
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -119,3 +119,4 @@ Next: D298
 | D293 | One builder in diagnostics words every demand to read a skill | структура | простота |
 | D296 | The merge accepts a review when its revision merges cleanly with the base into the head | алгоритм | цена для агента |
 | D297 | Inputs of tests are the project files whose paths the Rust sources hold as literals | алгоритм | корректность |
+| D298 | Project skills lie in a directory of their own and name their paths in the frontmatter | структура | простота |

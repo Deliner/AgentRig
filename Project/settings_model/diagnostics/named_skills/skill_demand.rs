@@ -1,8 +1,6 @@
-use super::skill_refs::skill_name;
-use crate::settings_model::strict_yaml;
-use crate::system_access::fs_with_context as fs;
+use super::skill_refs::{frontmatter, skill_name};
 use anyhow::{Context, Result};
-use serde_json::Value;
+use std::path::Path;
 
 // DECISION: D293
 const WHY: &str = "Why: you work under the rules of the rig. They exist so that agents can run a project on their own for a long time without losing the quality of its code and architecture; for that, in certain situations the rig requires working by a skill.";
@@ -79,12 +77,7 @@ pub fn proposal(protection_skill: &str) -> String {
 }
 
 fn description(path: &str) -> Result<String> {
-    let source = fs::read_to_string(path)?;
-    let opened = source.strip_prefix("---\n");
-    let (frontmatter, _) = opened
-        .and_then(|rest| rest.split_once("\n---"))
-        .context("no frontmatter")?;
-    let fields: Value = strict_yaml::decode(frontmatter)?;
+    let fields = frontmatter(Path::new(path))?;
     let description = fields["description"].as_str().context("no description")?;
     Ok(description.trim().to_owned())
 }

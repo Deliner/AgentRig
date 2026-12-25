@@ -1,5 +1,5 @@
 // DECISION: D213
-use super::config::{Config, FILE, Paths, module, service};
+use super::config::{Config, FILE, PROJECT_SKILLS, Paths, module, service};
 use super::mode::Mode;
 use anyhow::{Context as _, Result};
 use std::path::{Path, PathBuf};
@@ -52,6 +52,7 @@ pub fn enforced_values(settings: &Paths) -> Vec<String> {
     let mut enforced: Vec<String> = FIXED.map(String::from).into();
     enforced.extend(configuration());
     enforced.extend(services(settings));
+    enforced.extend(own_skills(settings));
     enforced.extend(kept_values(settings));
     enforced
 }
@@ -63,7 +64,13 @@ pub fn fixed_values() -> Vec<String> {
     fixed.extend(configuration());
     let directory = service();
     fixed.extend(SERVICE.map(|name| format!("{directory}/{name}")));
+    fixed.push(format!("{directory}/{PROJECT_SKILLS}"));
     fixed
+}
+
+// DECISION: D298
+fn own_skills(settings: &Paths) -> Vec<String> {
+    vec![settings.project_skills()]
 }
 
 fn configuration() -> Vec<String> {
@@ -77,7 +84,7 @@ fn configuration() -> Vec<String> {
 pub enum Kind {
     Directory,
     File,
-    OptionalFile,
+    Optional,
 }
 
 // DECISION: D288
@@ -124,15 +131,15 @@ impl Protection {
             committed,
             hook_files,
         } = enforcement;
-        let current = &config.paths;
         let both =
-            |values: fn(&Paths) -> Vec<String>| [values(current), values(committed)].concat();
+            |values: fn(&Paths) -> Vec<String>| [values(&config.paths), values(committed)].concat();
         let traced = |values: Vec<String>| all(&values, &trace);
-        let mut kept = traced(kept_values(current))?;
+        let mut kept = traced(kept_values(&config.paths))?;
         let mut optional = traced(kept_values(committed))?;
         optional.retain(|path| !kept.contains(path));
         optional.extend(traced(vec![PERSONAL.to_owned()])?);
         kept.extend(optional.iter().cloned());
+        optional.extend(traced(both(own_skills))?);
         let absent = unwritten(&hook_files);
         kept.extend(hook_files.into_iter().flat_map(|file| file.located.paths()));
         let mut paths = traced(both(enforced_values))?;
@@ -142,8 +149,8 @@ impl Protection {
         let pin = pin.context("git.pin")?;
         let pinned = pin.as_ref().map(|pin| pin.file.clone());
         paths.extend(pin.into_iter().flat_map(Located::paths));
-        let lint = [current.lint.clone(), committed.lint.clone()];
-        let lint = distinct(all(&lint, &trace).context("paths.lint")?);
+        let lint = traced(both(|paths| vec![paths.lint.clone()]));
+        let lint = distinct(lint.context("paths.lint")?);
         paths.extend(lint.iter().cloned());
         Ok(Self {
             paths: distinct(paths),
@@ -196,11 +203,7 @@ impl Protection {
             return Kind::Directory;
         }
         let optional = self.optional.contains(path);
-        if optional {
-            Kind::OptionalFile
-        } else {
-            Kind::File
-        }
+        if optional { Kind::Optional } else { Kind::File }
     }
     // DECISION: D246
     // DECISION: D261

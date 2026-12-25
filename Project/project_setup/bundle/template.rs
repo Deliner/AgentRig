@@ -157,6 +157,7 @@ fn config(
             discipline_skill: Some(format!("{discipline}/SKILL.md")),
             protected: vec![format!("{MEMORY}/{NORTH_STAR}.md")],
             project: Vec::new(),
+            project_skills: Vec::new(),
         },
         oracles: BTreeMap::new(),
         tools: tools(&options["service"]),

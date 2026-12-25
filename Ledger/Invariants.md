@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I036
+Next: I041
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -36,3 +36,8 @@ Next: I036
 | [I031](Invariants/031.md) | The lint reports a Rust file read whose every error is answered like an absent file, and accepts that answer for `NotFound` alone. | [a_read_error_is_an_absent_file_only_when_it_says_so](../Project/structural_lint/tests/lost_file_errors.rs) |
 | [I034](Invariants/034.md) | The lint reports the rename of a file that the same Rust function wrote without a sync in between. | [a_file_is_synced_between_its_write_and_its_rename](../Project/structural_lint/tests/unsynced_rename.rs) |
 | [I035](Invariants/035.md) | A rename without a sync is allowed only by an exception that its decision lists and the user has approved. | [an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason](../Project/change_delivery/git/tests/approval.rs) |
+| [I036](Invariants/036.md) | `just skill NAME` prints a skill of the project and records its reading; without project skills nothing changes. | [a_project_skill_is_printed_by_its_name_and_its_reading_is_recorded](../Project/agent_hooks/tests/skills/project_skills.rs) |
+| [I037](Invariants/037.md) | A project skill is demanded for the edits of the files its paths match and for no other edit. | [a_project_skill_comes_with_the_edits_of_its_paths_alone](../Project/agent_hooks/tests/skills/project_skills.rs) |
+| [I038](Invariants/038.md) | A project skill is demanded beside the skill of the rig and yields to it where they contradict. | [a_project_skill_joins_the_skill_of_the_rig_and_yields_to_it](../Project/agent_hooks/tests/skills/project_skills.rs) |
+| [I039](Invariants/039.md) | A new or changed project skill commits in mode slave only with the user's approval and in mode master without it. | [a_project_skill_and_its_paths_wait_for_the_user_in_slave_and_pass_in_master](../Project/change_delivery/git/tests/modes.rs) |
+| [I040](Invariants/040.md) | An update of the rig keeps the project skills, and init creates none and no directory for them. | [a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets](../Project/project_setup/synchronization/tests/rig_files.rs) |

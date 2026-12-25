@@ -35,6 +35,7 @@ fn in_master_agents_change_protected_files_except_the_mode_and_standards_files()
         ".agentrig/commands.yaml",
         ".agentrig/checks.yaml",
         ".agentrig/bin/agentrig",
+        ".agentrig/project-skills/money/SKILL.md",
         ".agentrig/just/delivery.just",
         "justfile",
     ] {

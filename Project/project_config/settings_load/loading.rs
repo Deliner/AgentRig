@@ -1,5 +1,6 @@
 use super::config_files::{project_root, read};
 use super::guarded_paths::{committed_paths, inside, located};
+use crate::settings_model::diagnostics::named_skills::project_routes;
 use crate::settings_model::project_model::{
     Agent, Caller, Config, Context, Enforcement, FILE, Named, Protection, VERSION,
 };
@@ -21,6 +22,8 @@ fn loaded(root: &Path, adopt: fn(&mut Config)) -> Result<Context> {
     let mut config = read(&root)?;
     adopt(&mut config);
     config.validate(&root)?;
+    // DECISION: D298
+    config.hooks.project_skills = project_routes(&root, &config.paths)?;
     config.paths.memory = memory(&root, &config.paths.memory).context(FILE)?;
     let runtime = fs::relative(&root, &config.paths.runtime)?;
     let committed = committed_paths(&root, &config.paths)?;

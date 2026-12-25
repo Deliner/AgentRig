@@ -1,5 +1,5 @@
 // DECISION: D196
-use super::{project, read_skill, shell};
+use crate::agent_hooks::tests::{project, read_skill, shell};
 use crate::tests::write;
 
 const CARD: &str = "# RIG-1 — Explain slow checks\n";

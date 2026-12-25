@@ -14,6 +14,14 @@ pub struct Hooks {
     // DECISION: D280
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub project: Vec<ProjectHook>,
+    // DECISION: D298
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub project_skills: Vec<Route>,
+}
+impl Hooks {
+    pub fn skill_routes(&self) -> impl Iterator<Item = &Route> {
+        self.routes.iter().chain(&self.project_skills)
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
