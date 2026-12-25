@@ -96,6 +96,9 @@ fn method_loses(access: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
         Carrier::Error => ["is_some", "is_none"].contains(&name),
         Carrier::Result | Carrier::Option if passed => error_lost(call, outcome, source),
         Carrier::Result => result_method_loses(call, name, outcome, source),
+        Carrier::Option if ["is_some", "is_none"].contains(&name) => {
+            check_loses(call, outcome.subject, source)
+        }
         Carrier::Option => option_method_loses(call, name, outcome, source),
     }
 }
@@ -122,10 +125,7 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
         "ok" => error_lost(call, outcome.carried_by(Carrier::Option), source),
         "err" => error_lost(call, outcome.carried_by(Carrier::Error), source),
         "or" => answers(handler, source),
-        "is_ok" | "is_err" => match subject {
-            Subject::Read => check_loses(call, name, source),
-            Subject::Change => true,
-        },
+        "is_ok" | "is_err" => check_loses(call, subject, source),
         "is_ok_and" | "unwrap_or" | "unwrap_or_default" | "map_or" => true,
         "unwrap_or_else" | "map_or_else" | "or_else" | "is_err_and" => {
             handler.is_some_and(|handler| closure_loses_error(handler, subject, source))
@@ -197,22 +197,32 @@ fn condition_loses(condition: Node<'_>, subject: Subject, source: Code<'_>) -> b
 }
 
 fn match_loses(choice: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
-    choice
+    let arms = choice
         .field(field!(rust "body"))
         .map(values)
-        .unwrap_or_default()
-        .into_iter()
-        .take_while(|arm| !arm_takes_the_rest(*arm, subject, source))
+        .unwrap_or_default();
+    let last = arms
+        .iter()
+        .position(|arm| arm_takes_the_rest(*arm, subject, source));
+    arms.into_iter()
+        .take(last.map_or(usize::MAX, |last| last + 1))
         .any(|arm| arm_loses_error(arm, subject, source))
 }
 
-fn check_loses(check: Node<'_>, name: &str, source: Code<'_>) -> bool {
+fn check_loses(check: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
+    match subject {
+        Subject::Read => {}
+        Subject::Change => return true,
+    }
+    let failed = check
+        .field(field!(rust "function"))
+        .and_then(|access| access.field(field!(rust "field")))
+        .is_some_and(|name| ["is_err", "is_none"].contains(&text(name, source)));
     let branch = check.parent().filter(|parent| {
         parent.node_name() == node!(rust "if_expression")
             && parent.field(field!(rust "condition")) == Some(check)
     });
     branch.is_none_or(|branch| {
-        let failed = name == "is_err";
         if failed {
             answers(branch.field(field!(rust "consequence")), source)
         } else {

@@ -28,7 +28,9 @@ fn body(statement: &str) -> String {
 #[test]
 fn rust_flags_file_changes_whose_error_nobody_reads() {
     for statement in [
+        "fs::write(path, text);",
         "fs::write(path, text).ok();",
+        "match fs::write(path, text) { Err(error) if ready => return Err(error), _ => {} }",
         "drop(fs::write(path, text));",
         "_ = fs::remove_file(path);",
         "let outcome = fs::remove_file(path);",
@@ -104,6 +106,11 @@ fn rust_keeps_file_changes_whose_error_is_read_or_passed_on() {
         "if let Some(error) = fs::write(path, text).err() { report(error); }",
         "let Some(error) = fs::write(path, text).err() else { return; };",
         "let failure = fs::write(path, text).err(); note(failure.map(report));",
+        "match fs::write(path, text) { Err(error) => return Err(error), _ => {} }",
+        "match fs::remove_file(path) { Err(error) if error.missing() => {} Err(error) => return Err(error), _ => {} }",
+        "match fs::write(path, text) { Err(_) => return Err(Failure::Unsaved), _ => {} }",
+        "let mut file = File::create(path)?; for mut file in sockets { let _ = file.write_all(text); } file.sync_all()?;",
+        "let mut file = File::create(path)?; each(|mut file| { let _ = file.write_all(text); }); file.sync_all()?;",
         "store.write(path).ok();",
         "remove_directory(path);",
     ] {
@@ -129,11 +136,6 @@ fn rust_flags_file_reads_whose_every_error_becomes_an_answer() {
         "let Ok(text) = fs::read(path) else { fs::write(path, start)?; return Ok(None); };",
         "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(_) => { store()?; Ok(None) } }",
         "let text = fs::read(path); match text { Ok(text) => Some(text), Err(_) => None }",
-        "match fs::read(path) { Ok(text) => Some(text), Err(error) => { warn!(\"{error}\"); None } }",
-        "if let Err(error) = fs::read(path) { eprintln!(\"{error}\"); return Ok(None); }",
-        "fs::read(path).unwrap_or_else(|error| { log::error!(\"{error}\"); None })",
-        "fs::read(path).map_err(|error| eprintln!(\"{error}\")).ok()",
-        "fs::read(path).inspect_err(|error| eprintln!(\"{error}\")).ok()",
         "paths.filter_map(|path| fs::read(path).ok())",
         "fs::read(path).or(Ok(start))",
         "match fs::read(path) { Err(error) if error.broken() => Err(error), Err(_) => Ok(None) }",
@@ -141,17 +143,32 @@ fn rust_flags_file_reads_whose_every_error_becomes_an_answer() {
         "match fs::read(path) { Err(error) if error.denied() && !lenient => Err(error), Err(_) => Ok(None) }",
         "match fs::read(path) { Err(error) if !error.missing() && strict => Err(error), Err(_) => Ok(None) }",
         "match fs::read(path) { Err(error) if !(error.missing() || lenient) => Err(error), Err(_) => Ok(None) }",
-        "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(error) => { if !error.missing() { warn!(\"{error}\"); } Ok(None) } }",
-        "fs::read(path).or_else(|error| { if error.missing() { debug!(); } else { warn!(\"{error}\"); } Ok(None) })",
         "let text = fs::read(path); match &text { Ok(text) => Some(text.clone()), Err(_) => None }",
         "let text = fs::read(path); Ok(text.as_ref().ok().cloned())",
         "let Ok(mut file) = File::open(path) else { return Err(Failure::Absent); }; if file.read_to_end(&mut text).is_err() { return Ok(None); }",
         "if fs::read(path).is_ok() { note(); }",
         "let known = fs::read(path).is_err();",
+        "let text = fs::read(path).ok(); if text.is_none() { return Ok(None); }",
     ] {
         let found = lost(&body(statement));
         let kinds: Vec<_> = found.iter().map(|(line, _)| *line).collect();
         assert_eq!(kinds, [3], "{statement}: {found:?}");
+    }
+}
+
+#[test]
+fn rust_flags_a_read_error_only_logged_before_the_answer_none() {
+    for statement in [
+        "match fs::read(path) { Ok(text) => Some(text), Err(error) => { warn!(\"{error}\"); None } }",
+        "if let Err(error) = fs::read(path) { eprintln!(\"{error}\"); return Ok(None); }",
+        "fs::read(path).unwrap_or_else(|error| { log::error!(\"{error}\"); None })",
+        "fs::read(path).map_err(|error| eprintln!(\"{error}\")).ok()",
+        "fs::read(path).inspect_err(|error| eprintln!(\"{error}\")).ok()",
+        "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(error) => { if !error.missing() { warn!(\"{error}\"); } Ok(None) } }",
+        "fs::read(path).or_else(|error| { if error.missing() { debug!(); } else { warn!(\"{error}\"); } Ok(None) })",
+    ] {
+        let expected = [(3, Reference::SilentError)];
+        assert_eq!(lost(&body(statement)), expected, "{statement}");
     }
 }
 
@@ -178,6 +195,8 @@ fn rust_keeps_file_reads_whose_error_stays_an_error() {
         "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(error) => { if !error.missing() { return Err(error); } Ok(None) } }",
         "let text = fs::read(path); if let Err(error) = &text && error.missing() { return Ok(None); } text.map(Some)",
         "if fs::read(path).is_err() { return Err(Failure::Absent); }",
+        "let text = fs::read(path).ok(); if text.is_none() { return Err(Failure::Absent); }",
+        "match fs::read(path) { Err(error) => Err(error), _ => Ok(None) }",
         "if fs::read(path).is_ok() { return Ok(()); } Err(Failure::Absent)",
     ] {
         assert_eq!(lost(&body(statement)), [], "{statement}");

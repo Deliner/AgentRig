@@ -41,9 +41,6 @@ fn linted(source: &str) -> Vec<Value> {
 // INVARIANT: I034
 #[test]
 fn a_file_is_synced_between_its_write_and_its_rename() {
-    let findings = linted(UNSYNCED);
-    let lines: Vec<_> = findings.iter().map(|item| item["line"].as_u64()).collect();
-    assert_eq!(lines, [Some(3)], "{findings:?}");
     let unsynced = SYNCED.replace(SYNC, "");
     let early = SYNCED.replace(&[FILL, SYNC].concat(), &[SYNC, FILL].concat());
     let late = unsynced.replace("(draft, path)\n", "(draft, path)?;\n    file.sync_all()\n");
@@ -52,8 +49,19 @@ fn a_file_is_synced_between_its_write_and_its_rename() {
     let distant = UNSYNCED.replace("    std::fs::write", &distant);
     let misnamed = EXCEPTION.replace("source", "panic-path");
     let misnamed = UNSYNCED.replace(RENAME, &[&misnamed, RENAME].concat());
-    for source in [&unsynced, &early, &late, &foreign, &distant, &misnamed] {
-        assert_eq!(linted(source).len(), 1, "{source}");
+    let once = UNSYNCED.to_owned();
+    for (source, line) in [
+        (&once, 3),
+        (&unsynced, 4),
+        (&early, 5),
+        (&late, 4),
+        (&foreign, 5),
+        (&distant, 4),
+        (&misnamed, 4),
+    ] {
+        let findings = linted(source);
+        let lines: Vec<_> = findings.iter().map(|item| item["line"].as_u64()).collect();
+        assert_eq!(lines, [Some(line)], "{source}: {findings:?}");
     }
     let justified = UNSYNCED.replace(RENAME, &[EXCEPTION, RENAME].concat());
     for clean in [SYNCED, FOREIGN, ELSEWHERE, justified.as_str()] {

@@ -95,9 +95,10 @@ pub(super) fn arm_loses_error(arm: Node<'_>, subject: Subject, source: Code<'_>)
 
 pub(super) fn arm_takes_the_rest(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     Arm::of(arm).is_some_and(|arm| {
-        let excluding = arm
-            .guard
-            .is_some_and(|guard| arm.excludes(guard, subject, source));
+        let excluding = arm.guard.map_or_else(
+            || catches_error(arm.pattern, source),
+            |guard| arm.excludes(guard, subject, source),
+        );
         let handled = arm.reads(arm.answer, subject, source) || !answers(arm.answer, source);
         excluding && handled
     })

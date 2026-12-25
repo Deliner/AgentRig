@@ -117,8 +117,10 @@ by reference, that neither reads the error nor fails; an error only logged, on a
 condition or always, before the answer `None` or `Ok(None)` is lost as well. An
 earlier arm passes the other errors on only when each part its guard joins by
 `&&` excludes a cause, such as `error.kind() != ErrorKind::NotFound`. A read
-written inside a macro call, such as `matches!`, is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back into an error
-is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
+written inside a macro call, such as `matches!`, called with explicit type
+arguments, assigned to a declared name or given as the value of an `if` or
+`match` is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back
+into an error is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
 test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and
 relevant behavior checks. Do not weaken the rule or its selectors merely to

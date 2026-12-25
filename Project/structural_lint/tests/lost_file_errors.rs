@@ -98,6 +98,7 @@ fn a_lost_result_of_a_file_change_is_a_finding() {
         "std::fs::File::create(path)?.write_all(text)",
     ] {
         for dropped in [
+            format!("{change};"),
             format!("let _ = {change};"),
             format!("{change}.ok();"),
             format!("drop({change});"),

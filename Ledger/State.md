@@ -2,25 +2,25 @@
 
 ## Focus
 
-RIG-239, VAC 5: repair the findings of the third review and of the third comparison of the three rules.
+RIG-239, VAC 6: repair the findings of the fourth review and of the fourth comparison of the three rules.
 
 ## Workspace
 
 - Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00b727321bb4c2c662b1d751bdb7b44d9f.
-- Revision before this commit: 90506aa08c864a93451e894505816d349d920774. The pin is 7841d61d.
+- Revision before this commit: 22ab88382c1a2b470845126fbbe952351d84522f. The pin is 7841d61d.
 
 ## Progress
 
-- Seven findings are repaired: a guard with a second condition, an error logged under an `if`, a result matched by
-  reference, a file opened by `let else`, `if let` or `match`, `write` and `flush`, a read checked by `is_err()` that
-  returns an error, and `continue` or `break` before a rename.
-- `file_calls/handle_binding.rs` finds the value of a name by scope instead of comparing text in the whole function.
-- The tests of I030, I031 and I034 check the line, more ways to lose a result and an exception in a wrong place.
-- The skills of the three rules name what is not seen. Draft RIG-248 records an older gap in the test of I023.
+- Four findings are repaired: an arm `Err(error)` before `_` takes every error; `continue` and `break` with a label or a
+  value end the turn of their loop; each write needs its own sync, not only the last one; the rule descriptions name
+  `write`, `flush` and the turn of a loop.
+- `file_calls/route.rs` tells whether one node can lead to a later one; `unsynced-rename` uses it for writes and syncs.
+- A name bound by `for` or a closure hides an outer file; a read checked by `is_none()` that returns an error is clean.
+- The tests of I030 and I034 check a bare statement and the line of every finding. The skills name the rare forms.
 
 ## Verification
 
-- Tests of the three rules, `just lint` and candidate-lint pass; the samples of the reviews give the expected findings.
+- Tests of the three rules, `just lint` and candidate-lint pass; the samples of three reviews give what is expected.
 - Not run yet: the gate of this commit.
 
 ## Blockers
@@ -29,4 +29,4 @@ None.
 
 ## Next action
 
-A fourth review and a fourth comparison by new agents, then results, archive, pin and `just feature-merge`.
+A fifth review and a fifth comparison by new agents, then results, archive, pin and `just feature-merge`.

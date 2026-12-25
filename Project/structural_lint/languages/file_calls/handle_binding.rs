@@ -15,6 +15,19 @@ impl<'a> Binding<'a> {
         })
     }
 
+    fn of_parameters(closure: Node<'a>) -> Vec<Self> {
+        closure
+            .field(field!(rust "parameters"))
+            .map(values)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|parameter| Self {
+                pattern: parameter.field(field!(rust "pattern")).unwrap_or(parameter),
+                value: None,
+            })
+            .collect()
+    }
+
     fn of_arm(arm: Node<'a>) -> Option<Self> {
         let choice = arm.parent().and_then(|arms| arms.parent());
         Some(Self {
@@ -60,6 +73,13 @@ fn bindings(scope: Node<'_>, place: usize) -> Vec<Binding<'_>> {
             .into_iter()
             .filter(|item| item.node_name() == node!(rust "let_condition"))
             .collect(),
+        node!(rust "for_expression") => {
+            let looped = scope
+                .field(field!(rust "body"))
+                .is_some_and(|body| body.byte_range().contains(&place));
+            looped.then_some(scope).into_iter().collect()
+        }
+        node!(rust "closure_expression") => return Binding::of_parameters(scope),
         node!(rust "match_arm") => return Binding::of_arm(scope).into_iter().collect(),
         _ => Vec::new(),
     };

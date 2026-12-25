@@ -87,7 +87,8 @@ bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
 `.is_err()` or a fallback, or met by an `if let` or `match` that neither reads
 the error nor fails; `create_dir`, `create_dir_all`, a file change written
 inside a macro call, such as `matches!`, and a write through `write!` or
-`writeln!` are not seen. A named `let`-binding such as `let handle =` or `let
+`writeln!` are not seen, nor is a file change whose `Result` is the value of an
+`if` or `match`. A named `let`-binding such as `let handle =` or `let
 _guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
 `….status()?.success()` or `spawn(…).join()` chain and an argument position keep
 or propagate the outcome and are not flagged here; a `.success()` returned from

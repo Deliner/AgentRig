@@ -1,5 +1,5 @@
 use crate::structural_lint::languages::file_calls::{
-    FileAction, enclosing_function, file_action, handle_origin, leaves, viewed_path,
+    FileAction, Route, enclosing_function, file_action, handle_origin, viewed_path,
 };
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
@@ -17,8 +17,7 @@ pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     let Some(rename) = renaming(call, source) else {
         return;
     };
-    let unsynced = last_write(&rename, source).is_some_and(|end| !synced(&rename, end, source));
-    let reported = unsynced && !in_test_context(call, source);
+    let reported = unsynced(&rename, source) && !in_test_context(call, source);
     if reported {
         output.push(Measurement {
             kind: Kind::ControlFlow(ControlFlow::UnsyncedRename),
@@ -39,81 +38,37 @@ fn renaming<'tree, 'text>(call: Node<'tree>, source: Code<'text>) -> Option<Rena
     })
 }
 
-fn last_write(rename: &Rename<'_, '_>, source: Code<'_>) -> Option<usize> {
-    descendants(rename.function)
+fn unsynced(rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
+    let earlier: Vec<_> = descendants(rename.function)
         .into_iter()
-        .filter(|node| node.end_byte() <= rename.call.start_byte())
+        .filter(|node| node.start_byte() < rename.call.start_byte())
+        .collect();
+    let leading = |node: &Node<'_>| {
+        let route = Route {
+            start: *node,
+            end: rename.call,
+        };
+        route.passes(source)
+    };
+    let saved: Vec<_> = earlier
+        .iter()
+        .copied()
+        .filter(|node| syncs(*node, rename, source))
+        .filter(leading)
+        .collect();
+    earlier
+        .into_iter()
         .filter(|node| written(*node, source) == Some(rename.path))
-        .filter(|node| reaches(*node, rename, source))
-        .map(|node| node.end_byte())
-        .max()
-}
-
-fn reaches(call: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
-    let mut inner = call;
-    while let Some(outer) = inner.parent() {
-        let shared = outer.byte_range().contains(&rename.call.start_byte());
-        if shared {
-            return !separated(inner, rename);
-        }
-        let left = abandons(outer, rename, source);
-        if left {
-            return false;
-        }
-        inner = outer;
-    }
-    true
-}
-
-fn separated(branch: Node<'_>, rename: &Rename<'_, '_>) -> bool {
-    branch
-        .parent()
-        .is_some_and(|choice| match choice.node_name() {
-            node!(rust "match_block") => true,
-            node!(rust "if_expression") => {
-                let otherwise = choice
-                    .field(field!(rust "alternative"))
-                    .is_some_and(|other| other.byte_range().contains(&rename.call.start_byte()));
-                otherwise && choice.field(field!(rust "consequence")) == Some(branch)
-            }
-            _ => false,
+        .filter(leading)
+        .any(|write| {
+            !saved.iter().any(|sync| {
+                let route = Route {
+                    start: write,
+                    end: *sync,
+                };
+                sync.end_byte() > write.end_byte() && route.passes(source)
+            })
         })
-}
-
-fn abandons(scope: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
-    let last = values(scope).into_iter().next_back();
-    match scope.node_name() {
-        node!(rust "return_expression") => true,
-        node!(rust "block") => last.is_some_and(|last| {
-            let statement = last.node_name() == node!(rust "expression_statement");
-            let ending = if statement {
-                last.named_child(0)
-            } else {
-                Some(last)
-            };
-            ending.is_some_and(|ending| leaves(ending, source) || turns(ending, rename))
-        }),
-        _ => false,
-    }
-}
-
-fn turns(exit: Node<'_>, rename: &Rename<'_, '_>) -> bool {
-    let unlabeled = exit.child_count() == 1;
-    let jumps = matches!(
-        exit.node_name(),
-        node!(rust "continue_expression") | node!(rust "break_expression")
-    );
-    let turned = std::iter::successors(exit.parent(), |ancestor| ancestor.parent()).find(|outer| {
-        matches!(
-            outer.node_name(),
-            node!(rust "loop_expression")
-                | node!(rust "while_expression")
-                | node!(rust "for_expression")
-        )
-    });
-    let around =
-        turned.is_some_and(|turned| turned.byte_range().contains(&rename.call.start_byte()));
-    unlabeled && jumps && around
 }
 
 fn written<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {
@@ -129,25 +84,18 @@ fn written<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {
     }
 }
 
-fn synced(rename: &Rename<'_, '_>, written: usize, source: Code<'_>) -> bool {
-    descendants(rename.function)
-        .into_iter()
-        .filter(|node| node.end_byte() > written && node.start_byte() < rename.call.start_byte())
-        .filter(|node| syncs(*node, source) && reaches(*node, rename, source))
-        .any(|sync| {
-            let origin = handle_origin(sync, source);
-            origin
-                .and_then(|opened| argument(opened, 0, source))
-                .is_none_or(|path| path == rename.path)
-        })
-}
-
-fn syncs(call: Node<'_>, source: Code<'_>) -> bool {
+fn syncs(call: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
     let called = call.node_name() == node!(rust "call_expression");
-    let name = call
+    let named = call
         .field(field!(rust "function"))
-        .and_then(|function| function.field(field!(rust "field")));
-    called && name.is_some_and(|name| ["sync_all", "sync_data"].contains(&text(name, source)))
+        .and_then(|function| function.field(field!(rust "field")))
+        .is_some_and(|name| ["sync_all", "sync_data"].contains(&text(name, source)));
+    let same = || {
+        handle_origin(call, source)
+            .and_then(|opened| argument(opened, 0, source))
+            .is_none_or(|path| path == rename.path)
+    };
+    called && named && same()
 }
 
 fn argument<'a>(call: Node<'_>, place: usize, source: Code<'a>) -> Option<&'a str> {
