@@ -122,7 +122,10 @@ the error: the chain after it drops it, whatever it answers. A `.map_err(…)`
 closure that stores the error by an assignment or by `push`, `push_back`, `extend`,
 `insert`, `send` or `replace` keeps it, and so does such a call in a condition
 before the answer. An error passed to any other function, `drop(error)` too,
-counts as read. `ExitCode::FAILURE` is a failure like an `Err(…)`. A fallback that
+counts as read. A branch fails only
+when every way from it, through the code after it too, ends in an `Err(…)`, also inside a call or
+`Some(…)`, a macro such as `bail!` or `panic!`, `ExitCode::FAILURE` or a program exit other than `exit(0)`;
+a failure first bound to a name is not recognized, and a loop is not followed past its end. A fallback that
 is itself an `Err(…)` keeps the error. A guarded arm passes the other errors on
 only when each part its guard joins by `&&` excludes a cause, such as
 `error.kind() != ErrorKind::NotFound`, and its body reads the error or fails; an

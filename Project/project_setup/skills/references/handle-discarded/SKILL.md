@@ -87,7 +87,10 @@ bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
 `.is_err()`, an iterator over it or a fallback, unless that is another action whose own error is
 passed on, by `?` only on the call that changes a file, on every path to `Ok(…)`, or itself an `Err(…)`, or met by an `if let`, `while let`, `let else` or `match`, also on
 `.err()`, that neither reads the error nor fails, or by `if let Err(error)` with
-a further condition that lets other errors pass unseen. A named result counts as
+a further condition that lets other errors pass unseen. A branch fails only
+when every way from it, through the code after it too, ends in an `Err(…)`, also inside a call or
+`Some(…)`, a macro such as `bail!` or `panic!`, `ExitCode::FAILURE` or a program exit other than `exit(0)`;
+a failure first bound to a name is not recognized, and a loop is not followed past its end. A named result counts as
 kept when any later use keeps its error, unless its first use is an `if` on
 `.is_err()` that leaves the function with an ordinary answer. A `.map_err(…)`
 closure that logs the error or stores it by an assignment or by `push`, `push_back`,

@@ -1,28 +1,43 @@
 use crate::structural_lint::languages::file_calls::{fails, leaves};
-use crate::structural_lint::source_reading::{Code, values};
-use grammar_names::{Syntax, field, node};
+use crate::structural_lint::source_reading::{Code, text, values};
+use grammar_names::{NodeName, Syntax, field, node};
 use tree_sitter::Node;
 
-enum Exit {
+const ALTERNATIVES: [&str; 3] = ["or", "unwrap_or", "map_or"];
+const BOUNDARIES: [NodeName; 6] = [
+    node!(rust "closure_expression"),
+    node!(rust "function_item"),
+    node!(rust "async_block"),
+    node!(rust "for_expression"),
+    node!(rust "while_expression"),
+    node!(rust "loop_expression"),
+];
+
+enum Exit<'a> {
     Answer,
-    Turn,
+    Turn(Option<&'a str>),
     Onward,
 }
 
-impl Exit {
+impl Exit<'_> {
     fn left(self) -> Option<Self> {
         match self {
-            Self::Answer | Self::Turn => Some(self),
+            Self::Answer | Self::Turn(_) => Some(self),
             Self::Onward => None,
         }
     }
 
-    fn beyond_the_loop(self) -> Option<Self> {
+    fn turns(&self, own: Option<&str>) -> bool {
         match self {
-            Self::Answer => Some(self),
-            Self::Turn | Self::Onward => None,
+            Self::Turn(Some(label)) => own == Some(*label),
+            Self::Turn(None) => true,
+            Self::Answer | Self::Onward => false,
         }
     }
+}
+
+pub(super) fn answers(branch: Option<Node<'_>>, source: Code<'_>) -> bool {
+    !passed(branch.as_ref(), source).is_empty()
 }
 
 pub(super) fn always_fails(way: Option<Node<'_>>, choice: Node<'_>, source: Code<'_>) -> bool {
@@ -31,29 +46,25 @@ pub(super) fn always_fails(way: Option<Node<'_>>, choice: Node<'_>, source: Code
 }
 
 fn after(choice: Node<'_>) -> Vec<Node<'_>> {
-    let whole = std::iter::successors(Some(choice), |inner| {
-        inner.parent().filter(|parent| {
-            [
-                node!(rust "else_clause"),
-                node!(rust "if_expression"),
-                node!(rust "expression_statement"),
-            ]
-            .contains(&parent.node_name())
-        })
-    })
-    .last()
-    .unwrap_or(choice);
-    whole
+    let mut found = Vec::new();
+    let mut inner = choice;
+    while let Some(outer) = inner
         .parent()
-        .filter(|scope| scope.node_name() == node!(rust "block"))
-        .map(values)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|item| item.start_byte() >= whole.end_byte())
-        .collect()
+        .filter(|outer| !BOUNDARIES.contains(&outer.node_name()))
+    {
+        let scope = outer.node_name() == node!(rust "block");
+        if scope {
+            let later = values(outer)
+                .into_iter()
+                .filter(|item| item.start_byte() >= inner.end_byte());
+            found.extend(later);
+        }
+        inner = outer;
+    }
+    found
 }
 
-fn sequence(items: Vec<Node<'_>>, source: Code<'_>) -> Vec<Exit> {
+fn sequence<'a>(items: Vec<Node<'_>>, source: Code<'a>) -> Vec<Exit<'a>> {
     let mut found = Vec::new();
     for item in items {
         let ways = exits(item, source);
@@ -69,22 +80,13 @@ fn sequence(items: Vec<Node<'_>>, source: Code<'_>) -> Vec<Exit> {
     found
 }
 
-fn exits(node: Node<'_>, source: Code<'_>) -> Vec<Exit> {
+fn exits<'a>(node: Node<'_>, source: Code<'a>) -> Vec<Exit<'a>> {
     let inner = values(node);
     match node.node_name() {
         node!(rust "block") => sequence(inner, source),
-        node!(rust "expression_statement")
-        | node!(rust "else_clause")
-        | node!(rust "unsafe_block")
-        | node!(rust "parenthesized_expression")
-        | node!(rust "try_expression") => passed(inner.first(), source),
         node!(rust "return_expression") => leaving(inner.last(), Exit::Answer, source),
         node!(rust "break_expression") | node!(rust "continue_expression") => {
-            let named = inner
-                .first()
-                .is_some_and(|label| label.node_name() == node!(rust "label"));
-            let exit = if named { Exit::Answer } else { Exit::Turn };
-            leaving(inner.last(), exit, source)
+            leaving(inner.last(), Exit::Turn(label(node, source)), source)
         }
         node!(rust "if_expression") | node!(rust "match_expression") => choices(node)
             .into_iter()
@@ -92,19 +94,61 @@ fn exits(node: Node<'_>, source: Code<'_>) -> Vec<Exit> {
             .collect(),
         node!(rust "for_expression")
         | node!(rust "while_expression")
-        | node!(rust "loop_expression") => {
-            let ways = passed(node.field(field!(rust "body")).as_ref(), source);
-            let answers = ways.into_iter().filter_map(Exit::beyond_the_loop);
-            answers.chain([Exit::Onward]).collect()
-        }
+        | node!(rust "loop_expression") => looped(node, source),
+        node!(rust "async_block") => leaving(inner.last(), Exit::Onward, source),
         node!(rust "closure_expression") | node!(rust "function_item") => vec![Exit::Onward],
         _ if surely_fails(node, source) => Vec::new(),
-        _ => {
-            let within = inner.into_iter().flat_map(|part| exits(part, source));
-            let left = within.filter_map(Exit::left);
-            left.chain([Exit::Onward]).collect()
-        }
+        _ if leaves(node, source) => vec![Exit::Answer],
+        _ => composed(inner, source),
     }
+}
+
+fn composed<'a>(parts: Vec<Node<'_>>, source: Code<'a>) -> Vec<Exit<'a>> {
+    let mut found = Vec::new();
+    for part in parts {
+        let ways = exits(part, source);
+        let failed = ways.is_empty() && carried(part, source);
+        if failed {
+            return Vec::new();
+        }
+        found.extend(ways.into_iter().filter_map(Exit::left));
+    }
+    found.push(Exit::Onward);
+    found
+}
+
+fn carried(part: Node<'_>, source: Code<'_>) -> bool {
+    part.parent().is_none_or(|whole| match whole.node_name() {
+        node!(rust "let_declaration") | node!(rust "binary_expression") => false,
+        node!(rust "call_expression") => {
+            let argued = part.node_name() == node!(rust "arguments");
+            let replacing = whole
+                .field(field!(rust "function"))
+                .and_then(|function| function.field(field!(rust "field")))
+                .is_some_and(|method| ALTERNATIVES.contains(&text(method, source)));
+            !argued || !replacing
+        }
+        _ => true,
+    })
+}
+
+fn looped<'a>(turning: Node<'_>, source: Code<'a>) -> Vec<Exit<'a>> {
+    let own = label(turning, source);
+    let ways = passed(turning.field(field!(rust "body")).as_ref(), source);
+    let endless = turning.node_name() == node!(rust "loop_expression");
+    let ended = endless && !ways.iter().any(|exit| exit.turns(own));
+    let left = ways
+        .into_iter()
+        .filter(|exit| !exit.turns(own))
+        .filter_map(Exit::left);
+    left.chain((!ended).then_some(Exit::Onward)).collect()
+}
+
+fn label<'a>(turning: Node<'_>, source: Code<'a>) -> Option<&'a str> {
+    values(turning)
+        .into_iter()
+        .find(|part| part.node_name() == node!(rust "label"))
+        .map(|name| text(name, source))
 }
 
 fn choices(choice: Node<'_>) -> Vec<Option<Node<'_>>> {
@@ -120,11 +164,11 @@ fn choices(choice: Node<'_>) -> Vec<Option<Node<'_>>> {
         .collect()
 }
 
-fn passed(way: Option<&Node<'_>>, source: Code<'_>) -> Vec<Exit> {
+fn passed<'a>(way: Option<&Node<'_>>, source: Code<'a>) -> Vec<Exit<'a>> {
     way.map_or_else(|| vec![Exit::Onward], |way| exits(*way, source))
 }
 
-fn leaving(value: Option<&Node<'_>>, exit: Exit, source: Code<'_>) -> Vec<Exit> {
+fn leaving<'a>(value: Option<&Node<'_>>, exit: Exit<'a>, source: Code<'a>) -> Vec<Exit<'a>> {
     let failed = passed(value, source).is_empty();
     if failed { Vec::new() } else { vec![exit] }
 }

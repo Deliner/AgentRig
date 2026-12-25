@@ -1,10 +1,10 @@
 use super::bound_name::BoundName;
 use super::ignored_error::{
-    Arm, DROPS, Notice, answers, closure_loses_error, closure_notices, rest_loses_error, succeeds,
+    Arm, DROPS, Notice, closure_loses_error, closure_notices, rest_loses_error, succeeds,
 };
 use super::other_action::succeeds_without_acting;
 use super::outcome::{Carrier, Outcome, Subject};
-use super::way_out::always_fails;
+use super::way_out::{always_fails, answers};
 use crate::structural_lint::languages::file_calls::{leaves, returned_scope};
 use crate::structural_lint::source_reading::{Code, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
@@ -308,7 +308,7 @@ fn check_loses(call: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     };
     branch.is_none_or(|branch| {
         if failed {
-            way_loses(branch.field(field!(rust "consequence")), branch, source)
+            !always_fails(branch.field(field!(rust "consequence")), branch, source)
         } else {
             otherwise_loses(branch, source)
         }
@@ -316,9 +316,5 @@ fn check_loses(call: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
 }
 
 fn otherwise_loses(branch: Node<'_>, source: Code<'_>) -> bool {
-    way_loses(branch.field(field!(rust "alternative")), branch, source)
-}
-
-fn way_loses(way: Option<Node<'_>>, choice: Node<'_>, source: Code<'_>) -> bool {
-    answers(way, source) && !always_fails(way, choice, source)
+    !always_fails(branch.field(field!(rust "alternative")), branch, source)
 }

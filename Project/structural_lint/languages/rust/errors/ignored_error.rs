@@ -1,6 +1,6 @@
 use super::outcome::{Outcome, Subject};
-use super::way_out::always_fails;
-use crate::structural_lint::languages::file_calls::{constructs, fails, own_nodes};
+use super::way_out::{always_fails, answers};
+use crate::structural_lint::languages::file_calls::constructs;
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -198,20 +198,12 @@ pub(super) fn rest_loses_error(binding: Node<'_>, outcome: Outcome, source: Code
     let caught = binding
         .field(field!(rust "pattern"))
         .is_some_and(|pattern| catches(pattern, outcome, source) && unread(pattern, &read, source));
-    caught && rest.into_iter().all(|item| answers(Some(item), source))
+    caught && !always_fails(None, binding, source)
 }
 
 pub(super) fn succeeds(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
     let name = constructor(pattern, source).unwrap_or(text(pattern, source));
     name == outcome.success()
-}
-
-pub(super) fn answers(branch: Option<Node<'_>>, source: Code<'_>) -> bool {
-    branch.is_none_or(|branch| {
-        own_nodes(branch)
-            .into_iter()
-            .all(|node| !fails(node, source))
-    })
 }
 
 pub(super) fn names(node: Node<'_>, name: &str, source: Code<'_>) -> bool {

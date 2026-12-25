@@ -1,4 +1,6 @@
-use crate::structural_lint::languages::file_calls::{constructs, file_action, leaves, own_nodes};
+use crate::structural_lint::languages::file_calls::{
+    constructs, fails, file_action, leaves, own_nodes,
+};
 use crate::structural_lint::source_reading::{Code, values};
 use grammar_names::{Syntax, field, node};
 use std::ops::Range;
@@ -85,8 +87,13 @@ pub(super) fn succeeds_without_acting(answer: Node<'_>, source: Code<'_>) -> boo
     let own = own_nodes(answer);
     let paths = Paths::of(&own, source);
     own.into_iter()
-        .filter(|part| constructs(*part, "Ok", source))
+        .filter(|part| constructs(*part, "Ok", source) || exits_well(*part, source))
         .any(|success| !paths.acts_before(&Span::of(success)))
+}
+
+fn exits_well(part: Node<'_>, source: Code<'_>) -> bool {
+    let called = part.node_name() == node!(rust "call_expression");
+    called && leaves(part, source) && !fails(part, source)
 }
 
 fn ways(part: Node<'_>) -> Vec<Node<'_>> {

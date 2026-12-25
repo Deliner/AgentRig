@@ -13,6 +13,7 @@ const FAILURES: [&str; 6] = [
 ];
 const CONDITIONAL: &str = "ensure";
 const FAILED_EXIT: &str = "ExitCode::FAILURE";
+const SUCCESSFUL_EXIT: &str = "(0)";
 const EXITS: [&str; 2] = ["exit", "abort"];
 const BOUNDARIES: [NodeName; 2] = [
     node!(rust "closure_expression"),
@@ -58,7 +59,9 @@ pub fn ends_in_failure(node: Node<'_>, source: Code<'_>) -> bool {
 pub fn fails(node: Node<'_>, source: Code<'_>) -> bool {
     match node.node_name() {
         node!(rust "macro_invocation") => failing_macro(node, source).is_some(),
-        node!(rust "call_expression") => constructs(node, "Err", source) || exits(node, source),
+        node!(rust "call_expression") => {
+            constructs(node, "Err", source) || exits_failed(node, source)
+        }
         node!(rust "scoped_identifier") => text(node, source).ends_with(FAILED_EXIT),
         _ => false,
     }
@@ -91,6 +94,13 @@ pub fn constructs(call: Node<'_>, name: &str, source: Code<'_>) -> bool {
             };
             plain.is_some_and(|plain| last_segment(plain, source) == name)
         })
+}
+
+fn exits_failed(call: Node<'_>, source: Code<'_>) -> bool {
+    let successful = call
+        .field(field!(rust "arguments"))
+        .is_some_and(|code| text(code, source) == SUCCESSFUL_EXIT);
+    exits(call, source) && !successful
 }
 
 fn exits(call: Node<'_>, source: Code<'_>) -> bool {

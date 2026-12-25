@@ -19,6 +19,12 @@ fn rust_keeps_a_failed_file_call_after_which_every_way_fails() {
         "match strict { true => Err(Failure::Strict), false => return Err(Failure::Kept) }",
         "let Some(name) = name else { return Err(Failure::Named); }; Err(Failure::Kept)",
         "for name in names { if name.empty() { continue; } note(name); } Err(Failure::Kept)",
+        "'all: for name in names { for part in name { continue 'all; } } Err(Failure::Kept)",
+        "note(async { if strict { return 1; } 2 }); Err(Failure::Kept)",
+        "loop { note(path); return Err(Failure::Kept); }",
+        "Err(Failure::Kept).context(\"load\")",
+        "Err(Failure::Kept).map_err(Failure::from)?",
+        "Some(Err(Failure::Kept))",
     ] {
         assert_eq!(lost_before(rest), [0, 0], "{rest}");
     }
@@ -32,6 +38,10 @@ fn rust_flags_a_failed_file_call_after_which_some_way_answers() {
         "for name in names { if name.empty() { return Ok(()); } } Err(Failure::Kept)",
         "match strict { true => Err(Failure::Strict), false => Ok(()) }",
         "if strict { return Err(Failure::Strict); }",
+        "'all: loop { for name in names { break 'all; } } Ok(())",
+        "ensure!(strict); Ok(())",
+        "text.parse().or(Err(Failure::Kept))",
+        "std::process::exit(0);",
         "note(path);",
     ] {
         assert_eq!(lost_before(rest), [1, 1], "{rest}");
@@ -60,4 +70,59 @@ fn rust_flags_a_failed_file_call_that_leaves_before_a_later_failure() {
             assert_eq!(lost(&body(&statement)).len(), found, "{statement}");
         }
     }
+}
+
+#[test]
+fn rust_judges_the_branch_of_a_failed_file_call_by_every_way_out_of_it() {
+    for (way, found) in [
+        (
+            "if lenient { return Ok(()); } return Err(Failure::Kept);",
+            1,
+        ),
+        (
+            "if strict { return Err(Failure::Strict); } return Ok(());",
+            1,
+        ),
+        ("ensure!(strict); return Ok(());", 1),
+        (
+            "if let Err(error) = check() { return Err(error); } return Ok(());",
+            1,
+        ),
+        ("std::process::exit(0);", 1),
+        (
+            "if strict { return Err(Failure::Strict); } return Err(Failure::Kept);",
+            0,
+        ),
+        ("if strict { bail!(\"strict\"); } std::process::exit(2);", 0),
+        ("return Err(Failure::Kept).context(\"load\");", 0),
+        ("return Some(Err(Failure::Kept));", 0),
+    ] {
+        for statement in [
+            format!("match fs::read(path) {{ Ok(done) => Ok(done), Err(_) => {{ {way} }} }}"),
+            format!("let Ok(done) = fs::read(path) else {{ {way} }}; Ok(done)"),
+            format!("fs::read(path).unwrap_or_else(|_| {{ {way} }})"),
+            format!("if let Err(_) = fs::write(path, text) {{ {way} }} Ok(())"),
+            format!("let Err(_) = fs::remove_file(path) else {{ return Ok(()); }}; {way}"),
+            format!("fs::write(path, text).or_else(|_| {{ {way} }})"),
+        ] {
+            assert_eq!(lost(&body(&statement)).len(), found, "{statement}");
+        }
+    }
+}
+
+#[test]
+fn rust_follows_a_failed_file_call_out_of_the_blocks_around_it() {
+    let call = "if let Ok(done) = fs::read(path) { return Ok(done); }";
+    for around in [
+        format!("if strict {{ {call} }}"),
+        format!("match strict {{ true => {{ {call} }} false => {{}} }}"),
+        format!("unsafe {{ {call} }}"),
+    ] {
+        for (rest, found) in [("Err(Failure::Kept)", 0), ("Ok(Vec::new())", 1)] {
+            let statement = format!("{around} {rest}");
+            assert_eq!(lost(&body(&statement)).len(), found, "{statement}");
+        }
+    }
+    let repeated = format!("for path in paths {{ {call} }} Err(Failure::Kept)");
+    assert_eq!(lost(&body(&repeated)).len(), 1);
 }
