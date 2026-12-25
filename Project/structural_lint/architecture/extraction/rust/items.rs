@@ -103,7 +103,6 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
             name: compact(source.text(name)),
             scope: scope(source, node),
             offered: visibility::offered(source, node),
-            visibility: visibility::of(source, node),
         });
     }
 }

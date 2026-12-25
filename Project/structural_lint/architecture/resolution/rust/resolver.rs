@@ -20,7 +20,6 @@ pub struct Rust<'a> {
     pub(super) files: BTreeMap<PathBuf, Vec<String>>,
     pub(super) items: BTreeSet<Vec<String>>,
     pub(super) imports: BTreeMap<Vec<String>, String>,
-    pub(super) shown: BTreeSet<Vec<String>>,
     // DECISION: D136
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: BTreeSet<Vec<String>>,
@@ -64,7 +63,6 @@ impl<'a> Rust<'a> {
             files: BTreeMap::new(),
             items: BTreeSet::new(),
             imports: BTreeMap::new(),
-            shown: BTreeSet::new(),
             included: BTreeMap::new(),
             generated: BTreeSet::new(),
             macros: BTreeMap::new(),

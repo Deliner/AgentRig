@@ -57,8 +57,9 @@ use source files in at most `fan_out` (default 10) other project directories; cr
 ## Visibility
 
 `unopened-pub` reads the same modules. It reports a `pub` item at the top level of a Rust file when the entry `mod.rs`
-or `lib.rs` of that file's directory opens it with no `pub use`, and every `pub(in path)`. It does not check items of a
-nested `mod`, of a macro call or an `extern` block, nor a directory whose entry has an import it cannot resolve.
+or `lib.rs` of that file's directory opens it with no `pub use`, and every `pub(in path)`. A name opens every item it
+stands for, also one that a nearer item of the same name shadows. The rule does not check items of a nested `mod`, of
+a macro call or an `extern` block, nor a directory whose entry has an import it cannot resolve.
 
 ## Analysis limits
 

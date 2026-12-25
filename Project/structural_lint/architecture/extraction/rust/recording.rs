@@ -50,7 +50,7 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
             name,
             path,
             scope: scope(source, node),
-            visibility: visibility::of(source, declaration),
+            public: visibility::public(source, declaration),
         });
     }
 }

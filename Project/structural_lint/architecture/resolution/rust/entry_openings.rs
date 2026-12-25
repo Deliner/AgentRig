@@ -1,7 +1,6 @@
 use super::resolver::Rust;
-use super::use_aliases::Located;
 use crate::structural_lint::architecture::extraction::RustImport;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use std::{collections::BTreeSet, path::Path, slice::from_ref};
 
 const ENTRIES: [&str; 2] = ["mod.rs", "lib.rs"];
@@ -60,24 +59,45 @@ impl Rust<'_> {
             }
             for import in self.public_imports(&module) {
                 let glob = import.name == "*";
-                let located = match glob {
-                    true => self.container(&import.path, &module)?,
-                    false => self.definition(&import.path, &module)?,
-                };
-                match located {
-                    Located::Module(target) if glob => {
-                        opened.extend(self.items_of(&target));
-                        pending.push(target);
-                    }
-                    Located::Item(item) if !glob => {
-                        let named = item.name.map(|name| [item.module, vec![name]].concat());
-                        opened.extend(named);
-                    }
-                    Located::Module(_) | Located::Item(_) | Located::External(_) => {}
+                if glob {
+                    let target = self.module_at(&import.path, &module)?;
+                    opened.extend(target.iter().flat_map(|target| self.items_of(target)));
+                    pending.extend(target);
+                } else {
+                    opened.extend(self.named(&import.path, &module)?);
                 }
             }
         }
         Ok(opened)
+    }
+
+    fn named(&self, path: &str, scope: &[String]) -> Result<Openings> {
+        let mut named = Openings::new();
+        let mut pending: Vec<Vec<String>> = self.written(path, scope)?.into_iter().collect();
+        while let Some(key) = pending.pop() {
+            let known = !named.insert(key.clone());
+            if known {
+                continue;
+            }
+            let (name, module) = key.split_last().context("empty Rust name")?;
+            for glob in self.globs.get(module).into_iter().flatten() {
+                let target = self.module_at(glob, module)?;
+                pending.extend(target.map(|target| [target, vec![name.clone()]].concat()));
+            }
+            if let Some(path) = self.imports.get(&key) {
+                pending.extend(self.written(path, module)?);
+            }
+        }
+        Ok(named)
+    }
+
+    fn written(&self, path: &str, scope: &[String]) -> Result<Option<Vec<String>>> {
+        let (module, name) = match path.rsplit_once("::") {
+            None => (Some(scope.to_vec()), path),
+            Some(("", name)) => (None, name),
+            Some((prefix, name)) => (self.module_at(prefix, scope)?, name),
+        };
+        Ok(module.map(|module| [module, vec![name.to_owned()]].concat()))
     }
 
     fn public_imports(&self, module: &[String]) -> Vec<&RustImport> {
@@ -85,7 +105,7 @@ impl Rust<'_> {
         let inside = module.trim_prefix(self.files[file].as_slice());
         let imports = self.sources[file].rust_imports.iter();
         imports
-            .filter(|import| import.visibility.public() && import.scope == inside)
+            .filter(|import| import.public && import.scope == inside)
             .collect()
     }
 

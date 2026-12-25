@@ -2,24 +2,25 @@
 
 ## Focus
 
-RIG-234, VAC: a private namesake behind another `*` no longer hides an opened item; the scan of I047 is stricter.
+RIG-234, VAC: a name in `pub use` opens every item it stands for, not only the first one found.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: c4d2f409ad7f8a0aaded1626fbcc1bda19e8e381
+Revision: 2fd763e9ab5ebff9e245d2ae7fbbe2a9e1c98c3c
 
 ## Progress
 
-- Review 10 proved: with two `pub use …::*` in one file a private item of the first hid the opened one of the second.
-  The lookup through `*` now takes a name with a visibility modifier first and any other name after it.
-- Comparison 9 named gaps of the scan of I047: a word of a signature, a `pub use` in the first line, `*`, a directory
-  of the same name. All closed; the scan found `settings_load::read`, opened only for a test, now `pub(super)`.
+- Review 11 proved: a type and a constant of one name behind two `*`, or a visible module beside a named `pub use`,
+  made `unopened-pub` report an opened item. The rule now collects every item of the name itself.
+- The patch of 2fd763e in the extraction and the shared lookup is gone; the lookup is the base form plus `module_at`.
+- Draft RIG-252 holds two older errors of the shared lookup; the program before the branch has both.
+- Comparison 10 found no scenario of AC1–AC3 without a check; limits of the text scan go to acceptance.
 
 ## Verification
 
-- The new test failed before the repair. 555 tests of the touched modules passed, then 146 after the last change.
-- Five deliberate breaks of I047 were named by its test; the code was restored exactly. Lint is clean.
+- Both tests failed before the repair; 443 tests of the lint and of visibility pass, lint is clean.
+- The scripts of review 11 give no false `unopened-pub` on the repaired program.
 
 ## Blockers
 
@@ -27,4 +28,4 @@ None.
 
 ## Next action
 
-Review 11 and comparison 10 of the new commit; then results, archive, pin and merge.
+Review 12 of the new commit; then results, archive, pin and merge.

@@ -30,29 +30,6 @@ pub struct RustItem {
     pub name: String,
     pub scope: Vec<String>,
     pub offered: Option<usize>,
-    pub visibility: Visibility,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Visibility {
-    Private,
-    Restricted,
-    Public,
-}
-
-impl Visibility {
-    pub fn shown(self) -> bool {
-        match self {
-            Self::Private => false,
-            Self::Restricted | Self::Public => true,
-        }
-    }
-    pub fn public(self) -> bool {
-        match self {
-            Self::Private | Self::Restricted => false,
-            Self::Public => true,
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -60,7 +37,7 @@ pub struct RustImport {
     pub name: String,
     pub path: String,
     pub scope: Vec<String>,
-    pub visibility: Visibility,
+    pub public: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
