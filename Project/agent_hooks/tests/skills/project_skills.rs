@@ -123,6 +123,40 @@ fn a_project_skill_that_could_not_be_delivered_makes_the_configuration_invalid()
 }
 
 #[test]
+fn a_project_skill_has_a_name_that_the_command_takes_as_it_is() {
+    let (_temp, root) = project();
+    let directory = root.join(".agentrig/project-skills");
+    let text = skill("paths: ['src/**']\n");
+    for name in ["my money", "-money", "money;x"] {
+        write(&directory, &format!("{name}/SKILL.md"), &text);
+        assert!(refused(&root).contains("takes a name of letters"), "{name}");
+        fs::remove_dir_all(&directory).unwrap();
+    }
+    for name in ["money_2", "деньги"] {
+        write(&directory, &format!("{name}/SKILL.md"), &text);
+        let checked = invoke(&root, &["config-check"]);
+        assert_eq!(checked.code, Some(0), "{name}: {}", checked.output());
+    }
+}
+
+#[test]
+fn a_project_skill_stays_closed_while_the_paths_cannot_be_resolved() {
+    let (_temp, root) = project();
+    let file = "svc/project-skills/money/SKILL.md";
+    write(&root, file, &skill("paths: ['src/**']\n"));
+    let settings = root.join(".agentrig/project.yaml");
+    let text = fs::read_to_string(&settings).unwrap();
+    let moved = text.replace("  service: .agentrig\n", "  service: svc\n");
+    let broken = moved.replace("  memory: ", "  memory: ../");
+    assert!(moved != text && broken != moved);
+    fs::write(settings, broken).unwrap();
+    refused(&root);
+    let denied = edit(&root, file);
+    let closed = denied.split("Agents do not change the protected ").nth(1);
+    assert!(closed.unwrap().contains(file), "{denied}");
+}
+
+#[test]
 fn only_skills_lie_among_the_project_skills() {
     let (_temp, root) = project();
     let directory = root.join(".agentrig/project-skills");

@@ -3,7 +3,7 @@ use super::skill_refs::{
     SKILL_FILE, SkillDirectories, frontmatter, project_skill_names, skill_names, validate_skill,
 };
 use crate::settings_model::paths::globs;
-use crate::settings_model::project_model::{Paths, Route, RouteEvent};
+use crate::settings_model::project_model::{Paths, Route, RouteEvent, skill_name};
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -46,6 +46,10 @@ fn route(root: &Path, skill: &str) -> Result<Route> {
     let file = root.join(skill);
     let own = fs::canonicalize(&file).context(FORM)? == file;
     ensure!(own, FORM);
+    ensure!(
+        callable(skill_name(skill)),
+        "`just skill NAME` takes a name of letters, digits, `-` and `_` that begins with a letter or a digit; ask the user to rename the directory"
+    );
     validate_skill(root, skill)?;
     let applied: Applied = serde_json::from_value(frontmatter(&file)?)
         .context("a project skill lists the globs of the files it applies to under `paths`")?;
@@ -58,4 +62,10 @@ fn route(root: &Path, skill: &str) -> Result<Route> {
         events: vec![RouteEvent::Edit],
         block: true,
     })
+}
+
+fn callable(name: &str) -> bool {
+    let mut rest = name.chars();
+    let begun = rest.next().is_some_and(char::is_alphanumeric);
+    begun && rest.all(|letter| letter.is_alphanumeric() || letter == '-' || letter == '_')
 }

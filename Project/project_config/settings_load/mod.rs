@@ -6,6 +6,6 @@ mod loading;
 mod tests;
 mod validation;
 pub use check_entries::check_entries;
-pub use config_files::{files, read, sources};
+pub use config_files::{closed_without_paths, files, read, sources};
 pub use guarded_paths::GuardedPaths;
 pub use loading::{load, load_adopting};

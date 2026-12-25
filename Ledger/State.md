@@ -2,24 +2,24 @@
 
 ## Focus
 
-RIG-207, VAC 6: repair what the fourth review and the fourth comparison of the project skills found.
+RIG-207, VAC 7: repair what the fifth review of the project skills found.
 
 ## Workspace
 
 Branch: feature/RIG-207-project-skills
-Revision: c1171e2449921d851fccbc371f8df11ad65194a2 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
+Revision: 3d81eb8d6b7654f2f5047c0914a14bd127def585 (base dd061e71be579493ea5f9fa4598c74203ca9acff)
 
 ## Progress
 
-- The map in `.agentrig/checks.yaml` leads AGENTS.md and CLAUDE.md to the test of I041; it still named the toolchain
-  tests, which no longer read the instructions of the rig, so a returned section would have passed the gate.
-- The test of I041 also refuses each line of the list, the test of I036 looks at the whole answer of the hook.
+- Moving a card leaves its link in a file closed to agents in the current mode, a project skill in slave among them.
+- While the path settings cannot be resolved, the project skills of the configured service directory stay closed too.
+- A project skill has a name that `just skill NAME` takes as it is; another name is a configuration error.
 
 ## Verification
 
-- The script of the fourth review shows on c1171e2 that a changed AGENTS.md does not select the test of I041.
-- `just config-check`, the 10 tests of the project skills and `just lint` pass.
-- Not done: the same script on this commit, the fifth review and the fifth comparison.
+- The three new tests fail on the sources of 3d81eb8 and pass now; 35 affected tests and `just lint` pass.
+- The two scripts of the fifth review show the three errors on 3d81eb8 and none of them on the repaired program.
+- Not done: the sixth review.
 
 ## Blockers
 
@@ -27,4 +27,4 @@ Revision: c1171e2449921d851fccbc371f8df11ad65194a2 (base dd061e71be579493ea5f9fa
 
 ## Next action
 
-Commit, run review 5 and comparison 5 with new agents, then write the results and deliver RIG-207; then RIG-234.
+Commit, run review 6 with a new agent, then write the results and deliver RIG-207; then RIG-234.
