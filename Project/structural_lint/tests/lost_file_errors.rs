@@ -40,6 +40,23 @@ fn parsed(text: &str) -> Option<Level> {
     Some(Level { width })
 }
 ";
+const PARSED_IN_PLACE: &str = "fn level(path: &Path) -> Option<io::Result<u32>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => return Some(Err(error)),
+    };
+    let width = text.trim().parse().ok()?;
+    Some(Ok(width))
+}
+";
+const OTHERS_FIRST: &str = "fn load(path: &Path) -> io::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+";
 
 fn findings(kind: &str, source: &str) -> usize {
     let config = configured(kind, LEVEL).replace(LANGUAGES, r#"extensions: [".rs"]"#);
@@ -97,7 +114,7 @@ fn a_read_error_is_an_absent_file_only_when_it_says_so() {
     for source in [BARE, SWALLOWED, LOGGED] {
         reported("silent-error", source);
     }
-    for source in [MISSING, PARSED] {
+    for source in [MISSING, OTHERS_FIRST, PARSED, PARSED_IN_PLACE] {
         clean(source);
     }
 }

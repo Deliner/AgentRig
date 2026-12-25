@@ -1,7 +1,11 @@
 use crate::settings_model::project_model::VERSION;
 use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
 use crate::tests::{git, invoke, rerun};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use tempfile::TempDir;
 
 const CHANGES: [(&str, &str, &str, &str); 6] = [
     (
@@ -59,14 +63,27 @@ fn executable(path: &Path, mode: u32) {
     fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
 }
 
-#[test]
-fn doctor_observes_registration_and_tools() {
+fn healthy() -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     git(&root, &["init", "-q"]);
     let initialized = invoke(&root, &["init", "--key", "RIG"]);
     assert_eq!(initialized.code, Some(0), "{}", initialized.output());
     assert_eq!(doctor(&root), Some(0));
+    (temp, root)
+}
+
+#[test]
+fn doctor_reports_a_codex_configuration_that_is_not_text() {
+    let (_temp, root) = healthy();
+    fs::write(root.join(".codex/config.toml"), b"# \xe9\n").unwrap();
+    diagnosed(&root, "Codex registration: MISSING OR CHANGED");
+    diagnosed(&root, "Claude Code registration: registered");
+}
+
+#[test]
+fn doctor_observes_registration_and_tools() {
+    let (_temp, root) = healthy();
     for (name, before, after, expected) in CHANGES {
         let path = root.join(name);
         let original = fs::read_to_string(&path).unwrap();

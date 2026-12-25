@@ -49,12 +49,12 @@ fn last_write(rename: &Rename<'_, '_>, source: Code<'_>) -> Option<usize> {
         .max()
 }
 
-fn reaches(write: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
-    let mut inner = write;
+fn reaches(call: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
+    let mut inner = call;
     while let Some(outer) = inner.parent() {
         let shared = outer.byte_range().contains(&rename.call.start_byte());
         if shared {
-            return !separates(outer, rename);
+            return !separated(inner, rename);
         }
         let left = abandons(outer, source);
         if left {
@@ -65,14 +65,19 @@ fn reaches(write: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
     true
 }
 
-fn separates(choice: Node<'_>, rename: &Rename<'_, '_>) -> bool {
-    match choice.node_name() {
-        node!(rust "match_block") => true,
-        node!(rust "if_expression") => choice
-            .field(field!(rust "alternative"))
-            .is_some_and(|other| other.byte_range().contains(&rename.call.start_byte())),
-        _ => false,
-    }
+fn separated(branch: Node<'_>, rename: &Rename<'_, '_>) -> bool {
+    branch
+        .parent()
+        .is_some_and(|choice| match choice.node_name() {
+            node!(rust "match_block") => true,
+            node!(rust "if_expression") => {
+                let otherwise = choice
+                    .field(field!(rust "alternative"))
+                    .is_some_and(|other| other.byte_range().contains(&rename.call.start_byte()));
+                otherwise && choice.field(field!(rust "consequence")) == Some(branch)
+            }
+            _ => false,
+        })
 }
 
 fn abandons(scope: Node<'_>, source: Code<'_>) -> bool {
@@ -109,7 +114,7 @@ fn synced(rename: &Rename<'_, '_>, written: usize, source: Code<'_>) -> bool {
     descendants(rename.function)
         .into_iter()
         .filter(|node| node.end_byte() > written && node.start_byte() < rename.call.start_byte())
-        .filter(|node| syncs(*node, source))
+        .filter(|node| syncs(*node, source) && reaches(*node, rename, source))
         .any(|sync| {
             let origin = handle_origin(sync, source);
             origin

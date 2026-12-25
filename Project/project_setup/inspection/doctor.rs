@@ -154,8 +154,8 @@ fn vcs_registration(context: &Context) -> Result<bool> {
     Ok(registered)
 }
 fn codex_registration(context: &Context) -> Result<bool> {
-    let settings = fs::present(fs::read_to_string(context.root.join(".codex/config.toml")))?
-        .and_then(|text| toml::from_str::<toml::Value>(&text).ok());
+    let settings = fs::present(fs::read(context.root.join(".codex/config.toml")))?
+        .and_then(|bytes| toml::from_slice::<toml::Value>(&bytes).ok());
     let enabled = settings
         .as_ref()
         .and_then(|value| value.get("features"))

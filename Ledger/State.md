@@ -2,26 +2,26 @@
 
 ## Focus
 
-RIG-239, VAC 3: repair the eight findings of review 1 and the five weaker checks that comparison 1 named.
+RIG-239, VAC 4: repair the seven findings of review 2 and the weaker checks that comparison 2 named.
 
 ## Workspace
 
 Branch: feature/RIG-239-inputs-errors-sync
-Revision: fd7b2d6a8d99059c73693c71b61cf931325097c4
+Revision: a5e48a163723a73d499b58034cde6073a7a28c9f
 
 ## Progress
 
-- `silent-error`, `discarded-result`: a `?` beside the lost error, a name bound anew and an error that is only logged
-  before the answer `None` no longer hide a lost read; one loss gives one finding; `process::exit` is a failure.
-- `unsynced-rename`: a write in another branch or in a block that leaves the function does not count.
-- `config-check`: a read imported by name is seen; only sources the check includes are read.
-- I033 with its test: an unsynced rename stays only by a listed exception the user approved.
-- The tests of I029, I031 and I032 check the scenarios of the card in full.
+- `silent-error`, `discarded-result`: `NotFound` left to the last arm is clean; `.err()` and `.or(..)` that lose the
+  error are findings; a verdict about another call no longer hides a read; a name in a `static` is followed.
+- `unsynced-rename`: a write in the condition before `else` counts; a sync on a path that misses the rename does not.
+- `doctor` reports a `.codex/config.toml` that is not text as changed and goes on.
+- I034 and I035 replace two rules of this branch and name who checks the list, the reason and the approval; the tests of
+  I031 and I035 cover it.
 
 ## Verification
 
-- Tests of structural_lint, gate, project_setup, project_memory and approval; `just lint`; candidate-lint.
-- Reviewer samples and the copy of tiny-wings with the new program: the expected findings and no other.
+- Tests of structural_lint, doctor, project_memory and I035; `just lint`; candidate-lint; ledger.
+- Samples of both reviews with the new program: the expected findings and no other.
 
 ## Blockers
 
@@ -29,4 +29,4 @@ None.
 
 ## Next action
 
-Second review and second comparison by new agents, then results, archive, pin and merge.
+Third review and third comparison by new agents, then results, archive, pin and merge.

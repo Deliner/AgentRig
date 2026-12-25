@@ -111,11 +111,11 @@ I031:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::lost_file_errors::a_read_error_is_an_absent_file_only_when_it_says_so
-I032:
+I034:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::unsynced_rename::a_file_is_synced_between_its_write_and_its_rename
-I033:
+I035:
   check: rust-test
   runner: cargo
   target: change_delivery::git::tests::approval::an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason

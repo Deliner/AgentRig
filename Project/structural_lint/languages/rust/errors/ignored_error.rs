@@ -38,16 +38,55 @@ impl Subject {
     }
 }
 
+struct Arm<'a> {
+    pattern: Node<'a>,
+    guard: Option<Node<'a>>,
+    answer: Option<Node<'a>>,
+}
+
+impl<'a> Arm<'a> {
+    fn of(arm: Node<'a>) -> Option<Self> {
+        let whole = arm.field(field!(rust "pattern"))?;
+        Some(Self {
+            pattern: whole.child(0)?,
+            guard: whole.field(field!(rust "condition")),
+            answer: arm.field(field!(rust "value")),
+        })
+    }
+
+    fn reads(&self, part: Option<Node<'a>>, subject: Subject, source: Code<'_>) -> bool {
+        let notice = subject.notice_before(self.answer, source);
+        !unread(self.pattern, &scopes(&[part], notice, source), source)
+    }
+}
+
 pub(super) fn arm_loses_error(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
-    let whole = arm.field(field!(rust "pattern"));
-    let Some(pattern) = whole.and_then(|whole| whole.child(0)) else {
-        return false;
-    };
-    let guard = whole.and_then(|whole| whole.field(field!(rust "condition")));
-    let answer = arm.field(field!(rust "value"));
-    let notice = subject.notice_before(answer, source);
-    let read = scopes(&[guard, answer], notice, source);
-    catches_error(pattern, source) && unread(pattern, &read, source) && answers(answer, source)
+    Arm::of(arm).is_some_and(|arm| {
+        let read = [arm.guard, arm.answer]
+            .into_iter()
+            .any(|part| arm.reads(part, subject, source));
+        catches_error(arm.pattern, source) && !read && answers(arm.answer, source)
+    })
+}
+
+pub(super) fn arm_takes_the_rest(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
+    Arm::of(arm).is_some_and(|arm| {
+        let excluding = arm.guard.is_some_and(|guard| negates(guard, source));
+        let handled = arm.reads(arm.answer, subject, source) || !answers(arm.answer, source);
+        excluding && arm.reads(arm.guard, subject, source) && handled
+    })
+}
+
+fn negates(guard: Node<'_>, source: Code<'_>) -> bool {
+    descendants(guard)
+        .into_iter()
+        .any(|part| match part.node_name() {
+            node!(rust "unary_expression") => text(part, source).starts_with('!'),
+            node!(rust "binary_expression") => part
+                .field(field!(rust "operator"))
+                .is_some_and(|operator| text(operator, source) == "!="),
+            _ => false,
+        })
 }
 
 pub(super) fn branch_loses_error(
@@ -153,7 +192,10 @@ fn catches_error(pattern: Node<'_>, source: Code<'_>) -> bool {
             .any(|part| catches_error(part, source)),
         node!(rust "tuple_struct_pattern") => {
             constructor(pattern, source) == Some("Err")
-                && values(pattern).into_iter().skip(1).all(open)
+                && values(pattern)
+                    .into_iter()
+                    .skip(1)
+                    .all(|part| open(part) && !text(part, source).starts_with(char::is_uppercase))
         }
         _ => open(pattern),
     }

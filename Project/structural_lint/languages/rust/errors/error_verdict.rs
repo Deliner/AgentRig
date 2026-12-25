@@ -30,7 +30,13 @@ pub(super) fn judges(value: Node<'_>, source: Code<'_>) -> bool {
             node!(rust "match_expression") | node!(rust "if_expression")
         )
     });
-    choice.is_some_and(|choice| {
+    let judged = choice.filter(|choice| {
+        choice
+            .field(field!(rust "value"))
+            .or_else(|| choice.field(field!(rust "condition")))
+            .is_some_and(|subject| subject.byte_range().contains(&value.start_byte()))
+    });
+    judged.is_some_and(|choice| {
         let body = choice.field(field!(rust "body")).map(values);
         body.unwrap_or_else(|| vec![choice])
             .into_iter()

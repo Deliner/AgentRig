@@ -1,5 +1,4 @@
 use super::ignored_error::names;
-use crate::structural_lint::languages::file_calls::enclosing_function;
 use crate::structural_lint::source_reading::{Code, descendants, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -22,7 +21,8 @@ impl<'tree, 'text> BoundName<'tree, 'text> {
     }
 
     pub(super) fn uses(&self) -> Vec<Node<'tree>> {
-        enclosing_function(self.binding)
+        self.binding
+            .parent()
             .map(descendants)
             .unwrap_or_default()
             .into_iter()

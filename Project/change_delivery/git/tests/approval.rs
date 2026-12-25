@@ -204,7 +204,25 @@ fn unsynced(root: &Path, source: &str) -> usize {
     findings.len()
 }
 
-// INVARIANT: I033
+fn recorded(root: &Path, reason: &str) {
+    let listed = "\n## Исключения\n\n[exception unsynced-rename](../../src/cache.rs)\n";
+    let reasoned = RECORD.replace("## Почему\n\nText.", &format!("## Почему\n\n{reason}"));
+    fs::write(
+        root.join("Ledger/Decisions/001.md"),
+        format!("{reasoned}{listed}"),
+    )
+    .unwrap();
+}
+
+fn refused(root: &Path, commit: &str, named: &[&str]) {
+    let refused = committed(root, commit);
+    assert_eq!(refused.code, Some(1), "{commit}: {}", refused.output());
+    for named in named {
+        assert!(refused.output().contains(named), "{}", refused.output());
+    }
+}
+
+// INVARIANT: I035
 #[test]
 fn an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason() {
     let (_temp, root) = installed();
@@ -221,22 +239,24 @@ fn an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason()
     let excepted = CACHE.replace(RENAMES, &[ALLOWS, RENAMES].concat());
     assert_eq!(unsynced(&root, CACHE), 1);
     assert_eq!(unsynced(&root, &excepted), 0);
-    let refused = committed(&root, "unapproved");
-    assert_eq!(refused.code, Some(1), "{}", refused.output());
     let shown = "D001 unsynced-rename above std::fs::rename(draft, path)";
-    assert!(refused.stderr.contains(shown), "{}", refused.stderr);
+    let reason = "A lost cache is built again.";
+    recorded(&root, reason);
+    refused(&root, "unapproved", &["has not approved", shown]);
     let approved = invoke(&root, &["approve"]);
     assert_eq!(approved.code, Some(0), "{}", approved.output());
-    let unlisted = committed(&root, "unlisted");
-    assert_eq!(unlisted.code, Some(1), "{}", unlisted.output());
-    let reason = "an exception counts only when its decision lists it";
-    assert!(unlisted.output().contains(reason), "{}", unlisted.output());
-    let listed = "\n## Исключения\n\n[exception unsynced-rename](../../src/cache.rs)\n";
-    let record = format!("{RECORD}{listed}");
-    fs::write(root.join("Ledger/Decisions/001.md"), record).unwrap();
+    assert!(approved.stdout.contains(shown), "{}", approved.stdout);
+    recorded(&root, "");
+    refused(&root, "unreasoned", &["001.md: empty section"]);
+    recorded(&root, reason);
     let accepted = committed(&root, "approved");
     assert_eq!(accepted.code, Some(0), "{}", accepted.output());
     assert_eq!(unsynced(&root, &excepted), 0);
+    fs::write(root.join("src/other.rs"), &excepted).unwrap();
+    let approved = invoke(&root, &["approve"]);
+    assert_eq!(approved.code, Some(0), "{}", approved.output());
+    let unlisted = "an exception counts only when its decision lists it";
+    refused(&root, "unlisted", &[unlisted]);
 }
 
 fn propose(root: &Path, name: &str, content: &str) {

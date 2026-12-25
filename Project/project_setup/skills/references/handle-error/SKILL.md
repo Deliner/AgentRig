@@ -96,25 +96,27 @@ the profile merely to pass.
 ## Rule binding
 
 The measurement flags every Python except clause whose body is only `pass`,
-every Rust `read_dir` call chain collapsed by `.flatten()` or
-`.map_while(ok)`, every Rust `.filter_map(ok)` or `.flat_map(ok)` on any chain,
-where `ok` is `Result::ok` or a one-parameter closure whose body is only a
-`.ok()` call, except `Result::ok` and `|x| x.ok()` on a `.lines()` call, which
-Clippy's default `lines_filter_map_ok` reports, every Rust `.ok().flatten()`,
-every Rust `.join()` without arguments directly followed by `.ok()`,
-`.unwrap_or_default()`, `.unwrap_or(..)` or `.unwrap_or_else(..)`, every Rust `match`/`if let` arm `Err(_)`/`Err(..)` whose body is `Ok(true)`,
-`Ok(false)` or a `return` of one inside a function declared to return
-`Result<bool, …>`, and every `Ok(<status>.success())` such a function returns
-as its tail or with `return` when the status comes from `.status()?`,
-`.output()?.status` or a `let` binding of them and the body reads no `.code()`.
-It also flags `fs::read`, `fs::read_to_string`, `fs::open`, `File::open`, an
-`OpenOptions` chain that opens for reading, and `read_to_string` and
-`read_to_end` on a file handle of the same function when the error becomes an
-ordinary answer: through `.ok()`, `.is_ok()`, a fallback, or an `if let`, `let
-else` or `match` that neither reads the error nor fails; an error only logged
-before the answer `None` or `Ok(None)` is lost as well. An `.ok()` that
-`.context(..)?` or `.ok_or(..)?` turns back into an error is not flagged, nor is
-an `.ok()?` on the parsing of text already read. Rust test code is out of scope. An exception naming this rule on the line directly
+every Rust `read_dir` call chain collapsed by `.flatten()` or `.map_while(ok)`,
+every Rust `.filter_map(ok)` or `.flat_map(ok)` on any chain, where `ok` is
+`Result::ok` or a one-parameter closure whose body is only a `.ok()` call,
+except `Result::ok` and `|x| x.ok()` on a `.lines()` call, which Clippy's
+default `lines_filter_map_ok` reports, every Rust `.ok().flatten()`, every Rust
+`.join()` without arguments directly followed by `.ok()`,
+`.unwrap_or_default()`, `.unwrap_or(..)` or `.unwrap_or_else(..)`, every Rust
+`match`/`if let` arm `Err(_)`/`Err(..)` whose body is `Ok(true)`, `Ok(false)` or
+a `return` of one inside a function declared to return `Result<bool, …>`, and
+every `Ok(<status>.success())` such a function returns as its tail or with
+`return` when the status comes from `.status()?`, `.output()?.status` or a `let`
+binding of them and the body reads no `.code()`. It also flags `fs::read`,
+`fs::read_to_string`, `fs::open`, `File::open`, an `OpenOptions` chain that
+opens for reading, and `read_to_string` and `read_to_end` on a file handle of
+the same function when the error becomes an ordinary answer: through `.ok()`,
+`.is_ok()`, a fallback, or an `if let`, `let else` or `match` that neither reads
+the error nor fails; an error only logged before the answer `None` or `Ok(None)`
+is lost as well. A read written inside a macro call, such as `matches!`, is not
+seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back into an error
+is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
+test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and
 relevant behavior checks. Do not weaken the rule or its selectors merely to
 pass. Apply complexity-discipline; stop when the finding is resolved and the

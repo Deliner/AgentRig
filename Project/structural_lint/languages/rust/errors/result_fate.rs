@@ -1,8 +1,9 @@
 use super::bound_name::BoundName;
 use super::ignored_error::{
-    Notice, Subject, answers, arm_loses_error, branch_loses_error, closure_loses_error,
-    closure_notices, success, unread,
+    Notice, Subject, answers, arm_loses_error, arm_takes_the_rest, branch_loses_error,
+    closure_loses_error, closure_notices, success, unread,
 };
+use crate::structural_lint::languages::file_calls::{fails, leaves};
 use crate::structural_lint::source_reading::{Code, descendants, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -13,6 +14,7 @@ const DROPS: [&str; 3] = ["drop", "mem::drop", "std::mem::drop"];
 enum Carrier {
     Result,
     Option,
+    Error,
 }
 
 #[derive(Clone, Copy)]
@@ -31,16 +33,20 @@ impl Outcome {
 
     fn emptied(self) -> bool {
         match self.carrier {
-            Carrier::Result => false,
+            Carrier::Result | Carrier::Error => false,
             Carrier::Option => true,
         }
     }
 
-    fn without_error(self) -> Self {
-        Self {
-            carrier: Carrier::Option,
-            ..self
+    fn carries_error(self) -> bool {
+        match self.carrier {
+            Carrier::Result | Carrier::Option => false,
+            Carrier::Error => true,
         }
+    }
+
+    fn carried_by(self, carrier: Carrier) -> Self {
+        Self { carrier, ..self }
     }
 }
 
@@ -55,6 +61,9 @@ pub(super) fn error_lost(value: Node<'_>, outcome: Outcome, source: Code<'_>) ->
         node!(rust "field_expression") => method_loses(parent, outcome, source),
         node!(rust "expression_statement") => true,
         node!(rust "let_declaration") => binding_loses(parent, outcome, source),
+        node!(rust "let_condition") | node!(rust "match_expression") if outcome.carries_error() => {
+            false
+        }
         node!(rust "let_condition") => condition_loses(parent, outcome.subject, source),
         node!(rust "match_expression") => match_loses(parent, outcome.subject, source),
         node!(rust "assignment_expression") => {
@@ -81,13 +90,13 @@ fn method_loses(access: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
     let Some((call, field)) = call.zip(access.field(field!(rust "field"))) else {
         return outcome.emptied();
     };
-    let passed = ["map", "and_then", "inspect"].contains(&text(field, source));
-    if passed {
-        return error_lost(call, outcome, source);
-    }
+    let name = text(field, source);
+    let passed = ["map", "and_then", "inspect"].contains(&name);
     match outcome.carrier {
-        Carrier::Result => result_method_loses(call, text(field, source), outcome, source),
-        Carrier::Option => option_method_loses(call, text(field, source), outcome, source),
+        Carrier::Error => ["is_some", "is_none"].contains(&name),
+        Carrier::Result | Carrier::Option if passed => error_lost(call, outcome, source),
+        Carrier::Result => result_method_loses(call, name, outcome, source),
+        Carrier::Option => option_method_loses(call, name, outcome, source),
     }
 }
 
@@ -108,7 +117,9 @@ fn result_method_loses(call: Node<'_>, name: &str, outcome: Outcome, source: Cod
                 handler.is_some_and(|handler| closure_notices(handler, subject.notice(), source));
             !read && error_lost(call, outcome, source)
         }
-        "ok" => error_lost(call, outcome.without_error(), source),
+        "ok" => error_lost(call, outcome.carried_by(Carrier::Option), source),
+        "err" => error_lost(call, outcome.carried_by(Carrier::Error), source),
+        "or" => answers(handler, source),
         "is_ok" | "is_err" | "is_ok_and" | "unwrap_or" | "unwrap_or_default" | "map_or" => true,
         "unwrap_or_else" | "map_or_else" | "or_else" | "is_err_and" => {
             handler.is_some_and(|handler| closure_loses_error(handler, subject, source))
@@ -152,7 +163,8 @@ fn binding_loses(binding: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool 
     }
     let wildcard = pattern.node_name() == node!(rust "_");
     let alternative = binding.field(field!(rust "alternative"));
-    let refused = success(pattern, source) && answers(alternative, source);
+    let refused =
+        !outcome.carries_error() && success(pattern, source) && answers(alternative, source);
     wildcard || refused
 }
 
@@ -165,7 +177,8 @@ fn condition_loses(condition: Node<'_>, subject: Subject, source: Code<'_>) -> b
     let succeeds = success(pattern, source);
     if succeeds {
         let otherwise = branch.and_then(|branch| branch.field(field!(rust "alternative")));
-        return answers(otherwise, source);
+        return answers(otherwise, source)
+            && !branch.is_some_and(|branch| failure_follows(branch, source));
     }
     let body = branch.and_then(|branch| branch.field(field!(rust "consequence")));
     let examined = condition
@@ -185,5 +198,29 @@ fn match_loses(choice: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
         .map(values)
         .unwrap_or_default()
         .into_iter()
+        .take_while(|arm| !arm_takes_the_rest(*arm, subject, source))
         .any(|arm| arm_loses_error(arm, subject, source))
+}
+
+fn failure_follows(branch: Node<'_>, source: Code<'_>) -> bool {
+    let whole = branch
+        .parent()
+        .filter(|parent| parent.node_name() == node!(rust "expression_statement"))
+        .unwrap_or(branch);
+    let next = whole
+        .parent()
+        .filter(|scope| scope.node_name() == node!(rust "block"))
+        .map(values)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|item| item.start_byte() >= whole.end_byte());
+    let answer = std::iter::successors(next, |item| match item.node_name() {
+        node!(rust "expression_statement") | node!(rust "return_expression") => item.named_child(0),
+        _ => None,
+    })
+    .last();
+    answer.is_some_and(|answer| {
+        let certain = answer.node_name() == node!(rust "call_expression") || leaves(answer, source);
+        certain && fails(answer, source)
+    })
 }

@@ -85,14 +85,15 @@ and `write_all`, `sync_all` and `sync_data` on a file handle of the same
 function, by path or imported name, when their `Result` is a bare statement,
 bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
 `.is_err()` or a fallback, or met by an `if let` or `match` that neither reads
-the error nor fails. A named `let`-binding such as `let handle =` or
-`let _guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
-`….status()?.success()` or `spawn(…).join()` chain and an argument position
-keep or propagate the outcome and are not flagged here; a `.success()` returned
-from a `Result<bool>` function that never reads `.code()` is a `silent-error`
-finding instead. The receiver type is not resolved, so a closure without effects
-is flagged too, and any method named `spawn` counts as a spawn; binding or
-removing the statement resolves it. Rerun the reported lint check and relevant
-behavior checks. Do not weaken the rule or its selectors merely to pass. Apply
+the error nor fails; a file change written inside a macro call, such as
+`matches!`, is not seen. A named `let`-binding such as `let handle =` or `let
+_guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
+`….status()?.success()` or `spawn(…).join()` chain and an argument position keep
+or propagate the outcome and are not flagged here; a `.success()` returned from
+a `Result<bool>` function that never reads `.code()` is a `silent-error` finding
+instead. The receiver type is not resolved, so a closure without effects is
+flagged too, and any method named `spawn` counts as a spawn; binding or removing
+the statement resolves it. Rerun the reported lint check and relevant behavior
+checks. Do not weaken the rule or its selectors merely to pass. Apply
 complexity-discipline; stop when the Result is handled or an approved exception
 lifts the finding.

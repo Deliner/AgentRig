@@ -49,6 +49,10 @@ fn rust_flags_file_changes_whose_error_nobody_reads() {
         "let done = fs::remove_file(path); if let Ok(done) = done { note(done); }",
         "let done = fs::remove_file(path); let done = 1; note(done);",
         "let done = fs::remove_file(path); note(|done| done);",
+        "let _ = fs::write(path, text).err();",
+        "let failed = fs::write(path, text).err().is_some();",
+        "let failure = fs::write(path, text).err(); note(failure.is_none());",
+        "match fs::remove_file(path) { Err(error) if error.missing() => {} _ => {} }",
     ] {
         let expected = [(3, Reference::DiscardedResult)];
         assert_eq!(lost(&body(statement)), expected, "{statement}");
@@ -77,6 +81,11 @@ fn rust_keeps_file_changes_whose_error_is_read_or_passed_on() {
         "let done = fs::remove_file(path); let done = done?;",
         "let done = fs::remove_file(path); for done in done { note(done)?; } done?;",
         "if let Err(error) = fs::remove_file(path) && !error.missing() { return failed(); }",
+        "match fs::remove_file(path) { Err(error) if !error.missing() => return Err(error), _ => {} }",
+        "match fs::remove_file(path) { Err(error) if cause(&error) != Missing => warn(error), _ => {} }",
+        "if let Some(error) = fs::write(path, text).err() { report(error); }",
+        "let Some(error) = fs::write(path, text).err() else { return; };",
+        "let failure = fs::write(path, text).err(); note(failure.map(report));",
         "store.write(path).ok();",
         "remove_directory(path);",
     ] {
@@ -108,6 +117,9 @@ fn rust_flags_file_reads_whose_every_error_becomes_an_answer() {
         "fs::read(path).map_err(|error| eprintln!(\"{error}\")).ok()",
         "fs::read(path).inspect_err(|error| eprintln!(\"{error}\")).ok()",
         "paths.filter_map(|path| fs::read(path).ok())",
+        "fs::read(path).or(Ok(start))",
+        "match fs::read(path) { Err(error) if error.broken() => Err(error), Err(_) => Ok(None) }",
+        "if let Ok(text) = fs::read(path) { return text; } ensure!(ready);",
     ] {
         let found = lost(&body(statement));
         let kinds: Vec<_> = found.iter().map(|(line, _)| *line).collect();
@@ -127,6 +139,11 @@ fn rust_keeps_file_reads_whose_error_stays_an_error() {
         "match fs::read(path) { Ok(bytes) => bytes, Err(_) => panic!(\"unreadable\") }",
         "let Ok(bytes) = fs::read(path) else { eprintln!(\"unreadable\"); std::process::exit(2); };",
         "let Ok(bytes) = fs::read(path) else { Err(Failure::Absent)? };",
+        "fs::read(path).or(Err(Failure::Absent))",
+        "if let Ok(text) = fs::read(path) { return Ok(text); } Err(Failure::Absent)",
+        "if let Ok(text) = fs::read(path) { return Ok(text); } bail!(\"unreadable\");",
+        "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(error) if !error.missing() => Err(error), Err(_) => Ok(None) }",
+        "match fs::read(path).map_err(kind) { Ok(text) => Ok(Some(text)), Err(NotFound) => Ok(None), Err(kind) => Err(kind) }",
         "match fs::read(path) { Err(error) if error.missing() => { note(); Ok(None) } other => other.map(Some) }",
         "match fs::read(path) { Ok(bytes) => Ok(bytes), Err(error) => { warn!(\"{error}\"); Err(error) } }",
     ] {
@@ -137,12 +154,21 @@ fn rust_keeps_file_reads_whose_error_stays_an_error() {
         body("fs::read(path).ok()")
     );
     assert_eq!(lost(&test), []);
+    let lazy = "static TEXT: LazyLock<String> = LazyLock::new(|| {\nlet text = fs::read_to_string(path);\ntext.expect(\"readable\")\n});\n";
+    assert_eq!(lost(lazy), []);
 }
 
 #[test]
 fn rust_reports_a_read_answered_with_a_verdict_once() {
     let source = "fn ready(path: &Path) -> io::Result<bool> {\nmatch fs::read(path) {\nOk(_) => Ok(true),\nErr(_) => Ok(false),\n}\n}\n";
     assert_eq!(lost(source), [(4, Reference::SilentError)]);
+}
+
+#[test]
+fn rust_reports_a_read_beside_a_verdict_about_another_call() {
+    let source = "fn ready(path: &Path) -> io::Result<bool> {\nmatch probe() {\nOk(()) => Ok(fs::read(path).is_ok()),\nErr(_) => Ok(false),\n}\n}\n";
+    let expected = [3, 4].map(|line| (line, Reference::SilentError));
+    assert_eq!(lost(source), expected);
 }
 
 #[test]

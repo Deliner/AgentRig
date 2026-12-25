@@ -38,9 +38,9 @@ partial file, and the old content is gone.
 The measurement flags every Rust `fs::rename` whose first argument is a path the
 same function wrote before it: through `fs::write`, as the target of `fs::copy`,
 through `File::create`, `File::create_new` or an `OpenOptions` chain that opens
-for writing, or by `write_all` on a handle one of them returned. A write in
-another branch of the same `if` or `match`, or in a block that leaves the
-function, does not count. A `.sync_all()` or `.sync_data()` call between the
+for writing, or by `write_all` on a handle one of them returned. A write or a
+sync in another branch of the same `if` or `match`, or in a block that leaves
+the function, does not count. A `.sync_all()` or `.sync_data()` call between the
 last write and the rename clears it, unless its handle belongs to another path.
 Paths are compared as text without `&`, `.as_path()` and `.clone()`, so a path
 held by another variable, a write inside another function and a file that
