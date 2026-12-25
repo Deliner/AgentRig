@@ -117,17 +117,10 @@ pub fn merged(
 }
 
 fn base_tips(context: &Context, repository: &Repository<'_>) -> Result<Vec<String>> {
-    let git = &context.config.git;
-    let base = &git.base;
-    let fetched = git.remote.iter();
-    let fetched = fetched.map(|remote| format!("refs/remotes/{remote}/{base}"));
-    let mut arguments = vec![
-        "for-each-ref".to_owned(),
-        "--format=%(objectname)".to_owned(),
-        format!("refs/heads/{base}"),
-    ];
-    arguments.extend(fetched);
-    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let base = &context.config.git.base;
+    let local = format!("refs/heads/{base}");
+    let fetched = format!("refs/remotes/*/{base}");
+    let arguments = ["for-each-ref", "--format=%(objectname)", &local, &fetched];
     let listed = String::from_utf8(repository.run(&arguments)?)?;
     Ok(listed.lines().map(str::to_owned).collect())
 }

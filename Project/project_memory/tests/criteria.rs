@@ -2,8 +2,7 @@
 use super::consumer::{card, edit};
 use super::oracles::{PYTEST, project};
 use crate::tests::{
-    Run, commit_identity, configure, describe_state, git, hermetic, python_path, run, runtime,
-    write,
+    Run, commit_identity, describe_state, git, hermetic, python_path, run, runtime, write,
 };
 use std::{fs, path::Path, path::PathBuf};
 use tempfile::TempDir;
@@ -246,9 +245,6 @@ fn accepts_the_revision(root: &Path) {
 
 fn fetched() -> (TempDir, PathBuf) {
     let (temp, root) = planned("I001", "");
-    configure(&root, "git", "remote: origin\n");
-    hookless(&root, "remote");
-    git(&root, &["branch", "-qf", "main"]);
     git(&root, &["switch", "-qc", "delivery"]);
     archived_by_hand(&root);
     hookless(&root, "RIG-1: Deliver the card");

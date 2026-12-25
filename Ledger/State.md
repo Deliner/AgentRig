@@ -2,16 +2,16 @@
 
 ## Focus
 
-RIG-212: repair of the one finding of the fourth review, `check --revision` on a commit of the base.
+RIG-212: repair of the one finding of the fifth review, a remote that git.yaml does not name.
 
 ## Workspace
 
-Branch: feature/RIG-212-criteria-as-invariants, after 1df634c. After it come RIG-239, RIG-234 and RIG-207.
+Branch: feature/RIG-212-criteria-as-invariants, after 191b6cc. After it come RIG-239, RIG-234 and RIG-207.
 
 ## Progress
 
-The archive is compared with the base, local and fetched, or with the checked commit when no base is known.
-The fourth comparison of scenarios with tests named nothing to repair.
+The archive is compared with the base of this copy and of every remote it knows, without a setting.
+The marked tests have not changed since the fourth comparison, which named nothing to repair.
 
 ## Verification
 
@@ -23,4 +23,4 @@ None. The same exception in AGENTS.md and CLAUDE.md waits for the user; it does 
 
 ## Next action
 
-Fifth review by a new agent, then results, Defect, archive, pin and merge.
+Sixth review by a new agent, then results, Defect, archive, pin and merge.
