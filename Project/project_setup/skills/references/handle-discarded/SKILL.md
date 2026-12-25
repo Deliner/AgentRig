@@ -82,7 +82,7 @@ ends in `spawn`, outside test code. It also flags `fs::write`, `copy`, `rename`,
 `remove_file`, `remove_dir` and `remove_dir_all`, `env::set_current_dir`,
 `File::create` and `create_new`, an `OpenOptions` chain that opens for writing,
 and `write`, `write_all`, `flush`, `sync_all` and `sync_data` on a file handle of
-the same function, by path or imported name, when their `Result` is a bare statement,
+the same function, by path or by an imported name that is not renamed, when their `Result` is a bare statement,
 bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
 `.is_err()`, an iterator over it or a fallback, unless that is another action whose own error is
 passed on, by `?` only on the call that changes a file, on every path to `Ok(…)`, or itself an `Err(…)`, or met by an `if let`, `while let`, `let else` or `match`, also on

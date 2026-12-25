@@ -232,13 +232,15 @@ fn a_read_imported_by_name_is_seen_and_a_name_of_the_project_is_not() {
     ];
     write(&root, "src/known.rs", &apart.concat());
     accepted(&invoke(&root, &["config-check"]));
-    let handed = [
-        "use std::fs::read_to_string;\nmod tests {\nuse super::*;\n",
-        &read,
-        "}\n",
-    ];
-    write(&root, "src/known.rs", &handed.concat());
-    refused(&invoke(&root, &["config-check"]));
+    for line in [
+        "use super::*;",
+        "use super::read_to_string;",
+        "use crate::read_to_string;",
+    ] {
+        let handed = format!("use std::fs::read_to_string;\nmod tests {{\n{line}\n{read}}}\n");
+        write(&root, "src/known.rs", &handed);
+        refused(&invoke(&root, &["config-check"]));
+    }
 }
 
 #[test]

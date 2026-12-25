@@ -114,6 +114,24 @@ impl Worker {
 }
 
 #[test]
+fn rust_flags_a_thread_sleep_that_a_nested_module_takes_from_above() {
+    for line in [
+        "use super::*;",
+        "use super::sleep;",
+        "use crate::*;",
+        "use crate::sleep;",
+    ] {
+        let module = format!("mod inner {{ {line} async fn act() {{ sleep(PAUSE); }} }}");
+        let block = format!("mod inner {{ async fn act() {{ {line} sleep(PAUSE); }} }}");
+        for nested in [module, block] {
+            let source = format!("use std::thread::sleep;\n{nested}\n");
+            let expected = [(2, "sleep".to_owned())];
+            assert_eq!(findings(BLOCKING, &source), expected, "{nested}");
+        }
+    }
+}
+
+#[test]
 fn rust_accepts_blocking_calls_outside_async_code_and_async_sleeps() {
     let source = "use tokio::time::sleep;
 async fn offload(runtime: &Runtime) {
