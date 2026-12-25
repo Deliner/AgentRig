@@ -110,11 +110,14 @@ every `Ok(<status>.success())` such a function returns as its tail or with
 binding of them and the body reads no `.code()`. It also flags `fs::read`,
 `fs::read_to_string`, `fs::open`, `File::open`, an `OpenOptions` chain that
 opens for reading, and `read_to_string` and `read_to_end` on a file handle of
-the same function when the error becomes an ordinary answer: through `.ok()`,
-`.is_ok()`, a fallback, or an `if let`, `let else` or `match` that neither reads
-the error nor fails; an error only logged before the answer `None` or `Ok(None)`
-is lost as well. A read written inside a macro call, such as `matches!`, is not
-seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back into an error
+the same function when the error becomes an ordinary answer: through `.ok()`, a
+fallback, `.is_ok()` or `.is_err()` unless it is the whole condition of an `if`
+whose failed side ends in an error, or an `if let`, `let else` or `match`, also
+by reference, that neither reads the error nor fails; an error only logged, on a
+condition or always, before the answer `None` or `Ok(None)` is lost as well. An
+earlier arm passes the other errors on only when each part its guard joins by
+`&&` excludes a cause, such as `error.kind() != ErrorKind::NotFound`. A read
+written inside a macro call, such as `matches!`, is not seen. An `.ok()` that `.context(..)?` or `.ok_or(..)?` turns back into an error
 is not flagged, nor is an `.ok()?` on the parsing of text already read. Rust
 test code is out of scope. An exception naming this rule on the line directly
 above the reported line lifts the finding. Rerun the reported lint check and

@@ -2,26 +2,26 @@
 
 ## Focus
 
-RIG-239, VAC 4: repair the seven findings of review 2 and the weaker checks that comparison 2 named.
+RIG-239, VAC 5: repair the findings of the third review and of the third comparison of the three rules.
 
 ## Workspace
 
-Branch: feature/RIG-239-inputs-errors-sync
-Revision: a5e48a163723a73d499b58034cde6073a7a28c9f
+- Branch: feature/RIG-239-inputs-errors-sync, from master 3afefc00b727321bb4c2c662b1d751bdb7b44d9f.
+- Revision before this commit: 90506aa08c864a93451e894505816d349d920774. The pin is 7841d61d.
 
 ## Progress
 
-- `silent-error`, `discarded-result`: `NotFound` left to the last arm is clean; `.err()` and `.or(..)` that lose the
-  error are findings; a verdict about another call no longer hides a read; a name in a `static` is followed.
-- `unsynced-rename`: a write in the condition before `else` counts; a sync on a path that misses the rename does not.
-- `doctor` reports a `.codex/config.toml` that is not text as changed and goes on.
-- I034 and I035 replace two rules of this branch and name who checks the list, the reason and the approval; the tests of
-  I031 and I035 cover it.
+- Seven findings are repaired: a guard with a second condition, an error logged under an `if`, a result matched by
+  reference, a file opened by `let else`, `if let` or `match`, `write` and `flush`, a read checked by `is_err()` that
+  returns an error, and `continue` or `break` before a rename.
+- `file_calls/handle_binding.rs` finds the value of a name by scope instead of comparing text in the whole function.
+- The tests of I030, I031 and I034 check the line, more ways to lose a result and an exception in a wrong place.
+- The skills of the three rules name what is not seen. Draft RIG-248 records an older gap in the test of I023.
 
 ## Verification
 
-- Tests of structural_lint, doctor, project_memory and I035; `just lint`; candidate-lint; ledger.
-- Samples of both reviews with the new program: the expected findings and no other.
+- Tests of the three rules, `just lint` and candidate-lint pass; the samples of the reviews give the expected findings.
+- Not run yet: the gate of this commit.
 
 ## Blockers
 
@@ -29,4 +29,4 @@ None.
 
 ## Next action
 
-Third review and third comparison by new agents, then results, archive, pin and merge.
+A fourth review and a fourth comparison by new agents, then results, archive, pin and `just feature-merge`.

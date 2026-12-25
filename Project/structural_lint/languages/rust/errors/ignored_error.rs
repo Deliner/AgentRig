@@ -58,6 +58,30 @@ impl<'a> Arm<'a> {
         let notice = subject.notice_before(self.answer, source);
         !unread(self.pattern, &scopes(&[part], notice, source), source)
     }
+
+    fn excludes(&self, part: Node<'a>, subject: Subject, source: Code<'_>) -> bool {
+        let inner = values(part);
+        let mut parts = inner.iter();
+        match part.node_name() {
+            node!(rust "parenthesized_expression") => {
+                parts.all(|part| self.excludes(*part, subject, source))
+            }
+            node!(rust "unary_expression") => {
+                let alternatives = descendants(part)
+                    .into_iter()
+                    .any(|inner| operator(inner, source) == Some("||"));
+                let negated = text(part, source).starts_with('!') && !alternatives;
+                negated && self.reads(Some(part), subject, source)
+            }
+            node!(rust "binary_expression") => match operator(part, source) {
+                Some("&&") => parts.all(|part| self.excludes(*part, subject, source)),
+                Some("||") => parts.any(|part| self.excludes(*part, subject, source)),
+                Some("!=") => self.reads(Some(part), subject, source),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
 }
 
 pub(super) fn arm_loses_error(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
@@ -71,22 +95,18 @@ pub(super) fn arm_loses_error(arm: Node<'_>, subject: Subject, source: Code<'_>)
 
 pub(super) fn arm_takes_the_rest(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     Arm::of(arm).is_some_and(|arm| {
-        let excluding = arm.guard.is_some_and(|guard| negates(guard, source));
+        let excluding = arm
+            .guard
+            .is_some_and(|guard| arm.excludes(guard, subject, source));
         let handled = arm.reads(arm.answer, subject, source) || !answers(arm.answer, source);
-        excluding && arm.reads(arm.guard, subject, source) && handled
+        excluding && handled
     })
 }
 
-fn negates(guard: Node<'_>, source: Code<'_>) -> bool {
-    descendants(guard)
-        .into_iter()
-        .any(|part| match part.node_name() {
-            node!(rust "unary_expression") => text(part, source).starts_with('!'),
-            node!(rust "binary_expression") => part
-                .field(field!(rust "operator"))
-                .is_some_and(|operator| text(operator, source) == "!="),
-            _ => false,
-        })
+fn operator<'a>(expression: Node<'_>, source: Code<'a>) -> Option<&'a str> {
+    expression
+        .field(field!(rust "operator"))
+        .map(|operator| text(operator, source))
 }
 
 pub(super) fn branch_loses_error(
@@ -172,17 +192,34 @@ fn beyond_logs<'a>(part: Node<'a>, source: Code<'_>) -> Vec<Node<'a>> {
     let mut found = Vec::new();
     let mut pending = vec![part];
     while let Some(current) = pending.pop() {
-        let log = current.node_name() == node!(rust "macro_invocation")
-            && current
-                .field(field!(rust "macro"))
-                .is_some_and(|name| LOGS.contains(&last_segment(name, source)));
-        if log {
+        let logging = only_logs(current, source);
+        if logging {
             continue;
         }
         pending.extend(values(current));
         found.push(current);
     }
     found
+}
+
+fn only_logs(node: Node<'_>, source: Code<'_>) -> bool {
+    let all_log = |parts: Vec<Node<'_>>| parts.into_iter().all(|part| only_logs(part, source));
+    match node.node_name() {
+        node!(rust "macro_invocation") => node
+            .field(field!(rust "macro"))
+            .is_some_and(|name| LOGS.contains(&last_segment(name, source))),
+        node!(rust "block") | node!(rust "expression_statement") | node!(rust "else_clause") => {
+            all_log(values(node))
+        }
+        node!(rust "if_expression") => {
+            let branches = [
+                node.field(field!(rust "consequence")),
+                node.field(field!(rust "alternative")),
+            ];
+            all_log(branches.into_iter().flatten().collect())
+        }
+        _ => false,
+    }
 }
 
 fn catches_error(pattern: Node<'_>, source: Code<'_>) -> bool {
@@ -204,7 +241,10 @@ fn catches_error(pattern: Node<'_>, source: Code<'_>) -> bool {
 fn open(pattern: Node<'_>) -> bool {
     matches!(
         pattern.node_name(),
-        node!(rust "identifier") | node!(rust "_") | node!(rust "remaining_field_pattern")
+        node!(rust "identifier")
+            | node!(rust "_")
+            | node!(rust "ref_pattern")
+            | node!(rust "remaining_field_pattern")
     )
 }
 

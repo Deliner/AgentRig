@@ -4,6 +4,7 @@ files:
   file_action.rs: Rust call of the standard file functions, by path or imported name, or of a handle opened in the same function, with what it does to the file
   imports.rs: Whether a Rust source imports an item from a module of a given name
   function_scope.rs: The function around a Rust node, the nodes that belong to a branch itself and whether a node ends in a failure or leaves the function
+  handle_binding.rs: The value a name stands for where it is used, bound by let, if let, while let or a match arm around it
   viewed_path.rs: The path expression under references, as_path and clone calls
   written_paths.rs: The file paths a Rust source holds as literals in include macros and file reads, plain or inside another macro
 directories: {}

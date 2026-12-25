@@ -1,5 +1,6 @@
 mod file_action;
 mod function_scope;
+mod handle_binding;
 mod imports;
 mod viewed_path;
 mod written_paths;

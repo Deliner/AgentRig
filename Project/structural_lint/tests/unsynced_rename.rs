@@ -48,7 +48,11 @@ fn a_file_is_synced_between_its_write_and_its_rename() {
     let early = SYNCED.replace(&[FILL, SYNC].concat(), &[SYNC, FILL].concat());
     let late = unsynced.replace("(draft, path)\n", "(draft, path)?;\n    file.sync_all()\n");
     let foreign = SYNCED.replace(SYNC, "    File::open(path)?.sync_all()?;\n");
-    for source in [&unsynced, &early, &late, &foreign] {
+    let distant = [EXCEPTION, "    std::fs::write"].concat();
+    let distant = UNSYNCED.replace("    std::fs::write", &distant);
+    let misnamed = EXCEPTION.replace("source", "panic-path");
+    let misnamed = UNSYNCED.replace(RENAME, &[&misnamed, RENAME].concat());
+    for source in [&unsynced, &early, &late, &foreign, &distant, &misnamed] {
         assert_eq!(linted(source).len(), 1, "{source}");
     }
     let justified = UNSYNCED.replace(RENAME, &[EXCEPTION, RENAME].concat());

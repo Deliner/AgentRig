@@ -1,4 +1,5 @@
 use super::function_scope::enclosing_function;
+use super::handle_binding::bound_value;
 use super::imports::{Item, imports};
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
@@ -110,7 +111,7 @@ fn opened_with_options(access: Node<'_>, source: Code<'_>) -> Option<FileAction>
 fn handle_action(call: Node<'_>, source: Code<'_>) -> Option<FileAction> {
     let access = method(call)?;
     let action = match text(access.field(field!(rust "field"))?, source) {
-        "write_all" => FileAction::Fill,
+        "write" | "write_all" | "flush" => FileAction::Fill,
         "sync_all" | "sync_data" => FileAction::Sync,
         "read_to_string" | "read_to_end" => FileAction::Read,
         _ => return None,
@@ -136,22 +137,6 @@ fn given_file(receiver: Node<'_>, source: Code<'_>) -> bool {
         });
         named && file
     })
-}
-
-fn bound_value<'a>(name: Node<'a>, source: Code<'_>) -> Option<Node<'a>> {
-    descendants(enclosing_function(name)?)
-        .into_iter()
-        .filter(|node| {
-            node.node_name() == node!(rust "let_declaration")
-                && node.end_byte() <= name.start_byte()
-        })
-        .filter(|binding| {
-            binding
-                .field(field!(rust "pattern"))
-                .is_some_and(|pattern| text(pattern, source) == text(name, source))
-        })
-        .max_by_key(Node::start_byte)?
-        .field(field!(rust "value"))
 }
 
 fn called(call: Node<'_>) -> Option<Node<'_>> {

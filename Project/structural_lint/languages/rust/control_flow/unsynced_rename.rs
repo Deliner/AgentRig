@@ -56,7 +56,7 @@ fn reaches(call: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
         if shared {
             return !separated(inner, rename);
         }
-        let left = abandons(outer, source);
+        let left = abandons(outer, rename, source);
         if left {
             return false;
         }
@@ -80,7 +80,7 @@ fn separated(branch: Node<'_>, rename: &Rename<'_, '_>) -> bool {
         })
 }
 
-fn abandons(scope: Node<'_>, source: Code<'_>) -> bool {
+fn abandons(scope: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
     let last = values(scope).into_iter().next_back();
     match scope.node_name() {
         node!(rust "return_expression") => true,
@@ -91,10 +91,29 @@ fn abandons(scope: Node<'_>, source: Code<'_>) -> bool {
             } else {
                 Some(last)
             };
-            ending.is_some_and(|ending| leaves(ending, source))
+            ending.is_some_and(|ending| leaves(ending, source) || turns(ending, rename))
         }),
         _ => false,
     }
+}
+
+fn turns(exit: Node<'_>, rename: &Rename<'_, '_>) -> bool {
+    let unlabeled = exit.child_count() == 1;
+    let jumps = matches!(
+        exit.node_name(),
+        node!(rust "continue_expression") | node!(rust "break_expression")
+    );
+    let turned = std::iter::successors(exit.parent(), |ancestor| ancestor.parent()).find(|outer| {
+        matches!(
+            outer.node_name(),
+            node!(rust "loop_expression")
+                | node!(rust "while_expression")
+                | node!(rust "for_expression")
+        )
+    });
+    let around =
+        turned.is_some_and(|turned| turned.byte_range().contains(&rename.call.start_byte()));
+    unlabeled && jumps && around
 }
 
 fn written<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {

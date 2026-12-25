@@ -81,12 +81,13 @@ value, through `?`, `.unwrap()` and `.expect(…)`, is a call whose path or meth
 ends in `spawn`, outside test code. It also flags `fs::write`, `copy`, `rename`,
 `remove_file`, `remove_dir` and `remove_dir_all`, `env::set_current_dir`,
 `File::create` and `create_new`, an `OpenOptions` chain that opens for writing,
-and `write_all`, `sync_all` and `sync_data` on a file handle of the same
-function, by path or imported name, when their `Result` is a bare statement,
+and `write`, `write_all`, `flush`, `sync_all` and `sync_data` on a file handle of
+the same function, by path or imported name, when their `Result` is a bare statement,
 bound to `_` or a name never read, dropped, reduced by `.ok()`, `.is_ok()`,
 `.is_err()` or a fallback, or met by an `if let` or `match` that neither reads
-the error nor fails; a file change written inside a macro call, such as
-`matches!`, is not seen. A named `let`-binding such as `let handle =` or `let
+the error nor fails; `create_dir`, `create_dir_all`, a file change written
+inside a macro call, such as `matches!`, and a write through `write!` or
+`writeln!` are not seen. A named `let`-binding such as `let handle =` or `let
 _guard =`, an assignment, a returned tail expression, `expr.ok()?`, a
 `….status()?.success()` or `spawn(…).join()` chain and an argument position keep
 or propagate the outcome and are not flagged here; a `.success()` returned from

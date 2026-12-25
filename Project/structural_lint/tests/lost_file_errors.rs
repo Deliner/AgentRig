@@ -58,7 +58,7 @@ const OTHERS_FIRST: &str = "fn load(path: &Path) -> io::Result<Option<String>> {
 }
 ";
 
-fn findings(kind: &str, source: &str) -> usize {
+fn findings(kind: &str, source: &str) -> Vec<u64> {
     let config = configured(kind, LEVEL).replace(LANGUAGES, r#"extensions: [".rs"]"#);
     let (_temp, root) = consumer(&config);
     write(&root, SOURCE, source);
@@ -69,16 +69,21 @@ fn findings(kind: &str, source: &str) -> usize {
         assert_eq!(finding["path"].as_str(), Some(SOURCE), "{findings:?}");
         assert_eq!(finding["level"].as_str(), Some("error"), "{findings:?}");
     }
-    findings.len()
+    let lines = findings.iter().map(|finding| finding["line"].as_u64());
+    lines.map(Option::unwrap).collect()
 }
 
 fn reported(kind: &str, source: &str) {
-    assert_eq!(findings(kind, source), 1, "{source}");
+    assert_eq!(findings(kind, source), [2], "{source}");
 }
 
 fn clean(source: &str) {
     for kind in ["discarded-result", "silent-error"] {
-        assert_eq!(findings(kind, source), 0, "{kind}: {source}");
+        assert_eq!(
+            findings(kind, source),
+            Vec::<u64>::new(),
+            "{kind}: {source}"
+        );
     }
 }
 
@@ -90,15 +95,20 @@ fn a_lost_result_of_a_file_change_is_a_finding() {
         "std::fs::remove_file(path)",
         "std::fs::rename(path, target)",
         "std::env::set_current_dir(path)",
+        "std::fs::File::create(path)?.write_all(text)",
     ] {
-        reported(
-            "discarded-result",
-            &format!("fn save(path: &Path) {{\n    let _ = {change};\n}}\n"),
-        );
-        reported(
-            "discarded-result",
-            &format!("fn save(path: &Path) -> bool {{\n    {change}.is_ok()\n}}\n"),
-        );
+        for dropped in [
+            format!("let _ = {change};"),
+            format!("{change}.ok();"),
+            format!("drop({change});"),
+            format!("{change}.is_ok()"),
+            format!("{change}.is_err()"),
+        ] {
+            reported(
+                "discarded-result",
+                &format!("fn save(path: &Path) -> Answer {{\n    {dropped}\n}}\n"),
+            );
+        }
         clean(&format!(
             "fn save(path: &Path) -> io::Result<()> {{\n    {change}\n}}\n"
         ));
