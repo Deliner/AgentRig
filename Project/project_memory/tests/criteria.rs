@@ -230,10 +230,18 @@ fn a_card_in_the_archive_of_the_base_is_not_checked_again() {
     git(&root, &["switch", "-q", "main"]);
     archived_by_hand(&root);
     hookless(&root, "RIG-1: Deliver the card");
+    accepts_the_revision(&root);
     git(&root, &["switch", "-q", "feature/RIG-1-times"]);
     git(&root, &["merge", "-q", "--no-ff", "--no-commit", "main"]);
     let merged = committed(&root);
     assert_eq!(merged.code, Some(0), "{}", merged.output());
+}
+
+fn accepts_the_revision(root: &Path) {
+    let revision = ["check", "--only", "ledger", "--revision", "HEAD"];
+    let mut command = runtime(root, &revision);
+    let checked = run(command.env("PATH", python_path()), "");
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
 }
 
 fn fetched() -> (TempDir, PathBuf) {
@@ -274,6 +282,7 @@ fn a_clone_without_any_base_does_not_check_the_archive_it_received() {
     archived_by_hand(&root);
     hookless(&root, "RIG-1: Deliver the card");
     git(&root, &["branch", "-qD", "main"]);
+    accepts_the_revision(&root);
     let followed = committed(&root);
     assert_eq!(followed.code, Some(0), "{}", followed.output());
 }

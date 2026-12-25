@@ -101,13 +101,14 @@ pub fn merged(
     let Some(repository) = Repository::discover(candidate.root)? else {
         return Ok(BTreeSet::new());
     };
-    let Checked { parents, fork } = revisions(context, &repository, candidate.revision)?;
-    let revision = candidate.revision.map(|name| repository.resolve(name));
-    let revision = revision.transpose()?;
-    let bases = base_tips(context, &repository)?;
-    let on_base = revision.is_some() && fork == revision;
-    let only_parents = on_base || bases.is_empty();
-    let compared = if only_parents { parents } else { bases };
+    let mut compared = base_tips(context, &repository)?;
+    let baseless = compared.is_empty();
+    if baseless {
+        compared.extend(match candidate.revision {
+            Some(name) => Some(repository.resolve(name)?),
+            None => repository.head()?,
+        });
+    }
     let mut names = BTreeSet::new();
     for revision in compared {
         names.extend(Snapshot::load(context, &repository, &revision)?.names(listed));
