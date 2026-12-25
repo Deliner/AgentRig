@@ -51,10 +51,30 @@ impl Rust<'_> {
     }
 
     pub(super) fn module_at(&self, path: &str, scope: &[String]) -> Result<Option<Vec<String>>> {
-        match self.located(path, scope, Asker::OtherCrate)? {
-            Located::Module(module) => Ok(Some(module)),
-            Located::Item(_) | Located::External(_) => Ok(None),
-        }
+        let renamed = match self.located(path, scope, Asker::OtherCrate)? {
+            Located::Module(module) => return Ok(Some(module)),
+            Located::Item(_) => true,
+            Located::External(origin) => origin != path,
+        };
+        let name = path.rsplit("::").next().unwrap_or(path);
+        let ambiguous = renamed && self.names_module(name);
+        ensure!(!ambiguous, "{path} names both an item and a module");
+        Ok(None)
+    }
+
+    fn names_module(&self, name: &str) -> bool {
+        let named = |key: &[String]| key.last().is_some_and(|last| last == name);
+        let declared = self.modules.keys().any(|key| named(key));
+        let imported = self.imports.iter().filter(|(key, _)| named(key));
+        declared
+            || imported
+                .filter_map(|(key, path)| key.split_last().map(|(_, owner)| (path, owner)))
+                .any(
+                    |(path, owner)| match self.located(path, owner, Asker::OtherCrate) {
+                        Ok(Located::Module(_)) | Err(_) => true,
+                        Ok(Located::Item(_) | Located::External(_)) => false,
+                    },
+                )
     }
 
     fn located(&self, path: &str, scope: &[String], asker: Asker<'_>) -> Result<Located> {

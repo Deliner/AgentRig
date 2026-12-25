@@ -2,25 +2,25 @@
 
 ## Focus
 
-RIG-234, VAC: a name in `pub use` opens every item it stands for, not only the first one found.
+RIG-234, VAC: no false refusal of `unopened-pub` when a name in a `pub use` path is both an item and a module.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: 2fd763e9ab5ebff9e245d2ae7fbbe2a9e1c98c3c
+Revision: 240a5d795840f8fd326a58593be2177e2bfe0e39
 
 ## Progress
 
-- Review 11 proved: a type and a constant of one name behind two `*`, or a visible module beside a named `pub use`,
-  made `unopened-pub` report an opened item. The rule now collects every item of the name itself.
-- The patch of 2fd763e in the extraction and the shared lookup is gone; the lookup is the base form plus `module_at`.
-- Draft RIG-252 holds two older errors of the shared lookup; the program before the branch has both.
-- Comparison 10 found no scenario of AC1–AC3 without a check; limits of the text scan go to acceptance.
+- Review 12 proved: `pub use lexer::parse` opened nothing when the lookup took `lexer` for a function of that name
+  before the module behind another `*`, so the rule reported the opened `parse`.
+- The rule now treats such a path as one it cannot resolve and stays silent for the directory; README says so.
+- Draft RIG-252 names this limit.
 
 ## Verification
 
-- Both tests failed before the repair; 443 tests of the lint and of visibility pass, lint is clean.
-- The scripts of review 11 give no false `unopened-pub` on the repaired program.
+- The new test failed before the repair; 445 tests of the lint and of visibility pass, lint is clean.
+- The script of review 12 gives no `unopened-pub` on the repaired program.
+- No marked test of an invariant changed since comparison 10.
 
 ## Blockers
 
@@ -28,4 +28,4 @@ None.
 
 ## Next action
 
-Review 12 of the new commit; then results, archive, pin and merge.
+Review 13 of the new commit; then results, archive, pin and merge.

@@ -252,6 +252,46 @@ fn a_namesake_behind_another_glob_does_not_hide_an_opened_item() {
 }
 
 #[test]
+fn an_item_named_like_the_module_of_a_path_does_not_hide_an_opened_item() {
+    let words = "use super::words::*;\n";
+    let group = "use super::group::*;\n";
+    let named = "use super::words::lexer;\n";
+    let external = "use std::mem::drop as lexer;\n";
+    for imports in [
+        [words, group],
+        [group, words],
+        [named, group],
+        [external, group],
+    ] {
+        for opening in ["pub use lexer::next_token;\n", "pub use lexer::*;\n"] {
+            let facade = [imports.concat().as_str(), opening].concat();
+            let files = [
+                ("src/lib.rs", LIB),
+                (
+                    PARSER,
+                    "mod facade;\nmod group;\nmod lexer;\nmod words;\npub use facade::next_token;\n",
+                ),
+                ("src/parser/facade.rs", &facade),
+                ("src/parser/group.rs", "pub(super) use super::lexer;\n"),
+                ("src/parser/words.rs", "pub(super) fn lexer() {}\n"),
+                (LEXER, PUBLIC),
+            ];
+            let findings = project(&files).lint();
+            assert!(findings.iter().all(|item| item.rule != RULE), "{facade}");
+        }
+    }
+}
+
+#[test]
+fn a_path_through_an_enum_or_another_crate_opens_nothing_else() {
+    for opening in ["pub use lexer::Kind::A;\n", "pub use std::lexer::Debug;\n"] {
+        let entry = ["mod lexer;\npub use lexer::Kind;\n", opening].concat();
+        let lexer = ["pub enum Kind { A }\n", PUBLIC].concat();
+        assert_eq!(parser(&entry, &lexer), [unopened(2, "next_token")]);
+    }
+}
+
+#[test]
 fn test_code_and_items_of_a_nested_module_keep_their_pub() {
     let lexer = "#[cfg(test)]\npub fn sample() {}\nmod sealed {\n    pub trait Sealed {}\n}\n";
     let files = [
