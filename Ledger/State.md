@@ -2,20 +2,21 @@
 
 ## Focus
 
-RIG-253, small work ordered by the user: AGENTS.md and CLAUDE.md name five rules of RIG-207, 211, 212 and 238.
+RIG-253 delivered: the card goes to Archive with its review, acceptance and Defect; draft RIG-254 is new.
 
 ## Workspace
 
 Branch: feature/RIG-253-instructions-follow-cards
-Revision: 2f0b24c973448210661d797a19dc67e51536ef0e (base, master)
+Revision: c8969aa58e3865bbc21a4fd4d94ccfb685e7fcdd
 
 ## Progress
 
-The user approved both files by `just approve`; the card lies in Drafts. This commit carries the files and the card.
+The instruction files are committed. The user agreed to correct Out of scope of the card and to save RIG-254.
 
 ## Verification
 
-`just lint` passed on this content; both files are equal, 66 nonblank lines of 70. No program code changed.
+A new agent reviewed c8969aa: no findings in the instructions, one in the card, corrected here.
+`just ledger archive` passed the ledger check. No Project change, so no new pin.
 
 ## Blockers
 
@@ -23,4 +24,4 @@ None.
 
 ## Next action
 
-Review by a new agent on this commit, then results/, archive of the card and `just feature-merge`.
+`just feature-merge`, then the report to the user and compaction.
