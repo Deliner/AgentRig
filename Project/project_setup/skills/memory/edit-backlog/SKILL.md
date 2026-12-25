@@ -3,7 +3,8 @@ name: edit-backlog
 description: >
   Keep ideas as drafts, grow them into agreed feature cards and keep those in
   Backlog. Use when capturing an idea, clarifying requirements, revising or
-  deleting a card or preparing features for autonomous Plan execution.
+  deleting a card, preparing features for autonomous Plan execution, recording
+  an error found after its merge or proposing a new lint rule or other check.
 ---
 
 # Preserve intent from proposal to acceptance
@@ -23,7 +24,8 @@ without new evidence or instruction.
 ## Save and change on the user's word
 
 In both modes a card is saved, changed, cleared of an open question, moved or
-deleted only on the user's word, an error found by a branch review aside;
+deleted only on the user's word, an error found by a branch review and the
+section Defect of a delivered repair aside;
 propose in chat every change the user did not ask for. Praise, discussion,
 silence and elapsed time are not that word. Offer unrelated ideas without
 stopping authorized work, then continue the task.
@@ -46,7 +48,8 @@ stopping authorized work, then continue the task.
   reading below and save after the user confirms. A question that cannot be
   closed now sends the card to Drafts/ first, `just ledger draft KEY-N`, from
   Plan/ after `just ledger defer KEY-N`, and is written there.
-- Archive: a delivered card changes only in the links a move rewrites.
+- Archive: a delivered card changes only in the links a move rewrites and, until
+  its branch is merged, in its section Defect.
 - Delete: `just ledger delete KEY-N`, only when the user asks; it refuses a card
   that an After line or a link still names.
 
@@ -155,14 +158,14 @@ following sections.
 
 Below its heading and an optional After line, the shown card has the sections
 Goal, Criteria and Out of scope, each present and not empty, then Constraints,
-Materials and Open when it needs them, in this order and no others. Each
+Materials, Open and Defect when it needs them, in this order and no others. Each
 criterion is a heading `### ACn. Rule in one sentence` over a scenario table
 with the columns Given, When and Then, holding real values in product words,
 not code; no number repeats within the card. The tables may move to
 scenarios.md under `## ACn` headings while each rule stays in the card.
 Materials lists every file under assets/ as `- assets/NAME — requirement`
-(follow exactly) or `- assets/NAME — reference` (a guide). The card holds no
-history, result or course of work; a decision lives in the decision registry
+(follow exactly) or `- assets/NAME — reference` (a guide). Defect aside, the card
+holds no history, result or course of work; a decision lives in the decision registry
 and the card names its number. Preserve criterion IDs.
 
 Read paths.memory and key in .agentrig/project.yaml. A card is KEY-N.md, or the
@@ -173,6 +176,58 @@ itself. A card of Backlog/ or Plan/ is ready: no Open, and a scenario for each o
 scenarios.md. Write the approved body into the draft with only necessary
 identity and navigation metadata. Ordinary editing needs no just write. Do not
 copy secrets or transcripts.
+
+## Record an error found after its merge
+
+A card that repairs an error found in the base branch carries the section Defect,
+its last one, also when it repairs the error on the way to another result. An
+error is a program, check or instruction that does something other than it
+should; a wish for something new is none. Write the section when you deliver the
+card, before `just ledger archive KEY-N`. It records the delivery, like results/:
+it changes no contract and needs no agreement or new blind reading. Say in it for
+each error:
+
+- what broke;
+- which check should have caught it: the compiler, a lint rule, a test, a hook,
+  the gate or the review;
+- why that check let it through.
+
+If no check could have caught the error, say so in place of the last two. An error
+that arose and was repaired on one branch before its merge is not recorded, and a
+card that repairs no error has no Defect. The rig checks the place of the section
+and that it is not empty; whether a card repairs an error only you can tell.
+
+The journal of errors is all cards with this section, in any of the four
+directories; there is no other file. Every project under the rig keeps its own.
+Take MEMORY and KEY from paths.memory and key in the .agentrig/project.yaml of that
+project:
+
+```
+just read -- ls MEMORY
+just read -- grep -rlE "^##[[:space:]]+Defect" MEMORY --include="KEY-*.md"
+```
+
+The first fails on a wrong path, where the search alone would look as it does on an
+empty journal: it prints nothing and exits with 1. A project that delivered no card
+may have no Archive/, and its journal is empty too.
+
+## Propose a new rule only on evidence
+
+A rule here is any new check that stops or reports work: a lint rule, a hook, a
+gate check. Enabling one the rig already has makes no new rule. When the user orders
+a new one, make it: an order needs no evidence.
+Propose one of your own only when you can name at least one of these:
+
+- entries of the journal, by card, that the rule would have caught;
+- true errors that a trial found in the code of a real project, the rig included.
+  A trial runs a prototype of the rule or a search for its pattern there; name each
+  error by file, line and what goes wrong. Code that only breaks the proposed form
+  is no error.
+
+Without either, also after a trial that found nothing, do not propose the rule. For
+a rule of a project read the journal of that project; for a rule of the rig read
+the journal of the rig and those of the projects the user named, and say which one
+you could not read. The last word on a proposal is the user's.
 
 ## Read blind before Backlog
 

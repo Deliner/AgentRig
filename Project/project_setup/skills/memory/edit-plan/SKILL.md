@@ -41,8 +41,9 @@ with that record through execute-plan-feature; interruption alone is not
 deferral.
 
 Archive a completed card automatically in the final VAC without another
-confirmation: record its acceptance verification in results/ and run
-`just ledger archive KEY-N`; a card of small work goes there straight from
+confirmation: record its acceptance verification in results/, write the section
+Defect if the card repairs an error found in the base branch (edit-backlog), and
+run `just ledger archive KEY-N`; a card of small work goes there straight from
 Drafts (edit-backlog). An archived card keeps its number and is not an
 execution queue.
 
@@ -51,7 +52,8 @@ execution queue.
 Read paths.memory and key in .agentrig/project.yaml. A card is KEY-N.md, or the
 directory KEY-N/ holding KEY-N.md and only assets/, results/ and scenarios.md;
 its first line is `# KEY-N — title` and its sections are those edit-backlog
-gives: Goal, Criteria and Out of scope, then Constraints, Materials and Open.
+gives: Goal, Criteria and Out of scope, then Constraints, Materials, Open and
+Defect.
 It lies in exactly one of Drafts/, Backlog/, Plan/ and Archive/ in the memory
 directory and moves between them by `just ledger` commands as the same file or
 directory with the same number; a card that gains materials becomes the
