@@ -1,6 +1,7 @@
 purpose: Detect Rust code where an error disappears without a trace instead of being handled or propagated
 files:
   mod.rs: Table of contents of the directory
+  bound_name.rs: The uses of a name a Rust let binds, up to where the name is bound anew
   call_syntax.rs: Receiver of a zero-argument method call with a given name, read by the chain and process success detectors
   discarded_result.rs: Rust statement that drops a Result, an Option combinator's value, a command's exit status or output, or a spawn handle, also bound to the wildcard pattern
   collapsed_chain.rs: Rust chain that swallows errors, a read_dir chain collapsed over its failed entries, a filter_map or flat_map keeping only the Ok values of any chain, an ok().flatten() or an ok or fallback on a join
@@ -8,6 +9,6 @@ files:
   process_success.rs: Rust returned process success that answers a bool verdict without reading the exit code
   file_outcome.rs: Rust file change whose error is lost and file read whose error becomes an ordinary answer
   result_fate.rs: Follow the Result of a Rust call through methods, bindings, conditions and matches to where its error is kept or lost
-  ignored_error.rs: Rust match arm, branch or closure that catches an error, does not read it and answers without a failure
+  ignored_error.rs: Rust match arm, branch or closure that catches an error and answers without reading it, or answers None to a failed read it only logs
   detectors.rs: Send each syntax node to the lost-error detectors that measure its kind
 directories: {}

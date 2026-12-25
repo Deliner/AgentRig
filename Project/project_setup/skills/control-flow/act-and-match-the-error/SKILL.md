@@ -47,17 +47,16 @@ without arguments that an `if` tests, directly or through a `let` of a plain
 name tested by the first later `if` of the same function. The branch where the
 path is absent, chosen by the negations, must be missing or hold no `?`,
 `Err(..)` call, `bail`, `ensure`, `panic`, `unreachable`, `todo` or
-`unimplemented` macro and no file action. A later call in the same function,
-in the present branch or after the `if` when the absent branch returns,
-continues or breaks, must have an `fs` path segment before its name or end in
-`File::open` or `File::create`, take an argument whose text equals the checked
-receiver without `&` and `.as_path()`, and pass its error through `?`, also
-after `.await`, `.context(..)`, `.with_context(..)` or `.map_err(..)`. Test
-code is not measured. An exception naming this rule, `stale-check` by default,
-on the line directly above the reported line lifts the finding; a bare
-`DECISION:` or `INVARIANT:` reference lifts nothing. Paths are compared as
-text, so the same path rebuilt or held by another variable is not seen. Rerun
-the reported lint check and relevant behavior checks. Do not weaken the rule or
-its selectors merely to pass. Apply complexity-discipline; stop when the
-action's own error decides the outcome or an approved exception lifts the
-finding.
+`unimplemented` macro and no file action. A later call in the same function, in
+the present branch or after the `if` when the absent branch returns, continues
+or breaks, must have an `fs` path segment before its name or end in `File::open`
+or `File::create`, take an argument whose text equals the checked receiver
+without `&`, `.as_path()` and `.clone()`, and pass its error through `?`, also
+after `.await`, `.context(..)`, `.with_context(..)` or `.map_err(..)`. Test code
+is not measured. An exception naming this rule, `stale-check` by default, on the
+line directly above the reported line lifts the finding; a bare `DECISION:` or
+`INVARIANT:` reference lifts nothing. Paths are compared as text, so the same
+path rebuilt or held by another variable is not seen. Rerun the reported lint
+check and relevant behavior checks. Do not weaken the rule or its selectors
+merely to pass. Apply complexity-discipline; stop when the action's own error
+decides the outcome or an approved exception lifts the finding.

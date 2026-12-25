@@ -38,13 +38,15 @@ partial file, and the old content is gone.
 The measurement flags every Rust `fs::rename` whose first argument is a path the
 same function wrote before it: through `fs::write`, as the target of `fs::copy`,
 through `File::create`, `File::create_new` or an `OpenOptions` chain that opens
-for writing, or by `write_all` on a handle one of them returned. A `.sync_all()`
-or `.sync_data()` call between the last write and the rename clears it, unless
-its handle belongs to another path. Paths are compared as text without `&` and
-`.as_path()`, so a path held by another variable, a write inside another
-function and a file that function only received are not seen. Test code is not
-measured. An exception naming this rule, `unsynced-rename` by default, on the
-line directly above the rename lifts the finding; a bare `DECISION:` or
-`INVARIANT:` reference lifts nothing. Do not weaken the rule or its selectors
-merely to pass. Apply complexity-discipline; stop when the file is synced before
-its rename or an approved exception lifts the finding.
+for writing, or by `write_all` on a handle one of them returned. A write in
+another branch of the same `if` or `match`, or in a block that leaves the
+function, does not count. A `.sync_all()` or `.sync_data()` call between the
+last write and the rename clears it, unless its handle belongs to another path.
+Paths are compared as text without `&`, `.as_path()` and `.clone()`, so a path
+held by another variable, a write inside another function and a file that
+function only received are not seen. Test code is not measured. An exception
+naming this rule, `unsynced-rename` by default, on the line directly above the
+rename lifts the finding; a bare `DECISION:` or `INVARIANT:` reference lifts
+nothing. Do not weaken the rule or its selectors merely to pass. Apply
+complexity-discipline; stop when the file is synced before its rename or an
+approved exception lifts the finding.

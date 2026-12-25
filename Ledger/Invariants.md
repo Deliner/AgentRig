@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I033
+Next: I034
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -35,3 +35,4 @@ Next: I033
 | [I030](Invariants/030.md) | The lint reports a Rust file write, deletion, rename or change of the current directory whose result is dropped or reduced to `bool`. | [a_lost_result_of_a_file_change_is_a_finding](../Project/structural_lint/tests/lost_file_errors.rs) |
 | [I031](Invariants/031.md) | The lint reports a Rust file read whose every error is answered like an absent file, and accepts that answer for `NotFound` alone. | [a_read_error_is_an_absent_file_only_when_it_says_so](../Project/structural_lint/tests/lost_file_errors.rs) |
 | [I032](Invariants/032.md) | The lint reports the rename of a file that the same Rust function wrote without a sync in between. | [a_file_is_synced_between_its_write_and_its_rename](../Project/structural_lint/tests/unsynced_rename.rs) |
+| [I033](Invariants/033.md) | A rename without a sync is allowed only by an exception that its decision lists and the user has approved. | [an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason](../Project/change_delivery/git/tests/approval.rs) |

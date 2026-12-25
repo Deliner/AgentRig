@@ -1,5 +1,5 @@
 use crate::structural_lint::languages::file_calls::{
-    FileAction, enclosing_function, file_action, handle_origin, viewed_path,
+    FileAction, enclosing_function, file_action, handle_origin, leaves, viewed_path,
 };
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{ControlFlow, Kind};
@@ -44,8 +44,52 @@ fn last_write(rename: &Rename<'_, '_>, source: Code<'_>) -> Option<usize> {
         .into_iter()
         .filter(|node| node.end_byte() <= rename.call.start_byte())
         .filter(|node| written(*node, source) == Some(rename.path))
+        .filter(|node| reaches(*node, rename, source))
         .map(|node| node.end_byte())
         .max()
+}
+
+fn reaches(write: Node<'_>, rename: &Rename<'_, '_>, source: Code<'_>) -> bool {
+    let mut inner = write;
+    while let Some(outer) = inner.parent() {
+        let shared = outer.byte_range().contains(&rename.call.start_byte());
+        if shared {
+            return !separates(outer, rename);
+        }
+        let left = abandons(outer, source);
+        if left {
+            return false;
+        }
+        inner = outer;
+    }
+    true
+}
+
+fn separates(choice: Node<'_>, rename: &Rename<'_, '_>) -> bool {
+    match choice.node_name() {
+        node!(rust "match_block") => true,
+        node!(rust "if_expression") => choice
+            .field(field!(rust "alternative"))
+            .is_some_and(|other| other.byte_range().contains(&rename.call.start_byte())),
+        _ => false,
+    }
+}
+
+fn abandons(scope: Node<'_>, source: Code<'_>) -> bool {
+    let last = values(scope).into_iter().next_back();
+    match scope.node_name() {
+        node!(rust "return_expression") => true,
+        node!(rust "block") => last.is_some_and(|last| {
+            let statement = last.node_name() == node!(rust "expression_statement");
+            let ending = if statement {
+                last.named_child(0)
+            } else {
+                Some(last)
+            };
+            ending.is_some_and(|ending| leaves(ending, source))
+        }),
+        _ => false,
+    }
 }
 
 fn written<'a>(call: Node<'_>, source: Code<'a>) -> Option<&'a str> {

@@ -1,5 +1,8 @@
+use super::collapsed_chain::collapses;
 use super::discarded_result::discarded_method;
-use super::result_fate::{Carrier, error_lost};
+use super::error_verdict::judges;
+use super::ignored_error::Subject;
+use super::result_fate::{Outcome, error_lost};
 use crate::structural_lint::languages::file_calls::{FileAction, file_action};
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
@@ -11,21 +14,22 @@ pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     let Some(action) = file_action(call, source) else {
         return;
     };
-    let lost = error_lost(call, Carrier::Result, source);
-    let allowed = !lost || in_test_context(call, source) || reported(call, source);
-    if allowed {
-        return;
-    }
-    let kind = match action {
-        FileAction::Open | FileAction::Read => Reference::SilentError,
+    let (subject, kind) = match action {
+        FileAction::Open | FileAction::Read => (Subject::Read, Reference::SilentError),
         FileAction::Write
         | FileAction::Copy
         | FileAction::Create
         | FileAction::Rename
         | FileAction::Fill
         | FileAction::Sync
-        | FileAction::Change => Reference::DiscardedResult,
+        | FileAction::Change => (Subject::Change, Reference::DiscardedResult),
     };
+    let allowed = in_test_context(call, source)
+        || !error_lost(call, Outcome::of(subject), source)
+        || reported(call, subject, source);
+    if allowed {
+        return;
+    }
     output.push(Measurement {
         kind: Kind::Reference(kind),
         line: call.start_position().row + 1,
@@ -34,7 +38,15 @@ pub(super) fn inspect(call: Node<'_>, source: Code<'_>, output: &mut Vec<Measure
     });
 }
 
-fn reported(call: Node<'_>, source: Code<'_>) -> bool {
+fn reported(call: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
+    let read = match subject {
+        Subject::Read => judges(call, source) || collapses(call, source),
+        Subject::Change => false,
+    };
+    read || discarded(call, source)
+}
+
+fn discarded(call: Node<'_>, source: Code<'_>) -> bool {
     std::iter::successors(Some(call), |node| node.parent())
         .take_while(|node| node.start_byte() == call.start_byte())
         .find(|node| node.node_name() == node!(rust "expression_statement"))

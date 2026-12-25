@@ -115,3 +115,7 @@ I032:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::unsynced_rename::a_file_is_synced_between_its_write_and_its_rename
+I033:
+  check: rust-test
+  runner: cargo
+  target: change_delivery::git::tests::approval::an_unsynced_rename_is_allowed_only_by_an_approved_exception_with_its_reason

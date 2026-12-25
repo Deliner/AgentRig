@@ -2,23 +2,26 @@
 
 ## Focus
 
-RIG-239, VAC 2: the rig and every new project run unsynced-rename, and invariants I029-I032 bind the criteria.
+RIG-239, VAC 3: repair the eight findings of review 1 and the five weaker checks that comparison 1 named.
 
 ## Workspace
 
 Branch: feature/RIG-239-inputs-errors-sync
-Revision: 7841d61d45e259f79d34f699b6edd6187d92a89b
+Revision: fd7b2d6a8d99059c73693c71b61cf931325097c4
 
 ## Progress
 
-- VAC 1 holds the code and the tests of AC1, AC2 and AC3; its revision is pinned.
-- unsynced-rename stands in .agentrig/lint.yaml and in the init catalog.
-- I029 binds AC1, I030 and I031 bind AC2, I032 binds AC3; D297 records how test inputs are found.
+- `silent-error`, `discarded-result`: a `?` beside the lost error, a name bound anew and an error that is only logged
+  before the answer `None` no longer hide a lost read; one loss gives one finding; `process::exit` is a failure.
+- `unsynced-rename`: a write in another branch or in a block that leaves the function does not count.
+- `config-check`: a read imported by name is seen; only sources the check includes are read.
+- I033 with its test: an unsynced rename stays only by a listed exception the user approved.
+- The tests of I029, I031 and I032 check the scenarios of the card in full.
 
 ## Verification
 
-- The full suite passed on the code of this VAC, before the marks of invariants and of D297 were added.
-- just lint passed with the pinned program and the new rule.
+- Tests of structural_lint, gate, project_setup, project_memory and approval; `just lint`; candidate-lint.
+- Reviewer samples and the copy of tiny-wings with the new program: the expected findings and no other.
 
 ## Blockers
 
@@ -26,4 +29,4 @@ None.
 
 ## Next action
 
-Commit; a new agent reviews the branch, another compares the scenarios with the tests; then archive, pin and merge.
+Second review and second comparison by new agents, then results, archive, pin and merge.

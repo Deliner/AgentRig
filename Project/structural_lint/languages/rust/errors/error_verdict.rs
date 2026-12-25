@@ -1,33 +1,41 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Reference};
-use crate::structural_lint::source_reading::{Code, in_test_context, last_segment, text};
+use crate::structural_lint::source_reading::{
+    Code, in_test_context, last_segment, sole, text, values,
+};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 const ERROR_ARMS: &[&str] = &["Err(_)", "Err(..)"];
 
-pub(super) fn match_arm(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let swallowed = node
-        .field(field!(rust "pattern"))
-        .is_some_and(|pattern| error_pattern(pattern, source))
-        && node
-            .field(field!(rust "value"))
-            .is_some_and(|value| answers(value, source));
-    if swallowed {
-        report_verdict(node, source, output);
+pub(super) fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
+    let Some(function) = swallowing_function(node, source) else {
+        return;
+    };
+    let allowed = in_test_context(node, source);
+    if allowed {
+        return;
     }
+    output.push(Measurement {
+        kind: Kind::Reference(Reference::SilentError),
+        line: node.start_position().row + 1,
+        symbol: function.into(),
+        actual: 1,
+    });
 }
-pub(super) fn if_let(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let swallowed = node
-        .field(field!(rust "condition"))
-        .and_then(|condition| condition.field(field!(rust "pattern")))
-        .is_some_and(|pattern| error_pattern(pattern, source))
-        && node
-            .field(field!(rust "consequence"))
-            .is_some_and(|block| answers(block, source));
-    if swallowed {
-        report_verdict(node, source, output);
-    }
+pub(super) fn judges(value: Node<'_>, source: Code<'_>) -> bool {
+    let choice = std::iter::successors(value.parent(), |ancestor| ancestor.parent()).find(|node| {
+        matches!(
+            node.node_name(),
+            node!(rust "match_expression") | node!(rust "if_expression")
+        )
+    });
+    choice.is_some_and(|choice| {
+        let body = choice.field(field!(rust "body")).map(values);
+        body.unwrap_or_else(|| vec![choice])
+            .into_iter()
+            .any(|branch| swallowing_function(branch, source).is_some())
+    })
 }
 pub(super) fn bool_result(annotation: Node<'_>, source: Code<'_>) -> bool {
     let generic = annotation.node_name() == node!(rust "generic_type");
@@ -53,30 +61,24 @@ pub(super) fn ok_argument<'a>(call: Node<'a>, source: Code<'_>) -> Option<Node<'
     let arguments = constructor
         .then(|| call.field(field!(rust "arguments")))
         .flatten()?;
-    let mut cursor = arguments.walk();
-    let values: Vec<_> = arguments
-        .named_children(&mut cursor)
-        .filter(|child| !child.is_extra())
-        .collect();
-    match values.as_slice() {
-        [value] => Some(*value),
-        _ => None,
-    }
+    sole(arguments)
 }
-fn report_verdict(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) {
-    let Some(function) = verdict_function(node, source) else {
-        return;
+fn swallowing_function<'a>(node: Node<'_>, source: Code<'a>) -> Option<&'a str> {
+    let (pattern, answer) = match node.node_name() {
+        node!(rust "match_arm") => (
+            node.field(field!(rust "pattern")),
+            node.field(field!(rust "value")),
+        ),
+        node!(rust "if_expression") => (
+            node.field(field!(rust "condition"))
+                .and_then(|condition| condition.field(field!(rust "pattern"))),
+            node.field(field!(rust "consequence")),
+        ),
+        _ => return None,
     };
-    let allowed = in_test_context(node, source);
-    if allowed {
-        return;
-    }
-    output.push(Measurement {
-        kind: Kind::Reference(Reference::SilentError),
-        line: node.start_position().row + 1,
-        symbol: function.into(),
-        actual: 1,
-    });
+    let swallowed = pattern.is_some_and(|pattern| error_pattern(pattern, source))
+        && answer.is_some_and(|answer| answers(answer, source));
+    swallowed.then(|| verdict_function(node, source)).flatten()
 }
 fn error_pattern(pattern: Node<'_>, source: Code<'_>) -> bool {
     let compact: String = text(pattern, source).split_whitespace().collect();

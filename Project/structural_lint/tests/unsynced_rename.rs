@@ -18,6 +18,13 @@ const FOREIGN: &str = "fn publish(path: &Path, draft: &Path) -> io::Result<()> {
     std::fs::rename(draft, path)
 }
 ";
+const ELSEWHERE: &str = "fn publish(path: &Path, draft: &Path, log: &Path) -> io::Result<()> {
+    std::fs::write(log, \"published\")?;
+    std::fs::rename(draft, path)
+}
+";
+const SYNC: &str = "    file.sync_all()?;\n";
+const FILL: &str = "    file.write_all(text.as_bytes())?;\n";
 const EXCEPTION: &str = "    // DECISION: D001 source\n";
 const RENAME: &str = "    std::fs::rename";
 
@@ -37,10 +44,15 @@ fn a_file_is_synced_between_its_write_and_its_rename() {
     let findings = linted(UNSYNCED);
     let lines: Vec<_> = findings.iter().map(|item| item["line"].as_u64()).collect();
     assert_eq!(lines, [Some(3)], "{findings:?}");
-    let unsynced = SYNCED.replace("    file.sync_all()?;\n", "");
-    assert_eq!(linted(&unsynced).len(), 1);
+    let unsynced = SYNCED.replace(SYNC, "");
+    let early = SYNCED.replace(&[FILL, SYNC].concat(), &[SYNC, FILL].concat());
+    let late = unsynced.replace("(draft, path)\n", "(draft, path)?;\n    file.sync_all()\n");
+    let foreign = SYNCED.replace(SYNC, "    File::open(path)?.sync_all()?;\n");
+    for source in [&unsynced, &early, &late, &foreign] {
+        assert_eq!(linted(source).len(), 1, "{source}");
+    }
     let justified = UNSYNCED.replace(RENAME, &[EXCEPTION, RENAME].concat());
-    for clean in [SYNCED, FOREIGN, justified.as_str()] {
+    for clean in [SYNCED, FOREIGN, ELSEWHERE, justified.as_str()] {
         assert_eq!(linted(clean), Vec::<Value>::new(), "{clean}");
     }
 }

@@ -132,9 +132,9 @@ fn unseen(
     }
     let seen: BTreeSet<&PathBuf> = included(check, files)?.collect();
     let map = AffectedMap::new(check)?;
-    let inputs = test_inputs(&context.root, files)?;
-    let read = inputs.iter().filter(|input| seen.contains(&input.source));
-    Ok(read
+    let inputs = test_inputs(&context.root, files, &seen)?;
+    Ok(inputs
+        .iter()
         .filter_map(|input| {
             let included = seen.contains(&input.file);
             let message = if included {

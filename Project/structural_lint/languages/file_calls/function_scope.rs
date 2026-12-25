@@ -1,3 +1,4 @@
+use super::imports::{Item, imports};
 use crate::structural_lint::source_reading::{Code, last_segment, values};
 use grammar_names::{NodeName, Syntax, field, node};
 use tree_sitter::Node;
@@ -10,6 +11,8 @@ const FAILURES: [&str; 6] = [
     "todo",
     "unimplemented",
 ];
+const CONDITIONAL: &str = "ensure";
+const EXITS: [&str; 2] = ["exit", "abort"];
 const BOUNDARIES: [NodeName; 2] = [
     node!(rust "closure_expression"),
     node!(rust "function_item"),
@@ -36,12 +39,56 @@ pub fn own_nodes(node: Node<'_>) -> Vec<Node<'_>> {
 pub fn ends_in_failure(node: Node<'_>, source: Code<'_>) -> bool {
     match node.node_name() {
         node!(rust "try_expression") => true,
-        node!(rust "macro_invocation") => node
-            .field(field!(rust "macro"))
-            .is_some_and(|name| FAILURES.contains(&last_segment(name, source))),
-        node!(rust "call_expression") => node
-            .field(field!(rust "function"))
-            .is_some_and(|function| last_segment(function, source) == "Err"),
+        node!(rust "macro_invocation") => failing_macro(node, source).is_some(),
+        node!(rust "call_expression") => error_value(node, source),
         _ => false,
     }
+}
+
+pub fn fails(node: Node<'_>, source: Code<'_>) -> bool {
+    match node.node_name() {
+        node!(rust "macro_invocation") => failing_macro(node, source).is_some(),
+        node!(rust "call_expression") => error_value(node, source) || exits(node, source),
+        _ => false,
+    }
+}
+
+pub fn leaves(node: Node<'_>, source: Code<'_>) -> bool {
+    match node.node_name() {
+        node!(rust "return_expression") => true,
+        node!(rust "macro_invocation") => {
+            failing_macro(node, source).is_some_and(|name| name != CONDITIONAL)
+        }
+        node!(rust "call_expression") => exits(node, source),
+        _ => false,
+    }
+}
+
+fn failing_macro<'a>(node: Node<'_>, source: Code<'a>) -> Option<&'a str> {
+    node.field(field!(rust "macro"))
+        .map(|name| last_segment(name, source))
+        .filter(|name| FAILURES.contains(name))
+}
+
+fn error_value(call: Node<'_>, source: Code<'_>) -> bool {
+    call.field(field!(rust "function"))
+        .is_some_and(|function| last_segment(function, source) == "Err")
+}
+
+fn exits(call: Node<'_>, source: Code<'_>) -> bool {
+    let Some(function) = call.field(field!(rust "function")) else {
+        return false;
+    };
+    let item = Item {
+        module: "process",
+        name: last_segment(function, source),
+    };
+    let called = match function.node_name() {
+        node!(rust "identifier") => imports(function, &item, source),
+        node!(rust "scoped_identifier") => function
+            .field(field!(rust "path"))
+            .is_some_and(|path| last_segment(path, source) == item.module),
+        _ => false,
+    };
+    called && EXITS.contains(&item.name)
 }

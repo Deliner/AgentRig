@@ -1,3 +1,4 @@
+use super::imports::{Item, imports};
 use crate::structural_lint::source_parsers;
 use crate::structural_lint::source_reading::{Code, text};
 use anyhow::{Context as _, Result};
@@ -6,6 +7,7 @@ use std::path::Path;
 use tree_sitter::Node;
 
 const PACKAGE: &str = "CARGO_MANIFEST_DIR";
+const READS: [&str; 2] = ["read", "read_to_string"];
 
 #[derive(Clone, Copy)]
 pub enum Base {
@@ -26,9 +28,18 @@ enum Token<'a> {
 
 pub fn written_paths(path: &Path, source: &str) -> Result<Vec<WrittenPath>> {
     let tree = source_parsers::parse(path, source)?.context("unsupported source language")?;
-    let tokens = tokens(tree.root_node(), Code::new(path, source));
+    let root = tree.root_node();
+    let code = Code::new(path, source);
+    let tokens = tokens(root, code);
+    let imported: Vec<&str> = READS
+        .into_iter()
+        .filter(|name| imports(root, &Item { module: "fs", name }, code))
+        .collect();
     let starts = 0..tokens.len();
-    let calls = starts.filter_map(|start| tokens.get(start..).and_then(reader));
+    let calls = starts.filter_map(|start| {
+        let (before, rest) = tokens.split_at_checked(start)?;
+        reader(rest).or_else(|| imported_reader(before.last(), rest, &imported))
+    });
     Ok(calls
         .filter_map(|(base, rest)| written(base, &arguments(rest)))
         .collect())
@@ -89,6 +100,27 @@ fn reader<'t, 'a>(tokens: &'t [Token<'a>]) -> Option<(Base, &'t [Token<'a>])> {
             rest @ ..,
         ] => Some((Base::Package, rest)),
         _ => None,
+    }
+}
+
+fn imported_reader<'t, 'a>(
+    before: Option<&Token<'a>>,
+    tokens: &'t [Token<'a>],
+    imported: &[&str],
+) -> Option<(Base, &'t [Token<'a>])> {
+    let (name, rest) = tokens.split_first()?;
+    let own = word(name).is_some_and(|name| imported.contains(&name));
+    let called = rest.first().and_then(word) == Some("(");
+    let qualified = before
+        .and_then(word)
+        .is_some_and(|before| ["::", ".", "fn"].contains(&before));
+    (own && called && !qualified).then_some((Base::Package, rest))
+}
+
+fn word<'a>(token: &Token<'a>) -> Option<&'a str> {
+    match token {
+        Token::Word(word) => Some(word),
+        Token::Literal(_) | Token::Escaped => None,
     }
 }
 

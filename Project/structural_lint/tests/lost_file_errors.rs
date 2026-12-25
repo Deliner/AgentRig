@@ -2,6 +2,44 @@ use super::consumer::{LANGUAGES, LEVEL, configured, consumer, lint};
 use crate::tests::write;
 
 const SOURCE: &str = "src/store.rs";
+const BARE: &str = "fn load(path: &Path) -> Option<String> {
+    std::fs::read_to_string(path).ok()
+}
+";
+const SWALLOWED: &str = "fn load(path: &Path) -> io::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(_) => Ok(None),
+    }
+}
+";
+const LOGGED: &str = "fn load(path: &Path) -> io::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) => {
+            eprintln!(\"{error}\");
+            Ok(None)
+        }
+    }
+}
+";
+const MISSING: &str = "fn load(path: &Path) -> io::Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+";
+const PARSED: &str = "fn level(path: &Path) -> io::Result<Option<Level>> {
+    let text = std::fs::read_to_string(path)?;
+    Ok(parsed(&text))
+}
+fn parsed(text: &str) -> Option<Level> {
+    let width = text.trim().parse().ok()?;
+    Some(Level { width })
+}
+";
 
 fn findings(kind: &str, source: &str) -> usize {
     let config = configured(kind, LEVEL).replace(LANGUAGES, r#"extensions: [".rs"]"#);
@@ -56,42 +94,10 @@ fn a_lost_result_of_a_file_change_is_a_finding() {
 // INVARIANT: I031
 #[test]
 fn a_read_error_is_an_absent_file_only_when_it_says_so() {
-    reported(
-        "silent-error",
-        "fn load(path: &Path) -> Option<String> {
-    std::fs::read_to_string(path).ok()
-}
-",
-    );
-    reported(
-        "silent-error",
-        "fn load(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(_) => Ok(None),
+    for source in [BARE, SWALLOWED, LOGGED] {
+        reported("silent-error", source);
     }
-}
-",
-    );
-    clean(
-        "fn load(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
+    for source in [MISSING, PARSED] {
+        clean(source);
     }
-}
-",
-    );
-    clean(
-        "fn level(path: &Path) -> io::Result<Option<Level>> {
-    let text = std::fs::read_to_string(path)?;
-    Ok(parsed(&text))
-}
-fn parsed(text: &str) -> Option<Level> {
-    let width = text.trim().parse().ok()?;
-    Some(Level { width })
-}
-",
-    );
 }

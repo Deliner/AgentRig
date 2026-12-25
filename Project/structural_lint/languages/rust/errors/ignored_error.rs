@@ -1,40 +1,83 @@
-use crate::structural_lint::languages::file_calls::{ends_in_failure, own_nodes};
+use crate::structural_lint::languages::file_calls::{fails, own_nodes};
 use crate::structural_lint::source_reading::{Code, descendants, last_segment, text, values};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-pub(super) fn arm_loses_error(arm: Node<'_>, source: Code<'_>) -> bool {
+const LOGS: [&str; 11] = [
+    "print", "println", "eprint", "eprintln", "dbg", "error", "warn", "info", "debug", "trace",
+    "log",
+];
+
+#[derive(Clone, Copy)]
+pub(super) enum Subject {
+    Read,
+    Change,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Notice {
+    Anywhere,
+    BeyondLogs,
+}
+
+impl Subject {
+    pub(super) fn notice(self) -> Notice {
+        match self {
+            Self::Read => Notice::BeyondLogs,
+            Self::Change => Notice::Anywhere,
+        }
+    }
+
+    fn notice_before(self, answer: Option<Node<'_>>, source: Code<'_>) -> Notice {
+        let absent = answer.is_some_and(|answer| absent(answer, source));
+        if absent {
+            self.notice()
+        } else {
+            Notice::Anywhere
+        }
+    }
+}
+
+pub(super) fn arm_loses_error(arm: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     let whole = arm.field(field!(rust "pattern"));
     let Some(pattern) = whole.and_then(|whole| whole.child(0)) else {
         return false;
     };
     let guard = whole.and_then(|whole| whole.field(field!(rust "condition")));
     let answer = arm.field(field!(rust "value"));
-    let read: Vec<_> = guard.into_iter().chain(answer).collect();
+    let notice = subject.notice_before(answer, source);
+    let read = scopes(&[guard, answer], notice, source);
     catches_error(pattern, source) && unread(pattern, &read, source) && answers(answer, source)
 }
 
 pub(super) fn branch_loses_error(
     pattern: Node<'_>,
     branch: Option<Node<'_>>,
+    subject: Subject,
     source: Code<'_>,
 ) -> bool {
-    let read: Vec<_> = branch.into_iter().collect();
+    let notice = subject.notice_before(branch, source);
+    let read = scopes(&[branch], notice, source);
     catches_error(pattern, source) && unread(pattern, &read, source) && answers(branch, source)
 }
 
-pub(super) fn closure_loses_error(closure: Node<'_>, source: Code<'_>) -> bool {
-    let written = closure.node_name() == node!(rust "closure_expression");
+pub(super) fn closure_loses_error(closure: Node<'_>, subject: Subject, source: Code<'_>) -> bool {
     let body = closure.field(field!(rust "body"));
-    let read: Vec<_> = body.into_iter().collect();
+    let notice = subject.notice_before(body, source);
+    !closure_notices(closure, notice, source) && answers(body, source)
+}
+
+pub(super) fn closure_notices(closure: Node<'_>, notice: Notice, source: Code<'_>) -> bool {
+    let named = closure.node_name() != node!(rust "closure_expression");
+    let read = scopes(&[closure.field(field!(rust "body"))], notice, source);
     let parameter = closure
         .field(field!(rust "parameters"))
         .and_then(|parameters| values(parameters).into_iter().next());
-    let ignored = parameter.is_none_or(|parameter| {
+    let noticed = parameter.is_some_and(|parameter| {
         let pattern = parameter.field(field!(rust "pattern"));
-        unread(pattern.unwrap_or(parameter), &read, source)
+        !unread(pattern.unwrap_or(parameter), &read, source)
     });
-    written && ignored && answers(body, source)
+    named || noticed
 }
 
 pub(super) fn success(pattern: Node<'_>, source: Code<'_>) -> bool {
@@ -45,20 +88,62 @@ pub(super) fn answers(branch: Option<Node<'_>>, source: Code<'_>) -> bool {
     branch.is_none_or(|branch| {
         own_nodes(branch)
             .into_iter()
-            .all(|node| !ends_in_failure(node, source))
+            .all(|node| !fails(node, source))
     })
 }
 
-pub(super) fn mentions(scope: Node<'_>, name: &str, source: Code<'_>) -> bool {
-    let shown = [format!("{{{name}}}"), format!("{{{name}:")];
-    descendants(scope).into_iter().any(|node| {
-        let written = text(node, source);
-        let literal = node.node_name() == node!(rust "string_content");
-        if literal {
-            return shown.iter().any(|form| written.contains(form));
+pub(super) fn names(node: Node<'_>, name: &str, source: Code<'_>) -> bool {
+    let written = text(node, source);
+    let literal = node.node_name() == node!(rust "string_content");
+    if literal {
+        let shown = [format!("{{{name}}}"), format!("{{{name}:")];
+        return shown.iter().any(|form| written.contains(form));
+    }
+    written == name
+}
+
+fn absent(answer: Node<'_>, source: Code<'_>) -> bool {
+    match answer.node_name() {
+        node!(rust "block")
+        | node!(rust "expression_statement")
+        | node!(rust "return_expression") => values(answer)
+            .last()
+            .is_some_and(|last| absent(*last, source)),
+        node!(rust "identifier") => text(answer, source) == "None",
+        node!(rust "call_expression") => {
+            let passed = answer
+                .field(field!(rust "function"))
+                .is_some_and(|function| text(function, source) == "Ok");
+            let inner = answer.field(field!(rust "arguments")).map(values);
+            passed && inner.is_some_and(|inner| inner.iter().any(|value| absent(*value, source)))
         }
-        written == name
-    })
+        _ => false,
+    }
+}
+
+fn scopes<'a>(parts: &[Option<Node<'a>>], notice: Notice, source: Code<'_>) -> Vec<Node<'a>> {
+    let parts = parts.iter().copied().flatten();
+    match notice {
+        Notice::Anywhere => parts.flat_map(descendants).collect(),
+        Notice::BeyondLogs => parts.flat_map(|part| beyond_logs(part, source)).collect(),
+    }
+}
+
+fn beyond_logs<'a>(part: Node<'a>, source: Code<'_>) -> Vec<Node<'a>> {
+    let mut found = Vec::new();
+    let mut pending = vec![part];
+    while let Some(current) = pending.pop() {
+        let log = current.node_name() == node!(rust "macro_invocation")
+            && current
+                .field(field!(rust "macro"))
+                .is_some_and(|name| LOGS.contains(&last_segment(name, source)));
+        if log {
+            continue;
+        }
+        pending.extend(values(current));
+        found.push(current);
+    }
+    found
 }
 
 fn catches_error(pattern: Node<'_>, source: Code<'_>) -> bool {
@@ -81,13 +166,13 @@ fn open(pattern: Node<'_>) -> bool {
     )
 }
 
-fn unread(pattern: Node<'_>, scopes: &[Node<'_>], source: Code<'_>) -> bool {
+pub(super) fn unread(pattern: Node<'_>, read: &[Node<'_>], source: Code<'_>) -> bool {
     descendants(pattern)
         .into_iter()
         .filter(|part| part.node_name() == node!(rust "identifier"))
         .map(|part| text(part, source))
         .filter(|name| !name.starts_with(char::is_uppercase))
-        .all(|name| !scopes.iter().any(|scope| mentions(*scope, name, source)))
+        .all(|name| !read.iter().any(|node| names(*node, name, source)))
 }
 
 fn constructor<'a>(pattern: Node<'_>, source: Code<'a>) -> Option<&'a str> {

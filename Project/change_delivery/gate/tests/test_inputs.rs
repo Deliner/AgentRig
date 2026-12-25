@@ -34,6 +34,7 @@ const ELSEWHERE: &str = "  affected:
 ";
 const MANIFEST: &str = "[package]\nname = \"sample\"\nversion = \"0.1.0\"\n";
 const OTHER: &str = "#[test]\nfn stays() {}\n";
+const SCRIPT: &str = "print(open(\"test-data/level.json\").read())\n";
 const EMBEDDED: &str = r#"include_str!("../test-data/level.json")"#;
 
 fn reading(expression: &str) -> String {
@@ -47,6 +48,7 @@ fn embedding(commands: &str, settings: &[&str], expression: &str) -> (TempDir, P
     write(&root, "src/lib.rs", "mod known;\nmod other;\n");
     write(&root, "src/known.rs", &reading(expression));
     write(&root, "src/other.rs", OTHER);
+    write(&root, "scripts/load.py", SCRIPT);
     write(&root, LEVEL, "{}\n");
     git(&root, &["add", "."]);
     git(&root, &["commit", "-qm", "base"]);
@@ -93,9 +95,14 @@ fn a_check_with_tests_sees_the_files_whose_paths_the_code_holds() {
     for unseen in [
         "std::fs::read_to_string(format!(\"test-data/{name}.json\"))",
         "std::fs::read(std::path::Path::new(\"test-data\").join(\"level.json\"))",
+        "std::process::Command::new(\"scripts/load.py\").status()",
         "std::process::Command::new(\"scripts/load.py\").arg(\"test-data/level.json\").status()",
     ] {
-        accepted(&checked(&[SOURCES], unseen));
+        let result = checked(&[SOURCES], unseen);
+        accepted(&result);
+        for remark in ["ERROR", "WARN", "rust-test", "src/known.rs"] {
+            assert!(!result.output().contains(remark), "{}", result.output());
+        }
     }
 }
 
@@ -145,5 +152,31 @@ fn a_check_that_maps_tests_behind_a_script_sees_the_paths_too() {
     let (_temp, root) = embedding(WRAPPED, &[SOURCES, MAPPED], EMBEDDED);
     refused(&invoke(&root, &["config-check"]));
     let (_temp, root) = embedding(WRAPPED, &[SOURCES], EMBEDDED);
+    accepted(&invoke(&root, &["config-check"]));
+}
+
+#[test]
+fn a_read_imported_by_name_is_seen_and_a_name_of_the_project_is_not() {
+    let (_temp, root) = embedding(
+        COMMAND,
+        &[SOURCES],
+        "read_to_string(\"test-data/level.json\")",
+    );
+    accepted(&invoke(&root, &["config-check"]));
+    let imported = [
+        "use std::fs::read_to_string;\n",
+        &reading("read_to_string(\"test-data/level.json\")"),
+    ];
+    write(&root, "src/known.rs", &imported.concat());
+    refused(&invoke(&root, &["config-check"]));
+}
+
+#[test]
+fn a_source_outside_the_check_is_not_read() {
+    let (_temp, root) = embedding(COMMAND, &[INPUTS], EMBEDDED);
+    std::fs::write(root.join("test-data/latin.txt"), b"\xe9\n").unwrap();
+    std::fs::create_dir_all(root.join("fixtures")).unwrap();
+    std::fs::write(root.join("fixtures/latin.rs"), b"// \xe9\n").unwrap();
+    git(&root, &["add", "."]);
     accepted(&invoke(&root, &["config-check"]));
 }

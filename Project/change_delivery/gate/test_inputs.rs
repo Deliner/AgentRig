@@ -13,10 +13,14 @@ pub struct TestInput {
 }
 
 // DECISION: D297
-pub fn test_inputs(root: &Path, files: &[PathBuf]) -> Result<Vec<TestInput>> {
+pub fn test_inputs(
+    root: &Path,
+    files: &[PathBuf],
+    included: &BTreeSet<&PathBuf>,
+) -> Result<Vec<TestInput>> {
     let known: BTreeSet<&Path> = files.iter().map(PathBuf::as_path).collect();
     let mut inputs = Vec::new();
-    for source in files.iter().filter(|path| rust_source(path)) {
+    for source in included.iter().filter(|path| rust_source(path)) {
         let code = fs::read_to_string(root.join(source))?;
         let written = written_paths(source, &code)?;
         let found: BTreeSet<PathBuf> = written
@@ -25,7 +29,7 @@ pub fn test_inputs(root: &Path, files: &[PathBuf]) -> Result<Vec<TestInput>> {
             .filter(|file| known.contains(file.as_path()))
             .collect();
         inputs.extend(found.into_iter().map(|file| TestInput {
-            source: source.clone(),
+            source: source.to_path_buf(),
             file,
         }));
     }

@@ -1,3 +1,4 @@
+mod bound_name;
 mod call_syntax;
 mod collapsed_chain;
 mod detectors;

@@ -172,7 +172,7 @@ const STALECHECK: Descriptor = Descriptor {
     default_id: "stale-check",
     exclude: TEST_CODE,
     target: "file",
-    metric: "every Rust exists, is_file or is_dir method call without arguments in an if condition, or in the value of a let of a plain name that the first later if of the same fn tests, whose absence branch, chosen by the negations of the check and the name, is missing or holds outside closures and nested fns no ?, Err(..) call, bail, ensure, panic, unreachable, todo or unimplemented macro and no file action, followed later in the same fn, closures included, in the presence branch or after the if when the absence branch holds a return, continue or break, by a call whose path has an fs segment before its name or ends in File::open or File::create, with an argument whose text equals the checked receiver once & and .as_path() are removed from both, whose error leaves through ?, directly or after .await, .context(..), .with_context(..) or .map_err(..), outside test code, reported at the check",
+    metric: "every Rust exists, is_file or is_dir method call without arguments in an if condition, or in the value of a let of a plain name that the first later if of the same fn tests, whose absence branch, chosen by the negations of the check and the name, is missing or holds outside closures and nested fns no ?, Err(..) call, bail, ensure, panic, unreachable, todo or unimplemented macro and no file action, followed later in the same fn, closures included, in the presence branch or after the if when the absence branch holds a return, continue or break, by a call whose path has an fs segment before its name or ends in File::open or File::create, with an argument whose text equals the checked receiver once &, .as_path() and .clone() are removed from both, whose error leaves through ?, directly or after .await, .context(..), .with_context(..) or .map_err(..), outside test code, reported at the check",
     skill: "act-and-match-the-error",
     parameters: Parameters::Level {
         default: Severity::Error,
@@ -184,7 +184,7 @@ const UNSYNCEDRENAME: Descriptor = Descriptor {
     default_id: "unsynced-rename",
     exclude: TEST_CODE,
     target: "file",
-    metric: "every Rust fs::rename call whose first argument is a path the same fn wrote before it through fs::write, the target of fs::copy, File::create, File::create_new, an OpenOptions chain that opens for writing or write_all on a handle one of them returned, compared as text once & and .as_path() are removed, with no .sync_all() or .sync_data() call between the last write and the rename except on a handle of another path, outside test code, reported at the rename",
+    metric: "every Rust fs::rename call whose first argument is a path the same fn wrote before it through fs::write, the target of fs::copy, File::create, File::create_new, an OpenOptions chain that opens for writing or write_all on a handle one of them returned, compared as text once &, .as_path() and .clone() are removed, not counting a write in another branch of the same if or match or in a block that leaves the fn, with no .sync_all() or .sync_data() call between the last write and the rename except on a handle of another path, outside test code, reported at the rename",
     skill: "sync-before-rename",
     parameters: Parameters::Level {
         default: Severity::Error,

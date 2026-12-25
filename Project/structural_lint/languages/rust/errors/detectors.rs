@@ -14,8 +14,9 @@ pub fn inspect(node: Node<'_>, source: Code<'_>, output: &mut Vec<Measurement>) 
             collapsed_chain::inspect(node, source, output);
             file_outcome::inspect(node, source, output);
         }
-        node!(rust "match_arm") => error_verdict::match_arm(node, source, output),
-        node!(rust "if_expression") => error_verdict::if_let(node, source, output),
+        node!(rust "match_arm") | node!(rust "if_expression") => {
+            error_verdict::inspect(node, source, output);
+        }
         node!(rust "expression_statement") | node!(rust "let_declaration") => {
             discarded_result::inspect(node, source, output)
         }
