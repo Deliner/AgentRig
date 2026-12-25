@@ -85,7 +85,7 @@ impl Rust<'_> {
         let inside = module.trim_prefix(self.files[file].as_slice());
         let imports = self.sources[file].rust_imports.iter();
         imports
-            .filter(|import| import.public && import.scope == inside)
+            .filter(|import| import.visibility.public() && import.scope == inside)
             .collect()
     }
 

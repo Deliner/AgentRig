@@ -2,27 +2,24 @@
 
 ## Focus
 
-RIG-234: repair what the ninth review and the eighth comparison of scenarios with tests proved.
+RIG-234, VAC: a private namesake behind another `*` no longer hides an opened item; the scan of I047 is stricter.
 
 ## Workspace
 
 Branch: feature/RIG-234-visible-through-entry
-Revision: 381d59cce5c7cf4417022aaa65aa2247cb1b0556
-Base: master at c62298e.
+Revision: c4d2f409ad7f8a0aaded1626fbcc1bda19e8e381
 
 ## Progress
 
-- move-into-lib-rs no longer repeats when to open an item: it names the entry of the item's own directory and leaves
-  the rest to narrow-visibility. Its own condition led a program outside that directory into a new refusal.
-- narrow-visibility keeps `pub mod` when both outside code and a crate inside the directory use the item.
-- The README of cli_dispatch names the two compiler messages that D302 drops.
-- I048 replaces the invariant that promised a finding for a `pub(crate)` in a module visible outside the crate, where
-  Clippy gives none; it states both cases, with the same test extended and renamed.
+- Review 10 proved: with two `pub use …::*` in one file a private item of the first hid the opened one of the second.
+  The lookup through `*` now takes a name with a visibility modifier first and any other name after it.
+- Comparison 9 named gaps of the scan of I047: a word of a signature, a `pub use` in the first line, `*`, a directory
+  of the same name. All closed; the scan found `settings_load::read`, opened only for a test, now `pub(super)`.
 
 ## Verification
 
-- The tests of the skill texts failed on the texts of 381d59c.
-- 356 tests of project_setup, structural_lint, project_memory and skills pass; lint is clean.
+- The new test failed before the repair. 555 tests of the touched modules passed, then 146 after the last change.
+- Five deliberate breaks of I047 were named by its test; the code was restored exactly. Lint is clean.
 
 ## Blockers
 
@@ -30,4 +27,4 @@ None.
 
 ## Next action
 
-A tenth review of the whole branch and a ninth comparison; then results, archive, pin, merge.
+Review 11 and comparison 10 of the new commit; then results, archive, pin and merge.

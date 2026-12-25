@@ -211,6 +211,30 @@ fn an_item_reexported_by_a_file_the_entry_opens_is_open() {
 }
 
 #[test]
+fn a_private_namesake_behind_another_glob_does_not_hide_an_opened_item() {
+    let globs = ["pub use super::words::*;\n", "pub use super::lexer::*;\n"];
+    for words in [
+        "fn next_token() {}\n",
+        "use std::mem::drop as next_token;\n",
+        "mod next_token {}\n",
+    ] {
+        for facade in [globs.concat(), [globs[1], globs[0]].concat()] {
+            let files = [
+                ("src/lib.rs", LIB),
+                (
+                    PARSER,
+                    "mod facade;\nmod lexer;\nmod words;\npub use facade::next_token;\n",
+                ),
+                ("src/parser/facade.rs", &facade),
+                ("src/parser/words.rs", words),
+                (LEXER, PUBLIC),
+            ];
+            assert!(found(&files).is_empty(), "{words}{facade}");
+        }
+    }
+}
+
+#[test]
 fn test_code_and_items_of_a_nested_module_keep_their_pub() {
     let lexer = "#[cfg(test)]\npub fn sample() {}\nmod sealed {\n    pub trait Sealed {}\n}\n";
     let files = [

@@ -1,7 +1,7 @@
 use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
 use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
-    RustItem, RustMacro, Source, Target,
+    RustItem, RustMacro, Source, Target, Visibility,
 };
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -89,6 +89,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
             name: compact(source.text(name)),
             scope: scope(source, node),
             offered: None,
+            visibility: Visibility::Private,
         };
         source.output.rust_macros.push(item);
     }

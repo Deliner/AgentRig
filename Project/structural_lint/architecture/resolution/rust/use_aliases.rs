@@ -202,7 +202,9 @@ impl Rust<'_> {
     ) -> Result<Located> {
         let name = parts[0];
         let globs = self.glob_sources(&module, query)?;
-        if let Some(target) = glob_module(&globs, |target| self.binds(target, name)) {
+        let shown = glob_module(&globs, |target| self.shows(target, name));
+        let bound = shown.or_else(|| glob_module(&globs, |target| self.binds(target, name)));
+        if let Some(target) = bound {
             let asker = query.asker;
             query.asker = asker.leading_to(&parts[1..]);
             let found = self.walk(target, &parts[..1], query)?;
@@ -260,6 +262,12 @@ impl Rust<'_> {
         query.asker = asker;
         query.visiting.remove(&key);
         Ok(sources)
+    }
+
+    fn shows(&self, module: &[String], name: &str) -> bool {
+        let key = [module, &[name.to_owned()]].concat();
+        let open = self.modules.get(&key).is_some_and(|child| !child.private);
+        open || self.shown.contains(&key)
     }
 
     pub(super) fn binds(&self, module: &[String], name: &str) -> bool {

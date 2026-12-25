@@ -33,7 +33,7 @@ fn refuse_unread(root: &Path, settings: &str) -> Result<()> {
     }
     Ok(())
 }
-pub fn read(root: &Path) -> Result<Config> {
+pub(super) fn read(root: &Path) -> Result<Config> {
     let mut sections: serde_json::Map<String, serde_json::Value> = yaml(&root.join(FILE))?;
     for section in MODULES {
         let path = module(section);

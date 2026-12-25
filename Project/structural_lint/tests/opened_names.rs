@@ -81,9 +81,13 @@ impl Sources {
             let program = inside && text.contains("fn main() ");
             let outside = near && !inside;
             if program {
-                used.extend(opened.iter().flat_map(|item| reached(text, item.file)));
+                used.extend(
+                    opened
+                        .iter()
+                        .flat_map(|item| reached(text, item.file, module)),
+                );
             } else if outside {
-                used.extend(reached(text, module));
+                used.extend(reached(text, module, above));
             }
         }
         used
@@ -96,7 +100,8 @@ impl Sources {
             let owner = owner(item);
             let public = opened.iter().any(|name| name.source == owner);
             if public {
-                shown.extend(signatures(item).filter(|word| *word != owner));
+                let types = signatures(item).filter(|word| word.starts_with(char::is_uppercase));
+                shown.extend(types.filter(|word| *word != owner));
             }
         }
         shown
@@ -120,12 +125,12 @@ fn part(character: char) -> bool {
 
 fn opened(entry: &str) -> Vec<Opened<'_>> {
     let mut found = Vec::new();
-    for line in entry.split("\npub use ").skip(1) {
+    for (_, line) in occurrences(entry, "pub use ") {
         let line = line.split(';').next().unwrap();
         let file = words(line)[0];
         let group = line.split_once('{').map_or(line, |(_, group)| group);
         for path in group.split(',') {
-            let path = path.split(" as ").filter_map(|side| words(side).pop());
+            let path = path.split(" as ").filter_map(last);
             let sides: Vec<&str> = path.collect();
             let named = sides.first().zip(sides.last());
             found.extend(named.map(|(source, name)| Opened { file, source, name }));
@@ -134,10 +139,15 @@ fn opened(entry: &str) -> Vec<Opened<'_>> {
     found
 }
 
-fn reached<'a>(text: &'a str, module: &str) -> Vec<&'a str> {
+fn last(path: &str) -> Option<&str> {
+    let glob = path.contains('*');
+    if glob { Some("*") } else { words(path).pop() }
+}
+
+fn reached<'a>(text: &'a str, module: &str, above: &str) -> Vec<&'a str> {
     let mut found = Vec::new();
-    for name in called(text, module) {
-        for (_, rest) in occurrences(text, &format!("{name}::")) {
+    for name in called(text, module, above) {
+        for rest in placed(text, &format!("{name}::"), above) {
             let group = rest.starts_with('{');
             let path = if group {
                 enclosed(rest, ['{', '}'])
@@ -150,11 +160,51 @@ fn reached<'a>(text: &'a str, module: &str) -> Vec<&'a str> {
     found
 }
 
-fn called<'a>(text: &'a str, module: &'a str) -> Vec<&'a str> {
+fn called<'a>(text: &'a str, module: &'a str, above: &str) -> Vec<&'a str> {
     let renamed = [format!("{module} as "), format!("{module}::{{self as ")];
-    let renamed = renamed.iter().flat_map(|start| occurrences(text, start));
-    let renamed = renamed.map(|(_, rest)| words(rest)[0]);
+    let renamed = renamed.iter().flat_map(|start| placed(text, start, above));
+    let renamed = renamed.map(|rest| words(rest)[0]);
     renamed.chain([module]).collect()
+}
+
+fn placed<'a>(text: &'a str, start: &str, above: &str) -> Vec<&'a str> {
+    let parents = [above, "crate", "self", "super"];
+    let found = occurrences(text, start).into_iter().filter(|(before, _)| {
+        let parent = parent(before);
+        parent.is_none_or(|parent| parents.contains(&parent))
+    });
+    found.map(|(_, rest)| rest).collect()
+}
+
+fn parent(before: &str) -> Option<&str> {
+    let statement = before.rsplit(';').next().unwrap();
+    let direct = statement.ends_with("::");
+    let path = if direct {
+        statement
+    } else {
+        grouped(statement)?
+    };
+    path.strip_suffix("::")?
+        .rsplit(|character| !part(character))
+        .next()
+}
+
+fn grouped(statement: &str) -> Option<&str> {
+    let mut closed = 0_usize;
+    let mut characters = statement.char_indices().rev();
+    let open = characters.find(|(_, character)| match character {
+        '}' => {
+            closed += 1;
+            false
+        }
+        '{' if closed == 0 => true,
+        '{' => {
+            closed -= 1;
+            false
+        }
+        _ => false,
+    });
+    open.map(|(index, _)| statement.split_at(index).0)
 }
 
 fn occurrences<'a>(text: &'a str, start: &str) -> Vec<(&'a str, &'a str)> {

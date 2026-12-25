@@ -98,17 +98,31 @@ impl Rust<'_> {
             pending.extend(self.declare(base, reference)?);
             pending.extend(self.include(file, base, reference)?);
         }
+        self.expansions(file, base);
+        self.bindings(file, base)?;
+        Ok(pending)
+    }
+
+    fn bindings(&mut self, file: &Path, base: &[String]) -> Result<()> {
+        let source = &self.sources[file];
         for item in &source.rust_items {
             let mut key = [base, &item.scope].concat();
             key.push(item.name.clone());
+            let shown = item.visibility.shown();
+            if shown {
+                self.shown.insert(key.clone());
+            }
             self.items.insert(key);
         }
-        self.expansions(file, base);
         for import in &source.rust_imports {
             let mut key = [base, &import.scope].concat();
             key.push(import.name.clone());
             let ordinary = !matches!(import.name.as_str(), "_" | "*");
             if ordinary {
+                let shown = import.visibility.shown();
+                if shown {
+                    self.shown.insert(key.clone());
+                }
                 ensure!(
                     self.imports.insert(key, import.path.clone()).is_none(),
                     "ambiguous Rust import binding {} in {}",
@@ -117,7 +131,7 @@ impl Rust<'_> {
                 );
             }
         }
-        Ok(pending)
+        Ok(())
     }
 
     // DECISION: D136
