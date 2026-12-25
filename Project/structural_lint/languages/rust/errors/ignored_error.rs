@@ -203,6 +203,7 @@ pub(super) fn rest_loses_error(binding: Node<'_>, outcome: Outcome, source: Code
 }
 
 pub(super) fn succeeds(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
+    let pattern = uncaptured(pattern);
     let name = constructor(pattern, source).unwrap_or(text(pattern, source));
     name == outcome.success()
 }
@@ -329,8 +330,11 @@ fn inert(node: Node<'_>, source: Code<'_>) -> bool {
 }
 
 fn catches(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
-    let general =
-        |part: Node<'_>| open(part) && !text(part, source).starts_with(char::is_uppercase);
+    let pattern = uncaptured(pattern);
+    let general = |part: Node<'_>| {
+        let part = uncaptured(part);
+        open(part) && !text(part, source).starts_with(char::is_uppercase)
+    };
     match pattern.node_name() {
         node!(rust "or_pattern") => values(pattern)
             .into_iter()
@@ -341,6 +345,15 @@ fn catches(pattern: Node<'_>, outcome: Outcome, source: Code<'_>) -> bool {
         }
         _ => general(pattern) || text(pattern, source) == outcome.failure(),
     }
+}
+
+fn uncaptured(pattern: Node<'_>) -> Node<'_> {
+    let captured = |outer: &Node<'_>| outer.node_name() == node!(rust "captured_pattern");
+    std::iter::successors(Some(pattern), |outer| {
+        captured(outer).then(|| values(*outer).pop()).flatten()
+    })
+    .last()
+    .unwrap_or(pattern)
 }
 
 fn open(pattern: Node<'_>) -> bool {

@@ -164,3 +164,39 @@ fn rust_tells_a_file_from_a_lock_around_it() {
         assert_eq!(lost(&source).len(), found, "{kind}");
     }
 }
+
+#[test]
+fn rust_judges_a_captured_pattern_by_the_pattern_it_captures() {
+    for (statement, found) in [
+        (
+            "match fs::read(path) { Ok(text) => Ok(Some(text)), _all @ Err(_) => Ok(None) }",
+            1,
+        ),
+        (
+            "match fs::read(path) { Ok(text) => Ok(Some(text)), Err(_all @ _) => Ok(None) }",
+            1,
+        ),
+        (
+            "match fs::write(path, text) { Ok(()) => {} _all @ Err(_) => {} }",
+            1,
+        ),
+        (
+            "if let done @ Ok(()) = fs::write(path, text) { note(done); }",
+            1,
+        ),
+        (
+            "match fs::write(path, text) { Ok(()) => Ok(()), all @ Err(_) => all }",
+            0,
+        ),
+        (
+            "match fs::read(path) { Ok(text) => Ok(text), Err(all @ _) => Err(all) }",
+            0,
+        ),
+        (
+            "match fs::read(path) { Err(_all @ NOT_FOUND) => Ok(None), other => other.map(Some) }",
+            0,
+        ),
+    ] {
+        assert_eq!(lost(&body(statement)).len(), found, "{statement}");
+    }
+}
