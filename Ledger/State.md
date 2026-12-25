@@ -2,29 +2,34 @@
 
 ## Focus
 
-RIG-207, project skills. VAC 1: a project keeps its own skills in `.agentrig/project-skills/`, each with its paths.
+RIG-207, VAC 2: repair what the first review and the first comparison of the project skills found.
 
 ## Workspace
 
 Branch: feature/RIG-207-project-skills
-Revision: dd061e71be579493ea5f9fa4598c74203ca9acff
+Revision: 97344dee007bd4956775bffe499978f069e0234a (base dd061e71be579493ea5f9fa4598c74203ca9acff)
 
 ## Progress
 
-- Loading turns the frontmatter `paths` of each project skill into a blocking edit route (D298).
-- AC1 to AC5 are covered by I036 to I040; the section «Rust 1.100» is the project skill `rust-1-100`.
-- RIG-234 stands finished on its own branch and waits for the user's answer on its AC4.
+- The routes of project skills live in the loaded context, no longer in the stored settings: `just sync` had written
+  them into `hooks.yaml`, after which the configuration did not load.
+- Every visible entry of `project-skills/` must be a real directory with a `SKILL.md`; others were skipped silently.
+- A project without own skills loads although its directory of rig skills is missing.
+- A name that differs from a skill of the rig only in case is a clash.
+- Tests of I036, I038, I040 and of the Rust skill follow the scenarios more closely.
+- Left as D288 decides: on Linux in slave, without `project-skills/`, `just write` finds `.agentrig` closed.
 
 ## Verification
 
-- `just lint` is clean; the 217 tests of the changed directories passed before the invariant marks were added.
-- The commit gate has not run yet.
+- The four tests of the repairs fail on the code of 97344de and pass now.
+- 215 affected tests and `just lint` pass; the scripts of findings 1 and 3 pass on the built program.
+- Not done: the second review and the second comparison.
 
 ## Blockers
 
-- AC6 wants the section «Rust 1.100» out of AGENTS.md and CLAUDE.md, which agents may not change in mode master. The
-  card stays undelivered until the user changes both files; the test of AC6 then also checks that the section is gone.
+- AC6 needs the user to remove the section «Rust 1.100» from AGENTS.md and CLAUDE.md; delivery waits for it.
+- RIG-234 waits on its own branch for the user's answer about `Check: manual` on AC4.
 
 ## Next action
 
-Commit, then have a new agent review the branch and another compare the scenarios of AC1 to AC5 with their tests.
+Commit, then run review 2 and comparison 2 with new agents.

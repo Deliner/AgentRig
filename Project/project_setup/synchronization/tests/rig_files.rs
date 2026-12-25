@@ -55,6 +55,14 @@ fn sync_brings_the_rig_skills_and_mods_and_leaves_what_the_project_wrote() {
 // INVARIANT: I040
 #[test]
 fn a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets() {
+    for language in ["python", "rust"] {
+        let temp = tempfile::tempdir().unwrap();
+        let args = ["init", "--key", "RIG", "--language", language];
+        let created = invoke(temp.path(), &args);
+        assert_eq!(created.code, Some(0), "{}", created.output());
+        let made = temp.path().join(".agentrig/project-skills").exists();
+        assert!(!made, "{language}");
+    }
     let (_temp, root) = initialized();
     let directory = root.join(".agentrig/project-skills");
     let written = invoke(&root, &["run", "write", "--", "touch", "note"]);
@@ -67,11 +75,15 @@ fn a_new_project_has_no_project_skills_and_sync_keeps_those_it_gets() {
     let older = read(&root, project).replace("runtime: ", "runtime: 0.0.1 # ");
     overwrite(&root, project, &older);
     extend(&root, REPAIR, "an older rig wrote this\n");
+    let hooks = read(&root, ".agentrig/hooks.yaml");
     let synced = synchronize(&root);
     for renewed in [REPAIR, project] {
         assert!(synced.contains(&format!("updated {renewed}\n")), "{synced}");
     }
     assert_eq!(read(&root, money), text);
+    assert_eq!(read(&root, ".agentrig/hooks.yaml"), hooks);
+    let checked = invoke(&root, &["config-check"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
     let skills = fs::read_dir(directory).unwrap().count();
     assert_eq!(skills, 1);
 }

@@ -7,7 +7,6 @@ use crate::settings_model::diagnostics::named_skills::{Force, SkillCall, explana
 use crate::settings_model::paths::globs;
 use crate::settings_model::project_model::Context;
 use crate::settings_model::project_model::HookEvent;
-use crate::settings_model::project_model::Hooks;
 use crate::settings_model::project_model::Route;
 use crate::settings_model::project_model::RouteEvent;
 use crate::system_access::fs_with_context as fs;
@@ -24,7 +23,7 @@ pub struct Occurrence {
 }
 pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>> {
     let mut found = Vec::new();
-    for (route, settings) in configured.config.hooks.skill_routes().enumerate() {
+    for (route, settings) in configured.skill_routes().enumerate() {
         let include = globs(&settings.include)?;
         let listens = settings.events.contains(&RouteEvent::Edit);
         for path in paths
@@ -40,7 +39,7 @@ pub fn edits(configured: &Context, paths: &[PathBuf]) -> Result<Vec<Occurrence>>
 // DECISION: D196
 pub fn writes(configured: &Context, paths: &[PathBuf]) -> Vec<Occurrence> {
     let mut found = Vec::new();
-    for (route, settings) in configured.config.hooks.skill_routes().enumerate() {
+    for (route, settings) in configured.skill_routes().enumerate() {
         let covered = |path: &&PathBuf| shell_areas(settings).any(|area| area.overlaps(path));
         for path in paths.iter().filter(covered) {
             let enforcement = Enforcement::of(settings);
@@ -70,7 +69,7 @@ fn occurrence(route: usize, path: &Path, action: &str, enforcement: Enforcement)
     }
 }
 pub fn events(configured: &Context, event: RouteEvent, reason: &str) -> Vec<Occurrence> {
-    let routes = configured.config.hooks.skill_routes().enumerate();
+    let routes = configured.skill_routes().enumerate();
     routes
         .filter(|(_, settings)| settings.events.contains(&event))
         .map(|(route, settings)| Occurrence {
@@ -125,7 +124,7 @@ pub fn pending(
     let hinted = entries(state, HINTED, reader);
     let mut keys = hinted.clone();
     let mut fresh = Vec::new();
-    let routes: Vec<&Route> = configured.config.hooks.skill_routes().collect();
+    let routes: Vec<&Route> = configured.skill_routes().collect();
     for occurrence in found {
         let route = routes[occurrence.route];
         let known = read.contains(&json!(fs::relative(&configured.root, &route.skill)?));
@@ -165,7 +164,7 @@ struct Demanded<'a> {
     stopped: Vec<&'a str>,
 }
 fn demanded<'a>(configured: &Context, found: &'a mut [Occurrence]) -> Demanded<'a> {
-    let routes: Vec<&Route> = configured.config.hooks.skill_routes().collect();
+    let routes: Vec<&Route> = configured.skill_routes().collect();
     found.sort_by(|left, right| (left.route, &left.reason).cmp(&(right.route, &right.reason)));
     let found: &'a [Occurrence] = found;
     let same_skill = |left: &Occurrence, right: &Occurrence| {
@@ -283,37 +282,39 @@ impl Verdict {
     }
 }
 fn requirement(configured: &Context, group: &[Occurrence], enforcement: Enforcement) -> SkillCall {
-    let hooks = &configured.config.hooks;
-    let routes: Vec<&Route> = hooks.skill_routes().collect();
+    let routes: Vec<&Route> = configured.skill_routes().collect();
     // DECISION: D188
     let skill = configured.caller.skill(&routes[group[0].route].skill);
     let mut reasons: Vec<&str> = group.iter().map(|item| item.reason.as_str()).collect();
     reasons.dedup();
-    let mut sources: Vec<String> = group.iter().map(|item| source(hooks, item.route)).collect();
+    let mut sources: Vec<String> = group
+        .iter()
+        .map(|item| source(configured, item.route))
+        .collect();
     sources.dedup();
     let kind = enforcement.label();
     let note = format!(
         "{kind} for {reasons}. Source: {sources}.\n  {rank}",
         reasons = reasons.join("; "),
         sources = sources.join(", "),
-        rank = rank(hooks, group[0].route)
+        rank = rank(configured, group[0].route)
     );
     SkillCall { path: skill, note }
 }
 // DECISION: D298
-fn source(hooks: &Hooks, route: usize) -> String {
-    match own(hooks, route) {
+fn source(configured: &Context, route: usize) -> String {
+    match own(configured, route) {
         Some(skill) => format!("paths in {}", skill.skill),
         None => format!("hooks.routes[{route}]"),
     }
 }
-fn rank(hooks: &Hooks, route: usize) -> &'static str {
-    match own(hooks, route) {
+fn rank(configured: &Context, route: usize) -> &'static str {
+    match own(configured, route) {
         Some(_) => PROJECT_RANK,
         None => "",
     }
 }
-fn own(hooks: &Hooks, route: usize) -> Option<&Route> {
-    let index = route.checked_sub(hooks.routes.len())?;
-    hooks.project_skills.get(index)
+fn own(configured: &Context, route: usize) -> Option<&Route> {
+    let index = route.checked_sub(configured.config.hooks.routes.len())?;
+    configured.project_skills.get(index)
 }

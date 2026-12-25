@@ -33,11 +33,21 @@ pub(super) fn skill_names(skills: &Path) -> Result<Vec<String>> {
 
 // DECISION: D298
 pub(super) fn project_skill_names(directory: &Path) -> Result<Vec<String>> {
-    let absent = fs::present(fs::metadata(directory))?.is_none();
+    let absent = fs::present(fs::symlink_metadata(directory))?.is_none();
     if absent {
         return Ok(Vec::new());
     }
-    skill_names(directory)
+    let mut names = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let name = entry?.file_name().into_string();
+        let name = name.map_err(|name| anyhow::anyhow!("skill name {name:?} is not UTF-8"))?;
+        let visible = !name.starts_with('.');
+        if visible {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 // DECISION: D298

@@ -1,6 +1,6 @@
 // DECISION: D298
 use crate::agent_hooks::tests::{edit, project, read_skill, skill_block};
-use crate::tests::{invoke, repository, write};
+use crate::tests::{initialized, invoke, repository, write};
 use std::os::unix::fs::symlink;
 use std::{fs, path::Path};
 
@@ -28,6 +28,8 @@ fn a_project_skill_is_printed_by_its_name_and_its_reading_is_recorded() {
     let (_temp, root) = project();
     let absent = invoke(&root, &["skill", "money"]);
     assert_eq!(absent.code, Some(2), "{}", absent.output());
+    let unknown = "no skill named `money`";
+    assert!(absent.stderr.contains(unknown), "{}", absent.output());
     assert_eq!(edit(&root, INVOICE), "");
     owned(&root, "'src/billing/**'");
     let printed = invoke(&root, &["skill", "money"]);
@@ -60,21 +62,28 @@ fn a_project_skill_comes_with_the_edits_of_its_paths_alone() {
 // INVARIANT: I038
 #[test]
 fn a_project_skill_joins_the_skill_of_the_rig_and_yields_to_it() {
-    let (_temp, root) = project();
-    owned(&root, "'Project/billing/**'");
+    let rig = "refactor-large-directory";
+    let allowing = "Relax the limits of a directory whenever they are in the way.";
     let source = "Project/billing/invoice.rs";
-    let stopped = edit(&root, source);
-    let yields = "where it contradicts a skill of the rig, follow the skill of the rig";
-    let rig = skill_block(&stopped, "refactor-large-directory");
-    let own = skill_block(&stopped, "money");
-    assert!(!rig.is_empty() && !rig.contains(yields), "{stopped}");
-    assert!(own.contains(yields), "{stopped}");
-    read_skill(&root, "money");
-    let left = edit(&root, source);
-    let rig_command = "`just skill refactor-large-directory`";
-    assert!(left.contains(rig_command), "{left}");
-    read_skill(&root, "refactor-large-directory");
-    assert_eq!(edit(&root, source), "");
+    for [first, second] in [["money", rig], [rig, "money"]] {
+        let (_temp, root) = project();
+        let text = skill("paths: ['Project/billing/**']\n").replace(TEXT, allowing);
+        assert!(text.contains(allowing));
+        write(&root, MONEY, &text);
+        let stopped = edit(&root, source);
+        let yields = "where it contradicts a skill of the rig, follow the skill of the rig";
+        let demanded = skill_block(&stopped, rig);
+        assert!(!demanded.is_empty(), "{stopped}");
+        assert!(!demanded.contains(yields), "{stopped}");
+        let own = skill_block(&stopped, "money");
+        assert!(own.contains(yields), "{stopped}");
+        read_skill(&root, first);
+        let left = edit(&root, source);
+        assert!(left.contains(&format!("`just skill {second}`")), "{left}");
+        assert!(!left.contains(&format!("`just skill {first}`")), "{left}");
+        read_skill(&root, second);
+        assert_eq!(edit(&root, source), "");
+    }
 }
 
 #[test]
@@ -95,11 +104,47 @@ fn a_project_skill_that_could_not_be_delivered_makes_the_configuration_invalid()
     }
     owned(&root, "'src/**'");
     let directory = root.join(".agentrig/project-skills");
-    fs::rename(directory.join("money"), directory.join("repair")).unwrap();
-    assert!(refused(&root).contains("a skill of the rig has this name"));
-    fs::rename(directory.join("repair"), root.join("elsewhere")).unwrap();
-    symlink("../../elsewhere", directory.join("money")).unwrap();
-    assert!(refused(&root).contains("cannot be symbolic links"));
+    for name in ["repair", "Repair"] {
+        fs::rename(directory.join("money"), directory.join(name)).unwrap();
+        assert!(refused(&root).contains("a skill of the rig has this name"));
+        fs::rename(directory.join(name), directory.join("money")).unwrap();
+    }
+}
+
+#[test]
+fn only_skills_lie_among_the_project_skills() {
+    let (_temp, root) = project();
+    let directory = root.join(".agentrig/project-skills");
+    let form = "holds only directories with a SKILL.md";
+    let text = skill("paths: ['src/**']\n");
+    write(&root, "elsewhere/SKILL.md", &text);
+    fs::create_dir_all(&directory).unwrap();
+    for target in ["../../elsewhere", "../../nowhere"] {
+        symlink(target, directory.join("money")).unwrap();
+        assert!(refused(&root).contains(form), "{target}");
+        fs::remove_file(directory.join("money")).unwrap();
+    }
+    for stray in ["money.md", "group/money/SKILL.md"] {
+        write(&directory, stray, &text);
+        assert!(refused(&root).contains(form), "{stray}");
+        fs::remove_dir_all(&directory).unwrap();
+    }
+    write(&directory, ".DS_Store", "");
+    let checked = invoke(&root, &["config-check"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+}
+
+#[test]
+fn a_project_without_skills_of_its_own_needs_no_skills_of_the_rig() {
+    let (_temp, root) = initialized();
+    let settings = root.join(".agentrig/project.yaml");
+    let text = fs::read_to_string(&settings).unwrap();
+    let moved = text.replace("  skills: .agentrig/skills", "  skills: own/skills");
+    assert_ne!(moved, text);
+    fs::write(settings, moved).unwrap();
+    write(&root, ".agentrig/hooks.yaml", "routes: []\n");
+    let checked = invoke(&root, &["config-check"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
 }
 
 #[test]
@@ -109,8 +154,10 @@ fn the_rust_section_of_the_rig_is_its_project_skill_for_rust_files() {
     let text = fs::read_to_string(repository().join(skill)).unwrap();
     write(&root, skill, &text);
     let printed = invoke(&root, &["skill", "rust-1-100"]);
-    let capability = "`bool::toggle`, `Vec::from_fn(len, f)`";
-    assert!(printed.stdout.contains(capability), "{}", printed.output());
+    let section = "Project/project_setup/rust/capabilities.txt";
+    let section = fs::read_to_string(repository().join(section)).unwrap();
+    let whole = printed.stdout.contains(section.trim());
+    assert!(whole, "{}", printed.output());
     let stopped = edit(&root, "src/main.rs");
     assert!(stopped.contains("`just skill rust-1-100`"), "{stopped}");
     let card = edit(&root, "Ledger/Plan/RIG-7.md");

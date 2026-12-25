@@ -23,7 +23,7 @@ fn loaded(root: &Path, adopt: fn(&mut Config)) -> Result<Context> {
     adopt(&mut config);
     config.validate(&root)?;
     // DECISION: D298
-    config.hooks.project_skills = project_routes(&root, &config.paths)?;
+    let project_skills = project_routes(&root, &config.paths)?;
     config.paths.memory = memory(&root, &config.paths.memory).context(FILE)?;
     let runtime = fs::relative(&root, &config.paths.runtime)?;
     let committed = committed_paths(&root, &config.paths)?;
@@ -41,6 +41,7 @@ fn loaded(root: &Path, adopt: fn(&mut Config)) -> Result<Context> {
     Ok(Context {
         root,
         config,
+        project_skills,
         committed,
         runtime,
         cargo_target: None,
