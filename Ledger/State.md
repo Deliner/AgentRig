@@ -2,27 +2,29 @@
 
 ## Focus
 
-RIG-254, second VAC: `init` refuses a path that makes a line of the new instructions too wide for its own lint.
+RIG-254, third VAC: `init` checks the finished instructions against both limits lint holds for AGENTS.md.
 
 ## Workspace
 
 Branch: `feature/RIG-254-name-master-choices-and-project-skills`
-Revision: `adbe67704595df5e2d8c30ec1cc3442cc724921a`, the reviewed text change; branch point
+Revision: `4e735e00ec7cdd659ccfdf3a5ec196bec6307c9a`, the head of the second review; branch point
 `3be66494566190c0887297b14f8216a3c23445bb`.
 
 ## Progress
 
-- The review of `adbe677` proved one error of the branch: `init` accepted a `--service` of 104 to 112 characters and
-  the new project failed its rule `markdown-width`. `guidance()` in `Project/project_setup/bundle/assembly.rs` now
-  refuses such a path, and a `--skills` as long, before a file is written; the limit is `MARKDOWN_WIDTH` of `lint.rs`.
-- The comparison of the scenarios asked for a Rust project in the test of I064: added.
-- An older error, two spaces in a path that the text joins into one, is the draft RIG-266.
+- The second review proved that a long `--service` of short words gave a Rust project an AGENTS.md of 71 nonblank lines.
+  `instructions()` in `Project/project_setup/bundle/assembly.rs` now builds the whole text, the Rust section too, and
+  `ensure_instructions_fit()` in `lint.rs` refuses it over `MARKDOWN_LINES` or `MARKDOWN_WIDTH`.
+- The second comparison: no scenario lacks a check, but the cancelled rule before I065 claimed a true path for every
+  service directory. I065 leaves unusual spaces out and its test puts the rig's skills in `guides`.
+- The draft RIG-266 names tabs and no-break spaces beside two spaces in a row.
 
 ## Verification
 
-- The new test in `Project/project_setup/initialization/tests/layout.rs` failed without the repair and passes with it.
-- `just test` of the two changed tests, the defaults, the wizard and the comparison of `init` with the rig: passed.
-- Not done yet: the second review of the whole branch and the second comparison of the scenarios.
+- The changed test in `Project/project_setup/initialization/tests/layout.rs` failed without the repair, at the long
+  path of a Rust project, and passes with it, also with a path of 103 Cyrillic letters.
+- `just test project_setup::initialization project_setup::tests::defaults project_setup::rust`: passed.
+- Not done yet: the third review of the whole branch and the third comparison of the scenarios.
 
 ## Blockers
 

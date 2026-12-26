@@ -11,16 +11,13 @@ use super::skills;
 use super::template::Scaffold;
 use crate::project_setup::rust::Version;
 use crate::settings_model::project_model::Config;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use std::path::PathBuf;
 
 pub fn files(scaffold: &Scaffold) -> Result<Files> {
     let config = &scaffold.config;
-    let mut files = guidance(config)?;
-    let rust_project = scaffold.clippy.is_some();
-    if rust_project {
-        add_rust_capabilities(&mut files)?;
-    }
+    let mut files = skill_files(config);
+    files.insert("AGENTS.md".into(), instructions(scaffold)?.into_bytes());
     for file in crate::project_config::settings_load::files(config)? {
         files.insert(file.path, file.source.into_bytes());
     }
@@ -47,29 +44,16 @@ pub fn skill_files(config: &Config) -> Files {
         .collect()
 }
 
-fn guidance(config: &Config) -> Result<Files> {
-    let instructions = assets::instructions(config);
-    let limit = lint::MARKDOWN_WIDTH;
-    let wide = instructions
-        .lines()
-        .find(|line| line.chars().count() > limit);
-    if let Some(line) = wide {
-        bail!(
-            "init --service or --skills is too long: it makes a line of AGENTS.md wider than the {limit} characters lint allows; no files were written: {line}"
-        );
-    }
-    let mut files = skill_files(config);
-    files.insert("AGENTS.md".into(), instructions.into_bytes());
-    Ok(files)
-}
-
 // DECISION: D299
-fn add_rust_capabilities(files: &mut Files) -> Result<()> {
-    let capabilities = Version::rig()?.capabilities();
-    let instructions = files.entry("AGENTS.md".into()).or_default();
-    instructions.push(b'\n');
-    instructions.extend_from_slice(capabilities.as_bytes());
-    Ok(())
+fn instructions(scaffold: &Scaffold) -> Result<String> {
+    let mut text = assets::instructions(&scaffold.config);
+    let rust_project = scaffold.clippy.is_some();
+    if rust_project {
+        text.push('\n');
+        text.push_str(&Version::rig()?.capabilities());
+    }
+    lint::ensure_instructions_fit(&text)?;
+    Ok(text)
 }
 
 fn add_policy(files: &mut Files, scaffold: &Scaffold) -> Result<()> {

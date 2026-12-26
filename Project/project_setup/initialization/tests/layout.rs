@@ -229,13 +229,23 @@ fn init_rejects_invalid_layout_before_writing() {
 }
 
 #[test]
-fn init_refuses_a_path_that_makes_a_line_of_the_instructions_too_wide_for_lint() {
+fn init_refuses_a_path_that_makes_the_instructions_too_wide_or_too_long_for_lint() {
     let (_temp, root) = consumer();
-    for (option, length) in [("--service", 104), ("--skills", 120)] {
-        refused(&root, &["--key", "RIG", option, &"s".repeat(length)]);
+    let wide = [104, 120].map(|length| "s".repeat(length));
+    let long = ["rig dir"; 80].join("/");
+    let refusals: [&[&str]; 3] = [
+        &["--service", &wide[0]],
+        &["--skills", &wide[1]],
+        &["--language", "rust", "--service", &long],
+    ];
+    for options in refusals {
+        let args = [&["--key", "RIG"][..], options].concat();
+        refused(&root, &args);
+        let reason = initialize(&root, &args).unwrap_err().to_string();
+        assert!(reason.contains("AGENTS.md"), "{reason}");
     }
-    let service = "s".repeat(103);
-    let args = ["--key", "RIG", "--service", &service];
+    let fitting = "я".repeat(103);
+    let args = ["--key", "RIG", "--service", &fitting];
     assert_eq!(initialize(&root, &args).unwrap(), 0);
     let linted = invoke(&root, &["lint"]);
     assert_eq!(linted.code, Some(0), "{}", linted.output());
