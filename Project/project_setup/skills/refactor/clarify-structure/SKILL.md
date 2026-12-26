@@ -105,7 +105,8 @@ File lines are secondary. Act on them only inside a directory you are already ed
   sentence from its parts' descriptions; a file made by a split may get a `files` entry whose text you draw from its
   source. Never edit a description to change a score.
 - You may change `mod` lines, `use` paths, `#[path]`, `include_str!` and other path references, `Cargo.toml` target
-  paths, `architecture.yaml` keys and the visibility of moved items, such as `pub(super)` to `pub(crate)`.
+  paths, `architecture.yaml` keys and the visibility of moved items; the skill `narrow-visibility` says which one an
+  item gets.
 - Rust module names are snake_case. Extensions stay. `lib.rs`, `main.rs`, `mod.rs`, `build.rs`, `Cargo.toml`,
   `Cargo.lock`, `architecture.yaml`, `README.md`, `SKILL.md`, `.gitignore` and `clippy.toml` keep their names, and so
   do the Cargo layout directories `src`, `tests`, `examples` and `benches`. No name is longer than the longest existing
