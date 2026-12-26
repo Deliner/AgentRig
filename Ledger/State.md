@@ -2,25 +2,27 @@
 
 ## Focus
 
-RIG-247, fourth VAC: repair of what the third review, of adeb3240, proved.
+RIG-247, fifth VAC: repair of what the fourth review, of ea7690cb, proved.
 The set the user selected: RIG-247, 248, 249, 250, 251, 252, 254.
 
 ## Workspace
 
 Branch: feature/RIG-247-ignore-scratch-in-clones, branch point fa987926f607c4faf9a7e9da85b36225530b111c.
-Revision: adeb3240002644abc5743ecdba98935e65857444 before this commit.
+Revision: ea7690cb896d6e335b7076daffb2b2f534d83b68 before this commit.
 
 ## Progress
 
-- `init` asks Git which untracked paths the line `.tmp/` hides, at any depth and in any letter case, instead of
-  leaving out only the root directory. The line has one owner, `scratch_rule`.
-- `init` refuses `--service` and `--skills` below `.tmp/` at any depth and in `.cache/`, whatever the letter case.
+- `init` asks Git about the existing files under the ignore files as it will leave them: a temporary empty repository
+  gets the `.gitignore` files of the project, the root one with the added line. `newly_hidden` is gone.
+- So a nested `.gitignore` that shows `.tmp/` again counts, and so do the ignore files of a project without Git yet.
+- Draft RIG-256 holds the older error that is left: a repository nested in a directory without Git.
 
 ## Verification
 
-- The new test and the new refused places failed before the repair; 71 tests of init, clone, wizard, oracles and
-  Git access pass after it. With the choice of the deepest paths switched off on purpose the new test fails.
-- The trials of the third review pass on the repaired program. `just lint` passes. The full suite did not run.
+- The new test failed before the repair on `docs/.gitignore` with `!*`; 73 tests of init, clone, wizard, oracles and
+  Git access pass after it. `just lint` passes. The full suite did not run.
+- On the repaired program `config-check` gives 0 in every trial of the fourth review, and 200 random trees, 120 of them
+  with their own ignore files, show no difference between the settings and Git.
 - The scenarios were compared with the tests on adeb3240 without a gap; the tests of I049 and I050 did not change since.
 
 ## Blockers
@@ -29,5 +31,5 @@ None.
 
 ## Next action
 
-Fourth review of the branch, then `results/`, `Invariant:` lines, Defect and the archive. For the report: a merge also
+Fifth review of the branch, then `results/`, `Invariant:` lines, Defect and the archive. For the report: a merge also
 deletes untracked files in a nested `.tmp/`, since Git ignores them by the agreed line.

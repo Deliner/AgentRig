@@ -1,5 +1,5 @@
-use super::scratch_rule::{IGNORE_FILE, ScratchRule};
-use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
+use super::scratch_rule::ScratchRule;
+use crate::project_setup::bundle::{self, Files, IGNORE_FILE, Scaffold, skill_links};
 use crate::project_setup::rust::clippy_settings;
 use crate::settings_model::project_model::Config;
 use crate::structural_lint::rule_evaluation::{self, Location};
@@ -12,10 +12,10 @@ const UNSHARED: [&str; 3] = [".cache/", ".claude/", ".codex/"];
 
 pub(super) fn run(root: &Path, args: &[String]) -> Result<i32> {
     let options = bundle::options(root, args)?;
-    let scaffold = bundle::scaffold(root, &options)?;
+    let scaffold = bundle::scaffold(root, &options, &ScratchRule::read(root)?.planned())?;
     let files = bundle::files(&scaffold)?;
     let rule = prepare(root, &scaffold, &files)?;
-    install(root, &scaffold, &files, rule.as_ref())?;
+    install(root, &scaffold, &files, &rule)?;
     console::stdout(format!(
         "Initialized {language} scaffold with runtime {version}. Run config-check and doctor; source files remain yours to create.",
         language = options["language"],
@@ -42,11 +42,7 @@ pub(super) fn report_lint_errors(root: &Path, config: &Config) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn prepare(
-    root: &Path,
-    scaffold: &Scaffold,
-    files: &Files,
-) -> Result<Option<ScratchRule>> {
+pub(super) fn prepare(root: &Path, scaffold: &Scaffold, files: &Files) -> Result<ScratchRule> {
     let config = &scaffold.config;
     check_collisions(root, files.keys().chain(skill_links(config).keys()))?;
     check_clippy(root, scaffold)?;
@@ -65,7 +61,7 @@ pub(super) fn prepare(
     let present = fs::present(fs::canonicalize(root))?;
     crate::system_access::vcs::ensure_storable(present.as_deref(), &stored)?;
     validate_bundle(files)?;
-    ScratchRule::missing(root)
+    ScratchRule::read(root)
 }
 // DECISION: D284
 fn check_clippy(root: &Path, scaffold: &Scaffold) -> Result<()> {
@@ -119,13 +115,11 @@ pub(super) fn install(
     root: &Path,
     scaffold: &Scaffold,
     files: &Files,
-    rule: Option<&ScratchRule>,
+    rule: &ScratchRule,
 ) -> Result<()> {
     let config = &scaffold.config;
     fs::create_dir_all(root)?;
-    if let Some(rule) = rule {
-        rule.append()?;
-    }
+    rule.append()?;
     for (path, contents) in files {
         let executable = executable(config, path);
         let path = fs::relative(root, path)?;

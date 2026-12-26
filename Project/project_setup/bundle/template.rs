@@ -1,5 +1,5 @@
 use super::project_files::{self, CACHE};
-use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN, SCRATCH};
+use crate::project_memory::{ARCHIVE, BACKLOG, GLOSSARY, NORTH_STAR, PLAN};
 use crate::project_setup::rust::{ClippySettings, Requirement, build_rustflags, clippy_settings};
 use crate::settings_model::paths::IncludeEntries;
 use crate::settings_model::project_model::Agent;
@@ -9,7 +9,6 @@ use crate::settings_model::project_model::{
 };
 use crate::structural_lint::architecture::{CargoLayout, cargo_layout};
 use crate::structural_lint::targeting::inventory::Inventory;
-use crate::system_access::fs_with_context as fs;
 use anyhow::{Context as _, Result, bail, ensure};
 use std::{
     collections::BTreeMap,
@@ -60,12 +59,7 @@ fn validate_options(root: &Path, options: &Options<'_>) -> Result<()> {
         "init supports python or rust"
     );
     for key in ["service", "skills"] {
-        let path = fs::relative(root, &options[key])?;
-        ensure!(
-            project_files::stored(path.strip_prefix(root)?),
-            "init --{key} {} lies in {CACHE}/ or {SCRATCH}/, which Git does not store",
-            options[key]
-        );
+        project_files::ensure_stored(root, &options[key])?;
     }
     // DECISION: D188
     let skills = Path::new(&options["skills"]);
@@ -88,7 +82,7 @@ pub struct Scaffold {
     pub clippy: Option<ClippySettings>,
     pub existing: Inventory,
 }
-pub fn scaffold(root: &Path, options: &Options<'_>) -> Result<Scaffold> {
+pub fn scaffold(root: &Path, options: &Options<'_>, ignore: &[u8]) -> Result<Scaffold> {
     let python = options["language"] == "python";
     let (rust, clippy, settings) = if python {
         let rust = CargoLayout {
@@ -112,7 +106,7 @@ pub fn scaffold(root: &Path, options: &Options<'_>) -> Result<Scaffold> {
         };
         (rust, Some(clippy), settings)
     };
-    let existing = project_files::existing(root, &options["skills"])?;
+    let existing = project_files::existing(root, &options["skills"], ignore)?;
     let mut config = config(options, &rust, settings, &existing.files)?;
     config.git.remote = remote(root)?;
     Ok(Scaffold {

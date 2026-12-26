@@ -282,6 +282,20 @@ fn init_marks_the_include_entries_that_select_nothing_yet() {
     assert!(!rules.contains_key("architecture"), "{rules:?}");
 }
 
+fn assert_config_describes(files: &[(&str, &str)], state: &[&[&str]]) {
+    let (_temp, root) = consumer();
+    for (path, contents) in files {
+        write(&root, path, contents);
+    }
+    for arguments in state {
+        git(&root, arguments);
+    }
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+    let checked = invoke(&root, &["config-check"]);
+    let output = checked.output();
+    assert_eq!(checked.code, Some(0), "{files:?} {state:?}: {output}");
+}
+
 #[test]
 fn init_describes_the_files_that_git_sees_once_temporary_files_are_hidden() {
     let states: [&[&[&str]]; 3] = [
@@ -296,16 +310,22 @@ fn init_describes_the_files_that_git_sees_once_temporary_files_are_hidden() {
         "Project/.tmp/probe.py",
     ] {
         for state in states {
-            let (_temp, root) = consumer();
-            write(&root, path, "value = 1\n");
-            for arguments in state {
-                git(&root, arguments);
-            }
-            assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
-            let checked = invoke(&root, &["config-check"]);
-            let output = checked.output();
-            assert_eq!(checked.code, Some(0), "{path} {state:?}: {output}");
+            assert_config_describes(&[(path, "value = 1\n")], state);
         }
+    }
+}
+
+#[test]
+fn init_describes_the_files_that_the_ignore_files_of_the_project_leave_to_git() {
+    let trees = [
+        [("docs/.gitignore", "!*\n"), ("docs/.tmp/README.md", "")],
+        [(".gitignore", "!.tmp/\n"), (".tmp/README.md", "")],
+        [(".gitignore", ".tmp/\n!.tmp/\n"), (".tmp/README.md", "")],
+        [(".gitignore", "venv/\n"), ("venv/README.md", "")],
+    ];
+    for files in trees {
+        assert_config_describes(&files, &[]);
+        assert_config_describes(&files, &[&["init", "-q"]]);
     }
 }
 
