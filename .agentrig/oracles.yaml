@@ -187,7 +187,7 @@ I058:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::architecture::rust_resolution::attributes::an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it
-I062:
+I063:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::clippy::pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported

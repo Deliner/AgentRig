@@ -379,7 +379,7 @@ fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported()
     assert_eq!(located(&found), expected);
 }
 
-// INVARIANT: I062
+// INVARIANT: I063
 #[test]
 fn pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported() {
     let limits = format!("{MACROS}{CALLS}");
