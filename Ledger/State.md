@@ -2,34 +2,31 @@
 
 ## Focus
 
-RIG-254, third VAC: `init` checks the finished instructions against both limits lint holds for AGENTS.md.
+RIG-254, archive: the card with its acceptance, the answer of the review and its Defect.
 
 ## Workspace
 
 Branch: `feature/RIG-254-name-master-choices-and-project-skills`
-Revision: `4e735e00ec7cdd659ccfdf3a5ec196bec6307c9a`, the head of the second review; branch point
+Revision: `d6ec506db6d2ace684c1a9e1cbe48c5902672a8a`, the reviewed head; branch point
 `3be66494566190c0887297b14f8216a3c23445bb`.
 
 ## Progress
 
-- The second review proved that a long `--service` of short words gave a Rust project an AGENTS.md of 71 nonblank lines.
-  `instructions()` in `Project/project_setup/bundle/assembly.rs` now builds the whole text, the Rust section too, and
-  `ensure_instructions_fit()` in `lint.rs` refuses it over `MARKDOWN_LINES` or `MARKDOWN_WIDTH`.
-- The second comparison: no scenario lacks a check, but the cancelled rule before I065 claimed a true path for every
-  service directory. I065 leaves unusual spaces out and its test puts the rig's skills in `guides`.
-- The draft RIG-266 names tabs and no-break spaces beside two spaces in a row.
+- The card lies in `Ledger/Archive/RIG-254/` with `results/acceptance.md` and `results/review.md`; both criteria name
+  I065.
+- The Defect records an older error repaired on the way: `init` accepted a service path of 113 characters or more and
+  the new project failed its own lint.
 
 ## Verification
 
-- The changed test in `Project/project_setup/initialization/tests/layout.rs` failed without the repair, at the long
-  path of a Rust project, and passes with it, also with a path of 103 Cyrillic letters.
-- `just test project_setup::initialization project_setup::tests::defaults project_setup::rust`: passed.
-- Not done yet: the third review of the whole branch and the third comparison of the scenarios.
+- The third review of the whole branch at `d6ec506`: no findings. Seven breaks of the code were each caught by a test.
+- The third comparison of the scenarios with the test of I065: every scenario is checked with its own values.
+- `just ledger archive RIG-254`: passed. Not checked: Linux and Windows, how a live agent follows the new sentences.
 
 ## Blockers
 
-None. RIG-252 waits for the user's yes to its corrected text; this card does not depend on it.
+None. RIG-252 waits for the user's yes to its corrected text.
 
 ## Next action
 
-Have new agents review the whole branch and compare the scenarios again, then archive the card.
+Pin this commit with `just propose-pin HEAD`, commit the pin, merge with `just feature-merge` and report.
