@@ -175,3 +175,7 @@ I050:
   check: rust-test
   runner: cargo
   target: project_setup::initialization::tests::init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file
+I051:
+  check: rust-test
+  runner: cargo
+  target: project_setup::initialization::tests::rig::the_comparison_names_each_changed_file_and_passes_an_allowed_change

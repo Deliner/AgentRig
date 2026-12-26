@@ -9,7 +9,8 @@ use std::{
 };
 use tempfile::TempDir;
 
-const COMPARED: [&str; 4] = [".agentrig", "justfile", ".codex", ".claude"];
+const SERVICE: &str = ".agentrig";
+const COMPARED: [&str; 5] = [SERVICE, "justfile", "just", ".codex", ".claude"];
 const LISTED: &str = include_str!("rig_differences.yaml");
 const PERSONAL_SETTINGS: &str = "settings.local.json";
 
@@ -28,7 +29,8 @@ fn consumer() -> (TempDir, PathBuf) {
     let manifest = "Project/Cargo.toml";
     fs::create_dir_all(root.join("Project")).unwrap();
     fs::copy(repository().join(manifest), root.join(manifest)).unwrap();
-    let lint = parsed(&repository().join(".agentrig/lint.yaml"));
+    let lint = fs::read(repository().join(".agentrig/lint.yaml")).unwrap();
+    let lint: Value = serde_yaml_ng::from_slice(&lint).unwrap();
     let rules = lint["rules"].as_array().unwrap().iter();
     let architecture = rules.into_iter().find(|rule| rule["id"] == "architecture");
     for crate_root in architecture.unwrap()["architecture"]["rust_roots"]
@@ -54,28 +56,14 @@ fn consumer() -> (TempDir, PathBuf) {
     (temp, root)
 }
 
-fn parsed(path: &Path) -> Value {
-    let name = path.to_string_lossy();
-    let Ok(text) = String::from_utf8(fs::read(path).unwrap()) else {
-        return Value::from("binary");
-    };
-    let yaml = name.ends_with(".yaml");
-    if yaml {
-        return serde_yaml_ng::from_str(&text).unwrap();
+fn content(path: &Path) -> Value {
+    let bytes = fs::read(path).unwrap();
+    let binary = str::from_utf8(&bytes).is_err();
+    if binary {
+        return bytes.into_iter().map(char::from).collect::<String>().into();
     }
-    let json = name.ends_with(".json");
-    if json {
-        return serde_json::from_str(&text).unwrap();
-    }
-    let toml = name.ends_with(".toml");
-    if toml {
-        return toml::from_str(&text).unwrap();
-    }
-    let lines = text.lines().map(str::trim).filter(|line| {
-        let comment = line.starts_with('#') && !line.starts_with("#!");
-        !line.is_empty() && !comment
-    });
-    Value::from(lines.collect::<Vec<_>>())
+    let lines = bytes.split_inclusive(|byte| *byte == b'\n');
+    lines.map(|line| line.escape_ascii().to_string()).collect()
 }
 
 fn node(path: &Path) -> Value {
@@ -87,11 +75,10 @@ fn node(path: &Path) -> Value {
     }
     let file = metadata.is_file();
     if file {
-        return parsed(path);
+        return content(path);
     }
     let entries = fs::read_dir(path).unwrap().map(|entry| entry.unwrap());
-    let shared = entries.filter(|entry| entry.file_name() != PERSONAL_SETTINGS);
-    let named = shared.map(|entry| {
+    let named = entries.map(|entry| {
         (
             entry.file_name().to_string_lossy().into(),
             node(&entry.path()),
@@ -100,18 +87,36 @@ fn node(path: &Path) -> Value {
     Value::Object(named.collect())
 }
 
-fn setup(root: &Path) -> Value {
-    let present = COMPARED.into_iter().filter(|name| root.join(name).exists());
-    let mut tree: Map<String, Value> = present
-        .map(|name| (name.into(), node(&root.join(name))))
-        .collect();
+fn normalize_modules(root: &Path, service: &mut Map<String, Value>) {
     let config = crate::project_config::settings_load::load(root)
         .unwrap()
         .config;
-    for module in crate::project_config::settings_load::files(&config).unwrap() {
-        let (service, file) = module.path.split_once('/').unwrap();
-        tree[service][file] = serde_yaml_ng::from_str(&module.source).unwrap();
+    let loaded = crate::project_config::settings_load::files(&config).unwrap();
+    for (name, module) in service {
+        let settings = name.ends_with(".yaml") && module.is_array();
+        if settings {
+            let path = format!("{SERVICE}/{name}");
+            let normalized = loaded.iter().find(|file| file.path == path);
+            let source = normalized.map_or_else(
+                || fs::read_to_string(root.join(&path)).unwrap(),
+                |file| file.source.clone(),
+            );
+            *module = serde_yaml_ng::from_str(&source).unwrap();
+        }
     }
+}
+
+fn setup(root: &Path) -> Value {
+    let present = COMPARED
+        .into_iter()
+        .filter(|name| fs::symlink_metadata(root.join(name)).is_ok());
+    let mut tree: Map<String, Value> = present
+        .map(|name| (name.into(), node(&root.join(name))))
+        .collect();
+    if let Some(Value::Object(claude)) = tree.get_mut(".claude") {
+        claude.remove(PERSONAL_SETTINGS);
+    }
+    normalize_modules(root, tree[SERVICE].as_object_mut().unwrap());
     Value::Object(tree)
 }
 
@@ -149,17 +154,16 @@ fn compare_lists(at: &[String], rig: &[Value], init: &[Value], found: &mut Vec<V
     }
     let names = |items: &[Value]| items.iter().map(scalar).collect::<Vec<_>>();
     let (rig, init) = (names(rig), names(init));
-    let only_rig = rig.iter().filter(|item| !init.contains(item));
-    let only_init = init.iter().filter(|item| !rig.contains(item));
-    let extra: Vec<_> = only_rig
-        .chain(only_init)
-        .map(|item| [at, &[item.clone()]].concat())
-        .collect();
-    let reordered = extra.is_empty() && rig != init;
+    let (only_rig, shared_rig): (Vec<_>, Vec<_>) =
+        rig.iter().partition(|item| !init.contains(item));
+    let (only_init, shared_init): (Vec<_>, Vec<_>) =
+        init.iter().partition(|item| !rig.contains(item));
+    let reordered = shared_rig != shared_init;
     if reordered {
         found.push(at.to_vec());
     }
-    found.extend(extra);
+    let extra = only_rig.into_iter().chain(only_init);
+    found.extend(extra.map(|item| [at, &[item.clone()]].concat()));
 }
 
 fn compare(at: &[String], rig: &Value, init: &Value, found: &mut Vec<Vec<String>>) {
@@ -192,27 +196,96 @@ fn uncovered<'a>(paths: &'a [Vec<String>], prefixes: &[&Vec<String>]) -> Vec<Str
     open.map(|path| path.join(" / ")).collect()
 }
 
+fn listed() -> Vec<Listed> {
+    serde_yaml_ng::from_str(LISTED).unwrap()
+}
+
+fn differences(rig: &Path, init: &Path) -> Vec<Vec<String>> {
+    let mut found = Vec::new();
+    compare(&[], &setup(rig), &setup(init), &mut found);
+    found
+}
+
+fn unexplained(found: &[Vec<String>]) -> Vec<String> {
+    let listed = listed();
+    let prefixes: Vec<_> = listed.iter().flat_map(|entry| &entry.at).collect();
+    uncovered(found, &prefixes)
+}
+
 // INVARIANT: I023
 #[test]
 fn init_matches_the_rig_setup_except_listed_differences() {
     let (_temp, root) = consumer();
-    let mut found = Vec::new();
-    compare(&[], &setup(repository()), &setup(&root), &mut found);
-    let listed: Vec<Listed> = serde_yaml_ng::from_str(LISTED).unwrap();
-    let reasoned = listed.iter().all(|entry| !entry.reason.trim().is_empty());
-    assert!(reasoned, "every listed difference needs its reason");
-    let prefixes: Vec<_> = listed.iter().flat_map(|entry| &entry.at).collect();
-    let unexplained = uncovered(&found, &prefixes);
+    let found = differences(repository(), &root);
+    let unexplained = unexplained(&found);
     assert!(
         unexplained.is_empty(),
         "differences missing from rig_differences.yaml: {unexplained:#?}"
     );
-    let unused = prefixes
-        .iter()
-        .filter(|prefix| !found.iter().any(|path| path.starts_with(prefix)));
+    let listed = listed();
+    let reasoned = listed.iter().all(|entry| !entry.reason.trim().is_empty());
+    assert!(reasoned, "every listed difference needs its reason");
+    let prefixes = listed.iter().flat_map(|entry| &entry.at);
+    let unused = prefixes.filter(|prefix| !found.iter().any(|path| path.starts_with(prefix)));
     let unused: Vec<_> = unused.map(|prefix| prefix.join(" / ")).collect();
     assert!(
         unused.is_empty(),
         "listed differences the rig no longer has: {unused:#?}"
     );
+}
+
+const CHANGED: [&str; 6] = [
+    ".codex/tool",
+    "just",
+    ".agentrig/hooks/post-commit",
+    ".agentrig/just/checks.just",
+    ".agentrig/just/lint.just",
+    ".claude/settings.json",
+];
+
+fn edit(root: &Path, path: &str, change: fn(&str) -> String) {
+    let file = root.join(path);
+    let before = fs::read_to_string(&file).unwrap();
+    let after = change(&before);
+    assert_ne!(after, before, "{path} did not change");
+    fs::write(file, after).unwrap();
+}
+
+// INVARIANT: I051
+#[test]
+fn the_comparison_names_each_changed_file_and_passes_an_allowed_change() {
+    let ((_rig_temp, rig), (_init_temp, init)) = (consumer(), consumer());
+    edit(&init, ".agentrig/git.yaml", |module| {
+        let reversed: Vec<_> = module.lines().rev().collect();
+        format!("# note\n{}\n", reversed.join("\n"))
+    });
+    edit(&rig, ".agentrig/hooks/pre-commit", |hook| {
+        hook.replacen('\n', "\n# DECISION: D015\n", 1)
+    });
+    let allowed = unexplained(&differences(&rig, &init));
+    assert_eq!(allowed, Vec::<String>::new());
+
+    fs::write(rig.join(".codex/tool"), [0xff]).unwrap();
+    fs::write(init.join(".codex/tool"), [0xfe]).unwrap();
+    fs::write(init.join("just"), "").unwrap();
+    edit(&init, ".agentrig/hooks/post-commit", |hook| {
+        hook.replacen('\n', "\n# note\n", 1)
+    });
+    edit(&init, ".agentrig/just/checks.just", |recipes| {
+        recipes.replacen("\n    ", "\n  ", 1)
+    });
+    edit(&init, ".agentrig/just/lint.just", |recipes| {
+        recipes.replacen("\n\n", "\n\n\n", 1)
+    });
+    edit(&init, ".claude/settings.json", |settings| {
+        settings.replace('\n', "\n  ")
+    });
+    let named = unexplained(&differences(&rig, &init));
+    for changed in CHANGED {
+        let at = changed.replace('/', " / ");
+        let reported = named
+            .iter()
+            .any(|path| *path == at || path.starts_with(&format!("{at} / ")));
+        assert!(reported, "{changed} is missing from {named:#?}");
+    }
 }

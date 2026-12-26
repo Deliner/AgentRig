@@ -145,3 +145,19 @@
   - [.agentrig, lint.yaml, rules, file-size, exclude, 'Ledger/Assets/**']
   - [.agentrig, lint.yaml, rules, directory-size, exclude, Ledger/Archive/Plan]
   - [.agentrig, lint.yaml, rules, directory-size, exclude, Ledger/Archive/Backlog]
+- reason: >-
+    The rig ties its hooks to the decisions of its own registry; the registry of a new project does not hold them.
+  at:
+  - [.agentrig, hooks, post-commit, '# DECISION: D179\n']
+  - [.agentrig, hooks, post-commit, '# DECISION: D191\n']
+  - [.agentrig, hooks, pre-commit, '# DECISION: D015\n']
+  - [.agentrig, hooks, pre-commit, '# DECISION: D005\n']
+  - [.agentrig, hooks, pre-commit, '# DECISION: D020\n']
+  - [.agentrig, hooks, reference-transaction, '# DECISION: D015\n']
+- reason: >-
+    An error of init, which leaves out the newline at the end of these files; the files of the rig have it.
+  at:
+  - [.claude, settings.json, '}\n']
+  - [.claude, settings.json, '}']
+  - [.codex, hooks.json, '}\n']
+  - [.codex, hooks.json, '}']
