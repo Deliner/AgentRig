@@ -79,7 +79,7 @@ fn standard_derives_compile_without_dependencies() {
     consumer.passes();
 }
 
-const STANDARD_ITEMS: [&str; 26] = [
+const STANDARD_ITEMS: [&str; 29] = [
     "#[test] #[ignore] #[should_panic(expected = \"x\")] fn tested() { panic!(\"x\") }",
     "#[derive(Debug)] pub struct Value;",
     "#[automatically_derived] impl Clone for Value { fn clone(&self) -> Self { Self } }",
@@ -103,6 +103,10 @@ const STANDARD_ITEMS: [&str; 26] = [
     "#[rustfmt::other] #[clippy::other] #[diagnostic::other] pub fn i() {}",
     "pub enum Placed { #[non_exhaustive] Full { #[doc = \"size\"] size: u8 } }",
     "pub fn j(#[allow(unused)] n: u8) { #[rustfmt::skip] let _ = 1; #[allow(unused)] {} }",
+    "pub trait Named { #[must_use] fn name(&self) -> u8; }",
+    "impl Layout { #[inline] pub fn width<#[allow(unused)] T>(&self) -> u8 { \
+     match self.size { #[allow(unused)] 0 => 1, _ => 2 } } }",
+    "#[cfg(windows)] #[proc_macro] pub fn l() {}",
     "macro_rules! body { () => { #[rustfmt::skip] #[cfg_attr(unix, allow(rustdoc::all))] \
      #[instruction_set(arm::a32)] pub fn made() { #![allow(clippy::all)] } }; }",
     "#[cfg(windows)] #[link(name = \"k\", kind = \"raw-dylib\")] \
@@ -146,7 +150,15 @@ const BYPASS: [(&str, &str); 4] = [
     ("src/lint/tree.rs", "pub fn tree() -> i32 { 2 }\n"),
 ];
 
-// INVARIANT: I056
+fn only_bypasses_an_entry(consumer: &Consumer) {
+    let found = consumer.lint();
+    let [bypass] = messages(&found)[..] else {
+        panic!("{:?}", messages(&found));
+    };
+    assert!(bypass.contains("past its entry"), "{bypass}");
+}
+
+// INVARIANT: I057
 #[test]
 fn a_standard_attribute_is_not_a_name_of_the_project() {
     let consumer = rust(&STANDARD_ITEMS.join("\n"));
@@ -155,6 +167,7 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
     consumer.write("src/placed.rs", "");
     consumer.contract("src");
     consumer.compiles("src/lib.rs", &[]);
+    consumer.compiles("src/lib.rs", &["--test"]);
     consumer.passes();
 
     let consumer = Consumer::new(Language::Rust);
@@ -167,11 +180,7 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
     consumer.compiles_macros("src/lib.rs");
     consumer.passes();
 
-    let found = measured(Language::Rust, "entry-bypass", &BYPASS).lint();
-    let [bypass] = messages(&found)[..] else {
-        panic!("{:?}", messages(&found));
-    };
-    assert!(bypass.contains("past its entry"), "{bypass}");
+    only_bypasses_an_entry(&measured(Language::Rust, "entry-bypass", &BYPASS));
 
     rust("#[strange] pub fn a() {}").fails("unresolved Rust name a::strange;");
     rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name a::rustfmt;");
@@ -197,16 +206,37 @@ fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_to
         ];
         let consumer = measured(Language::Rust, "entry-bypass", &files);
         consumer.external("rust: [std, tool]");
-        consumer.fails("past its entry");
+        only_bypasses_an_entry(&consumer);
     }
 }
 
-// INVARIANT: I055
+// DECISION: D136
+#[test]
+fn a_standard_name_in_a_macro_hides_no_dependency_in_its_brackets_or_value() {
+    for (imported, attribute) in [
+        ("test", "test(crate::b::value)"),
+        ("diagnostic", "diagnostic::checked(crate::b::value)"),
+        ("test", "doc = include_str!(\"../b/value.txt\")"),
+    ] {
+        let source = format!(
+            "use custom::{imported}; \
+             macro_rules! marked {{ () => {{ #[{attribute}] pub fn made() {{}} }}; }}"
+        );
+        let consumer = declared("[std, custom]", &source);
+        consumer.write("src/b/value.txt", "");
+        consumer.contract("src/b");
+        consumer.passes();
+        consumer.cycles();
+    }
+}
+
+// INVARIANT: I058
 #[test]
 fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
     for kept in [
         "#[cfg_attr(test, derive(Debug))] pub struct Value;",
         "#[cfg_attr(all(unix, docsrs), inline, must_use)] pub fn a() -> u8 { 1 }",
+        "#[cfg_attr(unix, unsafe(no_mangle))] pub extern \"C\" fn a() {}",
         "#[cfg_attr(unix, cfg_attr(test, derive(Debug), rustfmt::skip))] pub struct Value;",
     ] {
         let consumer = rust(kept);
@@ -216,7 +246,7 @@ fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
     let consumer = declared(
         "[std, serde]",
         "#[cfg_attr(test, derive(serde::Deserialize))] pub struct Value { \
-         #[cfg_attr(test, serde(default = \"crate::b::value\"))] x: i32 }",
+         #[cfg_attr(test, cfg_attr(unix, serde(default = \"crate::b::value\")))] x: i32 }",
     );
     consumer.passes();
     consumer.cycles();
@@ -235,9 +265,11 @@ fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
     rust("#[cfg_attr(unix, cfg(docsrs))] pub struct Value;")
         .fails("Rust conditional expansion is not analyzed");
 
-    let consumer = rust("#[cfg_attr(unix, path = \"a.rs\")] mod system;");
-    consumer.write("src/a/a.rs", "");
-    consumer.write("src/a/system.rs", "");
-    consumer.contract("src/a");
-    consumer.fails("the path of a Rust module file is set under a condition");
+    for path in ["path = \"a.rs\"", "cfg_attr(test, path = \"a.rs\")"] {
+        let consumer = rust(&format!("#[cfg_attr(unix, {path})] mod system;"));
+        consumer.write("src/a/a.rs", "");
+        consumer.write("src/a/system.rs", "");
+        consumer.contract("src/a");
+        consumer.fails("the path of a Rust module file is set under a condition");
+    }
 }

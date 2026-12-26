@@ -49,6 +49,19 @@ const NAMES: &[&str] = &[
 ];
 const TOOLS: [&str; 3] = ["clippy::", "diagnostic::", "rustfmt::"];
 
+const NAMING_NO_CODE: [&str; 6] = [
+    "allow",
+    "deny",
+    "expect",
+    "forbid",
+    "instruction_set",
+    "warn",
+];
+
+pub(super) fn names_no_code(path: &str) -> bool {
+    NAMING_NO_CODE.contains(&path)
+}
+
 pub(super) fn standard(path: &str) -> bool {
     NAMES.contains(&path) || TOOLS.iter().any(|tool| path.starts_with(tool))
 }

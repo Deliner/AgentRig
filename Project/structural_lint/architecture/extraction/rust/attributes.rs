@@ -1,6 +1,6 @@
 use super::path_syntax::{compact, scope, string_literal};
 use super::recording::record;
-use super::standard_attributes::standard;
+use super::standard_attributes::{names_no_code, standard};
 use crate::structural_lint::architecture::extraction::references::{RustMacro, Source, Target};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -9,6 +9,7 @@ pub(super) struct Attribute<'t> {
     start: Node<'t>,
     path: String,
     tokens: Vec<Node<'t>>,
+    named: usize,
     arguments: Option<Node<'t>>,
     value: Option<Node<'t>>,
 }
@@ -28,8 +29,8 @@ impl<'t> Attribute<'t> {
                 node!(rust "token_tree") | node!(rust "=")
             )
         };
-        let end = tokens.iter().position(after_name).unwrap_or(tokens.len());
-        let (name, rest) = tokens.split_at(end);
+        let named = tokens.iter().position(after_name).unwrap_or(tokens.len());
+        let (name, rest) = tokens.split_at(named);
         let (arguments, value) = match rest {
             [equals, value] if equals.node_name() == node!(rust "=") => (None, Some(*value)),
             [arguments] => (Some(*arguments), None),
@@ -43,6 +44,7 @@ impl<'t> Attribute<'t> {
                 .collect(),
             arguments,
             value,
+            named,
             tokens,
         })
     }
@@ -62,13 +64,10 @@ impl<'t> Attribute<'t> {
 
     // DECISION: D136
     pub fn references(&self) -> &[Node<'t>] {
-        let own = standard(&self.path);
-        if own {
-            let equals = |token: &Node<'_>| token.node_name() == node!(rust "=");
-            let value = self.tokens.iter().position(equals);
-            value.map_or(&[], |index| &self.tokens[index + 1..])
-        } else {
-            &self.tokens
+        match self.path.as_str() {
+            path if names_no_code(path) => &[],
+            path if standard(path) => &self.tokens[self.named..],
+            _ => &self.tokens,
         }
     }
 }

@@ -70,8 +70,8 @@ unsupported forms are incomplete-analysis findings at the configured level; this
 
 - Rust 2018+: modules, literal `#[path]`, imports, aliases, globs and `Self`; paths in macro arguments and
   `macro_rules!` bodies, literal `include!` and resource includes, standard derives, serde callbacks and external
-  attribute macros. The attributes that the Rust Reference lists for the version in `rust-toolchain.toml` and any name
-  after `clippy::`, `diagnostic::` or `rustfmt::` are no references. An attribute inside `cfg_attr` counts as written
+  attribute macros. The attributes that the Rust Reference lists for the Rust version of the rig and any name after
+  `clippy::`, `diagnostic::` or `rustfmt::` are no references. An attribute inside `cfg_attr` counts as written
   without it, with two exceptions: a module file chosen by a condition (`path`) is incomplete, and a test mark such as
   `cfg_attr(unix, test)` leaves its item code of the program, as it is where the condition is false.
   `OUT_DIR` includes and item-position macro calls generate their module's unresolved names.

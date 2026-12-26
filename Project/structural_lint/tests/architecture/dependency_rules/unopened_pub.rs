@@ -350,8 +350,14 @@ fn test_code_and_items_of_a_nested_module_keep_their_pub() {
 
 #[test]
 fn a_test_mark_under_a_condition_leaves_a_pub_item_code_of_the_program() {
-    let lexer = "#[cfg_attr(unix, cfg(test))]\npub fn next_token() {}\n";
-    assert_eq!(parser(CLOSED, lexer), [unopened(2, "next_token")]);
+    for mark in ["test", "cfg(test)"] {
+        let lexer = format!("#[cfg_attr(unix, {mark})]\n{PUBLIC}");
+        assert_eq!(
+            parser(CLOSED, &lexer),
+            [unopened(2, "next_token")],
+            "{mark}"
+        );
+    }
 }
 
 #[test]
