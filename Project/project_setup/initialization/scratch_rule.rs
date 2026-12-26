@@ -1,7 +1,7 @@
 // DECISION: D303
 use crate::project_memory::SCRATCH;
-use crate::project_setup::bundle::IGNORE_FILE;
 use crate::system_access::fs_with_context::{self as fs, OpenOptions};
+use crate::system_access::vcs::IGNORE_FILE;
 use anyhow::{Result, ensure};
 use std::{
     io::Write,
@@ -10,7 +10,6 @@ use std::{
 
 pub(super) struct ScratchRule {
     file: PathBuf,
-    existing: Vec<u8>,
     addition: String,
 }
 
@@ -33,15 +32,11 @@ impl ScratchRule {
             (false, true) => format!("\n{rule}\n"),
             (false, false) => format!("{rule}\n"),
         };
-        Ok(Self {
-            file,
-            existing,
-            addition,
-        })
+        Ok(Self { file, addition })
     }
 
-    pub(super) fn planned(&self) -> Vec<u8> {
-        [&self.existing, self.addition.as_bytes()].concat()
+    pub(super) fn added(&self) -> Option<&'static str> {
+        self.changes().then_some(SCRATCH)
     }
 
     pub(super) fn changes(&self) -> bool {

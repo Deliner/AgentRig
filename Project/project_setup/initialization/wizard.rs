@@ -1,8 +1,9 @@
 use super::scratch_rule::ScratchRule;
-use crate::project_setup::bundle::{self, Files, IGNORE_FILE, Scaffold};
+use crate::project_setup::bundle::{self, Files, Scaffold};
 use crate::project_setup::inspection;
 use crate::settings_model::project_model::Config;
 use crate::system_access::console;
+use crate::system_access::vcs::IGNORE_FILE;
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeSet,
@@ -110,8 +111,8 @@ fn project_config(root: &Path) -> Result<Option<Scaffold>> {
         .flat_map(|(key, value)| [format!("--{key}"), value.clone()])
         .collect();
     let options = bundle::options(root, &args)?;
-    let ignore = ScratchRule::read(root)?.planned();
-    Ok(Some(bundle::scaffold(root, &options, &ignore)?))
+    let added = ScratchRule::read(root)?.added();
+    Ok(Some(bundle::scaffold(root, &options, added)?))
 }
 
 fn select_checks(config: &mut Config, value: &str) -> Result<()> {

@@ -82,7 +82,7 @@ pub struct Scaffold {
     pub clippy: Option<ClippySettings>,
     pub existing: Inventory,
 }
-pub fn scaffold(root: &Path, options: &Options<'_>, ignore: &[u8]) -> Result<Scaffold> {
+pub fn scaffold(root: &Path, options: &Options<'_>, added: Option<&str>) -> Result<Scaffold> {
     let python = options["language"] == "python";
     let (rust, clippy, settings) = if python {
         let rust = CargoLayout {
@@ -106,7 +106,7 @@ pub fn scaffold(root: &Path, options: &Options<'_>, ignore: &[u8]) -> Result<Sca
         };
         (rust, Some(clippy), settings)
     };
-    let existing = project_files::existing(root, &options["skills"], ignore)?;
+    let existing = project_files::existing(root, &options["skills"], added)?;
     let mut config = config(options, &rust, settings, &existing.files)?;
     config.git.remote = remote(root)?;
     Ok(Scaffold {

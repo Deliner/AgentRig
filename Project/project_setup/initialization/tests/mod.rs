@@ -337,6 +337,10 @@ fn init_describes_the_files_that_the_repository_of_the_project_shows() {
         &[(".gitignore", "Build/\n"), ("build/README.md", "")],
         &[&["init", "-q"], &["config", "core.ignoreCase", "false"]],
     );
+    assert_config_describes(
+        &[(".TMP/README.md", "")],
+        &[&["init", "-q"], &["config", "core.ignoreCase", "false"]],
+    );
     let library = "Project/vendor/library";
     let commit = ["commit", "-q", "--allow-empty", "-m", "Start"];
     let identity = [
@@ -354,6 +358,20 @@ fn init_describes_the_files_that_the_repository_of_the_project_shows() {
             &["add", "--force", library],
         ],
     );
+}
+
+#[test]
+fn init_accepts_a_project_with_a_path_near_the_limit_of_the_system() {
+    const LONGEST: usize = 1020;
+    let (_temp, root) = consumer();
+    write(&root, ".gitignore", "node_modules/\n");
+    let mut deepest = root.join("node_modules");
+    while deepest.as_os_str().len() + 1 < LONGEST {
+        let rest = LONGEST - 1 - deepest.as_os_str().len();
+        deepest.push("d".repeat(rest.min(100)));
+    }
+    fs::create_dir_all(&deepest).unwrap();
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
 }
 
 #[test]

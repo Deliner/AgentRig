@@ -2,26 +2,28 @@
 
 ## Focus
 
-RIG-247, eighth VAC: repair of what the seventh review, of 4b7a9d07, proved.
+RIG-247, ninth VAC: repair of what the eighth review, of 9c096e17, proved.
 The set the user selected: RIG-247, 248, 249, 250, 251, 252, 254.
 
 ## Workspace
 
 Branch: feature/RIG-247-ignore-scratch-in-clones, branch point fa987926f607c4faf9a7e9da85b36225530b111c.
-Revision: 4b7a9d07ef2963044a92a810d784a83f6eaa5b9b before this commit.
+Revision: 9c096e17311b1744714bad60d869d3546de07df5 before this commit.
 
 ## Progress
 
-- The temporary folder with the planned ignore files lies in the project, so Git takes the letter case of its disk.
-- Names go to `git check-ignore` as bytes, so a name outside UTF-8 in a hidden directory no longer stops `init`.
-- New tests pin the wizard over existing files and a linked `.gitignore`.
+- `init` no longer copies directories and ignore files into the project: Git judges the real files, so an interrupted
+  `init` leaves nothing behind and a path near the limit of the system is accepted.
+- One type in `system_access/vcs/exclusion.rs` answers what Git hides, with a repository or before there is one; the
+  refusal of ignored files uses it too. The letter case of a disk is asked in `fs_with_context/letter_case.rs`.
+- The draft RIG-256 gained the older finding: a personal rule for this directory hides `AGENTS.md` unnoticed.
 
 ## Verification
 
-- The test of names failed before the repair; the other two fail when the code they pin is broken. 61 tests of init,
-  clone, Git access and targeting pass. `just lint` passes. The full suite did not run.
-- 200 random trees with and without Git show no difference from Git, and no trial project keeps the temporary folder.
-- The letter case has no test: it needs a disk that tells case apart, which the sandbox does not let mount.
+- The tests of the untouched project and of the long path failed before the repair. 90 tests of init, clone, Git access,
+  targeting, the file system and the runtime pass. `just lint` passes. The full suite did not run.
+- 390 random trees show no difference from Git; the scripts of the earlier reviews show only the older errors RIG-256
+  and RIG-258. A directory with 20000 hidden folders takes 1.05 s, as before the branch.
 - The scenarios were compared with the tests on adeb3240 without a gap; the tests of I049 and I050 did not change since.
 
 ## Blockers
@@ -30,6 +32,6 @@ None.
 
 ## Next action
 
-Eighth review of the branch, then `results/`, `Invariant:` lines, Defect and the archive. For the report: a merge also
+Ninth review of the branch, then `results/`, `Invariant:` lines, Defect and the archive. For the report: a merge also
 deletes untracked files in a nested `.tmp/`; in a sparse checkout without the root `.gitignore` `init` writes a new
 one.

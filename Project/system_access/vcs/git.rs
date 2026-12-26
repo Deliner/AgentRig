@@ -83,7 +83,7 @@ pub(super) fn run(root: &Path, args: &[&str]) -> Result<Vec<u8>> {
     finish(&mut command(root, args))
 }
 
-fn finish(command: &mut Command) -> Result<Vec<u8>> {
+pub(super) fn finish(command: &mut Command) -> Result<Vec<u8>> {
     let output = command.output()?;
     ensure!(
         output.status.success(),

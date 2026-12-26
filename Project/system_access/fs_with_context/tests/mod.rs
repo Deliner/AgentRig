@@ -118,3 +118,15 @@ fn wrappers_perform_the_operations_they_name() {
         ErrorKind::NotFound
     );
 }
+
+#[test]
+fn the_disk_of_a_directory_tells_whether_it_ignores_letter_case() {
+    for name in ["Name", "2024"] {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join("Project");
+        super::create_dir_all(directory.join(name)).unwrap();
+        let ignored = super::ignores_case(&directory).unwrap();
+        super::write(directory.join("probe"), "").unwrap();
+        assert_eq!(ignored, directory.join("PROBE").exists(), "{name}");
+    }
+}

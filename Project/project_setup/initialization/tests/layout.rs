@@ -1,5 +1,6 @@
 use super::{consumer, flow, initialize, yaml};
-use crate::tests::{Run, git, hermetic, initialized, invoke, launch, run, snapshot, worker};
+use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
+use crate::tests::{Run, git, hermetic, initialized, invoke, launch, run, snapshot, worker, write};
 use std::{collections::BTreeSet, fs, path::Path};
 
 const MODULES: [&str; 8] = [
@@ -13,6 +14,11 @@ const MODULES: [&str; 8] = [
     "rust.yaml",
 ];
 const SERVICE: &str = "rig space's $cash";
+const WATCHING_GIT: &str = r#"#!/bin/sh
+[ "$1" = --exec-path ] && exit 1
+ls -A "$PROJECT" >> "$SEEN"
+PATH="$REAL" exec git "$@"
+"#;
 const SESSION: &str = r#"{"hook_event_name": "SessionStart", "session_id": "custom-service"}"#;
 const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 11] = [
     (Some(".codex"), &[]),
@@ -217,6 +223,44 @@ fn init_rejects_invalid_layout_before_writing() {
             fs::write(root.join(name), "user data").unwrap();
         }
         refused(&root, &[&["--key", "RIG"][..], args].concat());
+    }
+}
+
+#[test]
+fn init_keeps_out_of_the_project_until_it_installs() {
+    let (_temp, base) = consumer();
+    write(&base, "bin/git", WATCHING_GIT);
+    fs::set_permissions(base.join("bin/git"), Permissions::from_mode(0o755)).unwrap();
+    let states: [(&str, &[&str]); 2] = [
+        ("plain", &[".gitignore", "docs"]),
+        ("versioned", &[".git", ".gitignore", "docs"]),
+    ];
+    for (name, own) in states {
+        let root = base.join(name);
+        write(&root, "docs/README.md", "");
+        write(&root, ".gitignore", "bin/\n");
+        let versioned = own.contains(&".git");
+        if versioned {
+            git(&root, &["init", "-q"]);
+        }
+        let mut command = launch(worker(), &root, &["init", "--key", "RIG"]);
+        let mut settings = command.get_envs();
+        let real = settings.find_map(|(key, value)| value.filter(|_| key == "PATH"));
+        let real = real.unwrap().to_owned();
+        let mut watched = base.join("bin").into_os_string();
+        watched.push(":");
+        watched.push(&real);
+        let seen = base.join(format!("{name}.txt"));
+        command
+            .env("PATH", &watched)
+            .env("REAL", real)
+            .env("PROJECT", &root)
+            .env("SEEN", &seen);
+        let refused = run(&mut command, "");
+        assert!(refused.stderr.contains("by bin/"), "{}", refused.output());
+        let seen = fs::read_to_string(seen).unwrap();
+        let seen: BTreeSet<&str> = seen.lines().collect();
+        assert_eq!(seen, own.iter().copied().collect(), "{name}");
     }
 }
 

@@ -1,10 +1,11 @@
 use super::scratch_rule::ScratchRule;
-use crate::project_setup::bundle::{self, Files, IGNORE_FILE, Scaffold, skill_links};
+use crate::project_setup::bundle::{self, Files, Scaffold, skill_links};
 use crate::project_setup::rust::clippy_settings;
 use crate::settings_model::project_model::Config;
 use crate::structural_lint::rule_evaluation::{self, Location};
 use crate::system_access::console;
 use crate::system_access::fs_with_context::{self as fs, OpenOptions, Permissions, PermissionsExt};
+use crate::system_access::vcs::IGNORE_FILE;
 use anyhow::{Result, ensure};
 use std::{io::Write, path::Path};
 
@@ -12,7 +13,7 @@ const UNSHARED: [&str; 3] = [".cache/", ".claude/", ".codex/"];
 
 pub(super) fn run(root: &Path, args: &[String]) -> Result<i32> {
     let options = bundle::options(root, args)?;
-    let scaffold = bundle::scaffold(root, &options, &ScratchRule::read(root)?.planned())?;
+    let scaffold = bundle::scaffold(root, &options, ScratchRule::read(root)?.added())?;
     let files = bundle::files(&scaffold)?;
     let rule = prepare(root, &scaffold, &files)?;
     install(root, &scaffold, &files, &rule)?;
@@ -59,7 +60,9 @@ pub(super) fn prepare(root: &Path, scaffold: &Scaffold, files: &Files) -> Result
     let shared = files.keys().filter(shared).cloned();
     let stored: Vec<String> = shared.chain([IGNORE_FILE.to_owned()]).collect();
     let present = fs::present(fs::canonicalize(root))?;
-    crate::system_access::vcs::ensure_storable(present.as_deref(), &stored)?;
+    let absent = tempfile::tempdir()?;
+    let rules = bundle::ignore_rules(present.as_deref().unwrap_or(absent.path()))?;
+    rules.ensure_storable(&stored)?;
     validate_bundle(files)?;
     ScratchRule::read(root)
 }

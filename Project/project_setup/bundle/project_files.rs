@@ -3,18 +3,16 @@ use crate::settings_model::paths::globs;
 use crate::structural_lint::targeting::file_discovery;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
 use crate::system_access::fs_with_context as fs;
-use crate::system_access::vcs::Repository;
+use crate::system_access::vcs::{Directory, IgnoreRules, Repository};
 use anyhow::{Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     path::{Path, PathBuf},
 };
-use tempfile::TempDir;
 
 // DECISION: D189
 pub(super) const CACHE: &str = ".cache";
-pub const IGNORE_FILE: &str = ".gitignore";
 
 pub(super) fn unread(skills: &str) -> Vec<String> {
     [
@@ -30,7 +28,7 @@ pub(super) fn unread(skills: &str) -> Vec<String> {
     .collect()
 }
 
-pub(super) fn existing(root: &Path, skills: &str, ignore: &[u8]) -> Result<Inventory> {
+pub(super) fn existing(root: &Path, skills: &str, added: Option<&str>) -> Result<Inventory> {
     let Some(root) = fs::present(fs::canonicalize(root))? else {
         return Ok(Inventory {
             files: Vec::new(),
@@ -38,7 +36,7 @@ pub(super) fn existing(root: &Path, skills: &str, ignore: &[u8]) -> Result<Inven
         });
     };
     let mut inventory = file_discovery::maintained_inventory(&root, &globs(&unread(skills))?)?;
-    let visible = visible(&root, &inventory, ignore)?;
+    let visible = visible(&root, &inventory, added)?;
     inventory.files.retain(|path| visible.contains(path));
     inventory
         .directories
@@ -46,38 +44,36 @@ pub(super) fn existing(root: &Path, skills: &str, ignore: &[u8]) -> Result<Inven
     Ok(inventory)
 }
 
+pub fn ignore_rules(root: &Path) -> Result<IgnoreRules<'_>> {
+    IgnoreRules::of(Directory {
+        path: root,
+        ignores_case: fs::ignores_case(root)?,
+    })
+}
+
 // DECISION: D303
-fn visible(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<BTreeSet<PathBuf>> {
-    let planned = planned_ignore_files(root, inventory, ignore)?;
+fn visible(root: &Path, inventory: &Inventory, added: Option<&str>) -> Result<BTreeSet<PathBuf>> {
+    let tracked = tracked(root)?;
     let paths = inventory.files.iter().chain(inventory.directories.keys());
-    let paths: Vec<PathBuf> = paths.cloned().collect();
-    let Some(repository) = Repository::discover(root)? else {
-        let blank = Repository::new(planned.path());
-        blank.run(&["init", "-q"])?;
-        return Ok(blank.unignored(paths)?.into_iter().collect());
-    };
-    let shown = repository.unignored_in(planned.path(), paths)?;
-    let tracked = repository.staged_files()?;
-    let tracked = tracked
-        .iter()
-        .flat_map(|file| Path::new(file).ancestors())
-        .map(PathBuf::from);
+    let untracked = paths.filter(|path| !tracked.contains(*path)).cloned();
+    let rules = ignore_rules(root)?;
+    let mut shown = rules.unignored(untracked.collect())?;
+    if let Some(name) = added {
+        let parents = shown.iter().flat_map(|path| path.ancestors());
+        let directories = parents.filter(|path| inventory.directories.contains_key(*path));
+        let hidden = rules.hidden_by_root_line(name, &directories.collect())?;
+        shown.retain(|path| !path.ancestors().any(|parent| hidden.contains(parent)));
+    }
     Ok(shown.into_iter().chain(tracked).collect())
 }
 
-fn planned_ignore_files(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<TempDir> {
-    let planned = tempfile::tempdir_in(root)?;
-    for directory in inventory.directories.keys() {
-        let copy = planned.path().join(directory);
-        fs::create_dir_all(&copy)?;
-        let file = root.join(directory).join(IGNORE_FILE);
-        let regular = fs::symlink_metadata(&file).is_ok_and(|found| found.is_file());
-        if regular {
-            fs::write(copy.join(IGNORE_FILE), fs::read(&file)?)?;
-        }
-    }
-    fs::write(planned.path().join(IGNORE_FILE), ignore)?;
-    Ok(planned)
+fn tracked(root: &Path) -> Result<BTreeSet<PathBuf>> {
+    let Some(repository) = Repository::discover(root)? else {
+        return Ok(BTreeSet::new());
+    };
+    let files = repository.staged_files()?;
+    let paths = files.iter().flat_map(|file| Path::new(file).ancestors());
+    Ok(paths.map(PathBuf::from).collect())
 }
 
 pub(super) fn ensure_stored(root: &Path, directory: &str) -> Result<()> {

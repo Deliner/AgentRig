@@ -3,23 +3,148 @@ use super::repository::Repository;
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::BTreeSet,
+    ffi::OsStr,
     io::Write,
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
+use tempfile::TempDir;
 
+pub const IGNORE_FILE: &str = ".gitignore";
 const CHECK_IGNORE: [&str; 4] = ["check-ignore", "--no-index", "--stdin", "-z"];
+const DECIDING_RULES: [&str; 6] = [
+    "check-ignore",
+    "--no-index",
+    "--verbose",
+    "--non-matching",
+    "--stdin",
+    "-z",
+];
+const IGNORES_CASE: [&str; 5] = [
+    "config",
+    "--type=bool",
+    "--default=false",
+    "--get",
+    "core.ignoreCase",
+];
 
 impl Repository<'_> {
     pub fn unignored(&self, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
         unignored(self.command(&CHECK_IGNORE), paths)
     }
+}
 
-    pub fn unignored_in(&self, tree: &Path, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
-        let mut command = self.command(&CHECK_IGNORE);
-        command.env("GIT_WORK_TREE", tree);
-        unignored(command, paths)
+#[derive(Clone, Copy)]
+pub struct Directory<'a> {
+    pub path: &'a Path,
+    pub ignores_case: bool,
+}
+
+pub struct IgnoreRules<'a> {
+    tree: &'a Path,
+    blank: Option<TempDir>,
+}
+
+impl<'a> IgnoreRules<'a> {
+    pub fn of(directory: Directory<'a>) -> Result<Self> {
+        let blank = match Repository::discover(directory.path)? {
+            Some(_) => None,
+            None => Some(blank_repository(directory)?),
+        };
+        Ok(Self {
+            tree: directory.path,
+            blank,
+        })
     }
+
+    pub fn unignored(&self, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+        unignored(self.command(&CHECK_IGNORE), paths)
+    }
+
+    pub fn hidden_by_root_line(
+        &self,
+        name: &str,
+        directories: &BTreeSet<&Path>,
+    ) -> Result<BTreeSet<PathBuf>> {
+        let any_case = git::finish(&mut self.command(&IGNORES_CASE))? == b"true\n";
+        let named = |found: &OsStr| {
+            if any_case {
+                found.eq_ignore_ascii_case(name)
+            } else {
+                found == name
+            }
+        };
+        let named: Vec<&[u8]> = directories
+            .iter()
+            .filter(|directory| directory.file_name().is_some_and(named))
+            .map(|directory| directory.as_os_str().as_bytes())
+            .collect();
+        let none = named.is_empty();
+        if none {
+            return Ok(BTreeSet::new());
+        }
+        let output = ignored(self.command(&DECIDING_RULES), &named)?;
+        let fields: Vec<&[u8]> = output.split(|byte| *byte == 0).collect();
+        let hidden = fields
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|[source, _, _, _]| !nested_ignore_file(source))
+            .map(|[_, _, _, path]| PathBuf::from(OsStr::from_bytes(path.trim_prefix(b"./"))));
+        Ok(hidden.collect())
+    }
+
+    pub fn ensure_storable(&self, paths: &[String]) -> Result<()> {
+        let names: Vec<&[u8]> = paths.iter().map(String::as_bytes).collect();
+        let command = self.command(&["check-ignore", "--verbose", "--stdin", "-z"]);
+        let output = ignored(command, &names)?;
+        let output = String::from_utf8(output)?;
+        let fields: Vec<&str> = output.split('\0').collect();
+        let excluded: Vec<String> = fields
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|[_, _, pattern, _]| !pattern.starts_with('!'))
+            .map(|[source, line, pattern, path]| {
+                let path = path.trim_prefix("./");
+                format!("{path} by {pattern} ({source}:{line})")
+            })
+            .collect();
+        ensure!(
+            excluded.is_empty(),
+            "Git ignores files that the project must keep in Git: {}; narrow each named rule so that it leaves them out",
+            excluded.join(", ")
+        );
+        Ok(())
+    }
+
+    fn command(&self, arguments: &[&str]) -> Command {
+        let mut command = git::command(self.tree, arguments);
+        if let Some(blank) = &self.blank {
+            command
+                .env("GIT_DIR", blank.path().join(".git"))
+                .env("GIT_WORK_TREE", self.tree);
+        }
+        command
+    }
+}
+
+fn nested_ignore_file(source: &[u8]) -> bool {
+    let source = Path::new(OsStr::from_bytes(source));
+    let below_root = source.is_relative() && source != Path::new(IGNORE_FILE);
+    below_root && source.ends_with(IGNORE_FILE)
+}
+
+fn blank_repository(future: Directory<'_>) -> Result<TempDir> {
+    let blank = tempfile::tempdir()?;
+    git::run(blank.path(), &["init", "-q"])?;
+    git::run(blank.path(), &["config", "core.ignoreCase", "true"])?;
+    let tells_case = !future.ignores_case;
+    if tells_case {
+        git::run(blank.path(), &["config", "--unset", "core.ignoreCase"])?;
+    }
+    Ok(blank)
 }
 
 fn unignored(command: Command, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
@@ -37,42 +162,6 @@ fn unignored(command: Command, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
         .into_iter()
         .filter(|path| !hidden.contains(path.as_os_str().as_encoded_bytes()));
     Ok(visible.collect())
-}
-
-pub fn ensure_storable(root: Option<&Path>, paths: &[String]) -> Result<()> {
-    let names: Vec<&[u8]> = paths.iter().map(String::as_bytes).collect();
-    let arguments = ["check-ignore", "--verbose", "--stdin", "-z"];
-    let versioned = root.map(Repository::discover).transpose()?.flatten();
-    let output = if let Some(repository) = versioned {
-        ignored(repository.command(&arguments), &names)?
-    } else {
-        let blank = tempfile::tempdir()?;
-        git::run(blank.path(), &["init", "-q"])?;
-        let tree = root.unwrap_or(blank.path());
-        let mut command = git::command(tree, &arguments);
-        command
-            .env("GIT_DIR", blank.path().join(".git"))
-            .env("GIT_WORK_TREE", tree);
-        ignored(command, &names)?
-    };
-    let output = String::from_utf8(output)?;
-    let fields: Vec<&str> = output.split('\0').collect();
-    let excluded: Vec<String> = fields
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .filter(|[_, _, pattern, _]| !pattern.starts_with('!'))
-        .map(|[source, line, pattern, path]| {
-            let path = path.trim_prefix("./");
-            format!("{path} by {pattern} ({source}:{line})")
-        })
-        .collect();
-    ensure!(
-        excluded.is_empty(),
-        "Git ignores files that the project must keep in Git: {}; narrow each named rule so that it leaves them out",
-        excluded.join(", ")
-    );
-    Ok(())
 }
 
 fn ignored(mut command: Command, names: &[&[u8]]) -> Result<Vec<u8>> {
