@@ -4,16 +4,22 @@ use super::references::Source;
 use super::rust;
 use crate::structural_lint::{languages, source_reading};
 use anyhow::{Context, Result};
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 use tree_sitter::Node;
 
 pub fn extract(path: &Path, text: &str) -> Result<References> {
     let handler = languages::handler(path).context("unsupported dependency language")?;
     let tree = crate::structural_lint::source_parsers::parse(path, text)?
         .context("unsupported dependency language")?;
+    let text = source_reading::Code::new(path, text);
+    let called = match handler.name {
+        "rust" => rust::called(text, tree.root_node()),
+        _ => BTreeSet::new(),
+    };
     let mut source = Source {
         path,
-        text: source_reading::Code::new(path, text),
+        text,
+        called,
         output: References::default(),
     };
     let malformed = tree.root_node().has_error();

@@ -51,6 +51,7 @@ impl Access {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PathEnd {
     Module,
+    Import,
     Name,
 }
 

@@ -6,6 +6,7 @@ files:
   use_aliases.rs: Scoped path lookup component by component, reexports, external names and names a macro or glob may bring
   name_bindings.rs: What a name means in one module, by visibility and by whether the path goes on through it
   name_query.rs: The question about a Rust name, who asks and from where, and the located answer
+  glob_targets.rs: The module, type or crate that each `*` line names, found once before any name is looked up
   entry_openings.rs: What the pub use lines of each entry open and the pub items beside it they leave out
   macro_origins.rs: Known macro and derive origins and embedded resource dependencies
 directories:

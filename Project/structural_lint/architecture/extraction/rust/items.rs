@@ -2,7 +2,7 @@ use super::attributes;
 use super::calls;
 use super::macros;
 use super::path_syntax::{compact, module_item, scope, use_leaves};
-use super::recording::{import_leaf, record, use_leaf};
+use super::recording::{self, import_leaf, record};
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{RustItem, Source, Target};
 use grammar_names::{Syntax, field, node};
@@ -58,7 +58,7 @@ fn imports(source: &mut Source<'_>, node: Node<'_>) {
 }
 
 fn qualified(source: &mut Source<'_>, node: Node<'_>) -> bool {
-    use_leaf(source, node, "");
+    recording::qualified(source, node);
     node.field(field!(rust "path")).is_some_and(|path| {
         matches!(
             path.node_name(),

@@ -2,7 +2,7 @@ use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, s
 use super::prelude;
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
-    Reference, RustImport, Source, Target,
+    PathEnd, Reference, RustImport, Source, Target,
 };
 use crate::structural_lint::source_reading;
 use grammar_names::{Syntax, node};
@@ -32,11 +32,20 @@ pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
 }
 
 pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
-    let Some(path) = use_leaf(source, leaf.node, &leaf.prefix) else {
+    let node = leaf.node;
+    let Some(path) = written(source, node, &leaf.prefix) else {
         return;
     };
     let name = leaf_name(&leaf, &path);
-    let node = leaf.node;
+    let end = leaf_end(source, node, &name);
+    path_use(
+        source,
+        node,
+        WrittenPath {
+            path: path.clone(),
+            end,
+        },
+    );
     let mut declaration = node;
     while let Some(parent) = declaration.parent() {
         let use_item = declaration.node_name() == node!(rust "use_declaration");
@@ -50,26 +59,36 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
         source.output.rust_imports.push(RustImport {
             name,
             path,
-            end: leaf_end(node),
+            end,
             scope: scope(source, node),
             access: visibility::access(source, declaration),
         });
     }
 }
 
-pub(super) fn use_leaf(source: &mut Source<'_>, node: Node<'_>, prefix: &str) -> Option<String> {
-    let Some(path) = leaf_path(source, node, prefix) else {
+pub(super) fn qualified(source: &mut Source<'_>, node: Node<'_>) {
+    if let Some(path) = written(source, node, "") {
+        let end = PathEnd::Name;
+        path_use(source, node, WrittenPath { path, end });
+    }
+}
+
+struct WrittenPath {
+    path: String,
+    end: PathEnd,
+}
+
+fn path_use(source: &mut Source<'_>, node: Node<'_>, written: WrittenPath) {
+    let WrittenPath { path, end } = written;
+    let scope = scope(source, node);
+    record(source, node, Target::RustPath { path, end, scope });
+}
+
+fn written(source: &mut Source<'_>, node: Node<'_>, prefix: &str) -> Option<String> {
+    let path = leaf_path(source, node, prefix);
+    let unread = path.is_none();
+    if unread {
         source.unsupported(node, "Rust qualified path requires type resolution");
-        return None;
-    };
-    record(
-        source,
-        node,
-        Target::RustPath {
-            path: path.clone(),
-            end: leaf_end(node),
-            scope: scope(source, node),
-        },
-    );
-    Some(path)
+    }
+    path
 }

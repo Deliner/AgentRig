@@ -1,7 +1,49 @@
 use super::path_syntax::compact;
 use crate::structural_lint::architecture::extraction::references::{PropagatedCall, Source};
+use crate::structural_lint::source_reading;
 use grammar_names::{Syntax, field, node};
+use std::collections::BTreeSet;
 use tree_sitter::Node;
+
+pub fn called(text: source_reading::Code<'_>, root: Node<'_>) -> BTreeSet<String> {
+    let mut called = BTreeSet::new();
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        let children: Vec<_> = node.children(&mut node.walk()).collect();
+        let names = match node.node_name() {
+            node!(rust "call_expression") | node!(rust "generic_function") => {
+                node.field(field!(rust "function")).into_iter().collect()
+            }
+            node!(rust "arguments") => children.clone(),
+            node!(rust "token_tree") | node!(rust "token_repetition") => called_tokens(&children),
+            _ => Vec::new(),
+        };
+        let names = names.into_iter().filter(|name| identifier(*name));
+        called.extend(names.map(|name| compact(source_reading::text(name, text))));
+        pending.extend(children);
+    }
+    called
+}
+
+fn called_tokens<'t>(tokens: &[Node<'t>]) -> Vec<Node<'t>> {
+    let tokens: Vec<_> = tokens.iter().filter(|token| !token.is_extra()).collect();
+    let calls = tokens.windows(2).enumerate().filter(|(index, pair)| {
+        let before = index
+            .checked_sub(1)
+            .map(|before| tokens[before].node_name());
+        let continues = matches!(
+            before,
+            Some(node!(rust ".") | node!(rust "::") | node!(rust "fn"))
+        );
+        let opened = pair[1].child(0).map(|bracket| bracket.node_name());
+        opened == Some(node!(rust "(")) && !continues
+    });
+    calls.map(|(_, pair)| *pair[0]).collect()
+}
+
+fn identifier(node: Node<'_>) -> bool {
+    node.node_name() == node!(rust "identifier")
+}
 
 pub(super) fn inspect(source: &mut Source<'_>, call: Node<'_>) {
     let method = call

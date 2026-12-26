@@ -1,4 +1,4 @@
-use super::resolver::{Module, Rust};
+use super::resolver::{Glob, Module, Rust};
 use crate::structural_lint::architecture::extraction::{Reference, References, Target};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
@@ -64,6 +64,7 @@ impl Rust<'_> {
         while let Some(next) = pending.pop() {
             pending.extend(self.load(&next.file, &next.base)?);
         }
+        self.follow_globs();
         self.validate_expansions()
     }
 
@@ -140,7 +141,7 @@ impl Rust<'_> {
                 .globs
                 .entry([base, &import.scope].concat())
                 .or_default();
-            globs.push(import);
+            globs.push(Glob::waiting(import));
         }
     }
 

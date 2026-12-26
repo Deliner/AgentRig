@@ -52,11 +52,14 @@ const FORWARD: &str = "pub use super::words::*;\npub use super::lexer::*;\n";
 const BACKWARD: &str = "pub use super::lexer::*;\npub use super::words::*;\n";
 const PARSE: &str = "pub fn run() -> u8 { super::facade::parse() }\n";
 const RUN: &str = "pub fn run() -> u8 { super::facade::tools::run() }\n";
+const TAKE: &str = "use super::facade::tools; pub fn run() -> u8 { tools::run() }\n";
 const FUNCTION: &str = "pub fn parse() -> u8 { 1 }\n";
 const TOOLS: &str = "pub mod tools { pub fn run() -> u8 { 1 } }\n";
 const NOTHING_CLOSED: &str = "pub fn other() -> u8 { 2 }\n";
 const CLOSED_MODULE: &str =
     "mod parse { pub fn inner() -> u8 { 2 } }\npub fn other() -> u8 { parse::inner() }\n";
+const CLOSED_TOOLS: &str =
+    "mod tools { pub fn inner() -> u8 { 2 } }\npub fn other() -> u8 { tools::inner() }\n";
 const CLOSED_FUNCTION: &str = "fn tools() -> u8 { 2 }\npub fn other() -> u8 { tools() }\n";
 const CLOSED_IMPORT: &str = "use super::reader::tools;\npub fn other() -> u8 { tools::run() }\n";
 const CLOSED_GLOB: &str = "use super::reader::*;\npub fn other() -> u8 { tools::run() }\n";
@@ -82,7 +85,10 @@ fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
         (PARSE, FORWARD, NOTHING_CLOSED, FUNCTION, "src/facade.rs"),
         (PARSE, FORWARD, CLOSED_MODULE, FUNCTION, "src/facade.rs"),
         (PARSE, BACKWARD, CLOSED_MODULE, FUNCTION, "src/facade.rs"),
+        (RUN, FORWARD, NOTHING_CLOSED, TOOLS, "src/lexer.rs"),
+        (RUN, FORWARD, CLOSED_TOOLS, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
+        (TAKE, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_IMPORT, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_GLOB, TOOLS, "src/lexer.rs"),
     ] {
@@ -168,16 +174,112 @@ fn an_open_module_does_not_hide_a_function_of_its_name() {
     ] {
         let consumer = measured(Language::Rust, BYPASS, &parser(texts));
         consumer.compiles("src/lib.rs", &[]);
-        let found = consumer.lint();
-        let found = messages(&found);
-        let named = found.first().and_then(|message| message.split(';').next());
-        assert_eq!((found.len(), named), (expected.iter().len(), expected));
+        let found = consumer.located();
+        let found = found.iter().map(|(path, line, message)| {
+            let named = message.split(';').next().unwrap();
+            (path.as_str(), *line, named)
+        });
+        let expected = expected.map(|named| ("src/app/mod.rs", Some(1), named));
+        assert_eq!(Vec::from_iter(found), Vec::from_iter(expected));
         let used = json!({"src/parser": [format!("src/app/mod.rs:1 uses {file}")]});
         assert_eq!(used_outside(&consumer), used, "{texts:?}");
     }
     assert_eq!(counted(&parser(filled), &TAKER), ["src/parser/facade.rs"]);
-    for (call, file) in [(CALLED_TOOLS, "src/facade.rs"), (RUN, "src/lexer.rs")] {
-        let apart = reexported([call, FORWARD, OPEN_FUNCTION, TOOLS, NOTHING_CLOSED]);
-        assert_eq!(counted(&apart, &CALLER), [file], "{call}");
+    for (call, facade, file) in [
+        (CALLED_TOOLS, FORWARD, "src/facade.rs"),
+        (CALLED_TOOLS, BACKWARD, "src/facade.rs"),
+        (RUN, FORWARD, "src/lexer.rs"),
+        (RUN, BACKWARD, "src/lexer.rs"),
+    ] {
+        let apart = reexported([call, facade, OPEN_FUNCTION, TOOLS, NOTHING_CLOSED]);
+        assert_eq!(counted(&apart, &CALLER), [file], "{call} {facade}");
     }
+}
+
+pub(super) fn outgoing(app: &str, directory: &[(&str, &str)]) -> Value {
+    let library = ("src/lib.rs", "pub mod app; pub mod parser;\n");
+    let files = [&[library, ("src/app/mod.rs", app)], directory].concat();
+    let consumer = measured(Language::Rust, CYCLES, &files);
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+    used_outside(&consumer)
+}
+
+#[test]
+fn a_function_is_never_the_name_before_colons() {
+    let named =
+        "pub fn u32(bytes: [u8; 4]) -> u32 { bytes[0].into() }\npub fn core() -> usize { 1 }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    for (app, expected) in [
+        (
+            "pub fn u32(bytes: [u8; 4]) -> u32 { u32::from_le_bytes(bytes) }\n",
+            json!({}),
+        ),
+        (
+            "fn core() -> usize { core::mem::size_of::<u8>() } pub fn run() -> usize { core() }\n",
+            json!({}),
+        ),
+        (
+            "use crate::parser::u32; pub fn run() -> u32 { u32([0; 4]) + u32::from_le_bytes([1; 4]) }\n",
+            used.clone(),
+        ),
+        (
+            "use crate::parser::core; pub fn run() -> usize { core() + core::mem::size_of::<u8>() }\n",
+            used.clone(),
+        ),
+        (
+            "pub fn run() -> u32 { use crate::parser::u32; u32([0; 4]) + u32::from_le_bytes([1; 4]) }\n",
+            used,
+        ),
+    ] {
+        let found = outgoing(app, &[("src/parser/mod.rs", named)]);
+        assert_eq!(found, expected, "{app}");
+    }
+}
+
+#[test]
+fn an_import_of_two_namesakes_counts_on_what_the_file_does_with_the_name() {
+    let directory = [
+        (
+            "src/parser/mod.rs",
+            "pub mod parse;\npub use parse::parse;\n",
+        ),
+        (
+            "src/parser/parse.rs",
+            "pub fn parse() -> u8 { 1 }\npub fn load() -> u8 { 2 }\n",
+        ),
+    ];
+    let (entry, body) = ("src/parser/mod.rs", "src/parser/parse.rs");
+    for (used, files) in [
+        ("parse::load()", vec![body, body]),
+        ("parse()", vec![entry]),
+        ("None.unwrap_or_else(parse)", vec![entry]),
+        ("format!(\"{}\", parse()).len() as u8", vec![entry]),
+        ("parse() + parse::load()", vec![entry, body]),
+    ] {
+        let app = format!("use crate::parser::parse;\npub fn run() -> u8 {{ {used} }}\n");
+        let lines = (1..).zip(files);
+        let expected = lines.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
+        let expected = Vec::from_iter(expected);
+        let found = outgoing(&app, &directory);
+        assert_eq!(found, json!({ "src/parser": expected }), "{used}");
+    }
+}
+
+#[test]
+fn a_closed_type_does_not_hide_a_function_behind_a_wildcard() {
+    let directory = [
+        ("src/parser/mod.rs", "pub mod facade; mod lexer;\n"),
+        (
+            "src/parser/facade.rs",
+            "enum tools {}\npub use super::lexer::*;\n",
+        ),
+        (
+            "src/parser/lexer.rs",
+            "pub mod tools {}\npub fn tools() -> u8 { 1 }\n",
+        ),
+    ];
+    let app = "pub fn run() -> u8 { crate::parser::facade::tools() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/facade.rs"]});
+    assert_eq!(outgoing(app, &directory), used);
 }

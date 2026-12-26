@@ -90,7 +90,7 @@ impl Rust<'_> {
             }
             let (name, module) = key.split_last().context("empty Rust name")?;
             for glob in self.globs.get(module).into_iter().flatten() {
-                let target = self.module_at(&glob.path, module)?;
+                let target = self.module_at(&glob.import.path, module)?;
                 pending.extend(target.map(|target| [target, vec![name.clone()]].concat()));
             }
             if let Some(import) = self.imports.get(&key) {
@@ -114,8 +114,8 @@ impl Rust<'_> {
             .rsplit("::")
             .next()
             .is_some_and(|name| KEYWORDS.contains(&name));
-        let end = PathEnd::Module;
-        match self.located(Wanted { path, end }, scope, Asker::OtherCrate)? {
+        let wanted = Wanted::written(path, PathEnd::Module);
+        match self.located(wanted, scope, Asker::OtherCrate)? {
             Located::Module(module) if keyword => return Ok(Some(module)),
             Located::External(origin) if origin == path => return Ok(None),
             Located::Module(_) | Located::Item(_) | Located::External(_) => {}

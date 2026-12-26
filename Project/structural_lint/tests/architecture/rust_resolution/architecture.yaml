@@ -7,5 +7,6 @@ files:
   macros.rs: Macro arguments and definitions, external macro imports and unknown macro provenance
   namesakes.rs: Items of one name, closed beside open and a module beside a function, against what the compiler takes
   resources.rs: Embedded resource edges and resource targets that are missing, dynamic, escaping or ignored
+  wildcards.rs: What `*` lines bring, beside own modules, through other `*` lines, macros and generated code
   wiring.rs: Rust module declarations, source includes, explicit module paths and visibility paths
 directories: {}

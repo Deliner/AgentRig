@@ -97,10 +97,12 @@ pub(super) fn leaf_name(leaf: &UseLeaf<'_>, path: &str) -> String {
     })
 }
 
-pub(super) fn leaf_end(leaf: Node<'_>) -> PathEnd {
+pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathEnd {
+    let called = source.called.contains(name);
     match leaf.node_name() {
         node!(rust "use_wildcard") | node!(rust "self") => PathEnd::Module,
-        _ => PathEnd::Name,
+        _ if called => PathEnd::Name,
+        _ => PathEnd::Import,
     }
 }
 

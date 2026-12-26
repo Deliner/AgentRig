@@ -1,7 +1,7 @@
 use super::module_tree::normalize;
-use super::name_query::{Asker, Binding, Located, Query, Wanted};
+use super::name_query::{Asker, Binding, Kind, Located, Query, Wanted};
 use super::resolver::Rust;
-use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro};
+use crate::structural_lint::architecture::extraction::RustMacro;
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -105,11 +105,11 @@ impl Rust<'_> {
             .get(scope)
             .context("Rust module scope is unresolved")?;
         let asker = || Asker::File(&module.file);
-        let end = PathEnd::Module;
+        let kind = Kind::Container;
         let binding = Binding {
             module: scope,
             name: path,
-            end,
+            kind,
         };
         let builtin = standard(path) || derive(path);
         // DECISION: D136
@@ -119,7 +119,7 @@ impl Rust<'_> {
         if prelude {
             return Ok(format!("std::{path}"));
         }
-        match self.located(Wanted { path, end }, scope, asker())? {
+        match self.located(Wanted::only(path, kind), scope, asker())? {
             Located::External(origin) => Ok(origin),
             Located::Module(_) if builtin => Ok(format!("std::{path}")),
             Located::Module(_) | Located::Item(_) => {

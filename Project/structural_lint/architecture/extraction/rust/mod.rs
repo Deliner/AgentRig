@@ -13,6 +13,7 @@ mod standard_attributes;
 mod tests;
 mod visibility;
 
+pub use calls::called;
 pub use declared_only::declares_only;
 pub use items::inspect;
 pub use prelude::origin as prelude_origin;

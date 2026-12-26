@@ -38,7 +38,7 @@ fn rust_use_groups_aliases_wildcards_and_qualified_calls() {
         targets(&result),
         [
             rust_module("crate::domain"),
-            rust_path("crate::domain::api::Item"),
+            ending("crate::domain::api::Item", PathEnd::Import),
             rust_module("crate::domain::private"),
             rust_path("crate::storage::save"),
         ]
@@ -66,7 +66,7 @@ fn rust_inline_scopes_and_module_declarations_retain_resolution_context() {
             },
             Target::RustPath {
                 path: "super::domain::Api".into(),
-                end: PathEnd::Name,
+                end: PathEnd::Import,
                 scope: vec!["app".into()]
             },
         ]

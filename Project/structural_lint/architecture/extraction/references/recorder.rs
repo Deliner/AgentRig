@@ -1,12 +1,13 @@
 use super::reference::{Reference, References, Target};
 use crate::structural_lint::{architecture::contract_rules::Issue, source_reading};
 use grammar_names::{Syntax, field, node};
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 use tree_sitter::Node;
 
 pub struct Source<'a> {
     pub path: &'a Path,
     pub text: source_reading::Code<'a>,
+    pub called: BTreeSet<String>,
     pub output: References,
 }
 

@@ -1,4 +1,4 @@
-use super::name_query::Wanted;
+use super::name_query::{Located, Wanted};
 use crate::structural_lint::architecture::extraction::{References, RustImport, RustItem, Target};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
@@ -13,6 +13,26 @@ pub(super) struct Module {
     pub(super) private: bool,
 }
 
+// DECISION: D136
+pub(super) enum Followed {
+    Skipped,
+    Found(Located),
+    Unresolved(String),
+}
+
+// DECISION: D136
+pub(super) struct Glob<'a> {
+    pub(super) import: &'a RustImport,
+    pub(super) followed: Followed,
+}
+
+impl<'a> Glob<'a> {
+    pub(super) fn waiting(import: &'a RustImport) -> Self {
+        let followed = Followed::Unresolved(format!("unresolved Rust import {}::*", import.path));
+        Self { import, followed }
+    }
+}
+
 pub struct Rust<'a> {
     pub(super) sources: &'a BTreeMap<PathBuf, References>,
     pub(super) external: BTreeSet<String>,
@@ -25,7 +45,7 @@ pub struct Rust<'a> {
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: BTreeSet<Vec<String>>,
     pub(super) macros: BTreeMap<Vec<String>, PathBuf>,
-    pub(super) globs: BTreeMap<Vec<String>, Vec<&'a RustImport>>,
+    pub(super) globs: BTreeMap<Vec<String>, Vec<Glob<'a>>>,
 }
 
 impl<'a> Rust<'a> {
@@ -112,7 +132,7 @@ impl<'a> Rust<'a> {
                 })
             }
             Target::RustPath { path, end, scope } => {
-                let wanted = Wanted { path, end: *end };
+                let wanted = Wanted::written(path, *end);
                 self.path_result(wanted, &[base, scope].concat())
             }
             Target::RustInclude { file, .. } => self.include_result(source, file),

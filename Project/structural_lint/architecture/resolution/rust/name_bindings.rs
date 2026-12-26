@@ -1,9 +1,32 @@
-use super::name_query::{Binding, Choice, Located, Query, Wanted};
-use super::resolver::Rust;
+use super::name_query::{Binding, Kind, Located, Query, Wanted};
+use super::resolver::{Followed, Glob, Rust};
 use crate::structural_lint::architecture::extraction::{PathEnd, RustImport};
 use anyhow::Result;
+use std::collections::HashSet;
 
-type Step<'a> = fn(&Rust<'a>, Binding<'_>, &mut Query<'_>) -> Result<Option<Located>>;
+enum Declared {
+    Open(Located),
+    Closed,
+    Absent,
+}
+
+impl Declared {
+    fn of(kind: Kind, seen: Option<Located>) -> Self {
+        match (seen, kind) {
+            (Some(found), _) => Self::Open(found),
+            (None, Kind::Container) => Self::Closed,
+            (None, Kind::Item) => Self::Absent,
+        }
+    }
+}
+
+// DECISION: D136
+#[derive(Default)]
+pub(super) struct Reached<'s> {
+    pub(super) sources: Vec<&'s Located>,
+    found: Option<Located>,
+    visited: HashSet<(Vec<String>, Option<Vec<String>>)>,
+}
 
 impl<'a> Rust<'a> {
     pub(super) fn bound(
@@ -11,55 +34,55 @@ impl<'a> Rust<'a> {
         binding: Binding<'_>,
         query: &mut Query<'_>,
     ) -> Result<Option<Located>> {
-        let steps: [Step<'a>; 4] = [Self::submodule, Self::imported, Self::item, Self::brought];
-        let mut choice = Choice::new(binding.end);
-        for step in steps {
-            choice.offer(step(self, binding, query)?);
-            let settled = choice.settled();
-            if settled {
-                break;
+        match self.declared(binding, query)? {
+            Declared::Open(found) => Ok(Some(found)),
+            Declared::Closed => Ok(None),
+            Declared::Absent => self.brought(binding, query),
+        }
+    }
+
+    fn declared(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Declared> {
+        let Binding { module, kind, .. } = binding;
+        let key = binding.key();
+        let submodule = self.modules.get(&key).filter(|_| kind.takes_modules());
+        if let Some(submodule) = submodule {
+            let visible = query.inside(module) || !submodule.private;
+            let seen = visible.then_some(Located::Module(key));
+            return Ok(Declared::of(kind, seen));
+        }
+        let items = self.items.get(&key).into_iter().flatten();
+        let items: Vec<_> = items.filter(|item| kind.takes(item)).collect();
+        let own = !items.is_empty();
+        if own {
+            let visible = items.iter().any(|item| query.sees(module, item.access));
+            let seen = visible.then(|| Located::Item(module.to_vec()));
+            match Declared::of(kind, seen) {
+                Declared::Absent => {}
+                known @ (Declared::Open(_) | Declared::Closed) => return Ok(known),
             }
         }
-        Ok(choice.found)
+        self.imported(binding, query)
     }
 
-    fn submodule(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Option<Located>> {
-        let key = binding.key();
-        let inside = query.inside(binding.module);
-        let module = self.modules.get(&key);
-        let visible = module.is_some_and(|module| inside || !module.private);
-        Ok(visible.then_some(Located::Module(key)))
-    }
-
-    fn imported(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Option<Located>> {
-        let module = binding.module;
+    fn imported(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Declared> {
+        let Binding { module, kind, .. } = binding;
         let key = binding.key();
         let import = self.imports.get(&key);
-        let Some(import) = import.filter(|import| query.sees(module, import.access)) else {
-            return Ok(None);
-        };
-        let wanted = Wanted {
-            path: &import.path,
-            end: match binding.end {
-                PathEnd::Module => PathEnd::Module,
-                PathEnd::Name => import.end,
-            },
+        let Some(import) = import.filter(|import| brings(import, kind)) else {
+            return Ok(Declared::Absent);
         };
         let alias = key.join("::");
-        let imported = query.once(key, binding.end, |query| self.path(module, wanted, query));
-        let Some(imported) = imported else {
+        let wanted = Wanted::only(&import.path, kind);
+        let Some(found) = query.once(key, kind, |query| self.path(module, wanted, query)) else {
             query.fail(format!("cyclic Rust import alias {alias}"));
-            return Ok(None);
+            return Ok(Declared::Absent);
         };
-        Ok(imported?.map(|imported| self.reexport(module, imported, query)))
-    }
-
-    fn item(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Option<Located>> {
-        let items = self.items.get(&binding.key()).into_iter().flatten();
-        let visible = items
-            .filter(|item| query.sees(binding.module, item.access))
-            .any(|item| binding.takes(item));
-        Ok(visible.then(|| Located::Item(binding.module.to_vec())))
+        let Some(found) = found? else {
+            return Ok(Declared::Absent);
+        };
+        let visible = query.sees(module, import.access);
+        let seen = visible.then(|| self.reexport(module, found, query));
+        Ok(Declared::of(kind, seen))
     }
 
     // DECISION: D136
@@ -68,70 +91,79 @@ impl<'a> Rust<'a> {
         binding: Binding<'_>,
         query: &mut Query<'_>,
     ) -> Result<Option<Located>> {
-        let hidden = self.hides(binding);
-        if hidden {
-            return Ok(None);
-        }
-        let key = [binding.module, &["*".to_owned(), binding.name.to_owned()]].concat();
-        let found = query.once(key, binding.end, |query| self.chosen(binding, query));
-        found.unwrap_or(Ok(None))
-    }
-
-    // DECISION: D136
-    fn chosen(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Option<Located>> {
-        let mut choice = Choice::new(binding.end);
-        for glob in self.visible_globs(binding.module, query) {
-            choice.offer(self.through(glob, binding, query)?);
-            let settled = choice.settled();
-            if settled {
-                break;
-            }
-        }
-        Ok(choice.found)
-    }
-
-    fn hides(&self, binding: Binding<'_>) -> bool {
-        let key = binding.key();
-        match binding.end {
-            PathEnd::Module => {
-                let mut items = self.items.get(&key).into_iter().flatten();
-                self.modules.contains_key(&key) || items.any(|item| item.is_type)
-            }
-            PathEnd::Name => false,
-        }
-    }
-
-    fn through(
-        &self,
-        glob: &RustImport,
-        binding: Binding<'_>,
-        query: &mut Query<'_>,
-    ) -> Result<Option<Located>> {
-        let wanted = Wanted {
-            path: &glob.path,
-            end: PathEnd::Module,
-        };
-        let module = match self.path(binding.module, wanted, query)? {
-            Some(Located::Module(module)) => module,
-            Some(Located::Item(_) | Located::External(_)) | None => return Ok(None),
-        };
-        let brought = Binding {
-            module: &module,
-            ..binding
-        };
-        let found = query.within(binding.module, |query| self.bound(brought, query))?;
+        let found = self.reached(binding, query)?.found;
         Ok(found.map(|found| self.reexport(binding.module, found, query)))
     }
 
     // DECISION: D136
-    pub(super) fn visible_globs(
+    pub(super) fn reached(
         &self,
-        module: &[String],
-        query: &Query<'_>,
-    ) -> Vec<&'a RustImport> {
-        let globs = self.globs.get(module).into_iter().flatten().copied();
+        binding: Binding<'_>,
+        query: &mut Query<'_>,
+    ) -> Result<Reached<'_>> {
+        let key = [binding.module, &["*".to_owned(), binding.name.to_owned()]].concat();
+        let mut reached = Reached::default();
+        query
+            .once(key, binding.kind, |query| {
+                self.reach(binding, query, &mut reached)
+            })
+            .transpose()?;
+        Ok(reached)
+    }
+
+    // DECISION: D136
+    fn reach<'s>(
+        &'s self,
+        binding: Binding<'_>,
+        query: &mut Query<'_>,
+        reached: &mut Reached<'s>,
+    ) -> Result<()> {
+        for glob in self.visible_globs(binding.module, query) {
+            let source = match &glob.followed {
+                Followed::Found(source) => source,
+                Followed::Skipped => continue,
+                Followed::Unresolved(reason) => {
+                    query.fail(reason.clone());
+                    continue;
+                }
+            };
+            reached.sources.push(source);
+            if let Some(module) = source.module() {
+                let inner = Binding { module, ..binding };
+                query.through(binding.module, |query| self.enter(inner, query, reached))?;
+            }
+            let settled = reached.found.is_some();
+            if settled {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    // DECISION: D136
+    fn enter<'s>(
+        &'s self,
+        binding: Binding<'_>,
+        query: &mut Query<'_>,
+        reached: &mut Reached<'s>,
+    ) -> Result<()> {
+        let visit = (binding.module.to_vec(), query.viewer.clone());
+        let fresh = reached.visited.insert(visit);
+        if fresh {
+            match self.declared(binding, query)? {
+                Declared::Open(found) => reached.found = Some(found),
+                Declared::Closed => {}
+                Declared::Absent => self.reach(binding, query, reached)?,
+            }
+        }
+        Ok(())
+    }
+
+    // DECISION: D136
+    fn visible_globs(&self, module: &[String], query: &Query<'_>) -> Vec<&Glob<'a>> {
+        let globs = self.globs.get(module).into_iter().flatten();
         globs
-            .filter(|glob| query.sees(module, glob.access))
+            .filter(|glob| query.sees(module, glob.import.access))
             .collect()
     }
 
@@ -140,6 +172,13 @@ impl<'a> Rust<'a> {
         let mut items = self.items.get(&key).into_iter().flatten();
         self.modules.contains_key(&key)
             || self.imports.contains_key(&key)
-            || items.any(|item| binding.takes(item))
+            || items.any(|item| binding.kind.takes(item))
+    }
+}
+
+fn brings(import: &RustImport, kind: Kind) -> bool {
+    match import.end {
+        PathEnd::Module => kind.takes_modules(),
+        PathEnd::Import | PathEnd::Name => true,
     }
 }

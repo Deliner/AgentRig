@@ -1,19 +1,21 @@
-use super::name_query::{Asker, Binding, Located, Query, Wanted};
+use super::name_query::{Asker, Binding, Kind, Located, Query, Wanted};
 use super::resolver::Rust;
-use crate::structural_lint::architecture::extraction::{PathEnd, RustImport, prelude_origin};
+use crate::structural_lint::architecture::extraction::{PathEnd, prelude_origin};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, ensure};
 use std::collections::BTreeSet;
 
 struct Route<'p> {
     parts: &'p [&'p str],
-    end: PathEnd,
+    kinds: &'static [Kind],
 }
 
-impl Rust<'_> {
+type Search<'a> = fn(&Rust<'a>, Binding<'_>, &mut Query<'_>) -> Result<Option<Located>>;
+
+impl<'a> Rust<'a> {
     pub fn exported(&self, path: &str, end: PathEnd) -> Result<Resolved> {
         let mut query = Query::new(Asker::OtherCrate);
-        let found = self.written_path(&[], Wanted { path, end }, &mut query)?;
+        let found = self.written_path(&[], Wanted::written(path, end), &mut query)?;
         self.result(query.answer(found)?)
     }
 
@@ -69,7 +71,7 @@ impl Rust<'_> {
         wanted: Wanted<'_>,
         query: &mut Query<'_>,
     ) -> Result<Option<Located>> {
-        let Wanted { path, end } = wanted;
+        let Wanted { path, kinds } = wanted;
         let parts: Vec<_> = path.trim_start_matches("::").split("::").collect();
         ensure!(
             parts.iter().all(|part| !part.is_empty()),
@@ -79,12 +81,12 @@ impl Rust<'_> {
         if absolute_external {
             return self.external_path(path).map(Some);
         }
-        let first = Binding {
-            module: scope,
-            name: parts[0],
-            end: component_end(&parts[1..], end),
+        let first = match parts.as_slice() {
+            [_] => wanted,
+            _ => Wanted::only(parts[0], Kind::Container),
         };
-        let external = !matches!(parts[0], "crate" | "self" | "super") && self.external_name(first);
+        let keyword = matches!(parts[0], "crate" | "self" | "super");
+        let external = !keyword && self.external_name(scope, first);
         if external {
             return self.external_path(path).map(Some);
         }
@@ -98,7 +100,7 @@ impl Rust<'_> {
             ensure!(module.pop().is_some(), "super escapes the crate root");
             parts = &parts[1..];
         }
-        self.walk(module, Route { parts, end }, query)
+        self.walk(module, Route { parts, kinds }, query)
     }
 
     fn walk(
@@ -109,15 +111,13 @@ impl Rust<'_> {
     ) -> Result<Option<Located>> {
         for (index, name) in route.parts.iter().enumerate() {
             let rest = &route.parts[index + 1..];
-            let binding = Binding {
-                module: &module,
-                name,
-                end: component_end(rest, route.end),
+            let last = Wanted {
+                path: name,
+                kinds: route.kinds,
             };
-            let found = match self.bound(binding, query)? {
-                Some(found) => Some(found),
-                // DECISION: D136
-                None => self.guessed(binding, query)?,
+            let found = match rest {
+                [] => self.component(&module, last, query)?,
+                [_, ..] => self.passed(&module, name, query)?,
             };
             match found {
                 Some(Located::Module(inner)) => module = inner,
@@ -129,7 +129,7 @@ impl Rust<'_> {
                 None => {
                     query.fail(format!(
                         "unresolved Rust name {name}; imported, generated or lexical bindings require analysis",
-                        name = binding.key().join("::")
+                        name = [&module[..], &[(*name).to_owned()]].concat().join("::")
                     ));
                     return Ok(None);
                 }
@@ -138,10 +138,50 @@ impl Rust<'_> {
         Ok(Some(Located::Module(module)))
     }
 
+    fn component(
+        &self,
+        module: &[String],
+        wanted: Wanted<'_>,
+        query: &mut Query<'_>,
+    ) -> Result<Option<Located>> {
+        let Wanted { path: name, kinds } = wanted;
+        let searches: [Search<'a>; 2] = [Self::bound, Self::guessed];
+        for search in searches {
+            for kind in kinds.iter().copied() {
+                let found = search(self, Binding { module, name, kind }, query)?;
+                let known = found.is_some();
+                if known {
+                    return Ok(found);
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn passed(
+        &self,
+        module: &[String],
+        name: &str,
+        query: &mut Query<'_>,
+    ) -> Result<Option<Located>> {
+        let container = self.component(module, Wanted::only(name, Kind::Container), query)?;
+        let known = container.is_some();
+        if known {
+            return Ok(container);
+        }
+        let outside = prelude_origin(name).or_else(|| self.external.get(name).cloned());
+        let Some(outside) = outside else {
+            return Ok(None);
+        };
+        let kind = Kind::Item;
+        let function = self.bound(Binding { module, name, kind }, query)?;
+        Ok(function.map(|_| Located::External(outside)))
+    }
+
     // DECISION: D136
     fn guessed(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Option<Located>> {
         let Binding { module, name, .. } = binding;
-        let globs = self.glob_sources(module, query)?;
+        let globs = self.reached(binding, query)?.sources;
         let doubtful = query.failure.is_some();
         if doubtful {
             return Ok(None);
@@ -168,41 +208,6 @@ impl Rust<'_> {
                 .then(|| Located::Item(target.clone())),
             Located::Item(_) | Located::External(_) => None,
         }
-    }
-
-    // DECISION: D136
-    fn glob_sources(&self, scope: &[String], query: &mut Query<'_>) -> Result<Vec<Located>> {
-        let mut key = scope.to_vec();
-        key.push("*".into());
-        let sources = query.once(key, PathEnd::Module, |query| {
-            let globs = self.visible_globs(scope, query);
-            query.within(scope, |query| self.sources_of(&globs, scope, query))
-        });
-        sources.unwrap_or_else(|| Ok(Vec::new()))
-    }
-
-    // DECISION: D136
-    fn sources_of(
-        &self,
-        globs: &[&RustImport],
-        scope: &[String],
-        query: &mut Query<'_>,
-    ) -> Result<Vec<Located>> {
-        let mut sources = Vec::new();
-        for glob in globs {
-            let wanted = Wanted {
-                path: &glob.path,
-                end: PathEnd::Module,
-            };
-            let found = self.path(scope, wanted, query)?;
-            let nested = match &found {
-                Some(Located::Module(target)) => self.glob_sources(target, query)?,
-                Some(Located::Item(_) | Located::External(_)) | None => Vec::new(),
-            };
-            sources.extend(found);
-            sources.extend(nested);
-        }
-        Ok(sources)
     }
 
     pub(super) fn reexport(
@@ -235,8 +240,11 @@ impl Rust<'_> {
         })
     }
 
-    fn external_name(&self, binding: Binding<'_>) -> bool {
-        self.external.contains(binding.name) && !self.binds(binding)
+    fn external_name(&self, module: &[String], wanted: Wanted<'_>) -> bool {
+        let Wanted { path: name, kinds } = wanted;
+        let mut kinds = kinds.iter().copied();
+        let bound = kinds.any(|kind| self.binds(Binding { module, name, kind }));
+        self.external.contains(name) && !bound
     }
 
     fn external_path(&self, path: &str) -> Result<Located> {
@@ -253,15 +261,8 @@ impl Rust<'_> {
     }
 }
 
-fn component_end(rest: &[&str], end: PathEnd) -> PathEnd {
-    match rest.is_empty() {
-        true => end,
-        false => PathEnd::Module,
-    }
-}
-
 // DECISION: D136
-fn external_glob(globs: &[Located], name: &str) -> Option<Located> {
+fn external_glob(globs: &[&Located], name: &str) -> Option<Located> {
     let external: Vec<_> = globs
         .iter()
         .filter_map(|glob| match glob {

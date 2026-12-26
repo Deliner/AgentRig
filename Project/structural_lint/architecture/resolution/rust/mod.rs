@@ -1,4 +1,5 @@
 mod entry_openings;
+mod glob_targets;
 mod macro_origins;
 mod module_tree;
 mod name_bindings;
