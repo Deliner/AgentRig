@@ -153,6 +153,26 @@ const CALLS: &str = "constant!(pub(super) ONE);
 pub(super) const TWO: u8 = 1;
 function!(pub(super) three);
 ";
+const CRATE_WIDE: [(&str, &str, &[&str]); 6] = [
+    ("super) ONE", "crate) ONE", &["3"]),
+    ("super) three", "crate) three", &["8"]),
+    (
+        "super) const TWO: u8 = 1;\nfunction!(pub(super",
+        "crate) const TWO: u8 = 1;\nfunction!(pub(crate",
+        &["14", "8"],
+    ),
+    (
+        "super) ONE);\npub(super",
+        "crate) ONE);\npub(crate",
+        &["14", "3"],
+    ),
+    ("super", "crate", &["14", "3", "8"]),
+    (
+        "constant!(pub(super) ONE);\npub(super) const TWO: u8 = 1;",
+        "pub(crate) const ONE: u8 = 1;\nconstant!(pub(super) TWO);",
+        &["13"],
+    ),
+];
 const LEVEL: &str = "#![deny(clippy::redundant_pub_crate)]\n";
 
 fn rust_project(sources: &[(&str, &str)]) -> (TempDir, PathBuf) {
@@ -359,24 +379,14 @@ fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported()
     assert_eq!(located(&found), expected);
 }
 
-// INVARIANT: I061
+// INVARIANT: I062
 #[test]
 fn pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported() {
-    let crate_wide: [(&str, &str, &[&str]); 4] = [
-        ("super) ONE", "crate) ONE", &["3"]),
-        ("super) three", "crate) three", &["8"]),
-        ("super", "crate", &["14", "3", "8"]),
-        (
-            "constant!(pub(super) ONE);\npub(super) const TWO: u8 = 1;",
-            "pub(crate) const ONE: u8 = 1;\nconstant!(pub(super) TWO);",
-            &["13"],
-        ),
-    ];
     let limits = format!("{MACROS}{CALLS}");
     for (crate_root, text) in [("src/lib.rs", LIMITED), ("src/main.rs", LIMITED_PROGRAM)] {
         let (_temp, root) = rust_project(&[(crate_root, text), ("src/limits.rs", &limits)]);
         assert_eq!(lint(&root), (Some(0), Vec::new()), "{crate_root}");
-        for (within, wide, lines) in crate_wide {
+        for (within, wide, lines) in CRATE_WIDE {
             write(&root, "src/limits.rs", &limits.replace(within, wide));
             let (code, found) = lint(&root);
             assert_eq!(code, Some(1), "{crate_root} {wide} {found:?}");
