@@ -8,27 +8,38 @@ use std::{
     process::{Command, Stdio},
 };
 
+const CHECK_IGNORE: [&str; 4] = ["check-ignore", "--no-index", "--stdin", "-z"];
+
 impl Repository<'_> {
     pub fn unignored(&self, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
-        let none = paths.is_empty();
-        if none {
-            return Ok(Vec::new());
-        }
-        let mut names = Vec::new();
-        for path in &paths {
-            names.push(path.to_str().context("VCS directory path must be UTF-8")?);
-        }
-        let arguments = ["check-ignore", "--no-index", "--stdin", "-z"];
-        let output = ignored(git::command(self.root, &arguments), &names)?;
-        let hidden: BTreeSet<&[u8]> = output
-            .split(|byte| *byte == 0)
-            .map(|name| name.trim_prefix(b"./"))
-            .collect();
-        let visible = paths
-            .into_iter()
-            .filter(|path| !hidden.contains(path.as_os_str().as_encoded_bytes()));
-        Ok(visible.collect())
+        unignored(self.command(&CHECK_IGNORE), paths)
     }
+
+    pub fn unignored_in(&self, tree: &Path, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+        let mut command = self.command(&CHECK_IGNORE);
+        command.env("GIT_WORK_TREE", tree);
+        unignored(command, paths)
+    }
+}
+
+fn unignored(command: Command, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+    let none = paths.is_empty();
+    if none {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for path in &paths {
+        names.push(path.to_str().context("VCS directory path must be UTF-8")?);
+    }
+    let output = ignored(command, &names)?;
+    let hidden: BTreeSet<&[u8]> = output
+        .split(|byte| *byte == 0)
+        .map(|name| name.trim_prefix(b"./"))
+        .collect();
+    let visible = paths
+        .into_iter()
+        .filter(|path| !hidden.contains(path.as_os_str().as_encoded_bytes()));
+    Ok(visible.collect())
 }
 
 pub fn ensure_storable(root: Option<&Path>, paths: &[String]) -> Result<()> {

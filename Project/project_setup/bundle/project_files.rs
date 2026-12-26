@@ -10,6 +10,7 @@ use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
 };
+use tempfile::TempDir;
 
 // DECISION: D189
 pub(super) const CACHE: &str = ".cache";
@@ -47,21 +48,27 @@ pub(super) fn existing(root: &Path, skills: &str, ignore: &[u8]) -> Result<Inven
 
 // DECISION: D303
 fn visible(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<BTreeSet<PathBuf>> {
-    let rules = tempfile::tempdir()?;
-    let judge = Repository::new(rules.path());
-    let tracked = match Repository::discover(root)? {
-        Some(repository) => {
-            judge.run(&["init", "-q", "--template="])?;
-            judge.run(&["config", "core.excludesFile", "/dev/null"])?;
-            repository.staged_files()?
-        }
-        None => {
-            judge.run(&["init", "-q"])?;
-            Vec::new()
-        }
+    let planned = planned_ignore_files(root, inventory, ignore)?;
+    let paths = inventory.files.iter().chain(inventory.directories.keys());
+    let paths: Vec<PathBuf> = paths.cloned().collect();
+    let Some(repository) = Repository::discover(root)? else {
+        let blank = Repository::new(planned.path());
+        blank.run(&["init", "-q"])?;
+        return Ok(blank.unignored(paths)?.into_iter().collect());
     };
+    let shown = repository.unignored_in(planned.path(), paths)?;
+    let tracked = repository.staged_files()?;
+    let tracked = tracked
+        .iter()
+        .flat_map(|file| Path::new(file).ancestors())
+        .map(PathBuf::from);
+    Ok(shown.into_iter().chain(tracked).collect())
+}
+
+fn planned_ignore_files(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<TempDir> {
+    let planned = tempfile::tempdir()?;
     for directory in inventory.directories.keys() {
-        let copy = rules.path().join(directory);
+        let copy = planned.path().join(directory);
         fs::create_dir_all(&copy)?;
         let file = root.join(directory).join(IGNORE_FILE);
         let regular = fs::symlink_metadata(&file).is_ok_and(|found| found.is_file());
@@ -69,11 +76,8 @@ fn visible(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<BTreeSet
             fs::write(copy.join(IGNORE_FILE), fs::read(&file)?)?;
         }
     }
-    fs::write(rules.path().join(IGNORE_FILE), ignore)?;
-    let paths = inventory.files.iter().chain(inventory.directories.keys());
-    let shown = judge.unignored(paths.cloned().collect())?;
-    let tracked = tracked.into_iter().map(PathBuf::from);
-    Ok(shown.into_iter().chain(tracked).collect())
+    fs::write(planned.path().join(IGNORE_FILE), ignore)?;
+    Ok(planned)
 }
 
 pub(super) fn ensure_stored(root: &Path, directory: &str) -> Result<()> {

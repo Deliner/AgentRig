@@ -332,6 +332,31 @@ fn init_describes_the_files_that_the_ignore_files_of_the_project_leave_to_git() 
 }
 
 #[test]
+fn init_describes_the_files_that_the_repository_of_the_project_shows() {
+    assert_config_describes(
+        &[(".gitignore", "Build/\n"), ("build/README.md", "")],
+        &[&["init", "-q"], &["config", "core.ignoreCase", "false"]],
+    );
+    let library = "Project/vendor/library";
+    let commit = ["commit", "-q", "--allow-empty", "-m", "Start"];
+    let identity = [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+    ];
+    assert_config_describes(
+        &[(".gitignore", "vendor/\n"), ("Project/vendor/note.txt", "")],
+        &[
+            &["init", "-q"],
+            &["init", "-q", library],
+            &[&["-C", library][..], &identity, &commit].concat(),
+            &["add", "--force", library],
+        ],
+    );
+}
+
+#[test]
 fn init_applies_the_personal_git_rules_only_where_the_repository_does() {
     let (_home, home) = consumer();
     write(&home, "ignore", "README.md\n");
