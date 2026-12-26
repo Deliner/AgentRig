@@ -9,26 +9,40 @@ use tree_sitter::Node;
 
 const ENTRY: &str = "mod.rs";
 
+pub(super) enum Contradiction {
+    Visibility,
+    TypeOpening,
+}
+
+impl Contradiction {
+    pub fn of(rule: &str) -> Option<Self> {
+        match rule {
+            "clippy::redundant_pub_crate" => Some(Self::Visibility),
+            "unused_imports" => Some(Self::TypeOpening),
+            _ => None,
+        }
+    }
+}
+
 pub(super) struct Place {
     pub file: PathBuf,
     pub bytes: Range<usize>,
 }
 
 impl Place {
-    pub fn contradicts(&self, rule: &str) -> Result<bool> {
-        match rule {
-            "clippy::redundant_pub_crate" => self.reaches_the_directory(),
-            "unused_imports" => self.opens_a_type(),
-            _ => Ok(false),
+    pub fn shows(&self, contradiction: &Contradiction) -> Result<bool> {
+        match contradiction {
+            Contradiction::Visibility => self.reaches_the_directory(),
+            Contradiction::TypeOpening => self.opens_a_type(),
         }
     }
 
     fn reaches_the_directory(&self) -> Result<bool> {
         let source = fs::read_to_string(&self.file)?;
-        let item = source
+        let visibility = source
             .get(self.bytes.clone())
             .with_context(|| format!("a compiler message lies outside {}", self.file.display()))?;
-        Ok(item.starts_with("pub(super)"))
+        Ok(visibility == "pub(super)")
     }
 
     fn opens_a_type(&self) -> Result<bool> {

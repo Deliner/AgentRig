@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I059
+Next: I060
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -53,3 +53,4 @@ Next: I059
 | [I053](Invariants/053.md) | The comparison of `init` with the rig names every changed file and path the difference list does not allow, byte for byte outside the settings modules. | [the_comparison_names_each_changed_file_and_passes_an_allowed_change](../Project/project_setup/initialization/tests/rig.rs) |
 | [I057](Invariants/057.md) | The architecture analysis never takes the name of a standard Rust attribute for a name of the project, and outside macro tokens still reports an unknown attribute. | [a_standard_attribute_is_not_a_name_of_the_project](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |
 | [I058](Invariants/058.md) | The architecture analysis takes from an attribute inside `cfg_attr` the names it would take without the condition, and refuses a module `path` there with its cause. | [an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |
+| [I059](Invariants/059.md) | Beside a crate root `lint` accepts `pub(super)` that a macro call passes to an item and reports `pub(crate)`, passed or written out, by `clippy::redundant_pub_crate`. | [pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported](../Project/structural_lint/tests/clippy.rs) |

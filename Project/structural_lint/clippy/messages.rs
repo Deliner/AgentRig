@@ -1,4 +1,4 @@
-use super::contradictions::Place;
+use super::contradictions::{Contradiction, Place};
 use super::profile;
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -32,6 +32,27 @@ struct Compiled {
     code: Option<Code>,
     level: String,
     spans: Vec<Span>,
+    children: Vec<Advice>,
+}
+// DECISION: D302
+impl Compiled {
+    fn places(&self, contradiction: &Contradiction) -> Vec<&Span> {
+        match contradiction {
+            Contradiction::Visibility => {
+                let advised = self.children.iter().flat_map(|advice| &advice.spans);
+                advised
+                    .filter(|span| span.suggested_replacement.is_some())
+                    .collect()
+            }
+            Contradiction::TypeOpening => {
+                self.spans.iter().filter(|span| span.is_primary).collect()
+            }
+        }
+    }
+}
+#[derive(Deserialize)]
+struct Advice {
+    spans: Vec<Span>,
 }
 #[derive(Deserialize)]
 struct Code {
@@ -44,6 +65,7 @@ struct Span {
     byte_start: usize,
     byte_end: usize,
     is_primary: bool,
+    suggested_replacement: Option<String>,
 }
 
 pub(super) struct Locations<'a> {
@@ -74,24 +96,22 @@ impl Locations<'_> {
     }
     // DECISION: D302
     fn contradicts(&self, compiled: &Compiled) -> Result<bool> {
-        let Some(code) = &compiled.code else {
+        let rule = compiled.code.as_ref().map(|code| code.code.as_str());
+        let Some(contradiction) = rule.and_then(Contradiction::of) else {
             return Ok(false);
         };
-        let mut primary = compiled.spans.iter().filter(|span| span.is_primary);
-        let Some(first) = primary.next() else {
-            return Ok(false);
-        };
-        for span in std::iter::once(first).chain(primary) {
+        let places = compiled.places(&contradiction);
+        for span in &places {
             let place = Place {
                 file: self.workspace.join(&span.file_name),
                 bytes: span.byte_start..span.byte_end,
             };
-            let stands = !place.contradicts(&code.code)?;
+            let stands = !place.shows(&contradiction)?;
             if stands {
                 return Ok(false);
             }
         }
-        Ok(true)
+        Ok(!places.is_empty())
     }
     fn reported(&self, compiled: Compiled) -> Option<Message> {
         let reportable = matches!(compiled.level.as_str(), "error" | "warning");
