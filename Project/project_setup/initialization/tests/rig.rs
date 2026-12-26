@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::{
     fs,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
 };
 use tempfile::TempDir;
@@ -234,14 +235,34 @@ fn init_matches_the_rig_setup_except_listed_differences() {
     );
 }
 
-const CHANGED: [&str; 6] = [
-    ".codex/tool",
-    "just",
-    ".agentrig/hooks/post-commit",
-    ".agentrig/just/checks.just",
-    ".agentrig/just/lint.just",
-    ".claude/settings.json",
+const CHANGES: [(&str, fn(&str) -> String); 8] = [
+    (".agentrig/git.yaml", |module| {
+        module.replace("prefix: feature/", "prefix: topic/")
+    }),
+    (".agentrig/hooks/post-commit", |hook| {
+        hook.replacen('\n', "\n# note\n", 1)
+    }),
+    (".agentrig/hooks/pre-commit", |hook| {
+        hook.replacen('\n', " \n", 1)
+    }),
+    (".agentrig/just/checks.just", |recipes| {
+        recipes.replacen("\n    ", "\n  ", 1)
+    }),
+    (".agentrig/just/lint.just", |recipes| {
+        recipes.replacen("\n\n", "\n\n\n", 1)
+    }),
+    (".claude/settings.json", |settings| {
+        settings.replace('\n', "\n  ")
+    }),
+    (".codex/config.toml", |settings| {
+        format!("# note\n{settings}")
+    }),
+    ("justfile", reversed),
 ];
+
+fn reversed(text: &str) -> String {
+    text.lines().rev().map(|line| format!("{line}\n")).collect()
+}
 
 fn edit(root: &Path, path: &str, change: fn(&str) -> String) {
     let file = root.join(path);
@@ -251,37 +272,31 @@ fn edit(root: &Path, path: &str, change: fn(&str) -> String) {
     fs::write(file, after).unwrap();
 }
 
-// INVARIANT: I051
+// INVARIANT: I052
 #[test]
 fn the_comparison_names_each_changed_file_and_passes_an_allowed_change() {
     let ((_rig_temp, rig), (_init_temp, init)) = (consumer(), consumer());
     edit(&init, ".agentrig/git.yaml", |module| {
-        let reversed: Vec<_> = module.lines().rev().collect();
-        format!("# note\n{}\n", reversed.join("\n"))
+        format!("# note\n{}", reversed(module))
     });
-    edit(&rig, ".agentrig/hooks/pre-commit", |hook| {
-        hook.replacen('\n', "\n# DECISION: D015\n", 1)
+    edit(&init, ".agentrig/bin/agentrig", |launcher| {
+        format!("{launcher}# note\n")
     });
+    write(&init, ".claude/settings.local.json", "{}");
     let allowed = unexplained(&differences(&rig, &init));
     assert_eq!(allowed, Vec::<String>::new());
 
+    for (path, change) in CHANGES {
+        edit(&init, path, change);
+    }
     fs::write(rig.join(".codex/tool"), [0xff]).unwrap();
     fs::write(init.join(".codex/tool"), [0xfe]).unwrap();
-    fs::write(init.join("just"), "").unwrap();
-    edit(&init, ".agentrig/hooks/post-commit", |hook| {
-        hook.replacen('\n', "\n# note\n", 1)
-    });
-    edit(&init, ".agentrig/just/checks.just", |recipes| {
-        recipes.replacen("\n    ", "\n  ", 1)
-    });
-    edit(&init, ".agentrig/just/lint.just", |recipes| {
-        recipes.replacen("\n\n", "\n\n\n", 1)
-    });
-    edit(&init, ".claude/settings.json", |settings| {
-        settings.replace('\n', "\n  ")
-    });
+    write(&rig, ".codex/tool.yaml", "a: 1\nb: 2\n");
+    write(&init, ".codex/tool.yaml", "b: 2\na: 1\n");
+    symlink("missing", init.join("just")).unwrap();
     let named = unexplained(&differences(&rig, &init));
-    for changed in CHANGED {
+    let edited = CHANGES.iter().map(|(path, _)| *path);
+    for changed in edited.chain([".codex/tool", ".codex/tool.yaml", "just"]) {
         let at = changed.replace('/', " / ");
         let reported = named
             .iter()
