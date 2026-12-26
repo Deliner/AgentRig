@@ -6,12 +6,13 @@ mod wizard;
 
 use super::init;
 use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
-use crate::tests::{git, invoke, repository, snapshot, write};
+use crate::tests::{git, invoke, repository, run, runtime, snapshot, write};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
 };
 use tempfile::TempDir;
@@ -196,6 +197,60 @@ fn init_refuses_ignore_rules_that_keep_the_runtime_out_of_git() {
 }
 
 #[test]
+fn init_refuses_an_ignore_file_that_git_would_not_keep() {
+    let (_temp, root) = consumer();
+    git(&root, &["init", "-q"]);
+    write(&root, ".git/info/exclude", "/.gitignore\n");
+    let refusal = refused(&root);
+    let named = refusal.contains(".gitignore by /.gitignore");
+    assert!(named, "{refusal}");
+}
+
+#[test]
+fn init_refuses_an_ignore_file_behind_a_link_that_git_does_not_read() {
+    let (_temp, root) = consumer();
+    write(&root, "shared/ignore", "target/\n");
+    symlink("shared/ignore", root.join(".gitignore")).unwrap();
+    let refusal = refused(&root);
+    let named = refusal.contains(".gitignore is a symbolic link");
+    assert!(named, "{refusal}");
+}
+
+#[test]
+fn init_installs_nothing_when_it_cannot_write_the_ignore_file() {
+    let (_temp, root) = consumer();
+    write(&root, ".gitignore", "target/\n");
+    let read_only = Permissions::from_mode(0o444);
+    fs::set_permissions(root.join(".gitignore"), read_only).unwrap();
+    let refusal = refused(&root);
+    assert!(refusal.contains(".gitignore"), "{refusal}");
+}
+
+// INVARIANT: I050
+#[test]
+fn init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file() {
+    let cases: [(Option<&[u8]>, &[u8]); 7] = [
+        (None, b".tmp/\n"),
+        (Some(b"target/\n"), b"target/\n.tmp/\n"),
+        (Some(b"target/"), b"target/\n.tmp/\n"),
+        (Some(b"# .tmp/\n/.tmp/\n"), b"# .tmp/\n/.tmp/\n.tmp/\n"),
+        (Some(b"# \xea\xfd\xf8\n"), b"# \xea\xfd\xf8\n.tmp/\n"),
+        (Some(b".tmp/\ntarget/\n"), b".tmp/\ntarget/\n"),
+        (Some(b".tmp/"), b".tmp/"),
+    ];
+    for (existing, expected) in cases {
+        let (_temp, root) = consumer();
+        let file = root.join(".gitignore");
+        if let Some(existing) = existing {
+            fs::write(&file, existing).unwrap();
+        }
+        assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+        let case = existing.map(String::from_utf8_lossy);
+        assert_eq!(fs::read(&file).unwrap(), expected, "{case:?}");
+    }
+}
+
+#[test]
 fn init_marks_the_include_entries_that_select_nothing_yet() {
     let marks = |root: &Path| {
         let marked = |module: &str, entries: fn(&Value) -> &Value| {
@@ -210,6 +265,8 @@ fn init_marks_the_include_entries_that_select_nothing_yet() {
         (checks, marked("lint.yaml", |settings| &settings["rules"]))
     };
     let (_temp, blank) = consumer();
+    write(&blank, ".tmp/trial/README.md", "# Trial\n");
+    write(&blank, ".tmp/trial/probe.py", "value = 1\n");
     assert_eq!(initialize(&blank, &["--key", "RIG"]).unwrap(), 0);
     let (checks, rules) = marks(&blank);
     let waiting = BTreeMap::from([("tests".to_owned(), flow("[Project/**]"))]);
@@ -223,6 +280,159 @@ fn init_marks_the_include_entries_that_select_nothing_yet() {
     let (checks, rules) = marks(&started);
     assert_eq!(checks, BTreeMap::new());
     assert!(!rules.contains_key("architecture"), "{rules:?}");
+}
+
+fn assert_config_describes(files: &[(&str, &str)], state: &[&[&str]]) {
+    let (_temp, root) = consumer();
+    for (path, contents) in files {
+        write(&root, path, contents);
+    }
+    for arguments in state {
+        git(&root, arguments);
+    }
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+    let checked = invoke(&root, &["config-check"]);
+    let output = checked.output();
+    assert_eq!(checked.code, Some(0), "{files:?} {state:?}: {output}");
+}
+
+#[test]
+fn init_describes_the_files_that_git_sees_once_temporary_files_are_hidden() {
+    let states: [&[&[&str]]; 3] = [
+        &[],
+        &[&["init", "-q"]],
+        &[&["init", "-q"], &["add", "--all"]],
+    ];
+    for path in [
+        ".tmp/README.md",
+        "docs/.tmp/README.md",
+        ".TMP/README.md",
+        "Project/.tmp/probe.py",
+    ] {
+        for state in states {
+            assert_config_describes(&[(path, "value = 1\n")], state);
+        }
+    }
+}
+
+#[test]
+fn init_describes_the_files_that_the_ignore_files_of_the_project_leave_to_git() {
+    let trees = [
+        [("docs/.gitignore", "!*\n"), ("docs/.tmp/README.md", "")],
+        [(".gitignore", "!.tmp/\n"), (".tmp/README.md", "")],
+        [(".gitignore", ".tmp/\n!.tmp/\n"), (".tmp/README.md", "")],
+        [(".gitignore", "venv/\n"), ("venv/README.md", "")],
+        [("Project/data/.gitignore", "*\n"), ("Project/main.py", "")],
+        [(".gitignore", "note.txt\n"), (":!note.txt", "")],
+        [(".gitignore", "e\u{301}/\n"), ("e\u{301}/README.md", "")],
+        [(".gitignore", "\u{e9}/\n"), ("e\u{301}/README.md", "")],
+    ];
+    for files in trees {
+        assert_config_describes(&files, &[]);
+        assert_config_describes(&files, &[&["init", "-q"]]);
+    }
+}
+
+#[test]
+fn init_describes_the_files_that_the_repository_of_the_project_shows() {
+    assert_config_describes(
+        &[(".gitignore", "Build/\n"), ("build/README.md", "")],
+        &[&["init", "-q"], &["config", "core.ignoreCase", "false"]],
+    );
+    assert_config_describes(
+        &[(".TMP/README.md", "")],
+        &[&["init", "-q"], &["config", "core.ignoreCase", "false"]],
+    );
+    assert_config_describes(
+        &[("rules/.gitignore", "!.tmp/\n"), (".tmp/README.md", "")],
+        &[
+            &["init", "-q"],
+            &["config", "core.excludesFile", "rules/.gitignore"],
+        ],
+    );
+    let commit = ["commit", "-q", "--allow-empty", "-m", "Start"];
+    let identity = [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+    ];
+    for library in ["Project/vendor/library", "Project/.tmp"] {
+        assert_config_describes(
+            &[(".gitignore", "vendor/\n"), ("Project/vendor/note.txt", "")],
+            &[
+                &["init", "-q"],
+                &["init", "-q", library],
+                &[&["-C", library][..], &identity, &commit].concat(),
+                &["add", "--force", library],
+            ],
+        );
+    }
+}
+
+#[test]
+fn init_leaves_the_files_of_a_nested_repository_to_it() {
+    let library = "Project/library";
+    let files = [
+        ("Project/library/README.md", ""),
+        ("Project/library/main.py", "value = 1\n"),
+    ];
+    assert_config_describes(&files, &[&["init", "-q", library]]);
+    assert_config_describes(&files, &[&["init", "-q"], &["init", "-q", library]]);
+}
+
+#[test]
+fn init_accepts_a_project_with_a_path_near_the_limit_of_the_system() {
+    const LONGEST: usize = 1020;
+    let (_temp, root) = consumer();
+    write(&root, ".gitignore", "node_modules/\n");
+    let mut deepest = root.join("node_modules");
+    while deepest.as_os_str().len() + 1 < LONGEST {
+        let rest = LONGEST - 1 - deepest.as_os_str().len();
+        deepest.push("d".repeat(rest.min(100)));
+    }
+    fs::create_dir_all(&deepest).unwrap();
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+}
+
+#[test]
+fn init_reads_a_linked_ignore_file_no_more_than_git_does() {
+    let (_temp, root) = consumer();
+    write(&root, "docs/README.md", "");
+    write(&root, "rules", "README.md\n");
+    symlink("../rules", root.join("docs/.gitignore")).unwrap();
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+    let checked = invoke(&root, &["config-check"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+}
+
+#[test]
+fn init_applies_the_personal_git_rules_only_where_the_repository_does() {
+    let (_home, home) = consumer();
+    write(&home, "ignore", "README.md\n");
+    write(&home, "template/info/exclude", "README.md\n");
+    let personal = format!(
+        "[core]\nexcludesFile = {home}/ignore\n[init]\ntemplateDir = {home}/template\n",
+        home = home.display()
+    );
+    write(&home, "config", &personal);
+    let own_rules: &[&[&str]] = &[
+        &["init", "-q"],
+        &["config", "core.excludesFile", "/dev/null"],
+    ];
+    for state in [own_rules, &[]] {
+        let (_temp, root) = consumer();
+        write(&root, "README.md", "");
+        for arguments in state {
+            git(&root, arguments);
+        }
+        for arguments in [&["init", "--key", "RIG"][..], &["config-check"]] {
+            let mut command = runtime(&root, arguments);
+            let result = run(command.env("GIT_CONFIG_GLOBAL", home.join("config")), "");
+            let output = result.output();
+            assert_eq!(result.code, Some(0), "{state:?} {arguments:?}: {output}");
+        }
+    }
 }
 
 #[test]

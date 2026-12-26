@@ -1,6 +1,7 @@
 purpose: Verify generated environment policy, runtime readiness diagnostics and delivery of independent projects
 files:
   mod.rs: Declare the Rust behavior tests of environment setup, copy the example project of a language, locate the runtime an installation committed, initialize a project, a Rust one over the example crate, and read its lint findings
+  clone.rs: Continue the branch of a card in a clone of an initialized project, whose Git does not see the temporary files of the card
   delivery.rs: Install, check, guard and integrate independent Python and Rust projects through their installed launchers
   runtime.rs: Run the runtime of the reported platform, refuse without one, add one with runtime-add and report one that Git ignores
   doctor.rs: Diagnose installed hooks, client registration, tools and runtime compatibility

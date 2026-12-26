@@ -139,10 +139,6 @@ impl<'a> Repository<'a> {
         paths(&git::run(self.root, &arguments)?)
     }
 
-    pub fn working_files(&self) -> Result<Vec<String>> {
-        paths(&git::working_files(self.root)?)
-    }
-
     pub fn staged_changes(&self) -> Result<Vec<String>> {
         paths(&git::run(
             self.root,
@@ -206,7 +202,7 @@ fn validate_revision(value: String) -> Result<String> {
     Ok(value)
 }
 
-fn paths(bytes: &[u8]) -> Result<Vec<String>> {
+pub(super) fn paths(bytes: &[u8]) -> Result<Vec<String>> {
     let mut paths = bytes
         .split(|byte| *byte == 0)
         .filter(|name| !name.is_empty())

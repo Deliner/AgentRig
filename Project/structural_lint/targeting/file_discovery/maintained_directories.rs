@@ -1,5 +1,5 @@
 use crate::system_access::fs_with_context as fs;
-use crate::system_access::vcs::Repository;
+use crate::system_access::vcs::IgnoreRules;
 use anyhow::Result;
 use std::{
     collections::BTreeSet,
@@ -8,7 +8,7 @@ use std::{
 };
 
 pub(super) fn maintained_directories(
-    repository: &Repository<'_>,
+    rules: &IgnoreRules<'_>,
     root: &Path,
     files: &[String],
 ) -> Result<Vec<PathBuf>> {
@@ -24,7 +24,7 @@ pub(super) fn maintained_directories(
             unknown,
         } = walk(root, round, &known)?;
         output.extend(directories);
-        round = repository.unignored(unknown)?;
+        round = rules.unignored(unknown)?;
     }
     output.sort();
     Ok(output)

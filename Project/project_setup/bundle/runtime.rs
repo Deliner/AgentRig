@@ -1,9 +1,9 @@
 use super::contents::Files;
+use super::project_files::ignore_rules;
 use crate::settings_model::project_model::Config;
 use crate::settings_model::project_model::Context;
 use crate::system_access::console;
 use crate::system_access::fs_with_context::{self as fs, Permissions, PermissionsExt};
-use crate::system_access::vcs::ensure_storable;
 use anyhow::Result;
 use std::{io::Write, path::Path};
 
@@ -44,7 +44,7 @@ fn paths(config: &Config) -> [String; 2] {
 
 // DECISION: D150
 pub fn storable(context: &Context) -> Result<()> {
-    ensure_storable(Some(&context.root), &paths(&context.config))
+    ignore_rules(&context.root)?.ensure_storable(&paths(&context.config))
 }
 
 // DECISION: D150

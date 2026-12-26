@@ -1,6 +1,6 @@
 use super::{names, text, yaml};
 use crate::project_setup::initialization::init;
-use crate::tests::{Run, hermetic, launch, run, snapshot, worker};
+use crate::tests::{Run, hermetic, launch, run, snapshot, worker, write};
 use std::{
     collections::BTreeSet,
     fs,
@@ -16,7 +16,8 @@ const QUESTIONS: usize = 9;
 const KEY: usize = 6;
 const CONFIRMATION: &str = "Install this environment?";
 const CHANGE: &str = "# User change after preview.\n";
-const COMPARED: [&str; 11] = [
+const COMPARED: [&str; 12] = [
+    ".gitignore",
     ".agentrig/project.yaml",
     ".agentrig/git.yaml",
     ".agentrig/commands.yaml",
@@ -72,6 +73,8 @@ fn matches_declarative(language: &str) {
         "{}",
         result.stdout
     );
+    let listed = result.stdout.lines().any(|line| line == ".gitignore");
+    assert!(listed, "{}", result.stdout);
     let ordinary = base.join("ordinary");
     fs::create_dir(&ordinary).unwrap();
     let declared = ["--key", "RIG", "--language", language].map(str::to_owned);
@@ -177,6 +180,18 @@ fn interactive_selects_layout_and_checks() {
     assert!(root.join(".claude/settings.json").is_file());
     assert!(!root.join(".mcp.json").exists());
     installed(&root.join("wizard rig/bin/agentrig"), &root);
+}
+
+#[test]
+fn interactive_init_describes_the_files_that_git_sees() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    write(&root, ".tmp/README.md", "");
+    let mut answers = answered();
+    answers[QUESTIONS - 1] = "yes";
+    let result = interactive(&root, &root, &answers);
+    assert_eq!(result.code, Some(0), "{}", result.output());
+    installed(&root.join(".agentrig/bin/agentrig"), &root);
 }
 
 fn change_after_preview(root: &Path, language: &str, changed: &str) {

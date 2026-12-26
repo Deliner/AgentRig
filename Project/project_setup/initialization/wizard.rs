@@ -1,7 +1,9 @@
+use super::scratch_rule::ScratchRule;
 use crate::project_setup::bundle::{self, Files, Scaffold};
 use crate::project_setup::inspection;
 use crate::settings_model::project_model::Config;
 use crate::system_access::console;
+use crate::system_access::vcs::IGNORE_FILE;
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeSet,
@@ -18,20 +20,20 @@ pub(super) fn run(root: &Path) -> Result<i32> {
     };
     let config = &scaffold.config;
     let files = bundle::files(&scaffold)?;
-    super::no_overwrite_init::prepare(&root, &scaffold, &files)?;
+    let rule = super::no_overwrite_init::prepare(&root, &scaffold, &files)?;
     console::stdout(format!(
         "Configuration for {root}:\n{config}\nFiles:\n{files}",
         root = root.display(),
         config = crate::settings_model::strict_yaml::encode(config)?,
-        files = listing(&root, &scaffold, &files)
+        files = listing(&root, &scaffold, &files, &rule)
     ));
     let Some(answer) = ask("Install this environment? yes/no", "no".into())? else {
         return cancelled();
     };
     let confirmed = matches!(answer.to_ascii_lowercase().as_str(), "yes" | "y");
     if confirmed {
-        super::no_overwrite_init::prepare(&root, &scaffold, &files)?;
-        super::no_overwrite_init::install(&root, &scaffold, &files)?;
+        let rule = super::no_overwrite_init::prepare(&root, &scaffold, &files)?;
+        super::no_overwrite_init::install(&root, &scaffold, &files, &rule)?;
         console::stdout("Installed the worker environment. Authentication remains separate.");
         super::no_overwrite_init::report_lint_errors(&root, config)?;
         inspection::doctor(&crate::project_config::settings_load::load(&root)?)
@@ -40,15 +42,22 @@ pub(super) fn run(root: &Path) -> Result<i32> {
     }
 }
 
-fn listing(root: &Path, scaffold: &Scaffold, files: &Files) -> String {
+fn listing(root: &Path, scaffold: &Scaffold, files: &Files, rule: &ScratchRule) -> String {
     let clippy = scaffold
         .clippy
         .iter()
         .map(|settings| settings.path().trim_prefix(root).display().to_string());
+    let ignore = rule.changes().then(|| IGNORE_FILE.to_owned());
     let links = bundle::skill_links(&scaffold.config)
         .into_iter()
         .map(|(path, target)| format!("{path} -> {}", target.display()));
-    let listed: Vec<String> = files.keys().cloned().chain(clippy).chain(links).collect();
+    let listed: Vec<String> = files
+        .keys()
+        .cloned()
+        .chain(clippy)
+        .chain(ignore)
+        .chain(links)
+        .collect();
     listed.join("\n")
 }
 
@@ -102,7 +111,8 @@ fn project_config(root: &Path) -> Result<Option<Scaffold>> {
         .flat_map(|(key, value)| [format!("--{key}"), value.clone()])
         .collect();
     let options = bundle::options(root, &args)?;
-    Ok(Some(bundle::scaffold(root, &options)?))
+    let added = ScratchRule::read(root)?.added();
+    Ok(Some(bundle::scaffold(root, &options, added)?))
 }
 
 fn select_checks(config: &mut Config, value: &str) -> Result<()> {

@@ -1,6 +1,6 @@
 purpose: Verify environment initialization while preserving existing consumer files
 files:
-  mod.rs: Refuse colliding files, Git hook registrations, hooks Git already runs and ignore rules over the runtime, mark the include entries that select nothing yet, test Python code outside the source directory, deliver the universal capabilities of this repository and share the consumer, init and flow fixtures
+  mod.rs: Refuse colliding files, Git hook registrations, hooks Git already runs and ignore rules over the files Git must keep, hide the temporary files of cards through the .gitignore of the root, mark the include entries that select nothing yet, test Python code outside the source directory, deliver the universal capabilities of this repository and share the consumer, init and flow fixtures
   wizard.rs: Interactive initialization choices, collision recheck and parity with declarative init
   layout.rs: Installation locations, generated adapters and rejected layout changes
   rust_layout.rs: Rust crate roots, crate names, test command, checked paths and dependency externals derived from Cargo manifests

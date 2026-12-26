@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D303
+Next: D304
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -122,3 +122,4 @@ Next: D303
 | D299 | Ship the Rust capability list as one embedded text file checked against the rig's project skill | структура | простота |
 | D300 | The directory of the project skills may be missing and is then held absent, not created | исполнение | цена для агента |
 | D302 | Clippy's denied profile is capped at warnings, and its two messages that reject the visibility unopened-pub asks for are dropped | алгоритм | корректность |
+| D303 | The root .gitignore that Git stores hides .tmp/, beside the ignore file that feature-start writes | хранение | корректность |

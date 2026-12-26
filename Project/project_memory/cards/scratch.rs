@@ -6,10 +6,11 @@ use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use std::path::{Path, PathBuf};
 
-const SCRATCH: &str = ".tmp";
+pub const SCRATCH: &str = ".tmp";
 const IGNORE_FILE: &str = ".gitignore";
 const EVERYTHING: &str = "*\n";
 
+// DECISION: D303
 pub fn open_scratch(context: &Context, branch: &str) -> Result<Option<PathBuf>> {
     let Some(card) = carried_card(context, branch) else {
         return Ok(None);

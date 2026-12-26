@@ -2,7 +2,12 @@ mod context;
 mod fixture;
 use super::{FileKind, Repository, Revisions};
 use fixture::{command, commit, initialize, revisions};
-use std::{fs, path::Path};
+use std::{
+    ffi::OsStr,
+    fs,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
 
 #[test]
 fn revisions_are_read_exactly_and_preserve_worktrees() {
@@ -33,6 +38,20 @@ fn revisions_are_read_exactly_and_preserve_worktrees() {
         );
         assert!(repository.resolve("missing-reference").is_err());
     }
+}
+
+#[test]
+fn a_name_outside_utf8_is_judged_by_the_ignore_files() {
+    let root = tempfile::tempdir().unwrap();
+    initialize(root.path());
+    fs::write(root.path().join(".gitignore"), "venv/\n").unwrap();
+    let names = [&b"venv/na\xefve.txt"[..], b"na\xefve.txt"];
+    let [hidden, shown] = names.map(|name| PathBuf::from(OsStr::from_bytes(name)));
+    let repository = Repository::new(root.path());
+    let unignored = repository
+        .ignore_rules()
+        .unignored(vec![hidden, shown.clone()]);
+    assert_eq!(unignored.unwrap(), [shown]);
 }
 
 #[test]

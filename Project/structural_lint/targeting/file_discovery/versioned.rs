@@ -2,6 +2,7 @@ use super::maintained_directories::maintained_directories;
 use super::unversioned::unversioned;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
 use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::{IgnoreRules, Repository};
 use anyhow::Result;
 use globset::GlobSet;
 use std::{
@@ -10,11 +11,19 @@ use std::{
 };
 
 pub fn maintained_inventory(root: &Path, exclude: &GlobSet) -> Result<Inventory> {
-    let Some(repository) = crate::system_access::vcs::Repository::discover(root)? else {
-        return unversioned(root, exclude);
-    };
-    let listed = repository.working_files()?;
-    let directory_paths = maintained_directories(&repository, root, &listed)?;
+    match Repository::discover(root)? {
+        Some(repository) => versioned_inventory(&repository.ignore_rules(), root, exclude),
+        None => unversioned(root, exclude),
+    }
+}
+
+pub fn versioned_inventory(
+    rules: &IgnoreRules<'_>,
+    root: &Path,
+    exclude: &GlobSet,
+) -> Result<Inventory> {
+    let listed = rules.files()?;
+    let directory_paths = maintained_directories(rules, root, &listed)?;
     let files = selected(root, exclude, listed);
     let mut directories = directories(&files);
     add_directories(root, exclude, directory_paths, &mut directories);
@@ -22,7 +31,7 @@ pub fn maintained_inventory(root: &Path, exclude: &GlobSet) -> Result<Inventory>
 }
 
 pub fn maintained_files(root: &Path, exclude: &GlobSet) -> Result<Vec<PathBuf>> {
-    match crate::system_access::vcs::Repository::discover(root)? {
+    match Repository::discover(root)? {
         Some(repository) => Ok(selected(root, exclude, repository.working_files()?)),
         None => Ok(unversioned(root, exclude)?.files),
     }

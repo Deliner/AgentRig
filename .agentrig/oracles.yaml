@@ -167,3 +167,11 @@ I048:
   check: rust-test
   runner: cargo
   target: project_setup::tests::visibility::a_pub_crate_is_left_to_clippy_which_reports_it_in_a_private_module
+I049:
+  check: rust-test
+  runner: cargo
+  target: project_setup::tests::clone::a_clone_hides_the_temporary_files_of_a_card_from_git
+I050:
+  check: rust-test
+  runner: cargo
+  target: project_setup::initialization::tests::init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file

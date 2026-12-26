@@ -1,6 +1,7 @@
 // DECISION: D290
 mod contained;
 mod file_operations;
+mod letter_case;
 mod modification_time;
 mod path_errors;
 mod symlinks;
@@ -13,6 +14,7 @@ pub use file_operations::{
     read_dir, read_to_string, remove_dir, remove_dir_all, remove_file, rename, set_permissions,
     symlink, try_exists, try_lock, write,
 };
+pub use letter_case::ignores_case;
 pub use modification_time::{Modified, set_modified};
 pub use path_errors::{Error, Result, file, present};
 pub use std::fs::{File, OpenOptions, Permissions};

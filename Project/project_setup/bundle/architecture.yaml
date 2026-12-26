@@ -11,7 +11,7 @@ files:
   settings.rs: Add the settings a configuration module lacks and the running version to its text without rewriting it
   lint.rs: Generate supported lint rule examples for the consumer, listing the include entries that select nothing yet
   runtime.rs: Install the platform launcher and the runtime built for the current platform, which Git must not ignore
-  project_files.rs: List the files a project holds before and after installation, without those lint never reads
+  project_files.rs: List the files a project holds before and after installation, without those lint never reads or Git will hide, by the ignore rules of the project
   template.rs: Interpret scaffold options and generate project configuration
   recipes.rs: Generate the root justfile and the grouped Just recipes that forward to the launcher
   assembly.rs: Assemble the files that init installs from guidance, policy, runtime and client settings
