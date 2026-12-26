@@ -79,7 +79,7 @@ fn standard_derives_compile_without_dependencies() {
     consumer.passes();
 }
 
-const STANDARD_ITEMS: [&str; 29] = [
+const STANDARD_ITEMS: [&str; 31] = [
     "#[test] #[ignore] #[should_panic(expected = \"x\")] fn tested() { panic!(\"x\") }",
     "#[derive(Debug)] pub struct Value;",
     "#[automatically_derived] impl Clone for Value { fn clone(&self) -> Self { Self } }",
@@ -109,6 +109,11 @@ const STANDARD_ITEMS: [&str; 29] = [
     "#[cfg(windows)] #[proc_macro] pub fn l() {}",
     "macro_rules! body { () => { #[rustfmt::skip] #[cfg_attr(unix, allow(rustdoc::all))] \
      #[instruction_set(arm::a32)] pub fn made() { #![allow(clippy::all)] } }; }",
+    "macro_rules! levels { () => { #[warn(clippy::all)] #[deny(clippy::all)] #[forbid(clippy::all)] \
+     #[expect(clippy::all)] #[clippy::other] #[diagnostic::other] pub fn made() {} }; }",
+    "macro_rules! repeated { ($($text:literal),*) => { #[$(allow(clippy::all, reason = $text))*] \
+     #[cfg_attr(unix, $(rustfmt::skip, doc = $text),*)] \
+     #[cfg_attr(unix $(, deny(clippy::all, reason = $text))*)] pub fn made() {} }; }",
     "#[cfg(windows)] #[link(name = \"k\", kind = \"raw-dylib\")] \
      extern \"C\" { #[link_ordinal(1)] pub fn numbered(); }",
     "#[cfg(target_os = \"none\")] #[instruction_set(arm::a32)] \
@@ -150,12 +155,12 @@ const BYPASS: [(&str, &str); 4] = [
     ("src/lint/tree.rs", "pub fn tree() -> i32 { 2 }\n"),
 ];
 
-fn only_bypasses_an_entry(consumer: &Consumer) {
+fn only_reports(consumer: &Consumer, expected: &str) {
     let found = consumer.lint();
-    let [bypass] = messages(&found)[..] else {
+    let [only] = messages(&found)[..] else {
         panic!("{:?}", messages(&found));
     };
-    assert!(bypass.contains("past its entry"), "{bypass}");
+    assert!(only.contains(expected), "{only}");
 }
 
 // INVARIANT: I057
@@ -180,7 +185,8 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
     consumer.compiles_macros("src/lib.rs");
     consumer.passes();
 
-    only_bypasses_an_entry(&measured(Language::Rust, "entry-bypass", &BYPASS));
+    let consumer = measured(Language::Rust, "entry-bypass", &BYPASS);
+    only_reports(&consumer, "past its entry");
 
     rust("#[strange] pub fn a() {}").fails("unresolved Rust name a::strange;");
     rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name a::rustfmt;");
@@ -206,7 +212,7 @@ fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_to
         ];
         let consumer = measured(Language::Rust, "entry-bypass", &files);
         consumer.external("rust: [std, tool]");
-        only_bypasses_an_entry(&consumer);
+        only_reports(&consumer, "past its entry");
     }
 }
 
@@ -230,6 +236,34 @@ fn a_standard_name_in_a_macro_hides_no_dependency_in_its_brackets_or_value() {
     }
 }
 
+// DECISION: D136
+#[test]
+fn a_repetition_in_an_attribute_of_a_macro_keeps_the_dependencies_it_repeats() {
+    let once = "$($text:literal)*";
+    let text = "doc = include_str!(\"../b/value.txt\"), doc = $text";
+    for (matched, attribute) in [
+        (once, format!("cfg_attr(unix $(, {text})*)")),
+        (
+            once,
+            format!("cfg_attr(unix, allow(dead_code) $(, {text})*)"),
+        ),
+        (once, format!("cfg_attr($(unix, {text})*)")),
+        (
+            "$($($text:literal)*);*",
+            format!("cfg_attr(unix $($(, {text})*)*)"),
+        ),
+    ] {
+        let source = format!(
+            "macro_rules! marked {{ ({matched}) => {{ #[{attribute}] pub fn made() {{}} }}; }}"
+        );
+        let consumer = rust(&source);
+        consumer.write("src/b/value.txt", "");
+        consumer.contract("src/b");
+        consumer.passes();
+        consumer.cycles();
+    }
+}
+
 // INVARIANT: I058
 #[test]
 fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
@@ -237,6 +271,7 @@ fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
         "#[cfg_attr(test, derive(Debug))] pub struct Value;",
         "#[cfg_attr(all(unix, docsrs), inline, must_use)] pub fn a() -> u8 { 1 }",
         "#[cfg_attr(unix, unsafe(no_mangle))] pub extern \"C\" fn a() {}",
+        "#[cfg_attr(unix, cfg(test))] pub struct Value;",
         "#[cfg_attr(unix, cfg_attr(test, derive(Debug), rustfmt::skip))] pub struct Value;",
     ] {
         let consumer = rust(kept);

@@ -1,4 +1,4 @@
-use super::attributes::{Attribute, tokens};
+use super::attributes::{Attribute, content, tokens};
 use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
 use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
@@ -148,11 +148,7 @@ fn attribute(before: &[Node<'_>], tree: Node<'_>) -> bool {
 }
 
 fn inspect_attribute(source: &mut Source<'_>, tree: Node<'_>) {
-    let brackets = tokens(tree);
-    let [_, inner @ .., _] = brackets.as_slice() else {
-        return;
-    };
-    let Some(written) = Attribute::read(source, inner.to_vec()) else {
+    let Some(written) = Attribute::read(source, content(tree)) else {
         return;
     };
     for applied in written.applied(source) {

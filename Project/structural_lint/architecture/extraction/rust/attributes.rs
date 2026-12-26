@@ -79,6 +79,25 @@ pub(super) fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
         .collect()
 }
 
+// DECISION: D136
+pub(super) fn content(group: Node<'_>) -> Vec<Node<'_>> {
+    let repeated = group.node_name() == node!(rust "token_repetition");
+    let all = tokens(group);
+    let inner = match all.as_slice() {
+        [_, _, inner @ .., _, _] if repeated => inner,
+        [_, inner @ .., _] => inner,
+        _ => &[],
+    };
+    let mut unrolled = Vec::new();
+    for token in inner {
+        match token.node_name() {
+            node!(rust "token_repetition") => unrolled.extend(content(*token)),
+            _ => unrolled.push(*token),
+        }
+    }
+    unrolled
+}
+
 pub(super) fn inspect(source: &mut Source<'_>, item: Node<'_>) {
     let Some(attribute) = Attribute::written(source, item) else {
         return;
@@ -185,15 +204,12 @@ fn groups<'t>(attribute: &Attribute<'t>) -> Vec<Vec<Node<'t>>> {
         return Vec::new();
     };
     let mut groups = vec![Vec::new()];
-    for child in tokens(arguments) {
-        match child.node_name() {
-            node!(rust "(") | node!(rust ")") => {}
-            node!(rust ",") => groups.push(Vec::new()),
-            _ => {
-                if let Some(group) = groups.last_mut() {
-                    group.push(child);
-                }
-            }
+    for child in content(arguments) {
+        let next = child.node_name() == node!(rust ",");
+        if next {
+            groups.push(Vec::new());
+        } else if let Some(group) = groups.last_mut() {
+            group.push(child);
         }
     }
     groups
