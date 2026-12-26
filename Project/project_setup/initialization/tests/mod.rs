@@ -6,7 +6,7 @@ mod wizard;
 
 use super::init;
 use crate::system_access::fs_with_context::{Permissions, PermissionsExt};
-use crate::tests::{git, invoke, repository, snapshot, write};
+use crate::tests::{git, invoke, repository, run, runtime, snapshot, write};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::{
@@ -322,10 +322,41 @@ fn init_describes_the_files_that_the_ignore_files_of_the_project_leave_to_git() 
         [(".gitignore", "!.tmp/\n"), (".tmp/README.md", "")],
         [(".gitignore", ".tmp/\n!.tmp/\n"), (".tmp/README.md", "")],
         [(".gitignore", "venv/\n"), ("venv/README.md", "")],
+        [("Project/data/.gitignore", "*\n"), ("Project/main.py", "")],
+        [(".gitignore", "note.txt\n"), (":!note.txt", "")],
     ];
     for files in trees {
         assert_config_describes(&files, &[]);
         assert_config_describes(&files, &[&["init", "-q"]]);
+    }
+}
+
+#[test]
+fn init_applies_the_personal_git_rules_only_where_the_repository_does() {
+    let (_home, home) = consumer();
+    write(&home, "ignore", "README.md\n");
+    write(&home, "template/info/exclude", "README.md\n");
+    let personal = format!(
+        "[core]\nexcludesFile = {home}/ignore\n[init]\ntemplateDir = {home}/template\n",
+        home = home.display()
+    );
+    write(&home, "config", &personal);
+    let own_rules: &[&[&str]] = &[
+        &["init", "-q"],
+        &["config", "core.excludesFile", "/dev/null"],
+    ];
+    for state in [own_rules, &[]] {
+        let (_temp, root) = consumer();
+        write(&root, "README.md", "");
+        for arguments in state {
+            git(&root, arguments);
+        }
+        for arguments in [&["init", "--key", "RIG"][..], &["config-check"]] {
+            let mut command = runtime(&root, arguments);
+            let result = run(command.env("GIT_CONFIG_GLOBAL", home.join("config")), "");
+            let output = result.output();
+            assert_eq!(result.code, Some(0), "{state:?} {arguments:?}: {output}");
+        }
     }
 }
 

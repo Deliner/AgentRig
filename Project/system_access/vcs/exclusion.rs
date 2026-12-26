@@ -20,7 +20,10 @@ impl Repository<'_> {
         }
         let arguments = ["check-ignore", "--no-index", "--stdin", "-z"];
         let output = ignored(git::command(self.root, &arguments), &names)?;
-        let hidden: BTreeSet<&[u8]> = output.split(|byte| *byte == 0).collect();
+        let hidden: BTreeSet<&[u8]> = output
+            .split(|byte| *byte == 0)
+            .map(|name| name.trim_prefix(b"./"))
+            .collect();
         let visible = paths
             .into_iter()
             .filter(|path| !hidden.contains(path.as_os_str().as_encoded_bytes()));
@@ -51,7 +54,10 @@ pub fn ensure_storable(root: Option<&Path>, paths: &[String]) -> Result<()> {
         .0
         .iter()
         .filter(|[_, _, pattern, _]| !pattern.starts_with('!'))
-        .map(|[source, line, pattern, path]| format!("{path} by {pattern} ({source}:{line})"))
+        .map(|[source, line, pattern, path]| {
+            let path = path.trim_prefix("./");
+            format!("{path} by {pattern} ({source}:{line})")
+        })
         .collect();
     ensure!(
         excluded.is_empty(),
@@ -64,7 +70,7 @@ pub fn ensure_storable(root: Option<&Path>, paths: &[String]) -> Result<()> {
 fn ignored(mut command: Command, names: &[&str]) -> Result<Vec<u8>> {
     let input: Vec<u8> = names
         .iter()
-        .flat_map(|name| name.bytes().chain([0]))
+        .flat_map(|name| "./".bytes().chain(name.bytes()).chain([0]))
         .collect();
     let mut child = command
         .stdin(Stdio::piped())

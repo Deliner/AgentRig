@@ -49,25 +49,31 @@ pub(super) fn existing(root: &Path, skills: &str, ignore: &[u8]) -> Result<Inven
 fn visible(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<BTreeSet<PathBuf>> {
     let rules = tempfile::tempdir()?;
     let judge = Repository::new(rules.path());
-    judge.run(&["init", "-q"])?;
+    let tracked = match Repository::discover(root)? {
+        Some(repository) => {
+            judge.run(&["init", "-q", "--template="])?;
+            judge.run(&["config", "core.excludesFile", "/dev/null"])?;
+            repository.staged_files()?
+        }
+        None => {
+            judge.run(&["init", "-q"])?;
+            Vec::new()
+        }
+    };
     for directory in inventory.directories.keys() {
+        let copy = rules.path().join(directory);
+        fs::create_dir_all(&copy)?;
         let file = root.join(directory).join(IGNORE_FILE);
         let regular = fs::symlink_metadata(&file).is_ok_and(|found| found.is_file());
         if regular {
-            let copy = rules.path().join(directory);
-            fs::create_dir_all(&copy)?;
             fs::write(copy.join(IGNORE_FILE), fs::read(&file)?)?;
         }
     }
     fs::write(rules.path().join(IGNORE_FILE), ignore)?;
-    let directories = inventory.directories.keys().map(|path| path.join(""));
-    let paths = inventory.files.iter().cloned().chain(directories);
-    let mut visible: BTreeSet<PathBuf> = judge.unignored(paths.collect())?.into_iter().collect();
-    if let Some(repository) = Repository::discover(root)? {
-        let tracked = repository.staged_files()?;
-        visible.extend(tracked.into_iter().map(PathBuf::from));
-    }
-    Ok(visible)
+    let paths = inventory.files.iter().chain(inventory.directories.keys());
+    let shown = judge.unignored(paths.cloned().collect())?;
+    let tracked = tracked.into_iter().map(PathBuf::from);
+    Ok(shown.into_iter().chain(tracked).collect())
 }
 
 pub(super) fn ensure_stored(root: &Path, directory: &str) -> Result<()> {
