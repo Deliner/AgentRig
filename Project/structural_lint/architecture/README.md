@@ -72,10 +72,12 @@ unsupported forms are incomplete-analysis findings at the configured level; this
   `macro_rules!` bodies, literal `include!` and resource includes, standard derives, serde callbacks and external
   attribute macros. The attributes that the Rust Reference lists for the version in `rust-toolchain.toml` and any name
   after `clippy::`, `diagnostic::` or `rustfmt::` are no references. An attribute inside `cfg_attr` counts as written
-  without it, except `path`: a module file chosen by a condition is incomplete.
+  without it, with two exceptions: a module file chosen by a condition (`path`) is incomplete, and a test mark such as
+  `cfg_attr(unix, test)` leaves its item code of the program, as it is where the condition is false.
   `OUT_DIR` includes and item-position macro calls generate their module's unresolved names.
   `#[cfg]` over test and platform predicates keeps every branch; duplicate bindings under exclusive predicates fail.
-  Metavariable paths are invisible; unresolved macros, local attribute macros and computed includes are incomplete.
+  Metavariable paths and, in macro tokens, attributes named by one word are invisible; unresolved macros, local
+  attribute macros and computed includes are incomplete.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal
   runtime imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are
   incomplete. `.pyi` is parsed but is not a runtime target.

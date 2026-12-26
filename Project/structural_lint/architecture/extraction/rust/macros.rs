@@ -1,6 +1,6 @@
+use super::attributes::{Attribute, tokens};
 use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
 use super::recording;
-use super::standard_attributes::tool_name;
 use crate::structural_lint::architecture::extraction::references::{
     RustItem, RustMacro, Source, Target,
 };
@@ -133,14 +133,41 @@ fn path_start(source: &Source<'_>, node: Node<'_>) -> bool {
     identifier(node) || crate_variable
 }
 
+fn attribute(before: &[Node<'_>], tree: Node<'_>) -> bool {
+    let bracketed = tree
+        .child(0)
+        .is_some_and(|open| open.node_name() == node!(rust "["));
+    let mark = match before {
+        [rest @ .., sign] if sign.node_name() == node!(rust "!") => rest,
+        _ => before,
+    };
+    let marked = mark
+        .last()
+        .is_some_and(|sign| sign.node_name() == node!(rust "#"));
+    bracketed && marked
+}
+
+fn inspect_attribute(source: &mut Source<'_>, tree: Node<'_>) {
+    let brackets = tokens(tree);
+    let [_, inner @ .., _] = brackets.as_slice() else {
+        return;
+    };
+    let Some(written) = Attribute::read(source, inner.to_vec()) else {
+        return;
+    };
+    for applied in written.applied(source) {
+        inspect_run(source, applied.references());
+    }
+}
+
 fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
-    let children: Vec<_> = tree
-        .children(&mut tree.walk())
-        .filter(|node| !node.is_extra())
-        .collect();
+    inspect_run(source, &tokens(tree));
+}
+
+fn inspect_run(source: &mut Source<'_>, children: &[Node<'_>]) {
     let mut index = 0;
     while let Some(node) = children.get(index).copied() {
-        super::calls::token(source, &children, index);
+        super::calls::token(source, children, index);
         let declaration = matches!(node.node_name(), node!(rust "use") | node!(rust "mod"));
         if declaration {
             source.unsupported(
@@ -152,12 +179,15 @@ fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
             node.node_name(),
             node!(rust "token_tree") | node!(rust "token_repetition")
         );
-        if nested {
+        let attribute = nested && attribute(&children[..index], node);
+        if attribute {
+            inspect_attribute(source, node);
+        } else if nested {
             inspect_tokens(source, node);
         }
         let starts_path = path_start(source, node);
         if starts_path {
-            let TokenPath { path, next } = token_path(source, &children, index);
+            let TokenPath { path, next } = token_path(source, children, index);
             let macro_call = children
                 .get(next)
                 .is_some_and(|node| node.node_name() == node!(rust "!"));
@@ -205,8 +235,7 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: String, arguments: Opti
     } else {
         let path = self_path(source, node, path);
         // DECISION: D136
-        let hidden = path.starts_with("Self::") || tool_name(node, &path);
-        let resolvable = path.contains("::") && !hidden;
+        let resolvable = path.contains("::") && !path.starts_with("Self::");
         if resolvable {
             recording::record(source, node, Target::RustPath { path, scope });
         }

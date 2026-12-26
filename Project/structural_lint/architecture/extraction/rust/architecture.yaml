@@ -7,7 +7,7 @@ files:
   macros.rs: Supported macro reference extraction and incomplete expansion findings
   path_syntax.rs: Read Rust paths, use trees, string literals and module scope from syntax without recording
   prelude.rs: Prelude and local binding interpretation for extracted Rust paths
-  standard_attributes.rs: Names of the standard Rust attributes and tool names inside attributes of macro tokens
+  standard_attributes.rs: Names of the attributes that Rust and its tools define
   recording.rs: Record normalized Rust path references and module-level imports with their test context
   declared_only.rs: Whether a Rust source holds nothing but module declarations without a body
   items.rs: Record the modules, items, imports and qualified paths of a Rust syntax node

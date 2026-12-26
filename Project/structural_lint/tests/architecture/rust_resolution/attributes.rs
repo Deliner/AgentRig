@@ -100,13 +100,15 @@ const STANDARD_ITEMS: [&str; 26] = [
     "#[used] static KEPT: u8 = 1;",
     "#[global_allocator] static HEAP: std::alloc::System = std::alloc::System;",
     "#[rustfmt::skip] #[clippy::cognitive_complexity = \"9\"] pub fn h() {}",
-    "macro_rules! body { () => { #[rustfmt::skip] #[cfg_attr(unix, rustfmt::skip)] \
-     pub fn made() { #![allow(clippy::all)] } }; }",
-    "#[cfg(windows)] #[link(name = \"k\")] extern \"C\" { #[link_ordinal(1)] pub fn numbered(); }",
-    "#[cfg(windows)] #[instruction_set(arm::a32)] #[target_feature(enable = \"neon\")] fn i() {}",
-    "#[cfg(windows)] #[proc_macro] pub fn j() {}",
-    "#[cfg(windows)] #[proc_macro_derive(Value)] pub fn k() {}",
-    "#[cfg(windows)] #[proc_macro_attribute] pub fn l() {}",
+    "#[rustfmt::other] #[clippy::other] #[diagnostic::other] pub fn i() {}",
+    "pub enum Placed { #[non_exhaustive] Full { #[doc = \"size\"] size: u8 } }",
+    "pub fn j(#[allow(unused)] n: u8) { #[rustfmt::skip] let _ = 1; #[allow(unused)] {} }",
+    "macro_rules! body { () => { #[rustfmt::skip] #[cfg_attr(unix, allow(rustdoc::all))] \
+     #[instruction_set(arm::a32)] pub fn made() { #![allow(clippy::all)] } }; }",
+    "#[cfg(windows)] #[link(name = \"k\", kind = \"raw-dylib\")] \
+     extern \"C\" { #[link_ordinal(1)] pub fn numbered(); }",
+    "#[cfg(target_os = \"none\")] #[instruction_set(arm::a32)] \
+     #[target_feature(enable = \"neon\")] fn k() {}",
 ];
 const STANDARD_CRATE: &str = "#![crate_name = \"sample\"]
 #![crate_type = \"lib\"]
@@ -117,7 +119,15 @@ const STANDARD_CRATE: &str = "#![crate_name = \"sample\"]
 #![windows_subsystem = \"windows\"]
 #![debugger_visualizer(gdb_script_file = \"view.py\")]
 #![cfg_attr(windows, feature(sample))]
+#[path = \"placed.rs\"] pub mod moved;
 pub mod a; pub mod b;
+";
+const PROCEDURAL: &str = "extern crate proc_macro;
+use proc_macro::TokenStream;
+#[proc_macro] pub fn made(items: TokenStream) -> TokenStream { items }
+#[proc_macro_derive(Value)] pub fn derived(items: TokenStream) -> TokenStream { items }
+#[proc_macro_attribute] pub fn marked(_: TokenStream, items: TokenStream) -> TokenStream { items }
+mod a; mod b;
 ";
 const WITHOUT_STD: &str = "#![no_std]
 #[panic_handler] fn stop(_: &core::panic::PanicInfo) -> ! { loop {} }
@@ -136,12 +146,13 @@ const BYPASS: [(&str, &str); 4] = [
     ("src/lint/tree.rs", "pub fn tree() -> i32 { 2 }\n"),
 ];
 
-// INVARIANT: I054
+// INVARIANT: I056
 #[test]
 fn a_standard_attribute_is_not_a_name_of_the_project() {
     let consumer = rust(&STANDARD_ITEMS.join("\n"));
     consumer.write("src/lib.rs", STANDARD_CRATE);
     consumer.write("src/view.py", "");
+    consumer.write("src/placed.rs", "");
     consumer.contract("src");
     consumer.compiles("src/lib.rs", &[]);
     consumer.passes();
@@ -149,6 +160,11 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
     let consumer = Consumer::new(Language::Rust);
     consumer.write("src/lib.rs", WITHOUT_STD);
     consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+
+    let consumer = declared("[std, proc_macro]", "");
+    consumer.write("src/lib.rs", PROCEDURAL);
+    consumer.compiles_macros("src/lib.rs");
     consumer.passes();
 
     let found = measured(Language::Rust, "entry-bypass", &BYPASS).lint();
@@ -159,6 +175,30 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
 
     rust("#[strange] pub fn a() {}").fails("unresolved Rust name a::strange;");
     rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name a::rustfmt;");
+    let consumer = Consumer::new(Language::Rust);
+    consumer.write("src/lib.rs", "#![strange]\npub mod a; pub mod b;\n");
+    consumer.fails("unresolved Rust name strange;");
+}
+
+// DECISION: D136
+#[test]
+fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_tool() {
+    for module in ["reports", "clippy", "diagnostic", "rustfmt"] {
+        let root = format!("pub mod cli; pub mod {module};\n");
+        let caller = format!(
+            "use crate::{module};\nmacro_rules! marked {{ () => {{ \
+             #[tool::checked({module}::tree::tree)] pub fn made() {{}} }}; }}\n"
+        );
+        let files = [
+            ("src/lib.rs".to_owned(), root.as_str()),
+            ("src/cli/mod.rs".to_owned(), caller.as_str()),
+            (format!("src/{module}/mod.rs"), "pub mod tree;\n"),
+            (format!("src/{module}/tree.rs"), "pub fn tree() {}\n"),
+        ];
+        let consumer = measured(Language::Rust, "entry-bypass", &files);
+        consumer.external("rust: [std, tool]");
+        consumer.fails("past its entry");
+    }
 }
 
 // INVARIANT: I055
@@ -187,6 +227,13 @@ fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
     ] {
         rust(unknown).fails("unresolved Rust name a::strange;");
     }
+    declared(
+        "[std, custom]",
+        "#[cfg_attr(test, derive(custom::Debug))] pub struct Value;",
+    )
+    .fails("custom::Debug");
+    rust("#[cfg_attr(unix, cfg(docsrs))] pub struct Value;")
+        .fails("Rust conditional expansion is not analyzed");
 
     let consumer = rust("#[cfg_attr(unix, path = \"a.rs\")] mod system;");
     consumer.write("src/a/a.rs", "");

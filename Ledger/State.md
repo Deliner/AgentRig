@@ -3,26 +3,27 @@
 ## Focus
 
 RIG-249: the architecture analysis knows every standard Rust attribute, bare and inside `cfg_attr`.
-VAC: one reader of an attribute, a table of the standard names, tests of the three criteria.
+VAC: repairs after the first branch review and scenario comparison: attributes in macro tokens, stronger tests.
 
 ## Workspace
 
 Branch: feature/RIG-249-know-standard-attributes
-Revision: cb8cda67f14806fc8457c489d3f773751ba66836, the branch point, before this commit.
-Scratch files: `.tmp/RIG-249/` (trial.py, probe.py, break_code.py, `before/agentrig` of the base).
+Revision: 9d413ee18602b70bb74f27c387ad257b799c1a37, before this commit.
+Scratch files: `.tmp/RIG-249/` (break_code.py, probe.py, `before/agentrig` of the base, `review/` of the reviewer).
 
 ## Progress
 
-- `attributes.rs` reads an attribute from its tokens, in its own brackets and inside `cfg_attr`.
-- `standard_attributes.rs` holds the names of the Rust Reference 1.100.0 and the three tool prefixes.
-- A module `path` under a condition is refused with its cause; I054 and I055 record the rules.
+- Macro tokens read an attribute through `Attribute`, the reader of items; `references` tells what stays visible.
+- The rule of standard attributes is recorded anew as I056 with its two limits, `cfg` and `path`.
+- The README names both exceptions of `cfg_attr`: a module path and a test mark.
 
 ## Verification
 
-- `just test rust_resolution::attributes unopened_pub`: 22 passed; `just lint` prints nothing.
-- 13 deliberate breaks of the analysis each fail the test of I054 or I055.
-- trial.py on the candidate: every standard attribute that rustc accepts leaves no finding.
-- Not run: Linux; a proc-macro crate that rustc accepts.
+- `just test structural_lint`: 444 of 445 passed, one refused a README line too wide; with the line wrapped
+  `just test structural_lint::tests` passes 149 and `just lint` prints nothing.
+- The two new cases failed on the code before the repair: the hidden entry bypass, `rustdoc` and `arm` in a macro.
+- `break_code.py`: each deliberate break of the analysis fails the test it names.
+- Not run: Linux; places of Windows and ARM attributes are not confirmed by the compiler here.
 
 ## Blockers
 
@@ -30,4 +31,4 @@ None.
 
 ## Next action
 
-Commit, copy the candidate to `.tmp/RIG-249/after/agentrig`, then the branch review and the scenario comparison.
+Commit, build the candidate into `.tmp/RIG-249/after/agentrig`, then a new branch review and a new comparison.

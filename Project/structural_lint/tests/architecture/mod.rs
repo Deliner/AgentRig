@@ -261,8 +261,16 @@ impl Consumer {
     }
 
     pub fn compiles(&self, entry: &str, args: &[&str]) {
+        self.compiled(entry, &[&["--crate-type=lib"], args].concat());
+    }
+
+    pub fn compiles_macros(&self, entry: &str) {
+        self.compiled(entry, &["--crate-type=proc-macro"]);
+    }
+
+    fn compiled(&self, entry: &str, args: &[&str]) {
         let output = Command::new("rustc")
-            .args(["--edition=2021", "--crate-type=lib"])
+            .arg("--edition=2021")
             .args(["--emit=metadata", "--out-dir"])
             .arg(self.temp.path())
             .arg("-L")

@@ -5,9 +5,10 @@ use crate::structural_lint::architecture::extraction::references::{RustMacro, So
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-struct Attribute<'t> {
+pub(super) struct Attribute<'t> {
     start: Node<'t>,
     path: String,
+    tokens: Vec<Node<'t>>,
     arguments: Option<Node<'t>>,
     value: Option<Node<'t>>,
 }
@@ -17,10 +18,10 @@ impl<'t> Attribute<'t> {
         let attribute = item
             .named_children(&mut item.walk())
             .find(|child| child.node_name() == node!(rust "attribute"))?;
-        Self::read(source, &tokens(attribute))
+        Self::read(source, tokens(attribute))
     }
 
-    fn read(source: &Source<'_>, tokens: &[Node<'t>]) -> Option<Self> {
+    pub fn read(source: &Source<'_>, tokens: Vec<Node<'t>>) -> Option<Self> {
         let after_name = |token: &Node<'_>| {
             matches!(
                 token.node_name(),
@@ -42,11 +43,37 @@ impl<'t> Attribute<'t> {
                 .collect(),
             arguments,
             value,
+            tokens,
         })
+    }
+
+    pub fn applied(self, source: &Source<'_>) -> Vec<Self> {
+        let nested = match self.path.as_str() {
+            "cfg_attr" => groups(&self).into_iter().skip(1).collect(),
+            "unsafe" => groups(&self),
+            _ => return vec![self],
+        };
+        nested
+            .into_iter()
+            .filter_map(|tokens| Self::read(source, tokens))
+            .flat_map(|attribute| attribute.applied(source))
+            .collect()
+    }
+
+    // DECISION: D136
+    pub fn references(&self) -> &[Node<'t>] {
+        let own = standard(&self.path);
+        if own {
+            let equals = |token: &Node<'_>| token.node_name() == node!(rust "=");
+            let value = self.tokens.iter().position(equals);
+            value.map_or(&[], |index| &self.tokens[index + 1..])
+        } else {
+            &self.tokens
+        }
     }
 }
 
-fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
+pub(super) fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
     parent
         .children(&mut parent.walk())
         .filter(|child| !child.is_extra())
@@ -61,15 +88,15 @@ pub(super) fn inspect(source: &mut Source<'_>, item: Node<'_>) {
     if module_path {
         validate_module_path(source, item, &attribute);
     } else {
-        analyze(source, &attribute);
+        for applied in attribute.applied(source) {
+            analyze(source, &applied);
+        }
     }
 }
 
 // DECISION: D136
 fn analyze(source: &mut Source<'_>, attribute: &Attribute<'_>) {
     match attribute.path.as_str() {
-        "cfg_attr" => nested(source, groups(attribute).get(1..).unwrap_or_default()),
-        "unsafe" => nested(source, &groups(attribute)),
         "path" => source.unsupported(
             attribute.start,
             "the path of a Rust module file is set under a condition",
@@ -86,14 +113,6 @@ fn analyze(source: &mut Source<'_>, attribute: &Attribute<'_>) {
                 literal: None,
             };
             record(source, attribute.start, Target::RustMacro(call));
-        }
-    }
-}
-
-fn nested(source: &mut Source<'_>, attributes: &[Vec<Node<'_>>]) {
-    for tokens in attributes {
-        if let Some(attribute) = Attribute::read(source, tokens) {
-            analyze(source, &attribute);
         }
     }
 }
