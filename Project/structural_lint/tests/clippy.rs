@@ -150,7 +150,7 @@ macro_rules! function {
 }
 ";
 const CALLS: &str = "constant!(pub(super) ONE);
-constant!(pub(super) TWO);
+pub(super) const TWO: u8 = 1;
 function!(pub(super) three);
 ";
 const LEVEL: &str = "#![deny(clippy::redundant_pub_crate)]\n";
@@ -359,16 +359,16 @@ fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported()
     assert_eq!(located(&found), expected);
 }
 
-// INVARIANT: I060
+// INVARIANT: I061
 #[test]
 fn pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported() {
     let crate_wide: [(&str, &str, &[&str]); 4] = [
         ("super) ONE", "crate) ONE", &["3"]),
         ("super) three", "crate) three", &["8"]),
-        ("super", "crate", &["3", "8"]),
+        ("super", "crate", &["14", "3", "8"]),
         (
-            "constant!(pub(super) ONE);",
-            "pub(crate) const ONE: u8 = 1;",
+            "constant!(pub(super) ONE);\npub(super) const TWO: u8 = 1;",
+            "pub(crate) const ONE: u8 = 1;\nconstant!(pub(super) TWO);",
             &["13"],
         ),
     ];
@@ -399,16 +399,22 @@ fn pub_super_given_to_a_macro_of_the_crate_root_is_accepted_and_pub_crate_is_rep
     let expected = [
         "clippy::redundant_pub_crate src/lib.rs:3",
         "clippy::redundant_pub_crate src/lib.rs:8",
+        "clippy::redundant_pub_crate src/limits.rs:2",
     ];
     assert_eq!(located(&found), expected);
 }
 
 // DECISION: D302
 #[test]
-fn pub_super_beside_the_crate_root_is_accepted_when_the_source_denies_the_lint_itself() {
+fn a_source_that_denies_the_lint_itself_gets_the_same_answers_beside_the_crate_root() {
     let beside = format!("{LEVEL}{BESIDE}");
     let (_temp, root) = rust_project(&[("src/lib.rs", &beside), ("src/words.rs", WORDS)]);
     assert_eq!(lint(&root), (Some(0), Vec::new()));
+    write(&root, "src/words.rs", &WORDS.replace("super", "crate"));
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    let expected = ["clippy::redundant_pub_crate src/words.rs:1"];
+    assert_eq!(located(&found), expected);
 }
 
 // DECISION: D302
