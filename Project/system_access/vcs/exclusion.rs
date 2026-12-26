@@ -19,6 +19,7 @@ const WORKING_FILES: [&str; 5] = [
     "--exclude-standard",
     "-z",
 ];
+const TRACKED_FILES: [&str; 3] = ["ls-files", "--cached", "-z"];
 const CHECK_IGNORE: [&str; 4] = ["check-ignore", "--no-index", "--stdin", "-z"];
 const DECIDING_RULES: [&str; 6] = [
     "check-ignore",
@@ -41,6 +42,7 @@ impl<'a> Repository<'a> {
         IgnoreRules {
             tree: self.root,
             blank: None,
+            added: None,
         }
     }
 
@@ -58,21 +60,38 @@ pub struct Directory<'a> {
 pub struct IgnoreRules<'a> {
     tree: &'a Path,
     blank: Option<TempDir>,
+    added: Option<&'a str>,
 }
 
 impl<'a> IgnoreRules<'a> {
-    pub fn of(directory: Directory<'a>) -> Result<Self> {
-        if let Some(repository) = Repository::discover(directory.path)? {
-            return Ok(repository.ignore_rules());
-        }
+    pub fn without_repository(directory: Directory<'a>) -> Result<Self> {
         Ok(Self {
             tree: directory.path,
             blank: Some(blank_repository(directory)?),
+            added: None,
         })
     }
 
+    #[must_use]
+    pub fn with_root_line(self, added: Option<&'a str>) -> Self {
+        Self { added, ..self }
+    }
+
     pub fn files(&self) -> Result<Vec<String>> {
-        paths(&git::finish(&mut self.command(&WORKING_FILES))?)
+        let mut files = self.listed(&WORKING_FILES)?;
+        let complete = self.added.is_none();
+        if complete {
+            return Ok(files);
+        }
+        let tracked = self.listed(&TRACKED_FILES)?;
+        let untracked = |file: &&String| tracked.binary_search(file).is_err();
+        let parents = files
+            .iter()
+            .filter(untracked)
+            .flat_map(|file| Path::new(file).ancestors().skip(1));
+        let hidden = self.hidden_by_root_line(parents)?;
+        files.retain(|file| !untracked(&file) || !lies_in(Path::new(file), &hidden));
+        Ok(files)
     }
 
     pub fn unignored(&self, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
@@ -86,17 +105,23 @@ impl<'a> IgnoreRules<'a> {
             .split(|byte| *byte == 0)
             .map(|name| name.trim_prefix(b"./"))
             .collect();
-        let visible = paths
+        let mut visible: Vec<PathBuf> = paths
             .into_iter()
-            .filter(|path| !hidden.contains(path.as_os_str().as_bytes()));
-        Ok(visible.collect())
+            .filter(|path| !hidden.contains(path.as_os_str().as_bytes()))
+            .collect();
+        let directories = visible.iter().flat_map(|path| path.ancestors());
+        let hidden = self.hidden_by_root_line(directories)?;
+        visible.retain(|path| !lies_in(path, &hidden));
+        Ok(visible)
     }
 
-    pub fn hidden_by_root_line(
+    fn hidden_by_root_line<'p>(
         &self,
-        name: &str,
-        directories: &BTreeSet<&Path>,
+        directories: impl Iterator<Item = &'p Path>,
     ) -> Result<BTreeSet<PathBuf>> {
+        let Some(name) = self.added else {
+            return Ok(BTreeSet::new());
+        };
         let any_case = git::finish(&mut self.command(&IGNORES_CASE))? == b"true\n";
         let named = |found: &OsStr| {
             if any_case {
@@ -105,8 +130,7 @@ impl<'a> IgnoreRules<'a> {
                 found == name
             }
         };
-        let named: Vec<&[u8]> = directories
-            .iter()
+        let named: BTreeSet<&[u8]> = directories
             .filter(|directory| directory.file_name().is_some_and(named))
             .map(|directory| directory.as_os_str().as_bytes())
             .collect();
@@ -114,6 +138,7 @@ impl<'a> IgnoreRules<'a> {
         if none {
             return Ok(BTreeSet::new());
         }
+        let named: Vec<&[u8]> = named.into_iter().collect();
         let output = ignored(self.command(&DECIDING_RULES), &named)?;
         let fields: Vec<&[u8]> = output.split(|byte| *byte == 0).collect();
         let hidden = fields
@@ -153,6 +178,10 @@ impl<'a> IgnoreRules<'a> {
         Ok(())
     }
 
+    fn listed(&self, arguments: &[&str]) -> Result<Vec<String>> {
+        paths(&git::finish(&mut self.command(arguments))?)
+    }
+
     fn command(&self, arguments: &[&str]) -> Command {
         let mut command = git::command(self.tree, arguments);
         if let Some(blank) = &self.blank {
@@ -162,6 +191,10 @@ impl<'a> IgnoreRules<'a> {
         }
         command
     }
+}
+
+fn lies_in(path: &Path, directories: &BTreeSet<PathBuf>) -> bool {
+    path.ancestors().any(|parent| directories.contains(parent))
 }
 
 fn nested_ignore_files(path: &Path) -> impl Iterator<Item = PathBuf> {

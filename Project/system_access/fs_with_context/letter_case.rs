@@ -9,13 +9,17 @@ use std::{
 pub fn ignores_case(directory: &Path) -> Result<bool> {
     let entries = read_dir(directory)?.collect::<Result<Vec<_>>>()?;
     let entries = entries.iter().map(|entry| entry.path());
-    let mut known = entries.chain(named_on_its_disk(directory)?);
-    let Some((other, path)) = known.find_map(|path| Some((in_other_case(&path)?, path))) else {
-        return Ok(false);
-    };
-    let found = symlink_metadata(path)?.ino();
-    let other = present(symlink_metadata(other))?;
-    Ok(other.is_some_and(|other| other.ino() == found))
+    for path in entries.chain(named_on_its_disk(directory)?) {
+        let Some(other) = in_other_case(&path) else {
+            continue;
+        };
+        let other = present(symlink_metadata(other))?;
+        let Some(named) = present(symlink_metadata(path))? else {
+            continue;
+        };
+        return Ok(other.is_some_and(|other| other.ino() == named.ino()));
+    }
+    Ok(false)
 }
 
 fn named_on_its_disk(directory: &Path) -> Result<Vec<PathBuf>> {

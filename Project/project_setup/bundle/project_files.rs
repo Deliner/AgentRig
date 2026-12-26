@@ -6,7 +6,7 @@ use crate::system_access::fs_with_context as fs;
 use crate::system_access::vcs::{Directory, IGNORE_FILE, IgnoreRules, Repository};
 use anyhow::{Result, ensure};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     ffi::OsStr,
     path::{Path, PathBuf},
 };
@@ -28,6 +28,7 @@ pub(super) fn unread(skills: &str) -> Vec<String> {
     .collect()
 }
 
+// DECISION: D303
 pub(super) fn existing(root: &Path, skills: &str, added: Option<&str>) -> Result<Inventory> {
     let Some(root) = fs::present(fs::canonicalize(root))? else {
         return Ok(Inventory {
@@ -35,42 +36,19 @@ pub(super) fn existing(root: &Path, skills: &str, added: Option<&str>) -> Result
             directories: BTreeMap::new(),
         });
     };
-    let rules = ignore_rules(&root)?;
+    let rules = ignore_rules(&root)?.with_root_line(added);
     let exclude = globs(&unread(skills))?;
-    let mut inventory = file_discovery::versioned_inventory(&rules, &root, &exclude)?;
-    if let Some(name) = added {
-        let directories = inventory.directories.keys().map(PathBuf::as_path);
-        let hidden = rules.hidden_by_root_line(name, &directories.collect())?;
-        hide(&root, &hidden, &mut inventory)?;
-    }
-    Ok(inventory)
+    file_discovery::versioned_inventory(&rules, &root, &exclude)
 }
 
 pub fn ignore_rules(root: &Path) -> Result<IgnoreRules<'_>> {
-    IgnoreRules::of(Directory {
+    if let Some(repository) = Repository::discover(root)? {
+        return Ok(repository.ignore_rules());
+    }
+    IgnoreRules::without_repository(Directory {
         path: root,
         ignores_case: fs::ignores_case(root)?,
     })
-}
-
-// DECISION: D303
-fn hide(root: &Path, hidden: &BTreeSet<PathBuf>, inventory: &mut Inventory) -> Result<()> {
-    let tracked = tracked(root)?;
-    let shown = |path: &PathBuf| {
-        tracked.contains(path) || !path.ancestors().any(|parent| hidden.contains(parent))
-    };
-    inventory.files.retain(shown);
-    inventory.directories.retain(|path, _| shown(path));
-    Ok(())
-}
-
-fn tracked(root: &Path) -> Result<BTreeSet<PathBuf>> {
-    let Some(repository) = Repository::discover(root)? else {
-        return Ok(BTreeSet::new());
-    };
-    let files = repository.staged_files()?;
-    let paths = files.iter().flat_map(|file| Path::new(file).ancestors());
-    Ok(paths.map(PathBuf::from).collect())
 }
 
 pub(super) fn ensure_stored(root: &Path, directory: &str) -> Result<()> {

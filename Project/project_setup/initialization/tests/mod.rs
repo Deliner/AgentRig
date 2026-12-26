@@ -350,7 +350,6 @@ fn init_describes_the_files_that_the_repository_of_the_project_shows() {
             &["config", "core.excludesFile", "rules/.gitignore"],
         ],
     );
-    let library = "Project/vendor/library";
     let commit = ["commit", "-q", "--allow-empty", "-m", "Start"];
     let identity = [
         "-c",
@@ -358,15 +357,17 @@ fn init_describes_the_files_that_the_repository_of_the_project_shows() {
         "-c",
         "user.email=test@example.invalid",
     ];
-    assert_config_describes(
-        &[(".gitignore", "vendor/\n"), ("Project/vendor/note.txt", "")],
-        &[
-            &["init", "-q"],
-            &["init", "-q", library],
-            &[&["-C", library][..], &identity, &commit].concat(),
-            &["add", "--force", library],
-        ],
-    );
+    for library in ["Project/vendor/library", "Project/.tmp"] {
+        assert_config_describes(
+            &[(".gitignore", "vendor/\n"), ("Project/vendor/note.txt", "")],
+            &[
+                &["init", "-q"],
+                &["init", "-q", library],
+                &[&["-C", library][..], &identity, &commit].concat(),
+                &["add", "--force", library],
+            ],
+        );
+    }
 }
 
 #[test]
