@@ -17,6 +17,7 @@ const FILE_EXTENSIONS: [&str; 15] = [
     ".txt", ".yaml", ".yml",
 ];
 const MEMORY_REGISTRIES: [&str; 2] = ["Decisions", "Invariants"];
+pub(super) const MARKDOWN_WIDTH: usize = 120;
 
 pub(super) fn template(
     scaffold: &Scaffold,
@@ -168,7 +169,7 @@ fn markdown(paths: &Paths) -> Vec<Value> {
             "error": 70, "warning_skill": condense, "error_skill": condense}),
         json!({"id": "markdown-width", "kind": "line-width", "target": "file",
             "include": ["**/README.md", "**/AGENTS.md"], "exclude": [memory_exclude],
-            "error": 120, "warning_skill": condense, "error_skill": condense}),
+            "error": MARKDOWN_WIDTH, "warning_skill": condense, "error_skill": condense}),
         json!({"id": "markdown-placement", "kind": "forbidden-file", "target": "file",
             "include": sources, "extensions": [".md"],
             "exclude": ["**/README.md", "**/AGENTS.md", "**/SKILL.md"],

@@ -11,12 +11,12 @@ use super::skills;
 use super::template::Scaffold;
 use crate::project_setup::rust::Version;
 use crate::settings_model::project_model::Config;
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use std::path::PathBuf;
 
 pub fn files(scaffold: &Scaffold) -> Result<Files> {
     let config = &scaffold.config;
-    let mut files = guidance(config);
+    let mut files = guidance(config)?;
     let rust_project = scaffold.clippy.is_some();
     if rust_project {
         add_rust_capabilities(&mut files)?;
@@ -47,13 +47,20 @@ pub fn skill_files(config: &Config) -> Files {
         .collect()
 }
 
-fn guidance(config: &Config) -> Files {
+fn guidance(config: &Config) -> Result<Files> {
+    let instructions = assets::instructions(config);
+    let limit = lint::MARKDOWN_WIDTH;
+    let wide = instructions
+        .lines()
+        .find(|line| line.chars().count() > limit);
+    if let Some(line) = wide {
+        bail!(
+            "init --service or --skills is too long: it makes a line of AGENTS.md wider than the {limit} characters lint allows; no files were written: {line}"
+        );
+    }
     let mut files = skill_files(config);
-    files.insert(
-        "AGENTS.md".into(),
-        assets::instructions(config).into_bytes(),
-    );
-    files
+    files.insert("AGENTS.md".into(), instructions.into_bytes());
+    Ok(files)
 }
 
 // DECISION: D299

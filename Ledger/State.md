@@ -2,26 +2,27 @@
 
 ## Focus
 
-RIG-254, only VAC: the instructions of a new project say who decides in mode master and where its skills lie.
+RIG-254, second VAC: `init` refuses a path that makes a line of the new instructions too wide for its own lint.
 
 ## Workspace
 
 Branch: `feature/RIG-254-name-master-choices-and-project-skills`
-Revision: `3be66494566190c0887297b14f8216a3c23445bb`, the branch point; this commit is the first on the branch.
+Revision: `adbe67704595df5e2d8c30ec1cc3442cc724921a`, the reviewed text change; branch point
+`3be66494566190c0887297b14f8216a3c23445bb`.
 
 ## Progress
 
-- `instructions()` in `Project/project_setup/bundle/assets.rs` got one sentence for AC1 and one for AC2; the path of
-  the project's skills comes from `Paths::project_skills()`.
-- I064 with its test in `Project/project_setup/initialization/tests/agents.rs`, its row and its oracle.
+- The review of `adbe677` proved one error of the branch: `init` accepted a `--service` of 104 to 112 characters and
+  the new project failed its rule `markdown-width`. `guidance()` in `Project/project_setup/bundle/assembly.rs` now
+  refuses such a path, and a `--skills` as long, before a file is written; the limit is `MARKDOWN_WIDTH` of `lint.rs`.
+- The comparison of the scenarios asked for a Rust project in the test of I064: added.
+- An older error, two spaces in a path that the text joins into one, is the draft RIG-266.
 
 ## Verification
 
-- `just test` of the new test, the test of D195 and the comparison of `init` with the rig: 4 passed.
-- Programs before and after the change on four new projects (default, rust, python, `--service tools/rig`): AGENTS.md
-  and CLAUDE.md differ from the old ones only in the two sentences. The longest has 54 nonblank lines of 70 allowed.
-- `just lint` reports nothing.
-- Not done yet: the review of the branch and the comparison of the scenarios with the test.
+- The new test in `Project/project_setup/initialization/tests/layout.rs` failed without the repair and passes with it.
+- `just test` of the two changed tests, the defaults, the wizard and the comparison of `init` with the rig: passed.
+- Not done yet: the second review of the whole branch and the second comparison of the scenarios.
 
 ## Blockers
 
@@ -29,4 +30,4 @@ None. RIG-252 waits for the user's yes to its corrected text; this card does not
 
 ## Next action
 
-Have new agents review the branch and compare the scenarios, repair what they prove, then archive the card.
+Have new agents review the whole branch and compare the scenarios again, then archive the card.

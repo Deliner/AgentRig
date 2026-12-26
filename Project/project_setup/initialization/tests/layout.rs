@@ -229,6 +229,19 @@ fn init_rejects_invalid_layout_before_writing() {
 }
 
 #[test]
+fn init_refuses_a_path_that_makes_a_line_of_the_instructions_too_wide_for_lint() {
+    let (_temp, root) = consumer();
+    for (option, length) in [("--service", 104), ("--skills", 120)] {
+        refused(&root, &["--key", "RIG", option, &"s".repeat(length)]);
+    }
+    let service = "s".repeat(103);
+    let args = ["--key", "RIG", "--service", &service];
+    assert_eq!(initialize(&root, &args).unwrap(), 0);
+    let linted = invoke(&root, &["lint"]);
+    assert_eq!(linted.code, Some(0), "{}", linted.output());
+}
+
+#[test]
 fn init_keeps_out_of_the_project_until_it_installs() {
     let (_temp, base) = consumer();
     write(&base, "bin/git", WATCHING_GIT);

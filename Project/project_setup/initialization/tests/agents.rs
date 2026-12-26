@@ -48,13 +48,14 @@ fn init_and_the_rig_give_both_agents_one_rules_text() {
 #[test]
 fn init_tells_both_agents_who_decides_what_a_card_leaves_open_and_where_project_skills_lie() {
     let open = "What an agreed card leaves open, the agent decides itself in mode master by the project's standards and reports in chat; in mode slave it asks the user.";
-    let places: [(&[&str], &str); 2] = [
+    let places: [(&[&str], &str); 3] = [
         (&[], ".agentrig/project-skills"),
+        (&["--language", "rust"], ".agentrig/project-skills"),
         (&["--service", "tools/rig"], "tools/rig/project-skills"),
     ];
-    for (service, place) in places {
+    for (options, place) in places {
         let (_temp, root) = consumer();
-        let args = [&["init", "--key", "RIG"][..], service].concat();
+        let args = [&["init", "--key", "RIG"][..], options].concat();
         let result = invoke(&root, &args);
         assert_eq!(result.code, Some(0), "{}", result.output());
         let own =
