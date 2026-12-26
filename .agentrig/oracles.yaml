@@ -191,3 +191,7 @@ I063:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::clippy::pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported
+I064:
+  check: rust-test
+  runner: cargo
+  target: project_setup::initialization::tests::agents::init_tells_both_agents_who_decides_what_a_card_leaves_open_and_where_project_skills_lie
