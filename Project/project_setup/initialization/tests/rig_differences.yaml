@@ -155,7 +155,8 @@
   - [.agentrig, hooks, pre-commit, '# DECISION: D020\n']
   - [.agentrig, hooks, reference-transaction, '# DECISION: D015\n']
 - reason: >-
-    An error of init, which leaves out the newline at the end of these files; the files of the rig have it.
+    An error of init, and of sync when it updates these files: both leave out the newline at the end of the file; the
+    files of the rig have it.
   at:
   - [.claude, settings.json, '}\n']
   - [.claude, settings.json, '}']

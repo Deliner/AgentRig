@@ -153,8 +153,6 @@ fn compare_lists(at: &[String], rig: &[Value], init: &[Value], found: &mut Vec<V
             found,
         );
     }
-    let names = |items: &[Value]| items.iter().map(scalar).collect::<Vec<_>>();
-    let (rig, init) = (names(rig), names(init));
     let (only_rig, shared_rig): (Vec<_>, Vec<_>) =
         rig.iter().partition(|item| !init.contains(item));
     let (only_init, shared_init): (Vec<_>, Vec<_>) =
@@ -164,7 +162,7 @@ fn compare_lists(at: &[String], rig: &[Value], init: &[Value], found: &mut Vec<V
         found.push(at.to_vec());
     }
     let extra = only_rig.into_iter().chain(only_init);
-    found.extend(extra.map(|item| [at, &[item.clone()]].concat()));
+    found.extend(extra.map(|item| [at, &[scalar(item)]].concat()));
 }
 
 fn compare(at: &[String], rig: &Value, init: &Value, found: &mut Vec<Vec<String>>) {
@@ -235,7 +233,7 @@ fn init_matches_the_rig_setup_except_listed_differences() {
     );
 }
 
-const CHANGES: [(&str, fn(&str) -> String); 8] = [
+const CHANGES: [(&str, fn(&str) -> String); 9] = [
     (".agentrig/git.yaml", |module| {
         module.replace("prefix: feature/", "prefix: topic/")
     }),
@@ -245,6 +243,7 @@ const CHANGES: [(&str, fn(&str) -> String); 8] = [
     (".agentrig/hooks/pre-commit", |hook| {
         hook.replacen('\n', " \n", 1)
     }),
+    (".agentrig/hooks/reference-transaction", reversed),
     (".agentrig/just/checks.just", |recipes| {
         recipes.replacen("\n    ", "\n  ", 1)
     }),
@@ -259,6 +258,14 @@ const CHANGES: [(&str, fn(&str) -> String); 8] = [
     }),
     ("justfile", reversed),
 ];
+const REPLACED: [&str; 6] = [
+    ".agentrig/hooks/tool.yaml",
+    ".agentrig/tools.yaml",
+    ".claude/skills",
+    ".codex/settings.local.json",
+    ".codex/tool",
+    "just",
+];
 
 fn reversed(text: &str) -> String {
     text.lines().rev().map(|line| format!("{line}\n")).collect()
@@ -272,7 +279,20 @@ fn edit(root: &Path, path: &str, change: fn(&str) -> String) {
     fs::write(file, after).unwrap();
 }
 
-// INVARIANT: I052
+fn replace(rig: &Path, init: &Path) {
+    write(rig, ".agentrig/hooks/tool.yaml", "a: 1\nb: 2\n");
+    write(init, ".agentrig/hooks/tool.yaml", "b: 2\na: 1\n");
+    write(rig, ".agentrig/tools.yaml", "{}\n");
+    fs::remove_file(init.join(".agentrig/tools.yaml")).unwrap();
+    fs::remove_file(init.join(".claude/skills")).unwrap();
+    symlink("missing", init.join(".claude/skills")).unwrap();
+    write(init, ".codex/settings.local.json", "{}");
+    fs::write(rig.join(".codex/tool"), [0xff]).unwrap();
+    fs::write(init.join(".codex/tool"), [0xfe]).unwrap();
+    symlink("missing", init.join("just")).unwrap();
+}
+
+// INVARIANT: I053
 #[test]
 fn the_comparison_names_each_changed_file_and_passes_an_allowed_change() {
     let ((_rig_temp, rig), (_init_temp, init)) = (consumer(), consumer());
@@ -282,6 +302,9 @@ fn the_comparison_names_each_changed_file_and_passes_an_allowed_change() {
     edit(&init, ".agentrig/bin/agentrig", |launcher| {
         format!("{launcher}# note\n")
     });
+    edit(&rig, ".agentrig/hooks/reference-transaction", |hook| {
+        hook.replacen('\n', "\n# DECISION: D015\n", 1)
+    });
     write(&init, ".claude/settings.local.json", "{}");
     let allowed = unexplained(&differences(&rig, &init));
     assert_eq!(allowed, Vec::<String>::new());
@@ -289,14 +312,10 @@ fn the_comparison_names_each_changed_file_and_passes_an_allowed_change() {
     for (path, change) in CHANGES {
         edit(&init, path, change);
     }
-    fs::write(rig.join(".codex/tool"), [0xff]).unwrap();
-    fs::write(init.join(".codex/tool"), [0xfe]).unwrap();
-    write(&rig, ".codex/tool.yaml", "a: 1\nb: 2\n");
-    write(&init, ".codex/tool.yaml", "b: 2\na: 1\n");
-    symlink("missing", init.join("just")).unwrap();
+    replace(&rig, &init);
     let named = unexplained(&differences(&rig, &init));
     let edited = CHANGES.iter().map(|(path, _)| *path);
-    for changed in edited.chain([".codex/tool", ".codex/tool.yaml", "just"]) {
+    for changed in edited.chain(REPLACED) {
         let at = changed.replace('/', " / ");
         let reported = named
             .iter()

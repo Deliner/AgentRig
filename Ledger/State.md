@@ -2,26 +2,27 @@
 
 ## Focus
 
-RIG-248: repair what the first review of the branch and the comparison of scenarios with tests found.
+RIG-248: repair what the second review of the branch and the second comparison of scenarios with tests found.
 
 ## Workspace
 
 Branch: feature/RIG-248-compare-setup-byte-for-byte
-Revision: f0769f342f908adcc976319911358e7d132779aa is the first commit; its base is 87b2f729.
+Revision: 5c4b0ef9ec3c5939845688b6b668dfa360a4eb63 is the second commit; the base is 87b2f729.
 
 ## Progress
 
-- I052 replaces the record of the first commit, which left out that records with an `id` are compared by it, whatever
-  their order; I023 names that again. The comparison itself stays as it was before the branch.
-- The test of I052 changes the order of lines, a trailing space, TOML, YAML outside the modules, a value of a module
-  and a dangling link `just`, besides the examples of the card; personal settings do not count.
-- The draft RIG-262 records an older gap: the test map does not run the test of I023 for the root path `just`. Its
-  repair needs a new entry of `empty`, which only the user approves.
+- The test of I053 also reverses a hook that holds an allowed line, changes the target of a link, removes a module that
+  holds only defaults and adds a file named like the personal settings elsewhere; the nested YAML lies in `.agentrig`.
+- I053 replaces the record of the second commit, which left out that modules read by the settings loader are compared
+  as it normalizes them.
+- The items of a list are compared as values, so the number 1 and the text "1" differ.
+- The reason of the missing final newline in `rig_differences.yaml` names `sync` beside `init`.
+- The draft RIG-262 names both ways to repair the test map.
 
 ## Verification
 
-- Both tests of `tests/rig.rs` pass; `just lint` is silent.
-- Sixteen weakened comparisons each make the test of I052 fail: `.tmp/RIG-248/mutate.py`.
+- Both tests of `tests/rig.rs` pass.
+- 21 weakened comparisons each make the test of I053 fail: `.tmp/RIG-248/mutate.py`.
 
 ## Blockers
 
@@ -29,5 +30,6 @@ None.
 
 ## Next action
 
-Second review of the whole branch by a new agent and a second comparison of scenarios with tests; then deliver the
-card, pin and merge. The report asks the user about the missing final newline of two files. Then RIG-249.
+Third review of the whole branch by a new agent and a third comparison of scenarios with tests; then deliver the card,
+pin and merge. The report asks the user about the final newline that `init` and `sync` leave out. Then RIG-249, whose
+trial and draft code lie in `.tmp/RIG-249/`.
