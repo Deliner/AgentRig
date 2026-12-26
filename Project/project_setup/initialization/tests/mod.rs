@@ -343,6 +343,13 @@ fn init_describes_the_files_that_the_repository_of_the_project_shows() {
         &[(".TMP/README.md", "")],
         &[&["init", "-q"], &["config", "core.ignoreCase", "false"]],
     );
+    assert_config_describes(
+        &[("rules/.gitignore", "!.tmp/\n"), (".tmp/README.md", "")],
+        &[
+            &["init", "-q"],
+            &["config", "core.excludesFile", "rules/.gitignore"],
+        ],
+    );
     let library = "Project/vendor/library";
     let commit = ["commit", "-q", "--allow-empty", "-m", "Start"];
     let identity = [

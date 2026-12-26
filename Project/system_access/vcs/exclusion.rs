@@ -120,8 +120,12 @@ impl<'a> IgnoreRules<'a> {
             .as_chunks::<4>()
             .0
             .iter()
-            .filter(|[source, _, _, _]| !nested_ignore_file(source))
-            .map(|[_, _, _, path]| PathBuf::from(OsStr::from_bytes(path.trim_prefix(b"./"))));
+            .map(|[source, _, _, path]| {
+                let [source, path] = [*source, path.trim_prefix(b"./")].map(OsStr::from_bytes);
+                (Path::new(source), Path::new(path))
+            })
+            .filter(|(source, path)| nested_ignore_files(path).all(|file| file != *source))
+            .map(|(_, path)| path.to_path_buf());
         Ok(hidden.collect())
     }
 
@@ -160,10 +164,10 @@ impl<'a> IgnoreRules<'a> {
     }
 }
 
-fn nested_ignore_file(source: &[u8]) -> bool {
-    let source = Path::new(OsStr::from_bytes(source));
-    let below_root = source.is_relative() && source != Path::new(IGNORE_FILE);
-    below_root && source.ends_with(IGNORE_FILE)
+fn nested_ignore_files(path: &Path) -> impl Iterator<Item = PathBuf> {
+    let parents = path.ancestors().skip(1);
+    let below_root = parents.filter(|parent| !parent.as_os_str().is_empty());
+    below_root.map(|parent| parent.join(IGNORE_FILE))
 }
 
 fn blank_repository(future: Directory<'_>) -> Result<TempDir> {

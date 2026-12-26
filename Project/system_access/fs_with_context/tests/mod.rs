@@ -121,12 +121,13 @@ fn wrappers_perform_the_operations_they_name() {
 
 #[test]
 fn the_disk_of_a_directory_tells_whether_it_ignores_letter_case() {
-    for name in ["Name", "2024"] {
+    for path in ["Project/Name", "Project/01", "2024/01"] {
         let temp = tempfile::tempdir().unwrap();
-        let directory = temp.path().join("Project");
-        super::create_dir_all(directory.join(name)).unwrap();
-        let ignored = super::ignores_case(&directory).unwrap();
+        let entry = temp.path().join(path);
+        super::create_dir_all(&entry).unwrap();
+        let directory = entry.parent().unwrap();
+        let ignored = super::ignores_case(directory).unwrap();
         super::write(directory.join("probe"), "").unwrap();
-        assert_eq!(ignored, directory.join("PROBE").exists(), "{name}");
+        assert_eq!(ignored, directory.join("PROBE").exists(), "{path}");
     }
 }
