@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I066
+Next: I068
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -55,3 +55,5 @@ Next: I066
 | [I058](Invariants/058.md) | The architecture analysis takes from an attribute inside `cfg_attr` the names it would take without the condition, and refuses a module `path` there with its cause. | [an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |
 | [I063](Invariants/063.md) | `lint` does not report a message of `clippy::redundant_pub_crate` when the visibility it offers to replace is written `pub(super)`, at the item or in a macro call, and reports it when that visibility is written `pub(crate)`. | [pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported](../Project/structural_lint/tests/clippy.rs) |
 | [I065](Invariants/065.md) | `AGENTS.md` and `CLAUDE.md` of a project that `init` created say who decides what an agreed card leaves open in each mode and where the project's own skills lie. | [init_tells_both_agents_who_decides_what_a_card_leaves_open_and_where_project_skills_lie](../Project/project_setup/initialization/tests/agents.rs) |
+| [I066](Invariants/066.md) | The architecture analysis takes the open Rust item that `pub use …::*` brings, not an item of the same name without `pub` in a neighbouring file, and reports a name that only a closed module has. | [a_closed_item_does_not_hide_an_open_one_of_its_name](../Project/structural_lint/tests/architecture/rust_resolution/namesakes.rs) |
+| [I067](Invariants/067.md) | Where an open Rust module and a function have one name, the architecture analysis takes the function at the end of a path and the module where the path goes on through it. | [an_open_module_does_not_hide_a_function_of_its_name](../Project/structural_lint/tests/architecture/rust_resolution/namesakes.rs) |

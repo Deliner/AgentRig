@@ -1,4 +1,4 @@
-use crate::structural_lint::architecture::extraction::references::Source;
+use crate::structural_lint::architecture::extraction::references::{PathEnd, Source};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
@@ -95,6 +95,13 @@ pub(super) fn leaf_name(leaf: &UseLeaf<'_>, path: &str) -> String {
         true => "*".into(),
         false => path.rsplit("::").next().unwrap_or("").into(),
     })
+}
+
+pub(super) fn leaf_end(leaf: Node<'_>) -> PathEnd {
+    match leaf.node_name() {
+        node!(rust "use_wildcard") | node!(rust "self") => PathEnd::Module,
+        _ => PathEnd::Name,
+    }
 }
 
 pub(super) fn leaf_path(source: &Source<'_>, node: Node<'_>, prefix: &str) -> Option<String> {

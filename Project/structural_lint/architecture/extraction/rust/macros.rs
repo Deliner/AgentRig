@@ -2,7 +2,7 @@ use super::macro_attributes::standard_name;
 use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
 use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
-    RustItem, RustMacro, Source, Target,
+    Access, PathEnd, RustItem, RustMacro, Source, Target,
 };
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -89,6 +89,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
         let item = RustItem {
             name: compact(source.text(name)),
             scope: scope(source, node),
+            access: Access::Private,
             offered: None,
             is_type: false,
         };
@@ -208,7 +209,8 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: String, arguments: Opti
         let qualified = path.contains("::") && !path.starts_with("Self::");
         let resolvable = qualified && !standard_name(source, node, &path);
         if resolvable {
-            recording::record(source, node, Target::RustPath { path, scope });
+            let end = PathEnd::Name;
+            recording::record(source, node, Target::RustPath { path, end, scope });
         }
     }
 }

@@ -1,4 +1,4 @@
-use super::{Reference, References, Target, extract};
+use super::{PathEnd, Reference, References, Target, extract};
 use std::path::Path;
 
 fn parse(path: &str, text: &str) -> References {
@@ -15,8 +15,17 @@ fn targets(result: &References) -> Vec<Target> {
 }
 
 fn rust_path(path: &str) -> Target {
+    ending(path, PathEnd::Name)
+}
+
+fn rust_module(path: &str) -> Target {
+    ending(path, PathEnd::Module)
+}
+
+fn ending(path: &str, end: PathEnd) -> Target {
     Target::RustPath {
         path: path.into(),
+        end,
         scope: Vec::new(),
     }
 }
@@ -28,9 +37,9 @@ fn rust_use_groups_aliases_wildcards_and_qualified_calls() {
     assert_eq!(
         targets(&result),
         [
-            rust_path("crate::domain"),
+            rust_module("crate::domain"),
             rust_path("crate::domain::api::Item"),
-            rust_path("crate::domain::private"),
+            rust_module("crate::domain::private"),
             rust_path("crate::storage::save"),
         ]
     );
@@ -57,6 +66,7 @@ fn rust_inline_scopes_and_module_declarations_retain_resolution_context() {
             },
             Target::RustPath {
                 path: "super::domain::Api".into(),
+                end: PathEnd::Name,
                 scope: vec!["app".into()]
             },
         ]
@@ -68,7 +78,7 @@ fn rust_comments_raw_identifiers_and_generic_arguments_preserve_paths() {
     let source = "use crate /* note */ :: r#type::{ /* item */ * };\nfn f() { Vec::<crate::model::Item>::new(); }";
     let result = parse("src/lib.rs", source);
     let found = targets(&result);
-    assert!(found.contains(&rust_path("crate::type")), "{found:?}");
+    assert!(found.contains(&rust_module("crate::type")), "{found:?}");
     assert!(
         found.contains(&rust_path("crate::model::Item")),
         "{found:?}"

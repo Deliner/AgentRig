@@ -77,16 +77,14 @@ fn module(source: &mut Source<'_>, node: Node<'_>) {
         let mut path = scope(source, node);
         path.push(compact(source.text(name)));
         let file = attributes::module_path(source, node);
-        let visible = node
-            .named_child(0)
-            .is_some_and(|first| first.node_name() == node!(rust "visibility_modifier"));
+        let private = visibility::access(source, node).private();
         record(
             source,
             node,
             Target::RustModule {
                 path,
                 inline: node.field(field!(rust "body")).is_some(),
-                private: !visible,
+                private,
                 file,
             },
         );
@@ -102,6 +100,7 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
         source.output.rust_items.push(RustItem {
             name: compact(source.text(name)),
             scope: scope(source, node),
+            access: visibility::access(source, node),
             offered: visibility::offered(source, node),
             is_type: is_type(node),
         });

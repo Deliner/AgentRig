@@ -2,7 +2,7 @@ use super::scope::Scope;
 use crate::settings_model::paths::globs;
 use crate::structural_lint::architecture::{
     contract_rules::{Dependency, Issue, Relation, Rooted},
-    extraction::{self, Reference, References, Target},
+    extraction::{self, PathEnd, Reference, References, Target},
     resolution::{
         python::Python,
         resolved::Resolved,
@@ -211,13 +211,15 @@ impl<'a> Resolvers<'a> {
         for resolver in owners {
             let resolved = resolver.resolve(path, target)?;
             let external = resolved.external.clone();
-            combined.files.extend(self.linked(resolved)?.files);
+            combined
+                .files
+                .extend(self.linked(resolved, target.end())?.files);
             combined.external = combined.external.take().or(external);
         }
         Ok(combined)
     }
 
-    fn linked(&self, mut result: Resolved) -> Result<Resolved> {
+    fn linked(&self, mut result: Resolved, end: PathEnd) -> Result<Resolved> {
         let mut visiting = BTreeSet::new();
         while let Some(reference) = result.external.as_deref() {
             let reference = reference.trim_start_matches("::");
@@ -241,7 +243,7 @@ impl<'a> Resolvers<'a> {
                 true => "crate".into(),
                 false => format!("crate::{suffix}"),
             };
-            let next = resolver.exported(&path)?;
+            let next = resolver.exported(&path, end)?;
             if entering {
                 let opened_elsewhere = next.external.is_some().then(|| root.clone());
                 result

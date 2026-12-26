@@ -1,4 +1,5 @@
-use crate::structural_lint::architecture::extraction::{References, Target};
+use super::name_query::Wanted;
+use crate::structural_lint::architecture::extraction::{References, RustImport, RustItem, Target};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -18,13 +19,13 @@ pub struct Rust<'a> {
     pub(super) local: BTreeSet<String>,
     pub(super) modules: BTreeMap<Vec<String>, Module>,
     pub(super) files: BTreeMap<PathBuf, Vec<String>>,
-    pub(super) items: BTreeSet<Vec<String>>,
-    pub(super) imports: BTreeMap<Vec<String>, String>,
+    pub(super) items: BTreeMap<Vec<String>, Vec<&'a RustItem>>,
+    pub(super) imports: BTreeMap<Vec<String>, &'a RustImport>,
     // DECISION: D136
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: BTreeSet<Vec<String>>,
     pub(super) macros: BTreeMap<Vec<String>, PathBuf>,
-    pub(super) globs: BTreeMap<Vec<String>, Vec<String>>,
+    pub(super) globs: BTreeMap<Vec<String>, Vec<&'a RustImport>>,
 }
 
 impl<'a> Rust<'a> {
@@ -61,7 +62,7 @@ impl<'a> Rust<'a> {
             local: BTreeSet::new(),
             modules: BTreeMap::new(),
             files: BTreeMap::new(),
-            items: BTreeSet::new(),
+            items: BTreeMap::new(),
             imports: BTreeMap::new(),
             included: BTreeMap::new(),
             generated: BTreeSet::new(),
@@ -110,7 +111,10 @@ impl<'a> Rust<'a> {
                     external: None,
                 })
             }
-            Target::RustPath { path, scope } => self.path_result(path, &[base, scope].concat()),
+            Target::RustPath { path, end, scope } => {
+                let wanted = Wanted { path, end: *end };
+                self.path_result(wanted, &[base, scope].concat())
+            }
             Target::RustInclude { file, .. } => self.include_result(source, file),
             Target::PythonModule(_) | Target::PythonFrom { .. } => {
                 bail!("not a Rust module reference")

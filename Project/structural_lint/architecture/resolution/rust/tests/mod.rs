@@ -4,7 +4,7 @@ mod expansion;
 mod external;
 mod module_tree;
 
-use crate::structural_lint::architecture::extraction::{self, References, Target};
+use crate::structural_lint::architecture::extraction::{self, PathEnd, References, Target};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -25,6 +25,7 @@ fn sources(files: &[(&str, &str)]) -> BTreeMap<PathBuf, References> {
 fn path(value: &str) -> Target {
     Target::RustPath {
         path: value.into(),
+        end: PathEnd::Name,
         scope: Vec::new(),
     }
 }

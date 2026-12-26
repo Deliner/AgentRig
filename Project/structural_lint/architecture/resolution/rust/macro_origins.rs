@@ -1,7 +1,7 @@
 use super::module_tree::normalize;
+use super::name_query::{Asker, Binding, Located, Query, Wanted};
 use super::resolver::Rust;
-use super::use_aliases::{Asker, Located, Query};
-use crate::structural_lint::architecture::extraction::RustMacro;
+use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -100,38 +100,39 @@ impl Rust<'_> {
     }
 
     fn macro_origin(&self, path: &str, scope: &[String]) -> Result<String> {
-        let mut key = scope.to_vec();
-        key.push(path.into());
         let module = self
             .modules
             .get(scope)
             .context("Rust module scope is unresolved")?;
-        let mut query = Query {
-            asker: Asker::File(&module.file),
-            written: scope.to_vec(),
-            visiting: BTreeSet::new(),
+        let asker = || Asker::File(&module.file);
+        let end = PathEnd::Module;
+        let binding = Binding {
+            module: scope,
+            name: path,
+            end,
         };
         let builtin = standard(path) || derive(path);
         // DECISION: D136
         let prelude = builtin
-            && !self.imports.contains_key(&key)
-            && !self
-                .glob_sources(scope, &mut query)?
-                .iter()
-                .any(|glob| match glob {
-                    Located::Module(target) => self.binds(target, path),
-                    Located::Item(_) | Located::External(_) => false,
-                });
+            && !self.imports.contains_key(&binding.key())
+            && self.unbrought(binding, asker())?;
         if prelude {
             return Ok(format!("std::{path}"));
         }
-        match self.path(scope, path, &mut query)? {
+        match self.located(Wanted { path, end }, scope, asker())? {
             Located::External(origin) => Ok(origin),
             Located::Module(_) if builtin => Ok(format!("std::{path}")),
             Located::Module(_) | Located::Item(_) => {
                 bail!("Rust local macro expansion is not analyzed: {path}")
             }
         }
+    }
+
+    // DECISION: D136
+    fn unbrought(&self, binding: Binding<'_>, asker: Asker<'_>) -> Result<bool> {
+        let mut query = Query::new(asker);
+        let found = query.within(binding.module, |query| self.brought(binding, query))?;
+        Ok(found.is_none() && query.failure.is_none())
     }
 }
 

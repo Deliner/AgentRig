@@ -1,6 +1,8 @@
 mod entry_openings;
 mod macro_origins;
 mod module_tree;
+mod name_bindings;
+mod name_query;
 mod resolver;
 #[cfg(test)]
 mod tests;

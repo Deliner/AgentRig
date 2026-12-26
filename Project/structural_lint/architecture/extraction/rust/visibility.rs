@@ -1,5 +1,7 @@
 use super::path_syntax::compact;
-use crate::structural_lint::architecture::extraction::references::{PathVisibility, Source};
+use crate::structural_lint::architecture::extraction::references::{
+    Access, PathVisibility, Source,
+};
 use crate::structural_lint::source_reading::{attributed, in_test_context, test_marker};
 use grammar_names::{Syntax, node};
 use tree_sitter::Node;
@@ -25,12 +27,16 @@ pub(super) fn of_use(source: &mut Source<'_>, declaration: Node<'_>) {
     }
 }
 
-pub(super) fn public(source: &Source<'_>, item: Node<'_>) -> bool {
-    modifier(item).is_some_and(|modifier| compact(source.text(modifier)) == "pub")
+pub(super) fn access(source: &Source<'_>, item: Node<'_>) -> Access {
+    match modifier(item).map(|modifier| compact(source.text(modifier))) {
+        None => Access::Private,
+        Some(written) if written == "pub" => Access::Public,
+        Some(_) => Access::Limited,
+    }
 }
 
 pub(super) fn offered(source: &Source<'_>, item: Node<'_>) -> Option<usize> {
-    let working = public(source, item) && !test_code(source, item);
+    let working = access(source, item).public() && !test_code(source, item);
     working.then(|| item.start_position().row + 1)
 }
 

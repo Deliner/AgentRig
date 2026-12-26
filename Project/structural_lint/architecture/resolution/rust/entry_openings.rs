@@ -1,8 +1,8 @@
 use super::{
+    name_query::{Asker, Located, Wanted},
     resolver::Rust,
-    use_aliases::{Asker, Located},
 };
-use crate::structural_lint::architecture::extraction::{References, RustImport};
+use crate::structural_lint::architecture::extraction::{PathEnd, References, RustImport};
 use anyhow::{Context as _, Result, ensure};
 use std::{collections::BTreeSet, iter::once, path::Path, slice::from_ref};
 
@@ -90,11 +90,11 @@ impl Rust<'_> {
             }
             let (name, module) = key.split_last().context("empty Rust name")?;
             for glob in self.globs.get(module).into_iter().flatten() {
-                let target = self.module_at(glob, module)?;
+                let target = self.module_at(&glob.path, module)?;
                 pending.extend(target.map(|target| [target, vec![name.clone()]].concat()));
             }
-            if let Some(path) = self.imports.get(&key) {
-                pending.extend(self.written(path, module)?);
+            if let Some(import) = self.imports.get(&key) {
+                pending.extend(self.written(&import.path, module)?);
             }
         }
         Ok(named)
@@ -114,7 +114,8 @@ impl Rust<'_> {
             .rsplit("::")
             .next()
             .is_some_and(|name| KEYWORDS.contains(&name));
-        match self.located(path, scope, Asker::OtherCrate)? {
+        let end = PathEnd::Module;
+        match self.located(Wanted { path, end }, scope, Asker::OtherCrate)? {
             Located::Module(module) if keyword => return Ok(Some(module)),
             Located::External(origin) if origin == path => return Ok(None),
             Located::Module(_) | Located::Item(_) | Located::External(_) => {}
@@ -132,7 +133,7 @@ impl Rust<'_> {
             return Ok(None);
         }
         let imported = match self.imports.get(&key) {
-            Some(import) => self.module_at(import, owner)?,
+            Some(import) => self.module_at(&import.path, owner)?,
             None => None,
         };
         let unseen = self.globs.contains_key(owner) || self.generated.contains(owner);
@@ -155,7 +156,7 @@ impl Rust<'_> {
         parts
             .flat_map(|part| {
                 let imports = part.source.rust_imports.iter();
-                imports.filter(move |import| import.public && import.scope == part.inside)
+                imports.filter(move |import| import.access.public() && import.scope == part.inside)
             })
             .collect()
     }
@@ -176,7 +177,7 @@ impl Rust<'_> {
     fn items_of(&self, module: &[String]) -> Vec<Vec<String>> {
         let directly = self
             .items
-            .iter()
+            .keys()
             .filter(|item| item.split_last().is_some_and(|(_, owner)| owner == module));
         directly.cloned().collect()
     }

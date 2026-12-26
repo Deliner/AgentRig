@@ -195,3 +195,11 @@ I065:
   check: rust-test
   runner: cargo
   target: project_setup::initialization::tests::agents::init_tells_both_agents_who_decides_what_a_card_leaves_open_and_where_project_skills_lie
+I066:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::rust_resolution::namesakes::a_closed_item_does_not_hide_an_open_one_of_its_name
+I067:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::rust_resolution::namesakes::an_open_module_does_not_hide_a_function_of_its_name

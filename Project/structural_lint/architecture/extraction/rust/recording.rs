@@ -1,4 +1,4 @@
-use super::path_syntax::{UseLeaf, leaf_name, leaf_path, module_item, scope};
+use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, scope};
 use super::prelude;
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
@@ -10,8 +10,9 @@ use tree_sitter::Node;
 
 pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
     let target = match target {
-        Target::RustPath { path, scope } => Target::RustPath {
+        Target::RustPath { path, end, scope } => Target::RustPath {
             path: prelude::path(source, node, prelude::generic_path(source, node, path)),
+            end,
             scope,
         },
         target @ (Target::RustMacro(_)
@@ -49,8 +50,9 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
         source.output.rust_imports.push(RustImport {
             name,
             path,
+            end: leaf_end(node),
             scope: scope(source, node),
-            public: visibility::public(source, declaration),
+            access: visibility::access(source, declaration),
         });
     }
 }
@@ -65,6 +67,7 @@ pub(super) fn use_leaf(source: &mut Source<'_>, node: Node<'_>, prefix: &str) ->
         node,
         Target::RustPath {
             path: path.clone(),
+            end: leaf_end(node),
             scope: scope(source, node),
         },
     );

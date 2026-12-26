@@ -25,10 +25,40 @@ pub struct PathVisibility {
     pub line: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum Access {
+    Public,
+    Limited,
+    Private,
+}
+
+impl Access {
+    pub fn public(self) -> bool {
+        match self {
+            Self::Public => true,
+            Self::Limited | Self::Private => false,
+        }
+    }
+
+    pub fn private(self) -> bool {
+        match self {
+            Self::Private => true,
+            Self::Public | Self::Limited => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PathEnd {
+    Module,
+    Name,
+}
+
 #[derive(Debug)]
 pub struct RustItem {
     pub name: String,
     pub scope: Vec<String>,
+    pub access: Access,
     pub offered: Option<usize>,
     pub is_type: bool,
 }
@@ -37,14 +67,16 @@ pub struct RustItem {
 pub struct RustImport {
     pub name: String,
     pub path: String,
+    pub end: PathEnd,
     pub scope: Vec<String>,
-    pub public: bool,
+    pub access: Access,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     RustPath {
         path: String,
+        end: PathEnd,
         scope: Vec<String>,
     },
     RustMacro(RustMacro),
@@ -88,6 +120,17 @@ impl Target {
             | Self::RustInclude { .. }
             | Self::PythonModule(_)
             | Self::PythonFrom { .. } => false,
+        }
+    }
+    pub fn end(&self) -> PathEnd {
+        match self {
+            Self::RustPath { end, .. } => *end,
+            Self::RustMacro(_)
+            | Self::RustDerive { .. }
+            | Self::RustModule { .. }
+            | Self::RustInclude { .. }
+            | Self::PythonModule(_)
+            | Self::PythonFrom { .. } => PathEnd::Name,
         }
     }
     pub(super) fn repeatable(&self) -> bool {

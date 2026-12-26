@@ -101,7 +101,7 @@ impl Rust<'_> {
         for item in &source.rust_items {
             let mut key = [base, &item.scope].concat();
             key.push(item.name.clone());
-            self.items.insert(key);
+            self.items.entry(key).or_default().push(item);
         }
         self.expansions(file, base);
         for import in &source.rust_imports {
@@ -110,7 +110,7 @@ impl Rust<'_> {
             let ordinary = !matches!(import.name.as_str(), "_" | "*");
             if ordinary {
                 ensure!(
-                    self.imports.insert(key, import.path.clone()).is_none(),
+                    self.imports.insert(key, import).is_none(),
                     "ambiguous Rust import binding {} in {}",
                     import.name,
                     file.display()
@@ -140,7 +140,7 @@ impl Rust<'_> {
                 .globs
                 .entry([base, &import.scope].concat())
                 .or_default();
-            globs.push(import.path.clone());
+            globs.push(import);
         }
     }
 

@@ -1,5 +1,5 @@
 use super::{expected, path, sources};
-use crate::structural_lint::architecture::extraction::Target;
+use crate::structural_lint::architecture::extraction::{PathEnd, Target};
 use crate::structural_lint::architecture::resolution::rust::Rust;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -43,6 +43,7 @@ fn self_super_and_repeated_super_use_the_actual_module_scope() {
     );
     let nested = Target::RustPath {
         path: "super::super::super::root".into(),
+        end: PathEnd::Name,
         scope: vec!["inline".into()],
     };
     assert_eq!(

@@ -3,7 +3,9 @@ files:
   mod.rs: Offer the Rust resolver
   resolver.rs: The resolver with its declared modules, crate ownership, resolution context and reference dispatch
   module_tree.rs: Declared module tree construction, module file selection and project-relative path normalization
-  use_aliases.rs: Scoped path lookup and its located results, aliases, imported bindings and external names
+  use_aliases.rs: Scoped path lookup component by component, reexports, external names and names a macro or glob may bring
+  name_bindings.rs: What a name means in one module, by visibility and by whether the path goes on through it
+  name_query.rs: The question about a Rust name, who asks and from where, and the located answer
   entry_openings.rs: What the pub use lines of each entry open and the pub items beside it they leave out
   macro_origins.rs: Known macro and derive origins and embedded resource dependencies
 directories:

@@ -1,7 +1,9 @@
 use super::path_syntax::{compact, path_text, scope, string_literal};
 use super::recording::record;
 use super::standard_attributes::standard;
-use crate::structural_lint::architecture::extraction::references::{RustMacro, Source, Target};
+use crate::structural_lint::architecture::extraction::references::{
+    PathEnd, RustMacro, Source, Target,
+};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
@@ -226,6 +228,7 @@ fn serialization(source: &mut Source<'_>, attribute: &Attribute<'_>) {
                 attribute.start,
                 Target::RustPath {
                     path,
+                    end: PathEnd::Name,
                     scope: scope(source, attribute.start),
                 },
             ),
