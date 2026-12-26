@@ -126,6 +126,55 @@ const WORDS: &str = "pub(super) fn count(text: &str) -> usize {
 }
 ";
 
+const LIMITED: &str = "mod limits;
+pub fn all() -> u8 {
+    limits::ONE + limits::TWO + limits::three()
+}
+";
+const LIMITED_PROGRAM: &str = "mod limits;
+fn main() {
+    assert_eq!(limits::ONE + limits::TWO + limits::three(), 3);
+}
+";
+const MACROS: &str = "macro_rules! constant {
+    ($seen:vis $name:ident) => {
+        $seen const $name: u8 = 1;
+    };
+}
+macro_rules! function {
+    ($seen:vis $name:ident) => {
+        $seen fn $name() -> u8 {
+            1
+        }
+    };
+}
+";
+const CALLS: &str = "constant!(pub(super) ONE);
+pub(super) const TWO: u8 = 1;
+function!(pub(super) three);
+";
+const CRATE_WIDE: [(&str, &str, &[&str]); 6] = [
+    ("super) ONE", "crate) ONE", &["3"]),
+    ("super) three", "crate) three", &["8"]),
+    (
+        "super) const TWO: u8 = 1;\nfunction!(pub(super",
+        "crate) const TWO: u8 = 1;\nfunction!(pub(crate",
+        &["14", "8"],
+    ),
+    (
+        "super) ONE);\npub(super",
+        "crate) ONE);\npub(crate",
+        &["14", "3"],
+    ),
+    ("super", "crate", &["14", "3", "8"]),
+    (
+        "constant!(pub(super) ONE);\npub(super) const TWO: u8 = 1;",
+        "pub(crate) const ONE: u8 = 1;\nconstant!(pub(super) TWO);",
+        &["13"],
+    ),
+];
+const LEVEL: &str = "#![deny(clippy::redundant_pub_crate)]\n";
+
 fn rust_project(sources: &[(&str, &str)]) -> (TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
@@ -322,6 +371,54 @@ fn main() {
 #[test]
 fn pub_super_beside_the_crate_root_is_accepted_and_pub_crate_there_is_reported() {
     let (_temp, root) = rust_project(&[("src/lib.rs", BESIDE), ("src/words.rs", WORDS)]);
+    assert_eq!(lint(&root), (Some(0), Vec::new()));
+    write(&root, "src/words.rs", &WORDS.replace("super", "crate"));
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    let expected = ["clippy::redundant_pub_crate src/words.rs:1"];
+    assert_eq!(located(&found), expected);
+}
+
+// INVARIANT: I063
+#[test]
+fn pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported() {
+    let limits = format!("{MACROS}{CALLS}");
+    for (crate_root, text) in [("src/lib.rs", LIMITED), ("src/main.rs", LIMITED_PROGRAM)] {
+        let (_temp, root) = rust_project(&[(crate_root, text), ("src/limits.rs", &limits)]);
+        assert_eq!(lint(&root), (Some(0), Vec::new()), "{crate_root}");
+        for (within, wide, lines) in CRATE_WIDE {
+            write(&root, "src/limits.rs", &limits.replace(within, wide));
+            let (code, found) = lint(&root);
+            assert_eq!(code, Some(1), "{crate_root} {wide} {found:?}");
+            let place = |line| format!("clippy::redundant_pub_crate src/limits.rs:{line}");
+            let expected: Vec<String> = lines.iter().map(place).collect();
+            assert_eq!(located(&found), expected, "{crate_root} {wide}");
+        }
+    }
+}
+
+// DECISION: D302
+#[test]
+fn pub_super_given_to_a_macro_of_the_crate_root_is_accepted_and_pub_crate_is_reported() {
+    let library = format!("{MACROS}{LIMITED}");
+    let (_temp, root) = rust_project(&[("src/lib.rs", &library), ("src/limits.rs", CALLS)]);
+    assert_eq!(lint(&root), (Some(0), Vec::new()));
+    write(&root, "src/limits.rs", &CALLS.replace("super", "crate"));
+    let (code, found) = lint(&root);
+    assert_eq!(code, Some(1), "{found:?}");
+    let expected = [
+        "clippy::redundant_pub_crate src/lib.rs:3",
+        "clippy::redundant_pub_crate src/lib.rs:8",
+        "clippy::redundant_pub_crate src/limits.rs:2",
+    ];
+    assert_eq!(located(&found), expected);
+}
+
+// DECISION: D302
+#[test]
+fn a_source_that_denies_the_lint_itself_gets_the_same_answers_beside_the_crate_root() {
+    let beside = format!("{LEVEL}{BESIDE}");
+    let (_temp, root) = rust_project(&[("src/lib.rs", &beside), ("src/words.rs", WORDS)]);
     assert_eq!(lint(&root), (Some(0), Vec::new()));
     write(&root, "src/words.rs", &WORDS.replace("super", "crate"));
     let (code, found) = lint(&root);
