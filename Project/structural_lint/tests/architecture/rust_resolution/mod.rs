@@ -1,5 +1,6 @@
 mod attributes;
 mod bindings;
+mod circles;
 mod crates;
 mod macros;
 mod namesakes;

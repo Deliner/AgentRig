@@ -70,7 +70,7 @@ impl Rust<'_> {
             for import in self.public_imports(&module) {
                 let glob = import.name == "*";
                 if glob {
-                    let target = self.module_at(&import.path, &module)?;
+                    let target = self.module_at(&import.path, &module, &Openings::new())?;
                     opened.extend(target.iter().flat_map(|target| self.items_of(target)));
                     pending.extend(target);
                 } else {
@@ -83,7 +83,10 @@ impl Rust<'_> {
 
     fn named(&self, path: &str, scope: &[String]) -> Result<Openings> {
         let mut named = Openings::new();
-        let mut pending: Vec<Vec<String>> = self.written(path, scope)?.into_iter().collect();
+        let mut pending: Vec<Vec<String>> = self
+            .written(path, scope, &Openings::new())?
+            .into_iter()
+            .collect();
         while let Some(key) = pending.pop() {
             let known = !named.insert(key.clone());
             if known {
@@ -91,26 +94,46 @@ impl Rust<'_> {
             }
             let (name, module) = key.split_last().context("empty Rust name")?;
             for line in self.uses.wildcards(module) {
-                let target = self.module_at(&line.import.path, module)?;
+                let target = self.module_at(&line.import.path, module, &Openings::new())?;
                 pending.extend(target.map(|target| [target, vec![name.clone()]].concat()));
             }
             if let Some(line) = self.uses.named(&key) {
-                pending.extend(self.written(&line.import.path, module)?);
+                pending.extend(self.written(&line.import.path, module, &Openings::new())?);
             }
         }
         Ok(named)
     }
 
-    fn written(&self, path: &str, scope: &[String]) -> Result<Option<Vec<String>>> {
+    fn written(
+        &self,
+        path: &str,
+        scope: &[String],
+        followed: &Openings,
+    ) -> Result<Option<Vec<String>>> {
         let (module, name) = match path.rsplit_once("::") {
             None => (Some(scope.to_vec()), path),
             Some(("", name)) => (None, name),
-            Some((prefix, name)) => (self.module_at(prefix, scope)?, name),
+            Some((prefix, name)) => (self.module_at(prefix, scope, followed)?, name),
         };
         Ok(module.map(|module| [module, vec![name.to_owned()]].concat()))
     }
 
-    fn module_at(&self, path: &str, scope: &[String]) -> Result<Option<Vec<String>>> {
+    fn imported_module(&self, key: &[String], followed: &Openings) -> Result<Option<Vec<String>>> {
+        match self.uses.named(key) {
+            Some(line) if !followed.contains(key) => {
+                let followed = followed | &Openings::from([key.to_vec()]);
+                self.module_at(&line.import.path, &line.module, &followed)
+            }
+            Some(_) | None => Ok(None),
+        }
+    }
+
+    fn module_at(
+        &self,
+        path: &str,
+        scope: &[String],
+        followed: &Openings,
+    ) -> Result<Option<Vec<String>>> {
         let keyword = path
             .rsplit("::")
             .next()
@@ -124,7 +147,7 @@ impl Rust<'_> {
             }
             Located::Module(_) | Located::Item(_) | Located::External(_) => {}
         }
-        let Some(key) = self.written(path, scope)? else {
+        let Some(key) = self.written(path, scope, followed)? else {
             return Ok(None);
         };
         let declared = self.modules.contains_key(&key);
@@ -136,10 +159,7 @@ impl Rust<'_> {
         if declares_type {
             return Ok(None);
         }
-        let imported = match self.uses.named(&key) {
-            Some(line) => self.module_at(&line.import.path, owner)?,
-            None => None,
-        };
+        let imported = self.imported_module(&key, followed)?;
         let wildcard = self.uses.wildcards(owner).next().is_some();
         let unseen = wildcard || self.generated.contains(owner);
         ensure!(

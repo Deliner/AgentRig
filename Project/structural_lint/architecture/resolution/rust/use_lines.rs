@@ -20,10 +20,10 @@ impl UseLine<'_> {
         }
     }
 
-    fn itself(&self, skipped: Skipped) -> bool {
+    pub(super) fn itself(&self, skipped: Skipped) -> bool {
         match skipped {
-            Skipped::Line(index) => index == self.index,
-            Skipped::Waiting => false,
+            Skipped::Nothing => false,
+            Skipped::Line(index) | Skipped::Waiting(index) => index == self.index,
         }
     }
 
@@ -32,11 +32,12 @@ impl UseLine<'_> {
         if itself {
             return Answer::Absent;
         }
-        let answer = self.meaning(kind).answer.clone();
-        match (&answer, skipped) {
-            (Answer::Waiting, Skipped::Waiting) => self.given_up(),
-            (Answer::Waiting, Skipped::Line(_))
-            | (Answer::Found(_) | Answer::Unresolved(_) | Answer::Absent, _) => answer,
+        let answer = &self.meaning(kind).answer;
+        match (answer, skipped) {
+            (Answer::Waiting, Skipped::Waiting(_)) => self.given_up(),
+            (Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) | Answer::Absent, _) => {
+                answer.clone()
+            }
         }
     }
 

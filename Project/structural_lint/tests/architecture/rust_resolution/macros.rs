@@ -71,6 +71,57 @@ fn macros_of_unknown_provenance_are_incomplete() {
 
 // DECISION: D136
 #[test]
+fn a_macro_argument_names_a_crate_after_leading_colons() {
+    for used in [
+        "vec![0; ::core::cmp::max(2, 1)].len()",
+        "{ assert!({ {} ::core::cmp::max(2, 1) } == 2); 2 }",
+    ] {
+        let entry = format!("pub mod core;\npub fn make() -> usize {{ {used} }}\n");
+        let directory = [
+            ("src/parser/mod.rs", entry.as_str()),
+            ("src/parser/core.rs", "pub const LIMIT: usize = 1;\n"),
+        ];
+        let app = "pub fn run() -> usize { crate::parser::make() }\n";
+        let expected = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+        assert_eq!(outgoing(app, &directory), expected, "{used}");
+    }
+}
+
+// DECISION: D136
+#[test]
+fn a_name_after_colons_in_a_macro_is_not_always_a_crate() {
+    for app in [
+        "macro_rules! crates { ($(::$name:ident),*) => { 1 } }\n\
+         pub fn run() -> u8 { crates!(::serde, ::anyhow) }\n",
+        "macro_rules! owned { ($owner:ident) => { $owner::inner::run() } }\n\
+         pub mod inner { pub fn run() -> u8 { 1 } } pub fn run() -> u8 { owned!(self) }\n",
+        "macro_rules! joined { ($($part:ident)*) => { $($part)::*::inner::run() } }\n\
+         pub mod inner { pub fn run() -> u8 { 1 } } pub fn run() -> u8 { joined!(crate app) }\n",
+        "pub trait Kind { type Size; } impl Kind for u8 { type Size = Size; }\n\
+         pub struct Size; impl Size { pub fn get() -> u8 { 1 } }\n\
+         pub fn run() { assert_eq!(<u8 as Kind>::Size::get(), 1); }\n",
+        "pub trait Kind<T> { type Size; } impl Kind<u8> for u8 { type Size = Size; }\n\
+         pub struct Size; impl Size { pub fn get() -> u8 { 1 } }\n\
+         pub fn run() { assert_eq!(<u8 as Kind<u8>>::Size::get(), 1); }\n",
+        "use std::f32::consts;\n\
+         pub fn run() { assert!(std::f32::consts::PI > consts::E); }\n",
+        "pub mod default { pub struct Size; impl Size { pub fn get() -> u8 { 1 } } }\n\
+         use default::Size; pub fn make() -> Size { Size }\n\
+         pub fn run() { assert_eq!(default::Size::get(), 1); }\n",
+        "pub mod union { pub struct Size; impl Size { pub fn get() -> u8 { 1 } } }\n\
+         use union::Size; pub fn make() -> Size { Size }\n\
+         pub fn run() { assert_eq!(union::Size::get(), 1); }\n",
+        "pub mod gen { pub struct Size; impl Size { pub fn get() -> u8 { 1 } } }\n\
+         use gen::Size; pub fn make() -> Size { Size }\n\
+         pub fn run() { assert_eq!(gen::Size::get(), 1); }\n",
+    ] {
+        let directory = [("src/parser/mod.rs", "pub const LIMIT: usize = 1;\n")];
+        assert_eq!(outgoing(app, &directory), json!({}), "{app}");
+    }
+}
+
+// DECISION: D136
+#[test]
 fn a_macro_body_names_the_module_before_colons() {
     let directory = [
         (

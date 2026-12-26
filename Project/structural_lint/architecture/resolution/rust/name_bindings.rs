@@ -1,6 +1,7 @@
 use super::name_answer::{Answer, Found, Located, Meaning};
 use super::name_query::{Binding, Kind, Query, Viewer};
 use super::resolver::Rust;
+use crate::structural_lint::architecture::extraction::prelude_origin;
 use std::{
     collections::{BTreeSet, HashSet},
     ops::ControlFlow,
@@ -70,13 +71,15 @@ impl Rust<'_> {
             return ControlFlow::Continue(Answer::Absent);
         };
         let visible = query.sees(module, line.import.access);
-        match line.answer(kind, query.skipped) {
-            Answer::Found(found) => {
-                let seen = visible.then(|| found.behind(module));
-                ControlFlow::Break(seen.into())
+        let answer = line.answer(kind, query.skipped);
+        match (&answer, visible) {
+            (Answer::Found(_), false) => ControlFlow::Break(Answer::Absent),
+            (Answer::Found(_), true) => ControlFlow::Break(answer.behind(module)),
+            (Answer::Waiting, _) => ControlFlow::Break(answer),
+            (Answer::Unresolved(_) | Answer::Absent, false) => {
+                ControlFlow::Continue(Answer::Absent)
             }
-            Answer::Waiting => ControlFlow::Break(Answer::Waiting),
-            doubt @ (Answer::Unresolved(_) | Answer::Absent) => ControlFlow::Continue(doubt),
+            (Answer::Unresolved(_) | Answer::Absent, true) => ControlFlow::Continue(answer),
         }
     }
 
@@ -127,7 +130,10 @@ impl Rust<'_> {
         let Binding { module, .. } = binding;
         let visit = (module.to_vec(), query.viewer.clone());
         let repeated = !reached.visited.insert(visit);
-        if repeated {
+        let line = self.uses.named(&binding.key());
+        let followed = line.is_some_and(|line| line.itself(query.skipped));
+        let nothing_new = repeated || followed;
+        if nothing_new {
             return Answer::Absent;
         }
         let imported = reached.imported.take();
@@ -143,14 +149,17 @@ impl Rust<'_> {
 
     // DECISION: D136
     fn guess(&self, binding: Binding<'_>, reached: Reached) -> Option<Found> {
-        let Binding { module, .. } = binding;
+        let Binding { module, name, .. } = binding;
         let generated_here = self.generated.contains(module);
         let here = generated_here.then(|| Located::Item(module.to_vec()));
         let mut external = reached.external.into_iter();
-        let only = external.next().filter(|_| external.next().is_none());
+        let origin = match (external.next(), external.next()) {
+            (only, None) => only,
+            (_, Some(_)) => prelude_origin(name),
+        };
         let place = here
             .or(reached.generated)
-            .or(only.map(Located::External))
+            .or(origin.map(Located::External))
             .map(|place| Found::at(place).behind(module));
         reached.imported.or(place)
     }

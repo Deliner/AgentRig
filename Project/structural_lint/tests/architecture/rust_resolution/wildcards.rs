@@ -110,6 +110,37 @@ fn a_name_that_two_external_wildcards_may_bring_stays_unknown() {
 }
 
 #[test]
+fn a_standard_name_stays_external_behind_two_external_wildcards() {
+    let platforms = "#[cfg(not(windows))] pub use core::*; #[cfg(windows)] pub use std::*;";
+    let two = "pub use std::collections::*; pub use std::vec::*; pub use std::string::*;";
+    let itself = format!("{two} pub fn made() -> Vec<u8> {{ self::Vec::new() }}");
+    for (prelude, app) in [
+        (
+            platforms,
+            "use prelude::str; pub fn run() -> bool { str::from_utf8(&[1]).is_ok() }",
+        ),
+        (
+            platforms,
+            "pub fn run() -> bool { prelude::str::from_utf8(&[1]).is_ok() }",
+        ),
+        (
+            two,
+            "use prelude::{String, Vec}; \
+             pub fn run() -> (String, Vec<u8>) { (String::new(), Vec::new()) }",
+        ),
+        (
+            two,
+            "pub fn run() -> prelude::String { prelude::String::new() }",
+        ),
+        (&itself, "pub fn run() -> usize { prelude::made().len() }"),
+    ] {
+        let consumer = rust(&format!("pub mod prelude {{ {prelude} }} {app}"));
+        consumer.compiles("src/lib.rs", &[]);
+        consumer.passes();
+    }
+}
+
+#[test]
 fn a_circle_of_imports_keeps_an_external_module_beside_the_function_of_its_name() {
     let consumer = rust(
         "pub mod facade { pub use super::words::time; } \
@@ -129,6 +160,18 @@ fn an_imported_function_does_not_hide_an_external_module_behind_a_wildcard() {
         pub fn run() -> time::Duration { time() }\n";
     let used = json!({"src/parser": ["src/app/mod.rs:2 uses src/parser/mod.rs"]});
     assert_eq!(outgoing(app, &[("src/parser/mod.rs", zero)]), used);
+}
+
+#[test]
+fn a_closed_import_of_a_function_does_not_hide_an_external_module_behind_a_wildcard() {
+    let consumer = rust(
+        "pub mod lexer { pub fn time() {} } \
+         pub mod words { pub use std::*; } \
+         pub mod facade { use super::lexer::time; pub use super::words::*; pub fn used() { time() } } \
+         pub fn run() -> u32 { facade::time::Duration::ZERO.subsec_nanos() }",
+    );
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
 }
 
 #[test]

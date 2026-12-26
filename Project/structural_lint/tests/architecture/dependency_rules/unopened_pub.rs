@@ -302,6 +302,19 @@ fn a_module_elsewhere_in_the_crate_does_not_silence_the_rule() {
 }
 
 #[test]
+fn an_import_that_leads_back_to_itself_is_followed_once() {
+    let entry = "mod lexer;\npub use log::log;\n";
+    let consumer = project(&[("src/lib.rs", LIB), (PARSER, entry), (LEXER, PUBLIC)]);
+    consumer.external("rust: [std, log]");
+    assert_eq!(listed(&consumer), [unopened(1, "next_token")]);
+    let generated = "std::thread_local! { static C: u8 = 0; }\n";
+    for beside in ["", generated] {
+        let entry = format!("mod lexer;\npub use std::*;\n{beside}pub use pin::pin;\n");
+        assert!(parser(&entry, PUBLIC).is_empty(), "{beside}");
+    }
+}
+
+#[test]
 fn an_item_opened_by_an_included_file_is_open() {
     for opening in ["pub use facade::next_token;\n", "pub use facade::*;\n"] {
         let entry = ["mod facade;\nmod lexer;\n", opening].concat();

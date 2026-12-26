@@ -56,6 +56,10 @@ const TAKE: &str = "use super::facade::tools;\npub fn run() -> u8 { tools::run()
 const FUNCTION: &str = "pub fn parse() -> u8 { 1 }\n";
 const TOOLS: &str = "pub mod tools { pub fn run() -> u8 { 1 } }\n";
 const NOTHING_CLOSED: &str = "pub fn other() -> u8 { 2 }\n";
+const READER: &str = "pub mod tools { pub fn run() -> u8 { 3 } }\npub fn parse() -> u8 { 3 }\n";
+const PRIVATE_PARSE: &str = "fn parse() -> u8 { 2 }\npub fn other() -> u8 { parse() }\n";
+const IMPORTED_PARSE: &str = "use super::reader::parse;\npub fn other() -> u8 { parse() }\n";
+const GLOBBED_PARSE: &str = "use super::reader::*;\npub fn other() -> u8 { parse() }\n";
 const CLOSED_MODULE: &str =
     "mod parse { pub fn inner() -> u8 { 2 } }\npub fn other() -> u8 { parse::inner() }\n";
 const CLOSED_TOOLS: &str =
@@ -95,6 +99,7 @@ fn counts_only_on(files: &Files<'_>, file: &str) {
     let used = lines.map(|line| format!("src/caller/mod.rs:{line} uses {file}"));
     let used = json!({"src": Vec::from_iter(used)});
     let consumer = measured(Language::Rust, CYCLES, &moved);
+    consumer.compiles("src/lib.rs", &[]);
     assert_eq!(used_outside(&consumer, "src/caller"), used, "{files:?}");
 }
 
@@ -105,14 +110,18 @@ fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
         (PARSE, FORWARD, NOTHING_CLOSED, FUNCTION, "src/facade.rs"),
         (PARSE, FORWARD, CLOSED_MODULE, FUNCTION, "src/facade.rs"),
         (PARSE, BACKWARD, CLOSED_MODULE, FUNCTION, "src/facade.rs"),
+        (PARSE, FORWARD, PRIVATE_PARSE, FUNCTION, "src/facade.rs"),
+        (PARSE, FORWARD, IMPORTED_PARSE, FUNCTION, "src/facade.rs"),
+        (PARSE, FORWARD, GLOBBED_PARSE, FUNCTION, "src/facade.rs"),
         (RUN, FORWARD, NOTHING_CLOSED, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_TOOLS, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
+        (TAKE, FORWARD, NOTHING_CLOSED, TOOLS, "src/lexer.rs"),
         (TAKE, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_IMPORT, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_GLOB, TOOLS, "src/lexer.rs"),
     ] {
-        let files = reexported([caller, facade, words, lexer, TOOLS]);
+        let files = reexported([caller, facade, words, lexer, READER]);
         counts_only_on(&files, file);
     }
     let nothing_open = reexported([PARSE, FORWARD, CLOSED_MODULE, NOTHING_CLOSED, TOOLS]);
@@ -136,9 +145,17 @@ fn files_that_reexport_each_other_in_a_circle_keep_their_open_names() {
         "pub use super::words::tools;\nfn tools() -> u8 { 2 }\npub fn other() -> u8 { tools() }\n",
         "pub use super::facade::*;\npub mod tools { pub fn run() -> u8 { 1 } }\n",
     ];
+    let back_to_its_own_line = [
+        RUN,
+        "pub use super::words::tools;\npub use super::reader::*;\n",
+        "pub use super::facade::*;\npub use super::lexer::*;\n",
+        TOOLS,
+        "pub mod tools { pub fn run() -> u8 { 2 } }\n",
+    ];
     for (texts, file) in [
         (through_words, "src/lexer.rs"),
         (past_a_function, "src/reader.rs"),
+        (back_to_its_own_line, "src/lexer.rs"),
     ] {
         let files = reexported(texts);
         counts_only_on(&files, file);
@@ -192,7 +209,7 @@ fn reported(consumer: &Consumer) -> Vec<String> {
     Vec::from_iter(found)
 }
 
-// INVARIANT: I067
+// INVARIANT: I068
 #[test]
 fn an_open_module_does_not_hide_a_function_of_its_name() {
     let filled = [THROUGH_ENTRY, ENTRY, FILLED_MODULE, LIMIT_TAKEN];

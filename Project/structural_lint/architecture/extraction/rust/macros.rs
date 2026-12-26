@@ -180,6 +180,10 @@ struct TokenPath {
 
 fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPath {
     let mut path = compact(source.text(nodes[start])).replace("$crate", "crate");
+    let from_the_root = rooted(&nodes[..start]);
+    if from_the_root {
+        path.insert_str(0, "::");
+    }
     let mut index = start + 1;
     while let Some(pair) = nodes.get(index..index + 2) {
         let continuation = pair[0].node_name() == node!(rust "::") && identifier(pair[1]);
@@ -202,6 +206,26 @@ fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPat
     TokenPath { path, end, next }
 }
 
+fn rooted(before: &[Node<'_>]) -> bool {
+    let [earlier @ .., colons] = before else {
+        return false;
+    };
+    let continued = earlier.last().is_some_and(|owner| {
+        matches!(
+            owner.node_name(),
+            node!(rust ">")
+                | node!(rust ">>")
+                | node!(rust "metavariable")
+                | node!(rust "primitive_type")
+                | node!(rust "token_repetition")
+                | node!(rust "default")
+                | node!(rust "union")
+                | node!(rust "gen")
+        )
+    });
+    colons.node_name() == node!(rust "::") && !continued
+}
+
 fn record(source: &mut Source<'_>, node: Node<'_>, path: TokenPath, arguments: Option<Node<'_>>) {
     let TokenPath { path, end, .. } = path;
     let scope = scope(source, node);
@@ -218,7 +242,7 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: TokenPath, arguments: O
     } else {
         let path = self_path(source, node, path);
         // DECISION: D136
-        let qualified = path.contains("::") && !path.starts_with("Self::");
+        let qualified = path.trim_prefix("::").contains("::") && !path.starts_with("Self::");
         let resolvable = qualified && !standard_name(source, node, &path);
         if resolvable {
             let written_in = written_in(node);

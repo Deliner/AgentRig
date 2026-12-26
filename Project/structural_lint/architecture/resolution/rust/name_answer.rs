@@ -95,6 +95,10 @@ impl From<Answer> for Meaning {
 }
 
 impl Meaning {
+    pub(super) fn tells(&self) -> bool {
+        self.answer.known() || self.guess.is_some()
+    }
+
     pub(super) fn or(self, other: Self) -> Self {
         Self {
             answer: self.answer.or(other.answer),

@@ -31,8 +31,9 @@ impl Viewer {
 // DECISION: D136
 #[derive(Clone, Copy)]
 pub(super) enum Skipped {
+    Nothing,
     Line(usize),
-    Waiting,
+    Waiting(usize),
 }
 
 pub(super) struct Query {
@@ -42,7 +43,7 @@ pub(super) struct Query {
 
 impl Query {
     pub(super) fn settled(viewer: Viewer) -> Self {
-        let skipped = Skipped::Waiting;
+        let skipped = Skipped::Nothing;
         Self { viewer, skipped }
     }
 
