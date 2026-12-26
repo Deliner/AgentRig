@@ -2,27 +2,27 @@
 
 ## Focus
 
-RIG-251: the skill `clarify-structure` sends to `narrow-visibility` for the visibility of a moved item.
-Set of the user, in ascending order: RIG-251, then RIG-254. RIG-252 waits for the user's word on its text.
+RIG-251: archive the card with its acceptance, the answer of the review and the section Defect.
+Set of the user, in ascending order: RIG-251, RIG-252, RIG-254. The user chose to correct the text of RIG-252; the
+corrected text is in `.tmp/RIG-252/RIG-252.md`, shown in chat, and is saved to the card after the user confirms it.
 
 ## Workspace
 
 Branch: feature/RIG-251-send-visibility-to-narrow-visibility
-Revision: c54fe8b5aa6d59ec2f60782206419d560c2713e7
+Revision: d73b71c0edf37cd552767f77497becdb385c6b5e
 
 ## Progress
 
-The Constraints section no longer gives `pub(super)` to `pub(crate)` as the example. Changing the visibility of a
-moved item stays allowed. No other text of the project repeats the old sentence.
+The skill was changed in d73b71c. This commit moves the card to Archive and changes nothing outside the memory.
 
 ## Verification
 
-AC1 is `Check: manual`: the section was read after the edit. `just lint` ran on this content.
+A new agent reviewed d73b71c: no findings, AC1 met. `just ledger archive` passed the ledger check.
 
 ## Blockers
 
-None for this card.
+None for this card. RIG-252 waits for the user's yes; without it RIG-254 goes next.
 
 ## Next action
 
-Commit, have a new agent review the branch, write the results, archive the card, pin the revision, merge.
+`just propose-pin HEAD`, commit of the pin, `just feature-merge`, report, compaction.
