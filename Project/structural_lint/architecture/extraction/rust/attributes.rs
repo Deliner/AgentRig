@@ -1,89 +1,116 @@
 use super::path_syntax::{compact, scope, string_literal};
 use super::recording::record;
+use super::standard_attributes::standard;
 use crate::structural_lint::architecture::extraction::references::{RustMacro, Source, Target};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
-    let Some(attribute) = node
-        .named_children(&mut node.walk())
-        .find(|child| child.node_name() == node!(rust "attribute"))
-    else {
+struct Attribute<'t> {
+    start: Node<'t>,
+    path: String,
+    arguments: Option<Node<'t>>,
+    value: Option<Node<'t>>,
+}
+
+impl<'t> Attribute<'t> {
+    fn written(source: &Source<'_>, item: Node<'t>) -> Option<Self> {
+        let attribute = item
+            .named_children(&mut item.walk())
+            .find(|child| child.node_name() == node!(rust "attribute"))?;
+        Self::read(source, &tokens(attribute))
+    }
+
+    fn read(source: &Source<'_>, tokens: &[Node<'t>]) -> Option<Self> {
+        let after_name = |token: &Node<'_>| {
+            matches!(
+                token.node_name(),
+                node!(rust "token_tree") | node!(rust "=")
+            )
+        };
+        let end = tokens.iter().position(after_name).unwrap_or(tokens.len());
+        let (name, rest) = tokens.split_at(end);
+        let (arguments, value) = match rest {
+            [equals, value] if equals.node_name() == node!(rust "=") => (None, Some(*value)),
+            [arguments] => (Some(*arguments), None),
+            _ => (None, None),
+        };
+        Some(Self {
+            start: *tokens.first()?,
+            path: name
+                .iter()
+                .map(|token| compact(source.text(*token)))
+                .collect(),
+            arguments,
+            value,
+        })
+    }
+}
+
+fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
+    parent
+        .children(&mut parent.walk())
+        .filter(|child| !child.is_extra())
+        .collect()
+}
+
+pub(super) fn inspect(source: &mut Source<'_>, item: Node<'_>) {
+    let Some(attribute) = Attribute::written(source, item) else {
         return;
     };
-    let name = attribute
-        .named_child(0)
-        .map(|name| source.text(name))
-        .unwrap_or("");
-    match name {
-        "derive" => derives(source, attribute),
-        "serde" => serialization(source, attribute),
-        "cfg" => {
-            let unsupported = !attribute
-                .field(field!(rust "arguments"))
-                .is_some_and(|args| super::conditions::supported(&compact(source.text(args))));
-            if unsupported {
-                source.unsupported(node, "Rust conditional expansion is not analyzed");
-            }
-        }
-        "default" => {}
-        "path" => validate_module_path(source, attribute),
-        _ => macro_attribute(source, node),
+    let module_path = attribute.path == "path";
+    if module_path {
+        validate_module_path(source, item, &attribute);
+    } else {
+        analyze(source, &attribute);
     }
 }
 
 // DECISION: D136
-fn macro_attribute(source: &mut Source<'_>, node: Node<'_>) {
-    let path = node
-        .named_children(&mut node.walk())
-        .find(|child| child.node_name() == node!(rust "attribute"))
-        .and_then(|attribute| attribute_path(source, attribute))
-        .unwrap_or_default();
-    let builtin = matches!(
-        path.as_str(),
-        "allow"
-            | "warn"
-            | "deny"
-            | "forbid"
-            | "expect"
-            | "doc"
-            | "inline"
-            | "cold"
-            | "must_use"
-            | "deprecated"
-            | "repr"
-            | "non_exhaustive"
-            | "test"
-            | "ignore"
-            | "should_panic"
-            | "track_caller"
-            | "no_mangle"
-            | "export_name"
-    );
-    if builtin {
-        return;
+fn analyze(source: &mut Source<'_>, attribute: &Attribute<'_>) {
+    match attribute.path.as_str() {
+        "cfg_attr" => nested(source, groups(attribute).get(1..).unwrap_or_default()),
+        "unsafe" => nested(source, &groups(attribute)),
+        "path" => source.unsupported(
+            attribute.start,
+            "the path of a Rust module file is set under a condition",
+        ),
+        "derive" => derives(source, attribute),
+        "serde" => serialization(source, attribute),
+        "cfg" => condition(source, attribute),
+        "default" => {}
+        path if standard(path) => {}
+        path => {
+            let call = RustMacro {
+                path: path.to_owned(),
+                scope: scope(source, attribute.start),
+                literal: None,
+            };
+            record(source, attribute.start, Target::RustMacro(call));
+        }
     }
-    let call = RustMacro {
-        path,
-        scope: scope(source, node),
-        literal: None,
-    };
-    record(source, node, Target::RustMacro(call));
 }
 
-fn attribute_path(source: &Source<'_>, attribute: Node<'_>) -> Option<String> {
-    let path = compact(source.text(attribute.named_child(0)?));
-    let unsafe_wrapper = path == "unsafe";
-    if unsafe_wrapper {
-        let arguments = attribute.field(field!(rust "arguments"))?;
-        let inner = arguments.named_child(0)?;
-        return Some(compact(source.text(inner)));
+fn nested(source: &mut Source<'_>, attributes: &[Vec<Node<'_>>]) {
+    for tokens in attributes {
+        if let Some(attribute) = Attribute::read(source, tokens) {
+            analyze(source, &attribute);
+        }
     }
-    Some(path)
 }
 
-fn validate_module_path(source: &mut Source<'_>, attribute: Node<'_>) {
-    let node = attribute.parent().unwrap_or(attribute);
+fn condition(source: &mut Source<'_>, attribute: &Attribute<'_>) {
+    let unsupported = !attribute
+        .arguments
+        .is_some_and(|args| super::conditions::supported(&compact(source.text(args))));
+    if unsupported {
+        source.unsupported(
+            attribute.start,
+            "Rust conditional expansion is not analyzed",
+        );
+    }
+}
+
+fn validate_module_path(source: &mut Source<'_>, node: Node<'_>, attribute: &Attribute<'_>) {
     let mut next = node.next_named_sibling();
     while next
         .is_some_and(|item| item.is_extra() || item.node_name() == node!(rust "attribute_item"))
@@ -97,7 +124,7 @@ fn validate_module_path(source: &mut Source<'_>, attribute: Node<'_>) {
             item.node_name() == node!(rust "mod_item") && item.field(field!(rust "body")).is_none()
         })
         && attribute
-            .field(field!(rust "value"))
+            .value
             .and_then(|value| string_literal(source, value))
             .is_some();
     let unsupported = !supported;
@@ -118,17 +145,15 @@ pub(super) fn module_path(source: &mut Source<'_>, node: Node<'_>) -> Option<Str
         if end_of_attributes {
             break;
         }
-        if let Some(attribute) = item.named_child(0) {
-            let path = attribute
-                .named_child(0)
-                .is_some_and(|name| source.text(name) == "path");
+        if let Some(attribute) = Attribute::written(source, item) {
+            let path = attribute.path == "path";
             if path {
                 let duplicate = result.is_some();
                 if duplicate {
                     source.unsupported(item, "duplicate Rust module path attributes are ambiguous");
                 }
                 result = attribute
-                    .field(field!(rust "value"))
+                    .value
                     .and_then(|value| string_literal(source, value));
             }
         }
@@ -137,15 +162,12 @@ pub(super) fn module_path(source: &mut Source<'_>, node: Node<'_>) -> Option<Str
     result
 }
 
-fn groups(attribute: Node<'_>) -> Vec<Vec<Node<'_>>> {
-    let Some(arguments) = attribute.field(field!(rust "arguments")) else {
+fn groups<'t>(attribute: &Attribute<'t>) -> Vec<Vec<Node<'t>>> {
+    let Some(arguments) = attribute.arguments else {
         return Vec::new();
     };
     let mut groups = vec![Vec::new()];
-    for child in arguments
-        .children(&mut arguments.walk())
-        .filter(|child| !child.is_extra())
-    {
+    for child in tokens(arguments) {
         match child.node_name() {
             node!(rust "(") | node!(rust ")") => {}
             node!(rust ",") => groups.push(Vec::new()),
@@ -162,7 +184,7 @@ fn groups(attribute: Node<'_>) -> Vec<Vec<Node<'_>>> {
         .collect()
 }
 
-fn derives(source: &mut Source<'_>, attribute: Node<'_>) {
+fn derives(source: &mut Source<'_>, attribute: &Attribute<'_>) {
     for group in groups(attribute) {
         let path: String = group
             .iter()
@@ -170,16 +192,16 @@ fn derives(source: &mut Source<'_>, attribute: Node<'_>) {
             .collect();
         record(
             source,
-            attribute,
+            attribute.start,
             Target::RustDerive {
                 path,
-                scope: scope(source, attribute),
+                scope: scope(source, attribute.start),
             },
         );
     }
 }
 
-fn serialization(source: &mut Source<'_>, attribute: Node<'_>) {
+fn serialization(source: &mut Source<'_>, attribute: &Attribute<'_>) {
     for group in groups(attribute) {
         let key = source.text(group[0]);
         let flag = group.len() == 1
@@ -194,15 +216,15 @@ fn serialization(source: &mut Source<'_>, attribute: Node<'_>) {
         match value {
             Some((path, true)) => record(
                 source,
-                attribute,
+                attribute.start,
                 Target::RustPath {
                     path,
-                    scope: scope(source, attribute),
+                    scope: scope(source, attribute.start),
                 },
             ),
             Some((_, false)) => {}
             None => source.unsupported(
-                attribute,
+                attribute.start,
                 "Serde attribute requires supported literal metadata or callback path",
             ),
         }

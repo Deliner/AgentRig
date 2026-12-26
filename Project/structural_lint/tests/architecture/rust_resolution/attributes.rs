@@ -1,4 +1,7 @@
-use crate::structural_lint::tests::architecture::{INCOMPLETE, declared, rust};
+use crate::structural_lint::tests::architecture::dependency_rules::measured;
+use crate::structural_lint::tests::architecture::{
+    Consumer, INCOMPLETE, Language, declared, messages, rust,
+};
 
 // DECISION: D136
 #[test]
@@ -74,4 +77,120 @@ fn standard_derives_compile_without_dependencies() {
     );
     consumer.compiles("src/lib.rs", &[]);
     consumer.passes();
+}
+
+const STANDARD_ITEMS: [&str; 26] = [
+    "#[test] #[ignore] #[should_panic(expected = \"x\")] fn tested() { panic!(\"x\") }",
+    "#[derive(Debug)] pub struct Value;",
+    "#[automatically_derived] impl Clone for Value { fn clone(&self) -> Self { Self } }",
+    "#[macro_export] #[collapse_debuginfo(yes)] macro_rules! token { () => {}; }",
+    "#[macro_use] #[no_implicit_prelude] pub mod nested {}",
+    "#[allow(dead_code)] #[warn(unused)] #[deny(unused_must_use)] #[forbid(unsafe_code)] fn a() {}",
+    "#[expect(dead_code)] fn b() {}",
+    "#[deprecated] #[must_use] #[inline] pub fn c() -> u8 { 1 }",
+    "#[cold] #[track_caller] #[doc = \"text\"] pub fn d() {}",
+    "#[diagnostic::on_unimplemented(message = \"m\")] pub trait Shown {}",
+    "#[diagnostic::do_not_recommend] impl Shown for u8 {}",
+    "#[link(name = \"c\")] unsafe extern \"C\" { #[link_name = \"getpid\"] pub fn process() -> i32; }",
+    "#[no_link] extern crate core as linked;",
+    "#[repr(C)] #[non_exhaustive] pub struct Layout { pub size: u8 }",
+    "#[unsafe(no_mangle)] pub extern \"C\" fn e() {}",
+    "#[unsafe(export_name = \"renamed\")] #[unsafe(link_section = \"__TEXT,__f\")] pub fn f() {}",
+    "#[unsafe(naked)] pub extern \"C\" fn g() { core::arch::naked_asm!(\"ret\") }",
+    "#[used] static KEPT: u8 = 1;",
+    "#[global_allocator] static HEAP: std::alloc::System = std::alloc::System;",
+    "#[rustfmt::skip] #[clippy::cognitive_complexity = \"9\"] pub fn h() {}",
+    "macro_rules! body { () => { #[rustfmt::skip] #[cfg_attr(unix, rustfmt::skip)] \
+     pub fn made() { #![allow(clippy::all)] } }; }",
+    "#[cfg(windows)] #[link(name = \"k\")] extern \"C\" { #[link_ordinal(1)] pub fn numbered(); }",
+    "#[cfg(windows)] #[instruction_set(arm::a32)] #[target_feature(enable = \"neon\")] fn i() {}",
+    "#[cfg(windows)] #[proc_macro] pub fn j() {}",
+    "#[cfg(windows)] #[proc_macro_derive(Value)] pub fn k() {}",
+    "#[cfg(windows)] #[proc_macro_attribute] pub fn l() {}",
+];
+const STANDARD_CRATE: &str = "#![crate_name = \"sample\"]
+#![crate_type = \"lib\"]
+#![no_main]
+#![no_builtins]
+#![recursion_limit = \"256\"]
+#![type_length_limit = \"1000000\"]
+#![windows_subsystem = \"windows\"]
+#![debugger_visualizer(gdb_script_file = \"view.py\")]
+#![cfg_attr(windows, feature(sample))]
+pub mod a; pub mod b;
+";
+const WITHOUT_STD: &str = "#![no_std]
+#[panic_handler] fn stop(_: &core::panic::PanicInfo) -> ! { loop {} }
+pub mod a; pub mod b;
+";
+const BYPASS: [(&str, &str); 4] = [
+    (
+        "src/lib.rs",
+        "pub mod cli;\npub mod lint;\n#[macro_export]\nmacro_rules! token { () => {}; }\n",
+    ),
+    (
+        "src/cli/mod.rs",
+        "pub fn run() -> i32 { crate::lint::tree::tree() }\n",
+    ),
+    ("src/lint/mod.rs", "pub mod tree;\n"),
+    ("src/lint/tree.rs", "pub fn tree() -> i32 { 2 }\n"),
+];
+
+// INVARIANT: I054
+#[test]
+fn a_standard_attribute_is_not_a_name_of_the_project() {
+    let consumer = rust(&STANDARD_ITEMS.join("\n"));
+    consumer.write("src/lib.rs", STANDARD_CRATE);
+    consumer.write("src/view.py", "");
+    consumer.contract("src");
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+
+    let consumer = Consumer::new(Language::Rust);
+    consumer.write("src/lib.rs", WITHOUT_STD);
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+
+    let found = measured(Language::Rust, "entry-bypass", &BYPASS).lint();
+    let [bypass] = messages(&found)[..] else {
+        panic!("{:?}", messages(&found));
+    };
+    assert!(bypass.contains("past its entry"), "{bypass}");
+
+    rust("#[strange] pub fn a() {}").fails("unresolved Rust name a::strange;");
+    rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name a::rustfmt;");
+}
+
+// INVARIANT: I055
+#[test]
+fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
+    for kept in [
+        "#[cfg_attr(test, derive(Debug))] pub struct Value;",
+        "#[cfg_attr(all(unix, docsrs), inline, must_use)] pub fn a() -> u8 { 1 }",
+        "#[cfg_attr(unix, cfg_attr(test, derive(Debug), rustfmt::skip))] pub struct Value;",
+    ] {
+        let consumer = rust(kept);
+        consumer.compiles("src/lib.rs", &[]);
+        consumer.passes();
+    }
+    let consumer = declared(
+        "[std, serde]",
+        "#[cfg_attr(test, derive(serde::Deserialize))] pub struct Value { \
+         #[cfg_attr(test, serde(default = \"crate::b::value\"))] x: i32 }",
+    );
+    consumer.passes();
+    consumer.cycles();
+
+    for unknown in [
+        "#[cfg_attr(test, strange)] pub struct Value;",
+        "#[cfg_attr(unix, cfg_attr(test, inline, strange))] pub struct Value;",
+    ] {
+        rust(unknown).fails("unresolved Rust name a::strange;");
+    }
+
+    let consumer = rust("#[cfg_attr(unix, path = \"a.rs\")] mod system;");
+    consumer.write("src/a/a.rs", "");
+    consumer.write("src/a/system.rs", "");
+    consumer.contract("src/a");
+    consumer.fails("the path of a Rust module file is set under a condition");
 }

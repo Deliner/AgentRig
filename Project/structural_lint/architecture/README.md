@@ -70,7 +70,10 @@ unsupported forms are incomplete-analysis findings at the configured level; this
 
 - Rust 2018+: modules, literal `#[path]`, imports, aliases, globs and `Self`; paths in macro arguments and
   `macro_rules!` bodies, literal `include!` and resource includes, standard derives, serde callbacks and external
-  attribute macros. `OUT_DIR` includes and item-position macro calls generate their module's unresolved names.
+  attribute macros. The attributes that the Rust Reference lists for the version in `rust-toolchain.toml` and any name
+  after `clippy::`, `diagnostic::` or `rustfmt::` are no references. An attribute inside `cfg_attr` counts as written
+  without it, except `path`: a module file chosen by a condition is incomplete.
+  `OUT_DIR` includes and item-position macro calls generate their module's unresolved names.
   `#[cfg]` over test and platform predicates keeps every branch; duplicate bindings under exclusive predicates fail.
   Metavariable paths are invisible; unresolved macros, local attribute macros and computed includes are incomplete.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal

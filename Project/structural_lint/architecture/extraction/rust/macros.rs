@@ -1,5 +1,6 @@
 use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
 use super::recording;
+use super::standard_attributes::tool_name;
 use crate::structural_lint::architecture::extraction::references::{
     RustItem, RustMacro, Source, Target,
 };
@@ -204,7 +205,8 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: String, arguments: Opti
     } else {
         let path = self_path(source, node, path);
         // DECISION: D136
-        let resolvable = path.contains("::") && !path.starts_with("Self::");
+        let hidden = path.starts_with("Self::") || tool_name(node, &path);
+        let resolvable = path.contains("::") && !hidden;
         if resolvable {
             recording::record(source, node, Target::RustPath { path, scope });
         }

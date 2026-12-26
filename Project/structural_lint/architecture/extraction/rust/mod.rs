@@ -7,6 +7,7 @@ mod macros;
 mod path_syntax;
 mod prelude;
 mod recording;
+mod standard_attributes;
 #[cfg(test)]
 mod tests;
 mod visibility;
