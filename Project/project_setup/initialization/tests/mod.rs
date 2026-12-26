@@ -324,6 +324,8 @@ fn init_describes_the_files_that_the_ignore_files_of_the_project_leave_to_git() 
         [(".gitignore", "venv/\n"), ("venv/README.md", "")],
         [("Project/data/.gitignore", "*\n"), ("Project/main.py", "")],
         [(".gitignore", "note.txt\n"), (":!note.txt", "")],
+        [(".gitignore", "e\u{301}/\n"), ("e\u{301}/README.md", "")],
+        [(".gitignore", "\u{e9}/\n"), ("e\u{301}/README.md", "")],
     ];
     for files in trees {
         assert_config_describes(&files, &[]);
@@ -358,6 +360,17 @@ fn init_describes_the_files_that_the_repository_of_the_project_shows() {
             &["add", "--force", library],
         ],
     );
+}
+
+#[test]
+fn init_leaves_the_files_of_a_nested_repository_to_it() {
+    let library = "Project/library";
+    let files = [
+        ("Project/library/README.md", ""),
+        ("Project/library/main.py", "value = 1\n"),
+    ];
+    assert_config_describes(&files, &[&["init", "-q", library]]);
+    assert_config_describes(&files, &[&["init", "-q"], &["init", "-q", library]]);
 }
 
 #[test]

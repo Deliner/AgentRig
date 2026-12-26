@@ -1,5 +1,5 @@
 use super::git;
-use super::repository::Repository;
+use super::repository::{Repository, paths};
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::BTreeSet,
@@ -12,6 +12,13 @@ use std::{
 use tempfile::TempDir;
 
 pub const IGNORE_FILE: &str = ".gitignore";
+const WORKING_FILES: [&str; 5] = [
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "-z",
+];
 const CHECK_IGNORE: [&str; 4] = ["check-ignore", "--no-index", "--stdin", "-z"];
 const DECIDING_RULES: [&str; 6] = [
     "check-ignore",
@@ -29,9 +36,16 @@ const IGNORES_CASE: [&str; 5] = [
     "core.ignoreCase",
 ];
 
-impl Repository<'_> {
-    pub fn unignored(&self, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
-        unignored(self.command(&CHECK_IGNORE), paths)
+impl<'a> Repository<'a> {
+    pub fn ignore_rules(&self) -> IgnoreRules<'a> {
+        IgnoreRules {
+            tree: self.root,
+            blank: None,
+        }
+    }
+
+    pub fn working_files(&self) -> Result<Vec<String>> {
+        self.ignore_rules().files()
     }
 }
 
@@ -48,18 +62,34 @@ pub struct IgnoreRules<'a> {
 
 impl<'a> IgnoreRules<'a> {
     pub fn of(directory: Directory<'a>) -> Result<Self> {
-        let blank = match Repository::discover(directory.path)? {
-            Some(_) => None,
-            None => Some(blank_repository(directory)?),
-        };
+        if let Some(repository) = Repository::discover(directory.path)? {
+            return Ok(repository.ignore_rules());
+        }
         Ok(Self {
             tree: directory.path,
-            blank,
+            blank: Some(blank_repository(directory)?),
         })
     }
 
+    pub fn files(&self) -> Result<Vec<String>> {
+        paths(&git::finish(&mut self.command(&WORKING_FILES))?)
+    }
+
     pub fn unignored(&self, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
-        unignored(self.command(&CHECK_IGNORE), paths)
+        let none = paths.is_empty();
+        if none {
+            return Ok(Vec::new());
+        }
+        let names = paths.iter().map(|path| path.as_os_str().as_bytes());
+        let output = ignored(self.command(&CHECK_IGNORE), &names.collect::<Vec<_>>())?;
+        let hidden: BTreeSet<&[u8]> = output
+            .split(|byte| *byte == 0)
+            .map(|name| name.trim_prefix(b"./"))
+            .collect();
+        let visible = paths
+            .into_iter()
+            .filter(|path| !hidden.contains(path.as_os_str().as_bytes()));
+        Ok(visible.collect())
     }
 
     pub fn hidden_by_root_line(
@@ -145,23 +175,6 @@ fn blank_repository(future: Directory<'_>) -> Result<TempDir> {
         git::run(blank.path(), &["config", "--unset", "core.ignoreCase"])?;
     }
     Ok(blank)
-}
-
-fn unignored(command: Command, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
-    let none = paths.is_empty();
-    if none {
-        return Ok(Vec::new());
-    }
-    let names = paths.iter().map(|path| path.as_os_str().as_encoded_bytes());
-    let output = ignored(command, &names.collect::<Vec<_>>())?;
-    let hidden: BTreeSet<&[u8]> = output
-        .split(|byte| *byte == 0)
-        .map(|name| name.trim_prefix(b"./"))
-        .collect();
-    let visible = paths
-        .into_iter()
-        .filter(|path| !hidden.contains(path.as_os_str().as_encoded_bytes()));
-    Ok(visible.collect())
 }
 
 fn ignored(mut command: Command, names: &[&[u8]]) -> Result<Vec<u8>> {

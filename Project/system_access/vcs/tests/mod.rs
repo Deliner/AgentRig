@@ -48,7 +48,9 @@ fn a_name_outside_utf8_is_judged_by_the_ignore_files() {
     let names = [&b"venv/na\xefve.txt"[..], b"na\xefve.txt"];
     let [hidden, shown] = names.map(|name| PathBuf::from(OsStr::from_bytes(name)));
     let repository = Repository::new(root.path());
-    let unignored = repository.unignored(vec![hidden, shown.clone()]);
+    let unignored = repository
+        .ignore_rules()
+        .unignored(vec![hidden, shown.clone()]);
     assert_eq!(unignored.unwrap(), [shown]);
 }
 

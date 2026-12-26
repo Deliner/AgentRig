@@ -175,19 +175,6 @@ pub(super) fn resolve(root: &Path, reference: &str) -> Result<String> {
     Ok(String::from_utf8(bytes)?.trim().into())
 }
 
-pub(super) fn working_files(root: &Path) -> Result<Vec<u8>> {
-    run(
-        root,
-        &[
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-        ],
-    )
-}
-
 pub(super) fn parents(root: &Path, revision: &str) -> Result<Vec<String>> {
     let bytes = run(root, &["rev-list", "--parents", "-n", "1", revision, "--"])?;
     Ok(String::from_utf8(bytes)?

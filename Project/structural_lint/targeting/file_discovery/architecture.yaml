@@ -2,6 +2,6 @@ purpose: Collect maintained files and directories consistently from versioned an
 files:
   mod.rs: Declarations of the discovery parts and the discovery functions they offer
   maintained_directories.rs: Walk a repository tree and keep the directories that hold listed files or that Git does not ignore
-  versioned.rs: Discovery from tracked and non-ignored Git files with exclusions, walking the tree outside a repository
+  versioned.rs: Discovery from the files the ignore rules leave to Git with exclusions, walking the tree outside a repository
   unversioned.rs: Discovery by walking the directory tree without following symbolic links, with exclusions
 directories: {}

@@ -3,7 +3,7 @@ use crate::settings_model::paths::globs;
 use crate::structural_lint::targeting::file_discovery;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
 use crate::system_access::fs_with_context as fs;
-use crate::system_access::vcs::{Directory, IgnoreRules, Repository};
+use crate::system_access::vcs::{Directory, IGNORE_FILE, IgnoreRules, Repository};
 use anyhow::{Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -35,12 +35,14 @@ pub(super) fn existing(root: &Path, skills: &str, added: Option<&str>) -> Result
             directories: BTreeMap::new(),
         });
     };
-    let mut inventory = file_discovery::maintained_inventory(&root, &globs(&unread(skills))?)?;
-    let visible = visible(&root, &inventory, added)?;
-    inventory.files.retain(|path| visible.contains(path));
-    inventory
-        .directories
-        .retain(|path, _| visible.contains(path));
+    let rules = ignore_rules(&root)?;
+    let exclude = globs(&unread(skills))?;
+    let mut inventory = file_discovery::versioned_inventory(&rules, &root, &exclude)?;
+    if let Some(name) = added {
+        let directories = inventory.directories.keys().map(PathBuf::as_path);
+        let hidden = rules.hidden_by_root_line(name, &directories.collect())?;
+        hide(&root, &hidden, &mut inventory)?;
+    }
     Ok(inventory)
 }
 
@@ -52,19 +54,14 @@ pub fn ignore_rules(root: &Path) -> Result<IgnoreRules<'_>> {
 }
 
 // DECISION: D303
-fn visible(root: &Path, inventory: &Inventory, added: Option<&str>) -> Result<BTreeSet<PathBuf>> {
+fn hide(root: &Path, hidden: &BTreeSet<PathBuf>, inventory: &mut Inventory) -> Result<()> {
     let tracked = tracked(root)?;
-    let paths = inventory.files.iter().chain(inventory.directories.keys());
-    let untracked = paths.filter(|path| !tracked.contains(*path)).cloned();
-    let rules = ignore_rules(root)?;
-    let mut shown = rules.unignored(untracked.collect())?;
-    if let Some(name) = added {
-        let parents = shown.iter().flat_map(|path| path.ancestors());
-        let directories = parents.filter(|path| inventory.directories.contains_key(*path));
-        let hidden = rules.hidden_by_root_line(name, &directories.collect())?;
-        shown.retain(|path| !path.ancestors().any(|parent| hidden.contains(parent)));
-    }
-    Ok(shown.into_iter().chain(tracked).collect())
+    let shown = |path: &PathBuf| {
+        tracked.contains(path) || !path.ancestors().any(|parent| hidden.contains(parent))
+    };
+    inventory.files.retain(shown);
+    inventory.directories.retain(|path, _| shown(path));
+    Ok(())
 }
 
 fn tracked(root: &Path) -> Result<BTreeSet<PathBuf>> {
@@ -82,7 +79,12 @@ pub(super) fn ensure_stored(root: &Path, directory: &str) -> Result<()> {
         .strip_prefix(root)?
         .iter()
         .map(OsStr::to_ascii_lowercase);
-    let cached = names.clone().next().is_some_and(|first| first == CACHE);
+    let first = names.clone().next().unwrap_or_default();
+    ensure!(
+        first != IGNORE_FILE,
+        "init cannot use {directory}: {IGNORE_FILE} is the file that names what Git ignores"
+    );
+    let cached = first == CACHE;
     let temporary = names.any(|name| name == SCRATCH);
     ensure!(
         !cached && !temporary,

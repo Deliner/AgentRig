@@ -20,7 +20,7 @@ ls -A "$PROJECT" >> "$SEEN"
 PATH="$REAL" exec git "$@"
 "#;
 const SESSION: &str = r#"{"hook_event_name": "SessionStart", "session_id": "custom-service"}"#;
-const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 11] = [
+const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 13] = [
     (Some(".codex"), &[]),
     (Some(".claude"), &[]),
     (None, &["--skills", ".agentrig/bin/agentrig"]),
@@ -32,6 +32,8 @@ const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 11] = [
     (None, &["--service", ".TMP/rig"]),
     (None, &["--service", ".cache/rig"]),
     (None, &["--service", ".CACHE/rig"]),
+    (None, &["--service", ".gitignore"]),
+    (None, &["--skills", ".GITIGNORE/skills"]),
 ];
 const AGENT_SKILLS: [&str; 2] = [".agents/skills", ".claude/skills"];
 
