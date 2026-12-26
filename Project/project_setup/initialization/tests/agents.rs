@@ -1,7 +1,8 @@
 // DECISION: D188
+use super::consumer;
 use crate::project_setup::initialization::init;
 use crate::settings_model::project_model::Agent;
-use crate::tests::{hermetic, initialized, repository, run, runtime, snapshot, write};
+use crate::tests::{hermetic, initialized, invoke, repository, run, runtime, snapshot, write};
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::{fs, path::Path};
@@ -40,6 +41,35 @@ fn init_and_the_rig_give_both_agents_one_rules_text() {
         assert_eq!(text("CLAUDE.md"), text("AGENTS.md"), "{shown}");
         let imported = project.join(".claude/CLAUDE.md").exists();
         assert!(!imported, "{shown}");
+    }
+}
+
+// INVARIANT: I065
+#[test]
+fn init_tells_both_agents_who_decides_what_a_card_leaves_open_and_where_project_skills_lie() {
+    let open = "What an agreed card leaves open, the agent decides itself in mode master by the project's standards and reports in chat; in mode slave it asks the user.";
+    let places: [(&[&str], &str); 3] = [
+        (&[], ".agentrig/project-skills"),
+        (
+            &["--language", "rust", "--skills", "guides"],
+            ".agentrig/project-skills",
+        ),
+        (&["--service", "tools/rig"], "tools/rig/project-skills"),
+    ];
+    for (options, place) in places {
+        let (_temp, root) = consumer();
+        let args = [&["init", "--key", "RIG"][..], options].concat();
+        let result = invoke(&root, &args);
+        assert_eq!(result.code, Some(0), "{}", result.output());
+        let own =
+            format!("The project's own skills lie in {place}/, and new ones are created there.");
+        for file in ["AGENTS.md", "CLAUDE.md"] {
+            let text = fs::read_to_string(root.join(file)).unwrap();
+            let words: Vec<&str> = text.split_whitespace().collect();
+            let said = words.join(" ");
+            assert!(said.contains(open), "{file}: {said}");
+            assert!(said.contains(&own), "{file}: {said}");
+        }
     }
 }
 

@@ -16,11 +16,8 @@ use std::path::PathBuf;
 
 pub fn files(scaffold: &Scaffold) -> Result<Files> {
     let config = &scaffold.config;
-    let mut files = guidance(config);
-    let rust_project = scaffold.clippy.is_some();
-    if rust_project {
-        add_rust_capabilities(&mut files)?;
-    }
+    let mut files = skill_files(config);
+    files.insert("AGENTS.md".into(), instructions(scaffold)?.into_bytes());
     for file in crate::project_config::settings_load::files(config)? {
         files.insert(file.path, file.source.into_bytes());
     }
@@ -47,22 +44,16 @@ pub fn skill_files(config: &Config) -> Files {
         .collect()
 }
 
-fn guidance(config: &Config) -> Files {
-    let mut files = skill_files(config);
-    files.insert(
-        "AGENTS.md".into(),
-        assets::instructions(config).into_bytes(),
-    );
-    files
-}
-
 // DECISION: D299
-fn add_rust_capabilities(files: &mut Files) -> Result<()> {
-    let capabilities = Version::rig()?.capabilities();
-    let instructions = files.entry("AGENTS.md".into()).or_default();
-    instructions.push(b'\n');
-    instructions.extend_from_slice(capabilities.as_bytes());
-    Ok(())
+fn instructions(scaffold: &Scaffold) -> Result<String> {
+    let mut text = assets::instructions(&scaffold.config);
+    let rust_project = scaffold.clippy.is_some();
+    if rust_project {
+        text.push('\n');
+        text.push_str(&Version::rig()?.capabilities());
+    }
+    lint::ensure_instructions_fit(&text)?;
+    Ok(text)
 }
 
 fn add_policy(files: &mut Files, scaffold: &Scaffold) -> Result<()> {

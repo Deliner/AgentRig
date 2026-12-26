@@ -7,7 +7,7 @@ use crate::structural_lint::architecture::CargoLayout;
 use crate::structural_lint::rule_identities::{Kind, RUST_SEED, Structure};
 use crate::structural_lint::rule_set::capabilities::{RULE_KINDS, example_rule};
 use crate::structural_lint::targeting::inventory::Inventory;
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -17,6 +17,8 @@ const FILE_EXTENSIONS: [&str; 15] = [
     ".txt", ".yaml", ".yml",
 ];
 const MEMORY_REGISTRIES: [&str; 2] = ["Decisions", "Invariants"];
+const MARKDOWN_LINES: usize = 70;
+const MARKDOWN_WIDTH: usize = 120;
 
 pub(super) fn template(
     scaffold: &Scaffold,
@@ -158,6 +160,18 @@ fn program_language(paths: &Paths, language: &str) -> Value {
     rule
 }
 
+pub(super) fn ensure_instructions_fit(text: &str) -> Result<()> {
+    let lines = text.lines().filter(|line| !line.trim().is_empty()).count();
+    let widths = text.lines().map(|line| line.chars().count());
+    let width = widths.max().unwrap_or_default();
+    let fitting = lines <= MARKDOWN_LINES && width <= MARKDOWN_WIDTH;
+    ensure!(
+        fitting,
+        "init --service or --skills is too long: with it AGENTS.md has {lines} nonblank lines, the widest of {width} characters, and lint allows {MARKDOWN_LINES} lines of at most {MARKDOWN_WIDTH}; no files were written"
+    );
+    Ok(())
+}
+
 fn markdown(paths: &Paths) -> Vec<Value> {
     let condense = format!("{skills}/condense-markdown/SKILL.md", skills = paths.skills);
     let memory_exclude = format!("{memory}/**", memory = paths.memory);
@@ -165,10 +179,10 @@ fn markdown(paths: &Paths) -> Vec<Value> {
     let mut rules = vec![
         json!({"id": "markdown-size", "kind": "nonblank-lines", "target": "file",
             "include": ["**/README.md", "**/AGENTS.md"], "exclude": [memory_exclude],
-            "error": 70, "warning_skill": condense, "error_skill": condense}),
+            "error": MARKDOWN_LINES, "warning_skill": condense, "error_skill": condense}),
         json!({"id": "markdown-width", "kind": "line-width", "target": "file",
             "include": ["**/README.md", "**/AGENTS.md"], "exclude": [memory_exclude],
-            "error": 120, "warning_skill": condense, "error_skill": condense}),
+            "error": MARKDOWN_WIDTH, "warning_skill": condense, "error_skill": condense}),
         json!({"id": "markdown-placement", "kind": "forbidden-file", "target": "file",
             "include": sources, "extensions": [".md"],
             "exclude": ["**/README.md", "**/AGENTS.md", "**/SKILL.md"],
