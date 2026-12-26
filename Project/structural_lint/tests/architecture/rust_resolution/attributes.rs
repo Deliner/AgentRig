@@ -79,7 +79,8 @@ fn standard_derives_compile_without_dependencies() {
     consumer.passes();
 }
 
-const STANDARD_ITEMS: [&str; 33] = [
+const STANDARD_ITEMS: [&str; 34] = [
+    "mod doc {}",
     "#[test] #[ignore] #[should_panic(expected = \"x\")] fn tested() { panic!(\"x\") }",
     "#[derive(Debug)] pub struct Value;",
     "#[automatically_derived] impl Clone for Value { fn clone(&self) -> Self { Self } }",
@@ -102,7 +103,7 @@ const STANDARD_ITEMS: [&str; 33] = [
     "#[used] static KEPT: u8 = 1;",
     "#[global_allocator] static HEAP: std::alloc::System = std::alloc::System;",
     "#[rustfmt::skip] #[clippy::cognitive_complexity = \"9\"] pub fn h() {}",
-    "#[rustfmt::other] #[clippy::other] #[diagnostic::other] pub fn i() {}",
+    "#[rustfmt /* note */ ::other] #[rustfmt::skip::macros(vec)] #[clippy::other] #[diagnostic::other] pub fn i() {}",
     "pub enum Placed { #[non_exhaustive] Full { #[doc = \"size\"] size: u8 } }",
     "pub fn j(#[allow(unused)] n: u8) { #[rustfmt::skip] let _ = 1; #[allow(unused)] {} }",
     "pub trait Named { #[must_use] fn name(&self) -> u8; }",
@@ -115,7 +116,9 @@ const STANDARD_ITEMS: [&str; 33] = [
      #[expect(clippy::all)] #[clippy::other] #[diagnostic::other] pub fn made() {} }; }",
     "macro_rules! repeated { ($($text:literal),*) => { #[$(allow(clippy::all, reason = $text))*] \
      #[cfg_attr(unix, $(rustfmt::skip, doc = $text),*)] \
-     #[cfg_attr(unix $(, deny(clippy::all, reason = $text))*)] pub fn made() {} }; }",
+     #[cfg_attr(unix $(, deny(clippy::all, reason = $text))*)] \
+     #[cfg_attr(unix, $(doc = $text,)* rustfmt::skip)] \
+     #[cfg_attr(unix, $(doc = $text,)* warn(clippy::all))] pub fn made() {} }; }",
     "#[cfg(windows)] #[link(name = \"k\", kind = \"raw-dylib\")] \
      extern \"C\" { #[link_ordinal(1)] pub fn numbered(); }",
     "#[cfg(target_os = \"none\")] #[instruction_set(arm::a32)] \
@@ -269,6 +272,7 @@ fn a_standard_name_in_tokens_given_to_a_macro_is_no_name_of_the_project() {
         "#[r#allow(r#clippy::all)] #[r#cfg_attr(unix, r#rustfmt::skip)]",
         "#(#[warn(rustdoc::all)])*",
         "#[cfg_attr(unix #(, allow(clippy::all, reason = #text))*)]",
+        "#[cfg_attr(unix, #(#extra,)* allow(clippy::all))]",
     ] {
         let source = format!("pub fn made() {{ custom::quote!({attribute} struct Value;); }}");
         declared("[std, custom]", &source).passes();
@@ -285,6 +289,7 @@ fn a_name_like_a_tool_elsewhere_in_a_macro_is_a_name_of_the_project() {
         "#{value, clippy::run()}",
         "allow(clippy::run)",
         "#[tool::allow(clippy::run)] struct Value;",
+        "#[#(#path::)* allow(clippy::run)] struct Value;",
         "#[tool::checked(allow(clippy::run))] struct Value;",
         "#[tool::checked(with = clippy::run)] struct Value;",
         "#[inline(clippy::run)] struct Value;",

@@ -14,20 +14,30 @@ pub(super) fn standard_name(source: &Source<'_>, start: Node<'_>, path: &str) ->
 }
 
 fn names_attribute(source: &Source<'_>, start: Node<'_>) -> bool {
-    let first = before(start).is_some_and(|sign| {
-        matches!(
-            sign.node_name(),
-            node!(rust "[") | node!(rust "(") | node!(rust ",")
-        )
-    });
+    let first = before(start).is_some_and(opens_a_name);
     first && group(start).is_some_and(|group| marked(group) || applies(source, group))
 }
 
+fn opens_a_name(sign: Node<'_>) -> bool {
+    let repetition = match sign.node_name() {
+        node!(rust "[") | node!(rust "(") | node!(rust ",") => return true,
+        node!(rust "*") => before(sign),
+        _ => Some(sign),
+    };
+    repetition.is_some_and(|group| repeats(group) && ends_with_comma(group))
+}
+
+fn ends_with_comma(repetition: Node<'_>) -> bool {
+    repetition
+        .children(&mut repetition.walk())
+        .find(|token| token.node_name() == node!(rust ")"))
+        .and_then(before)
+        .is_some_and(|last| last.node_name() == node!(rust ","))
+}
+
 fn applies(source: &Source<'_>, group: Node<'_>) -> bool {
-    before(group).is_some_and(|owner| {
-        let applying = matches!(name(source, owner), "cfg_attr" | "unsafe");
-        applying && names_attribute(source, owner)
-    })
+    before(group)
+        .is_some_and(|owner| name(source, owner) == "cfg_attr" && names_attribute(source, owner))
 }
 
 fn name<'s>(source: &'s Source<'_>, token: Node<'_>) -> &'s str {

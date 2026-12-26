@@ -2,28 +2,26 @@
 
 ## Focus
 
-RIG-249, know every standard Rust attribute in the architecture analysis. This VAC repairs what the fifth branch
-review proved: a lookup in the project decided what a name like a tool's means in macro tokens.
+RIG-249, know every standard Rust attribute in the architecture analysis. This VAC accepts two rare spellings of
+standard attributes that the sixth branch review proved to be still refused.
 
 ## Workspace
 
-Branch: feature/RIG-249-know-standard-attributes. Revision: 9688d53f87893c20ab955ba01dfcb1f4619df9bc. Scratch files:
+Branch: feature/RIG-249-know-standard-attributes. Revision: b393c64f8006dd2b5f88a348ca3529b9929a17de. Scratch files:
 .tmp/RIG-249.
 
 ## Progress
 
-- In macro tokens a path is no reference only when it is a tool's name and stands where the language takes one: the
-  name of an attribute, a lint in `allow` and its like, an instruction set. The new file macro_attributes.rs decides it.
-- The target RustTool, its arms and the lookup that forgave it are removed; every other path is resolved as before.
-- README states the rule and its limit: `#[…]` in macro tokens is read as an attribute.
+- In macro tokens an attribute also starts after a repetition that ends in a comma; after any other repetition not.
+- A comment inside the path of an attribute outside macro tokens is no part of its name.
+- `unsafe` no longer carries the place of a tool's name: the compiler accepts none there.
+- The comparison of the scenarios with the tests on b393c64f found all nine scenarios checked.
 
 ## Verification
 
-- The new tests failed on the code of 9688d53f; after the repair the tests of structural_lint pass and lint is silent.
+- The new cases failed on the code of b393c64f; after the repair the tests of structural_lint pass and lint is silent.
 - Each deliberate break in break_places.py fails its test.
-- On 561 published crates no finding of the base program is lost; 90 are read whole, 33 before the branch.
-- The examples of the third, fourth and fifth review keep each cycle and entry bypass, but one the README names.
-- A macro of 20000 paths is analyzed about as fast as before.
+- The proof of the review is clean on the new program; a macro of 20000 paths takes as long as before.
 
 ## Blockers
 

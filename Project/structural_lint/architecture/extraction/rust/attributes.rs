@@ -1,4 +1,4 @@
-use super::path_syntax::{compact, scope, string_literal};
+use super::path_syntax::{compact, path_text, scope, string_literal};
 use super::recording::record;
 use super::standard_attributes::standard;
 use crate::structural_lint::architecture::extraction::references::{RustMacro, Source, Target};
@@ -38,7 +38,9 @@ impl<'t> Attribute<'t> {
             start: *tokens.first()?,
             path: name
                 .iter()
-                .map(|token| compact(source.text(*token)))
+                .map(|token| {
+                    path_text(source, *token).unwrap_or_else(|| compact(source.text(*token)))
+                })
                 .collect(),
             arguments,
             value,
