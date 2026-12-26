@@ -61,9 +61,8 @@ fn validate_options(root: &Path, options: &Options<'_>) -> Result<()> {
     );
     for key in ["service", "skills"] {
         let path = fs::relative(root, &options[key])?;
-        let hidden = [CACHE, SCRATCH].map(|name| path.starts_with(root.join(name)));
         ensure!(
-            !hidden.contains(&true),
+            project_files::stored(path.strip_prefix(root)?),
             "init --{key} {} lies in {CACHE}/ or {SCRATCH}/, which Git does not store",
             options[key]
         );

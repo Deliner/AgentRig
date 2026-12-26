@@ -3,9 +3,11 @@ use crate::settings_model::paths::globs;
 use crate::structural_lint::targeting::file_discovery;
 use crate::structural_lint::targeting::inventory::{Inventory, directories};
 use crate::system_access::fs_with_context as fs;
+use crate::system_access::vcs::newly_hidden;
 use anyhow::Result;
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     path::{Path, PathBuf},
 };
 
@@ -33,10 +35,24 @@ pub(super) fn existing(root: &Path, skills: &str) -> Result<Inventory> {
             directories: BTreeMap::new(),
         });
     };
-    // DECISION: D303
-    let hidden = [SCRATCH.to_owned(), format!("{SCRATCH}/**")];
-    let exclude = [&unread(skills)[..], &hidden].concat();
-    file_discovery::maintained_inventory(&root, &globs(&exclude)?)
+    let mut inventory = file_discovery::maintained_inventory(&root, &globs(&unread(skills))?)?;
+    let hidden = newly_hidden(&root, &scratch_rule())?;
+    let visible = |path: &Path| !hidden.iter().any(|name| path.starts_with(name));
+    inventory.files.retain(|path| visible(path));
+    inventory.directories.retain(|path, _| visible(path));
+    Ok(inventory)
+}
+
+// DECISION: D303
+pub fn scratch_rule() -> String {
+    format!("{SCRATCH}/")
+}
+
+pub(super) fn stored(path: &Path) -> bool {
+    let mut names = path.iter().map(OsStr::to_ascii_lowercase);
+    let cached = names.clone().next().is_some_and(|first| first == CACHE);
+    let temporary = names.any(|name| name == SCRATCH);
+    !cached && !temporary
 }
 
 pub(super) fn installed(

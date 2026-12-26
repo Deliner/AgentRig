@@ -283,6 +283,33 @@ fn init_marks_the_include_entries_that_select_nothing_yet() {
 }
 
 #[test]
+fn init_describes_the_files_that_git_sees_once_temporary_files_are_hidden() {
+    let states: [&[&[&str]]; 3] = [
+        &[],
+        &[&["init", "-q"]],
+        &[&["init", "-q"], &["add", "--all"]],
+    ];
+    for path in [
+        ".tmp/README.md",
+        "docs/.tmp/README.md",
+        ".TMP/README.md",
+        "Project/.tmp/probe.py",
+    ] {
+        for state in states {
+            let (_temp, root) = consumer();
+            write(&root, path, "value = 1\n");
+            for arguments in state {
+                git(&root, arguments);
+            }
+            assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+            let checked = invoke(&root, &["config-check"]);
+            let output = checked.output();
+            assert_eq!(checked.code, Some(0), "{path} {state:?}: {output}");
+        }
+    }
+}
+
+#[test]
 fn python_init_tests_code_outside_the_source_directory() {
     let layouts = [
         (

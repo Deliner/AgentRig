@@ -14,7 +14,7 @@ const MODULES: [&str; 8] = [
 ];
 const SERVICE: &str = "rig space's $cash";
 const SESSION: &str = r#"{"hook_event_name": "SessionStart", "session_id": "custom-service"}"#;
-const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 8] = [
+const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 11] = [
     (Some(".codex"), &[]),
     (Some(".claude"), &[]),
     (None, &["--skills", ".agentrig/bin/agentrig"]),
@@ -22,7 +22,10 @@ const INVALID_LAYOUTS: [(Option<&str>, &[&str]); 8] = [
     (None, &["--skills", ".claude"]),
     (None, &["--skills", ".tmp/skills"]),
     (None, &["--service", ".tmp/rig"]),
+    (None, &["--service", "tools/.tmp/rig"]),
+    (None, &["--service", ".TMP/rig"]),
     (None, &["--service", ".cache/rig"]),
+    (None, &["--service", ".CACHE/rig"]),
 ];
 const AGENT_SKILLS: [&str; 2] = [".agents/skills", ".claude/skills"];
 

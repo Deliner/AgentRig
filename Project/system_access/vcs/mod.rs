@@ -7,7 +7,7 @@ mod repository;
 #[cfg(test)]
 mod tests;
 mod tree_entry;
-pub use exclusion::ensure_storable;
+pub use exclusion::{ensure_storable, newly_hidden};
 pub use git::{
     PathHistory, Replay, Replayed, Revisions, Staging, branch_name, context_text as git_context,
 };

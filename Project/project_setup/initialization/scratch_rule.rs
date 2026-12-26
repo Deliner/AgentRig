@@ -1,5 +1,5 @@
 // DECISION: D303
-use crate::project_memory::SCRATCH;
+use crate::project_setup::bundle::scratch_rule;
 use crate::system_access::fs_with_context::{self as fs, OpenOptions};
 use anyhow::{Result, ensure};
 use std::{
@@ -16,7 +16,7 @@ pub(super) struct ScratchRule {
 
 impl ScratchRule {
     pub(super) fn missing(root: &Path) -> Result<Option<Self>> {
-        let rule = format!("{SCRATCH}/");
+        let rule = scratch_rule();
         let file = root.join(IGNORE_FILE);
         let linked =
             fs::present(fs::symlink_metadata(&file))?.is_some_and(|found| found.is_symlink());

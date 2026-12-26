@@ -1,7 +1,7 @@
 purpose: Provide Git repository observation, queries, hook registration and controlled commands shared by features
 files:
-  mod.rs: Offer the repository, revision pairs, tree entries, branch names, hook generation, observation and the check that Git stores given paths
-  exclusion.rs: Keep the paths that Git ignore rules do not exclude and refuse those a project must store in Git but a rule excludes
+  mod.rs: Offer the repository, revision pairs, tree entries, branch names, hook generation, observation, the check that Git stores given paths and what a new ignore rule would hide
+  exclusion.rs: Tell which paths Git ignore rules exclude or a new rule would hide and refuse those a project must store in Git
   git.rs: Execute Git queries over revision pairs and the commits that changed a path and decode repository contents
   hooks.rs: Generate, validate and register Git hook adapters and locate the directory Git runs hooks from
   objects.rs: Stream the contents of many committed blobs through one Git process

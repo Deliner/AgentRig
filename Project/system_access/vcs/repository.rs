@@ -206,7 +206,7 @@ fn validate_revision(value: String) -> Result<String> {
     Ok(value)
 }
 
-fn paths(bytes: &[u8]) -> Result<Vec<String>> {
+pub(super) fn paths(bytes: &[u8]) -> Result<Vec<String>> {
     let mut paths = bytes
         .split(|byte| *byte == 0)
         .filter(|name| !name.is_empty())
