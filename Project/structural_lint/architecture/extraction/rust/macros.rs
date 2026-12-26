@@ -1,6 +1,6 @@
+use super::macro_attributes::standard_name;
 use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
 use super::recording;
-use super::standard_attributes::names_a_tool;
 use crate::structural_lint::architecture::extraction::references::{
     RustItem, RustMacro, Source, Target,
 };
@@ -205,30 +205,12 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: String, arguments: Opti
     } else {
         let path = self_path(source, node, path);
         // DECISION: D136
-        let resolvable = path.contains("::") && !path.starts_with("Self::");
+        let qualified = path.contains("::") && !path.starts_with("Self::");
+        let resolvable = qualified && !standard_name(source, node, &path);
         if resolvable {
-            let tool = names_a_tool(&path) && in_attribute(node);
-            let target = match tool {
-                true => Target::RustTool { path, scope },
-                false => Target::RustPath { path, scope },
-            };
-            recording::record(source, node, target);
+            recording::record(source, node, Target::RustPath { path, scope });
         }
     }
-}
-
-fn in_attribute(node: Node<'_>) -> bool {
-    std::iter::successors(node.parent(), Node::parent).any(attribute)
-}
-
-fn attribute(tree: Node<'_>) -> bool {
-    let bracketed = tree
-        .child(0)
-        .is_some_and(|open| open.node_name() == node!(rust "["));
-    let mark = std::iter::successors(tree.prev_sibling(), Node::prev_sibling)
-        .filter(|before| !before.is_extra())
-        .find(|before| before.node_name() != node!(rust "!"));
-    bracketed && mark.is_some_and(|sign| sign.node_name() == node!(rust "#"))
 }
 
 fn literal(source: &Source<'_>, tokens: Node<'_>) -> Option<String> {

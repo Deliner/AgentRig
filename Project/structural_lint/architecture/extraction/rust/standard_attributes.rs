@@ -48,13 +48,15 @@ const NAMES: &[&str] = &[
     "windows_subsystem",
 ];
 const TOOLS: [&str; 3] = ["clippy::", "diagnostic::", "rustfmt::"];
-const TOOLS_IN_BRACKETS: [&str; 2] = ["arm::", "rustdoc::"];
 
 pub(super) fn standard(path: &str) -> bool {
     NAMES.contains(&path) || TOOLS.iter().any(|tool| path.starts_with(tool))
 }
 
-pub(super) fn names_a_tool(path: &str) -> bool {
-    let mut tools = TOOLS.iter().chain(&TOOLS_IN_BRACKETS);
-    tools.any(|tool| path.starts_with(tool))
+pub(super) fn tools_in_brackets(attribute: &str) -> &'static [&'static str] {
+    match attribute {
+        "allow" | "deny" | "expect" | "forbid" | "warn" => &["clippy::", "rustdoc::"],
+        "instruction_set" => &["arm::"],
+        _ => &[],
+    }
 }

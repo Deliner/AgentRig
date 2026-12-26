@@ -47,11 +47,6 @@ pub enum Target {
         path: String,
         scope: Vec<String>,
     },
-    // DECISION: D136
-    RustTool {
-        path: String,
-        scope: Vec<String>,
-    },
     RustMacro(RustMacro),
     RustDerive {
         path: String,
@@ -79,7 +74,6 @@ impl Target {
         match self {
             Self::RustModule { .. } | Self::RustInclude { .. } => Relation::Declaration,
             Self::RustPath { .. }
-            | Self::RustTool { .. }
             | Self::RustMacro(_)
             | Self::RustDerive { .. }
             | Self::PythonModule(_)
@@ -90,7 +84,6 @@ impl Target {
         match self {
             Self::RustMacro(_) | Self::RustDerive { .. } => true,
             Self::RustPath { .. }
-            | Self::RustTool { .. }
             | Self::RustModule { .. }
             | Self::RustInclude { .. }
             | Self::PythonModule(_)
@@ -101,7 +94,6 @@ impl Target {
         match self {
             Self::RustModule { .. } => true,
             Self::RustPath { .. }
-            | Self::RustTool { .. }
             | Self::RustMacro(_)
             | Self::RustDerive { .. }
             | Self::RustInclude { .. }

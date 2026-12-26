@@ -9,14 +9,9 @@ use grammar_names::{Syntax, node};
 use tree_sitter::Node;
 
 pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
-    let bound = |path| prelude::path(source, node, prelude::generic_path(source, node, path));
     let target = match target {
         Target::RustPath { path, scope } => Target::RustPath {
-            path: bound(path),
-            scope,
-        },
-        Target::RustTool { path, scope } => Target::RustTool {
-            path: bound(path),
+            path: prelude::path(source, node, prelude::generic_path(source, node, path)),
             scope,
         },
         target @ (Target::RustMacro(_)

@@ -42,7 +42,6 @@ impl<'a> Python<'a> {
             Target::PythonModule(module) => (module, &[][..]),
             Target::PythonFrom { module, names } => (module, names.as_slice()),
             Target::RustPath { .. }
-            | Target::RustTool { .. }
             | Target::RustMacro(_)
             | Target::RustDerive { .. }
             | Target::RustModule { .. }

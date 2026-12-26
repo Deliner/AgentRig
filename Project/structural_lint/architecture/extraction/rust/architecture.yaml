@@ -5,6 +5,7 @@ files:
   calls.rs: Record bare method calls whose error result is propagated directly
   conditions.rs: Recognize test and target-platform cfg predicates analyzed as unconditional code
   macros.rs: Supported macro reference extraction and incomplete expansion findings
+  macro_attributes.rs: Whether a path in macro tokens stands where the language takes the name of an attribute, a lint or an instruction set
   path_syntax.rs: Read Rust paths, use trees, string literals and module scope from syntax without recording
   prelude.rs: Prelude and local binding interpretation for extracted Rust paths
   standard_attributes.rs: Names of the attributes that Rust and its tools define

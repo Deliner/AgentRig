@@ -115,8 +115,7 @@ const STANDARD_ITEMS: [&str; 33] = [
      #[expect(clippy::all)] #[clippy::other] #[diagnostic::other] pub fn made() {} }; }",
     "macro_rules! repeated { ($($text:literal),*) => { #[$(allow(clippy::all, reason = $text))*] \
      #[cfg_attr(unix, $(rustfmt::skip, doc = $text),*)] \
-     #[cfg_attr(unix $(, deny(clippy::all, reason = $text))*)] pub fn made() {} }; \
-     ($level:ident) => { #[$level(clippy::all)] pub fn made() {} }; }",
+     #[cfg_attr(unix $(, deny(clippy::all, reason = $text))*)] pub fn made() {} }; }",
     "#[cfg(windows)] #[link(name = \"k\", kind = \"raw-dylib\")] \
      extern \"C\" { #[link_ordinal(1)] pub fn numbered(); }",
     "#[cfg(target_os = \"none\")] #[instruction_set(arm::a32)] \
@@ -145,8 +144,6 @@ const WITHOUT_STD: &str = "#![no_std]
 #[panic_handler] fn stop(_: &core::panic::PanicInfo) -> ! { loop {} }
 pub mod a; pub mod b;
 ";
-const NAMED_LIKE_A_TOOL: &str = "pub mod clippy {} \
-     macro_rules! body { () => { #[allow(clippy::all)] pub fn made() {} }; }";
 const BYPASS: [(&str, &str); 4] = [
     (
         "src/lib.rs",
@@ -193,8 +190,6 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
     let consumer = measured(Language::Rust, "entry-bypass", &BYPASS);
     only_reports(&consumer, "past its entry");
 
-    rust(NAMED_LIKE_A_TOOL).passes();
-
     for unknown in [
         "#[strange] pub fn a() {}",
         "#[unsafe(strange)] pub fn a() {}",
@@ -214,36 +209,90 @@ const CHECKED: [&str; 2] = [
     "pub fn made() { use crate::MODULE; \
      tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n",
 ];
+const UNSEEN: &str = "pub fn made() { use crate::*; \
+     tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n";
+const TOOLS: [&str; 5] = ["arm", "clippy", "diagnostic", "rustdoc", "rustfmt"];
+
+fn with_a_closed_tree(module: &str, caller: String) -> Consumer {
+    let root = format!("pub mod cli; pub mod {module};\n");
+    let files = [
+        ("src/lib.rs".to_owned(), root.as_str()),
+        ("src/cli/mod.rs".to_owned(), caller.as_str()),
+        (format!("src/{module}/mod.rs"), "pub mod tree;\n"),
+        (format!("src/{module}/tree.rs"), "pub fn tree() {}\n"),
+    ];
+    measured(Language::Rust, "entry-bypass", &files)
+}
 
 // DECISION: D136
 #[test]
 fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_tool() {
-    for (module, caller) in ["reports", "clippy", "diagnostic", "rustfmt"]
-        .into_iter()
-        .flat_map(|module| CHECKED.map(|caller| (module, caller.replace("MODULE", module))))
-    {
-        let root = format!("pub mod cli; pub mod {module};\n");
-        let files = [
-            ("src/lib.rs".to_owned(), root.as_str()),
-            ("src/cli/mod.rs".to_owned(), caller.as_str()),
-            (format!("src/{module}/mod.rs"), "pub mod tree;\n"),
-            (format!("src/{module}/tree.rs"), "pub fn tree() {}\n"),
-        ];
-        let consumer = measured(Language::Rust, "entry-bypass", &files);
-        consumer.external("rust: [std, tool]");
-        only_reports(&consumer, "past its entry");
+    for module in TOOLS.into_iter().chain(["reports"]) {
+        for caller in CHECKED {
+            let consumer = with_a_closed_tree(module, caller.replace("MODULE", module));
+            consumer.external("rust: [std, tool]");
+            only_reports(&consumer, "past its entry");
+        }
+        let unseen = with_a_closed_tree(module, UNSEEN.replace("MODULE", module));
+        unseen.external("rust: [std, tool]");
+        unseen.fails(&format!("unresolved Rust name cli::{module};"));
     }
 }
 
 // DECISION: D136
 #[test]
-fn a_name_of_a_tool_outside_an_attribute_is_a_name_of_the_project() {
-    for source in [
-        "macro_rules! body { () => { clippy::run() }; }",
-        "macro_rules! body { () => { vec![clippy::run()] }; }",
-        "pub fn made() { custom::quote!(#(clippy::run();)*); }",
+fn a_standard_name_in_a_macro_is_no_module_of_the_project_called_the_same() {
+    for (module, attribute) in [
+        ("arm", "instruction_set(arm::tree)"),
+        ("clippy", "allow(clippy::tree)"),
+        (
+            "clippy",
+            "cfg_attr(unix, inline, deny(dead_code, clippy::tree))",
+        ),
+        ("clippy", "clippy::tree"),
+        ("diagnostic", "diagnostic::tree"),
+        ("rustdoc", "expect(rustdoc::tree)"),
+        ("rustfmt", "cfg_attr(unix, rustfmt::tree)"),
     ] {
-        declared("[std, custom]", source).fails("unresolved Rust name a::clippy;");
+        let body =
+            format!("macro_rules! body {{ () => {{ #[{attribute}] pub fn made() {{}} }}; }}");
+        let caller = format!("use crate::{module};\n{body}\n");
+        with_a_closed_tree(module, caller).passes();
+    }
+}
+
+// DECISION: D136
+#[test]
+fn a_standard_name_in_tokens_given_to_a_macro_is_no_name_of_the_project() {
+    for attribute in [
+        "#[allow(clippy::all)] #[rustfmt::skip]",
+        "#[r#allow(r#clippy::all)] #[r#cfg_attr(unix, r#rustfmt::skip)]",
+        "#(#[warn(rustdoc::all)])*",
+        "#[cfg_attr(unix #(, allow(clippy::all, reason = #text))*)]",
+    ] {
+        let source = format!("pub fn made() {{ custom::quote!({attribute} struct Value;); }}");
+        declared("[std, custom]", &source).passes();
+    }
+}
+
+// DECISION: D136
+#[test]
+fn a_name_like_a_tool_elsewhere_in_a_macro_is_a_name_of_the_project() {
+    for tokens in [
+        "clippy::run()",
+        "vec![clippy::run()]",
+        "#(clippy::run();)*",
+        "#{value, clippy::run()}",
+        "allow(clippy::run)",
+        "#[tool::allow(clippy::run)] struct Value;",
+        "#[tool::checked(allow(clippy::run))] struct Value;",
+        "#[tool::checked(with = clippy::run)] struct Value;",
+        "#[inline(clippy::run)] struct Value;",
+        "#[instruction_set(clippy::run)] struct Value;",
+        "#[doc = clippy::run] struct Value;",
+    ] {
+        let source = format!("pub fn made() {{ tool::marked!({tokens}); }}");
+        declared("[std, tool]", &source).fails("unresolved Rust name a::clippy;");
     }
 }
 
@@ -264,7 +313,9 @@ const MARKED: [(&str, &str); 6] = [
     ),
     ("", "doc = include_str!(\"../b/value.txt\")"),
 ];
-const CALLED: [&str; 2] = [
+const CALLED: [&str; 3] = [
+    "macro_rules! page { (#[$check:path]) => { pub fn made() -> i32 { $check() } }; } \
+     page!(#[crate::b::value]);",
     "macro_rules! page { (#[expect($check:path)]) => { pub fn made() -> i32 { $check() } }; } \
      page!(#[expect(crate::b::value)]);",
     "pub fn made() { custom::quote!( \
