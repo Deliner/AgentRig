@@ -2,31 +2,30 @@
 
 ## Focus
 
-RIG-249, know every standard Rust attribute in the architecture analysis. This VAC accepts two rare spellings of
-standard attributes that the sixth branch review proved to be still refused.
+RIG-249: archive the delivered card with its acceptance and the answer of the review.
 
 ## Workspace
 
-Branch: feature/RIG-249-know-standard-attributes. Revision: b393c64f8006dd2b5f88a348ca3529b9929a17de. Scratch files:
-.tmp/RIG-249.
+Branch: feature/RIG-249-know-standard-attributes
+Revision: eb3af706b42b5cc73e1c27cfd06ab4d97ad28e8f
 
 ## Progress
 
-- In macro tokens an attribute also starts after a repetition that ends in a comma; after any other repetition not.
-- A comment inside the path of an attribute outside macro tokens is no part of its name.
-- `unsafe` no longer carries the place of a tool's name: the compiler accepts none there.
-- The comparison of the scenarios with the tests on b393c64f found all nine scenarios checked.
+- The card lies in Ledger/Archive/RIG-249/ with results/acceptance.md and results/review.md; its criteria name I057 and
+  I058, its section Defect is written.
+- Draft RIG-265 names two more places where an attribute stops the analysis and the repair that D291 chose.
+- Remaining set: RIG-250, 251, 254; RIG-252 waits for the user, its card states an outcome the analysis never records.
 
 ## Verification
 
-- The new cases failed on the code of b393c64f; after the repair the tests of structural_lint pass and lint is silent.
-- Each deliberate break in break_places.py fails its test.
-- The proof of the review is clean on the new program; a macro of 20000 paths takes as long as before.
+- Seventh review of the whole branch at the revision above: no error in the code or the tests.
+- Sixth comparison of the scenarios with the tests: nine of nine checked, no mismatch.
+- 561 published crates on the program of the revision above: no lost cycle or entry bypass, 90 read whole, 33 before.
 
 ## Blockers
 
-None for this card. The text of RIG-252 needs the user's word before its delivery.
+None.
 
 ## Next action
 
-Commit, then a new review of the whole branch and a new comparison of the scenarios with the tests by new agents.
+Commit, run `just propose-pin HEAD`, commit the pin, run `just feature-merge`, report, then start RIG-250.
