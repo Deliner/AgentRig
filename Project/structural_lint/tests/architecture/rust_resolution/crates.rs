@@ -61,6 +61,19 @@ fn local_crate_edges_match_compiled_consumers() {
     }
 }
 
+// DECISION: D136
+#[test]
+fn a_standard_name_in_a_macro_is_not_sought_in_a_local_crate_opened_by_a_glob() {
+    let consumer = peer(
+        "use peer::*; macro_rules! body { () => { \
+         #[allow(clippy::all, rustdoc::all)] #[rustfmt::skip] fn made() {} }; } \
+         pub fn run() -> i32 { body!(); value() }",
+    );
+    consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+    consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+    consumer.passes();
+}
+
 #[test]
 fn local_crates_cannot_hide_incomplete_analysis() {
     for (hide, expected) in HIDDEN {

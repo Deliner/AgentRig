@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I054
+Next: I059
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -51,3 +51,5 @@ Next: I054
 | [I049](Invariants/049.md) | In a clone of a project with the rig Git does not see the temporary files of a card, and they do not stop its merge. | [a_clone_hides_the_temporary_files_of_a_card_from_git](../Project/project_setup/tests/clone.rs) |
 | [I050](Invariants/050.md) | `init` leaves the root `.gitignore` with the line `.tmp/` and every rule it already held. | [init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file](../Project/project_setup/initialization/tests/mod.rs) |
 | [I053](Invariants/053.md) | The comparison of `init` with the rig names every changed file and path the difference list does not allow, byte for byte outside the settings modules. | [the_comparison_names_each_changed_file_and_passes_an_allowed_change](../Project/project_setup/initialization/tests/rig.rs) |
+| [I057](Invariants/057.md) | The architecture analysis never takes the name of a standard Rust attribute for a name of the project, and outside macro tokens still reports an unknown attribute. | [a_standard_attribute_is_not_a_name_of_the_project](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |
+| [I058](Invariants/058.md) | The architecture analysis takes from an attribute inside `cfg_attr` the names it would take without the condition, and refuses a module `path` there with its cause. | [an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |

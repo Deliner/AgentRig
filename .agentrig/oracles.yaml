@@ -179,3 +179,11 @@ I053:
   check: rust-test
   runner: cargo
   target: project_setup::initialization::tests::rig::the_comparison_names_each_changed_file_and_passes_an_allowed_change
+I057:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::rust_resolution::attributes::a_standard_attribute_is_not_a_name_of_the_project
+I058:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::rust_resolution::attributes::an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it

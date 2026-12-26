@@ -3,10 +3,12 @@ mod calls;
 mod conditions;
 mod declared_only;
 mod items;
+mod macro_attributes;
 mod macros;
 mod path_syntax;
 mod prelude;
 mod recording;
+mod standard_attributes;
 #[cfg(test)]
 mod tests;
 mod visibility;

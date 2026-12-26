@@ -349,6 +349,18 @@ fn test_code_and_items_of_a_nested_module_keep_their_pub() {
 }
 
 #[test]
+fn a_test_mark_under_a_condition_leaves_a_pub_item_code_of_the_program() {
+    for mark in ["test", "cfg(test)"] {
+        let lexer = format!("#[cfg_attr(unix, {mark})]\n{PUBLIC}");
+        assert_eq!(
+            parser(CLOSED, &lexer),
+            [unopened(2, "next_token")],
+            "{mark}"
+        );
+    }
+}
+
+#[test]
 fn unopened_pub_needs_an_enabled_directory_architecture_rule() {
     let consumer = project(&[("src/lib.rs", "pub fn run() {}\n")]);
     consumer.configure(
