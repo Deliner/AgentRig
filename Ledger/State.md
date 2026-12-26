@@ -2,28 +2,27 @@
 
 ## Focus
 
-RIG-247, twelfth VAC: repair of what the eleventh review, of 88eef44d, proved.
-The set the user selected: RIG-247, 248, 249, 250, 251, 252, 254.
+RIG-247, thirteenth VAC: delivery of the card with its results, review and Defect. Next in the selected set: RIG-248,
+249, 250, 251, 252, 254, in this order, without questions between cards (mode master).
 
 ## Workspace
 
-Branch: feature/RIG-247-ignore-scratch-in-clones, branch point fa987926f607c4faf9a7e9da85b36225530b111c.
-Revision: 88eef44d11fd3da91244958e20fd6aa744a3b4f7 before this commit.
+Branch: feature/RIG-247-ignore-scratch-in-clones
+Revision: 71deb1748a91453963d7eaafab43d5d561390cc3 (before this commit)
 
 ## Progress
 
-- `IgnoreRules` in `vcs/exclusion.rs` carries the root line still to be added and answers for it in `files` and
-  `unignored`; the filter `hide` of `project_setup/bundle/project_files.rs` is gone. A submodule named `.tmp` passes.
-- `letter_case.rs` is asked only for a directory without Git and skips an entry that vanished meanwhile.
-- The draft RIG-260 holds an older error: `init` stops at its last step when a tracked file became a directory.
+- The twelfth review read the whole branch at 71deb174 and found no error in its code.
+- It corrected the condition of draft RIG-260 (a file staged but not committed) and proved an older error of `init`
+  without `--language rust`: draft RIG-261. Draft RIG-259 now says that `just lint` passes without the hidden directory.
+- The card lies in Archive/RIG-247 with results/acceptance.md, results/review.md, I049 under AC1, I050 under AC2 and
+  the section Defect.
 
 ## Verification
 
-- The submodule case failed before the repair. 91 tests of init, clone, Git access, targeting, the file system and the
-  runtime pass. `just lint` passes. The full suite did not run.
-- 283 random trees, 26 edge trees and the race of the review (0 false refusals of `doctor` in 80 runs) pass. The race
-  has no test of its own: a vanishing file cannot be staged without a seam in the product.
-- The scenarios were compared with the tests on adeb3240 without a gap; the tests of I049 and I050 did not change since.
+- Both findings of the review were repeated here with its scripts, on the program before and after the branch.
+- The tests of I049 and I050 did not change since the scenarios were compared with them at adeb3240.
+- This commit changes only the memory directory, so the review stays valid.
 
 ## Blockers
 
@@ -31,6 +30,4 @@ None.
 
 ## Next action
 
-Twelfth review of the branch, then `results/` from `.tmp/RIG-247/acceptance.md` and `review.md`, `Invariant:` lines,
-Defect and the archive. For the report: a merge also deletes untracked files in a nested `.tmp/`; in a sparse checkout
-without the root `.gitignore` `init` writes a new one.
+Commit, `just propose-pin HEAD`, commit the pin, `just feature-merge`, report to the user, compact, then start RIG-248.
