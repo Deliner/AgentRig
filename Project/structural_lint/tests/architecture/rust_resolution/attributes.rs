@@ -79,7 +79,7 @@ fn standard_derives_compile_without_dependencies() {
     consumer.passes();
 }
 
-const STANDARD_ITEMS: [&str; 31] = [
+const STANDARD_ITEMS: [&str; 33] = [
     "#[test] #[ignore] #[should_panic(expected = \"x\")] fn tested() { panic!(\"x\") }",
     "#[derive(Debug)] pub struct Value;",
     "#[automatically_derived] impl Clone for Value { fn clone(&self) -> Self { Self } }",
@@ -87,8 +87,10 @@ const STANDARD_ITEMS: [&str; 31] = [
     "#[macro_use] #[no_implicit_prelude] pub mod nested {}",
     "#[allow(dead_code)] #[warn(unused)] #[deny(unused_must_use)] #[forbid(unsafe_code)] fn a() {}",
     "#[expect(dead_code)] fn b() {}",
+    "#[allow(clippy::all, rustdoc::all)] fn m() {}",
+    "#[derive(Default)] pub enum Chosen { #[default] First }",
     "#[deprecated] #[must_use] #[inline] pub fn c() -> u8 { 1 }",
-    "#[cold] #[track_caller] #[doc = \"text\"] pub fn d() {}",
+    "#[cold] #[track_caller] #[doc /* note */ = \"text\"] pub fn d() {}",
     "#[diagnostic::on_unimplemented(message = \"m\")] pub trait Shown {}",
     "#[diagnostic::do_not_recommend] impl Shown for u8 {}",
     "#[link(name = \"c\")] unsafe extern \"C\" { #[link_name = \"getpid\"] pub fn process() -> i32; }",
@@ -109,11 +111,12 @@ const STANDARD_ITEMS: [&str; 31] = [
     "#[cfg(windows)] #[proc_macro] pub fn l() {}",
     "macro_rules! body { () => { #[rustfmt::skip] #[cfg_attr(unix, allow(rustdoc::all))] \
      #[instruction_set(arm::a32)] pub fn made() { #![allow(clippy::all)] } }; }",
-    "macro_rules! levels { () => { #[warn(clippy::all)] #[deny(clippy::all)] #[forbid(clippy::all)] \
+    "macro_rules! levels { () => { # /* note */ [warn(clippy::all)] #[deny(clippy::all)] #[forbid(clippy::all)] \
      #[expect(clippy::all)] #[clippy::other] #[diagnostic::other] pub fn made() {} }; }",
     "macro_rules! repeated { ($($text:literal),*) => { #[$(allow(clippy::all, reason = $text))*] \
      #[cfg_attr(unix, $(rustfmt::skip, doc = $text),*)] \
-     #[cfg_attr(unix $(, deny(clippy::all, reason = $text))*)] pub fn made() {} }; }",
+     #[cfg_attr(unix $(, deny(clippy::all, reason = $text))*)] pub fn made() {} }; \
+     ($level:ident) => { #[$level(clippy::all)] pub fn made() {} }; }",
     "#[cfg(windows)] #[link(name = \"k\", kind = \"raw-dylib\")] \
      extern \"C\" { #[link_ordinal(1)] pub fn numbered(); }",
     "#[cfg(target_os = \"none\")] #[instruction_set(arm::a32)] \
@@ -142,6 +145,8 @@ const WITHOUT_STD: &str = "#![no_std]
 #[panic_handler] fn stop(_: &core::panic::PanicInfo) -> ! { loop {} }
 pub mod a; pub mod b;
 ";
+const NAMED_LIKE_A_TOOL: &str = "pub mod clippy {} \
+     macro_rules! body { () => { #[allow(clippy::all)] pub fn made() {} }; }";
 const BYPASS: [(&str, &str); 4] = [
     (
         "src/lib.rs",
@@ -188,22 +193,36 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
     let consumer = measured(Language::Rust, "entry-bypass", &BYPASS);
     only_reports(&consumer, "past its entry");
 
-    rust("#[strange] pub fn a() {}").fails("unresolved Rust name a::strange;");
+    rust(NAMED_LIKE_A_TOOL).passes();
+
+    for unknown in [
+        "#[strange] pub fn a() {}",
+        "#[unsafe(strange)] pub fn a() {}",
+        "pub struct Value { #[strange] x: u8 }",
+    ] {
+        rust(unknown).fails("unresolved Rust name a::strange;");
+    }
     rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name a::rustfmt;");
     let consumer = Consumer::new(Language::Rust);
     consumer.write("src/lib.rs", "#![strange]\npub mod a; pub mod b;\n");
     consumer.fails("unresolved Rust name strange;");
 }
 
+const CHECKED: [&str; 2] = [
+    "use crate::MODULE;\nmacro_rules! marked { () => { \
+     #[tool::checked(MODULE::tree::tree)] pub fn made() {} }; }\n",
+    "pub fn made() { use crate::MODULE; \
+     tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n",
+];
+
 // DECISION: D136
 #[test]
 fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_tool() {
-    for module in ["reports", "clippy", "diagnostic", "rustfmt"] {
+    for (module, caller) in ["reports", "clippy", "diagnostic", "rustfmt"]
+        .into_iter()
+        .flat_map(|module| CHECKED.map(|caller| (module, caller.replace("MODULE", module))))
+    {
         let root = format!("pub mod cli; pub mod {module};\n");
-        let caller = format!(
-            "use crate::{module};\nmacro_rules! marked {{ () => {{ \
-             #[tool::checked({module}::tree::tree)] pub fn made() {{}} }}; }}\n"
-        );
         let files = [
             ("src/lib.rs".to_owned(), root.as_str()),
             ("src/cli/mod.rs".to_owned(), caller.as_str()),
@@ -218,45 +237,50 @@ fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_to
 
 // DECISION: D136
 #[test]
-fn a_standard_name_in_a_macro_hides_no_dependency_in_its_brackets_or_value() {
-    for (imported, attribute) in [
-        ("test", "test(crate::b::value)"),
-        ("diagnostic", "diagnostic::checked(crate::b::value)"),
-        ("test", "doc = include_str!(\"../b/value.txt\")"),
+fn a_name_of_a_tool_outside_an_attribute_is_a_name_of_the_project() {
+    for source in [
+        "macro_rules! body { () => { clippy::run() }; }",
+        "macro_rules! body { () => { vec![clippy::run()] }; }",
+        "pub fn made() { custom::quote!(#(clippy::run();)*); }",
     ] {
-        let source = format!(
-            "use custom::{imported}; \
-             macro_rules! marked {{ () => {{ #[{attribute}] pub fn made() {{}} }}; }}"
-        );
-        let consumer = declared("[std, custom]", &source);
-        consumer.write("src/b/value.txt", "");
-        consumer.contract("src/b");
-        consumer.passes();
-        consumer.cycles();
+        declared("[std, custom]", source).fails("unresolved Rust name a::clippy;");
     }
 }
 
+const MARKED: [(&str, &str); 6] = [
+    ("", "test(crate::b::value)"),
+    ("", "diagnostic::checked(crate::b::value)"),
+    (
+        "$($text:literal)*",
+        "cfg_attr(unix $(, NOTE, doc = $text)*)",
+    ),
+    (
+        "$($text:literal)*",
+        "cfg_attr(unix, allow(dead_code) $(, NOTE, doc = $text)*)",
+    ),
+    (
+        "$($why:literal)?; $($text:literal)?",
+        "$(allow(dead_code, reason = $why))? $(cfg_attr(unix, NOTE, doc = $text))?",
+    ),
+    ("", "doc = include_str!(\"../b/value.txt\")"),
+];
+const CALLED: [&str; 2] = [
+    "macro_rules! page { (#[expect($check:path)]) => { pub fn made() -> i32 { $check() } }; } \
+     page!(#[expect(crate::b::value)]);",
+    "pub fn made() { custom::quote!( \
+     #[cfg_attr(unix #(, custom::checked(crate::b::value, #text))*)] struct Value; ); }",
+];
+
 // DECISION: D136
 #[test]
-fn a_repetition_in_an_attribute_of_a_macro_keeps_the_dependencies_it_repeats() {
-    let once = "$($text:literal)*";
-    let text = "doc = include_str!(\"../b/value.txt\"), doc = $text";
-    for (matched, attribute) in [
-        (once, format!("cfg_attr(unix $(, {text})*)")),
-        (
-            once,
-            format!("cfg_attr(unix, allow(dead_code) $(, {text})*)"),
-        ),
-        (once, format!("cfg_attr($(unix, {text})*)")),
-        (
-            "$($($text:literal)*);*",
-            format!("cfg_attr(unix $($(, {text})*)*)"),
-        ),
-    ] {
-        let source = format!(
-            "macro_rules! marked {{ ({matched}) => {{ #[{attribute}] pub fn made() {{}} }}; }}"
-        );
-        let consumer = rust(&source);
+fn no_place_in_an_attribute_of_a_macro_hides_a_dependency() {
+    let bodies = MARKED.map(|(matched, attribute)| {
+        let attribute = attribute.replace("NOTE", "doc = include_str!(\"../b/value.txt\")");
+        format!("macro_rules! marked {{ ({matched}) => {{ #[{attribute}] pub fn made() {{}} }}; }}")
+    });
+    for source in bodies.into_iter().chain(CALLED.map(str::to_owned)) {
+        let source = format!("use custom::{{diagnostic, test}}; {source}");
+        let consumer = declared("[std, custom]", &source);
         consumer.write("src/b/value.txt", "");
         consumer.contract("src/b");
         consumer.passes();

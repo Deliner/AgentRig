@@ -101,6 +101,7 @@ impl Externals {
                 (&mut self.python, external.split('.').next())
             }
             Target::RustPath { .. }
+            | Target::RustTool { .. }
             | Target::RustMacro(_)
             | Target::RustDerive { .. }
             | Target::RustModule { .. }
@@ -171,6 +172,7 @@ impl<'a> Resolvers<'a> {
                 self.python.resolve(path, target)
             }
             Target::RustPath { .. }
+            | Target::RustTool { .. }
             | Target::RustDerive { .. }
             | Target::RustModule { .. }
             | Target::RustInclude { .. } => self.rust(path, target),

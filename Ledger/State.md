@@ -2,34 +2,31 @@
 
 ## Focus
 
-RIG-249: the architecture analysis knows every standard Rust attribute, bare and inside `cfg_attr`.
-VAC: repairs after the third branch review and scenario comparison: repetitions in an attribute of a macro.
+RIG-249, know every standard Rust attribute in the architecture analysis. This VAC repairs what the fourth branch
+review proved: dependencies lost in macro tokens because of their place in an attribute.
 
 ## Workspace
 
-Branch: feature/RIG-249-know-standard-attributes
-Revision: 4109b49a56e320809e21868c6dfda329bb4d193d, before this commit.
-Scratch files: `.tmp/RIG-249/` (break_code.py, acceptance.md as a draft of the results, `review-3/`).
-Findings on the next cards: `.tmp/RIG-250/plan.md`, `.tmp/RIG-252/findings.md` (the second needs the user).
+Branch: feature/RIG-249-know-standard-attributes. Revision: f3a79fe18df15a33bea3f2bace37914d4951143a. Scratch files:
+.tmp/RIG-249.
 
 ## Progress
 
-- `content` in `extraction/rust/attributes.rs` reads the brackets of an attribute with each repetition unrolled once.
-- The tests hold every lint attribute in a macro body, repetitions and a supported `cfg` under a condition.
-- RIG-264 drafts the older error of the review: code in the brackets of an attribute outside macros is not seen.
+- In macro tokens a path in an attribute that starts like the name of a tool is the new target RustTool: it is
+  resolved as any path and is no reference only when the project lacks it. Nothing there is hidden by its place.
+- The reading of attributes, repetitions and lint names in macro tokens is removed.
+- README states the rule. RIG-265 drafts the older error with an attribute on a closure parameter.
 
 ## Verification
 
-- `just test structural_lint`: 447 passed; `just lint` prints nothing.
-- The new tests failed on the code before the repair.
-- `break_code.py`: each deliberate break of the analysis fails the test it names.
-- The scripts of the third review: the lost cycle is found again, every standard attribute in a repetition is clean.
-- Not run: Linux; places of Windows and ARM attributes are not confirmed by the compiler here.
+- The new tests failed on the code of f3a79fe1; after the repair the tests of structural_lint pass and lint is silent.
+- Each deliberate break of the new code in break_tools.py fails its test.
+- The examples of the third and fourth review keep every cycle and entry bypass the base program sees.
 
 ## Blockers
 
-None.
+None for this card. The text of RIG-252 needs the user's word before its delivery.
 
 ## Next action
 
-Commit, then a new branch review (`review-4/`) and a new comparison by new agents on the new head.
+Commit, then a new review of the whole branch and a new comparison of the scenarios with the tests by new agents.

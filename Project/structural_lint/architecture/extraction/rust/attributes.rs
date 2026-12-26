@@ -1,15 +1,13 @@
 use super::path_syntax::{compact, scope, string_literal};
 use super::recording::record;
-use super::standard_attributes::{names_no_code, standard};
+use super::standard_attributes::standard;
 use crate::structural_lint::architecture::extraction::references::{RustMacro, Source, Target};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-pub(super) struct Attribute<'t> {
+struct Attribute<'t> {
     start: Node<'t>,
     path: String,
-    tokens: Vec<Node<'t>>,
-    named: usize,
     arguments: Option<Node<'t>>,
     value: Option<Node<'t>>,
 }
@@ -19,10 +17,10 @@ impl<'t> Attribute<'t> {
         let attribute = item
             .named_children(&mut item.walk())
             .find(|child| child.node_name() == node!(rust "attribute"))?;
-        Self::read(source, tokens(attribute))
+        Self::read(source, &tokens(attribute))
     }
 
-    pub fn read(source: &Source<'_>, tokens: Vec<Node<'t>>) -> Option<Self> {
+    fn read(source: &Source<'_>, tokens: &[Node<'t>]) -> Option<Self> {
         let after_name = |token: &Node<'_>| {
             matches!(
                 token.node_name(),
@@ -44,12 +42,10 @@ impl<'t> Attribute<'t> {
                 .collect(),
             arguments,
             value,
-            named,
-            tokens,
         })
     }
 
-    pub fn applied(self, source: &Source<'_>) -> Vec<Self> {
+    fn applied(self, source: &Source<'_>) -> Vec<Self> {
         let nested = match self.path.as_str() {
             "cfg_attr" => groups(&self).into_iter().skip(1).collect(),
             "unsafe" => groups(&self),
@@ -57,45 +53,17 @@ impl<'t> Attribute<'t> {
         };
         nested
             .into_iter()
-            .filter_map(|tokens| Self::read(source, tokens))
+            .filter_map(|tokens| Self::read(source, &tokens))
             .flat_map(|attribute| attribute.applied(source))
             .collect()
     }
-
-    // DECISION: D136
-    pub fn references(&self) -> &[Node<'t>] {
-        match self.path.as_str() {
-            path if names_no_code(path) => &[],
-            path if standard(path) => &self.tokens[self.named..],
-            _ => &self.tokens,
-        }
-    }
 }
 
-pub(super) fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
+fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
     parent
         .children(&mut parent.walk())
         .filter(|child| !child.is_extra())
         .collect()
-}
-
-// DECISION: D136
-pub(super) fn content(group: Node<'_>) -> Vec<Node<'_>> {
-    let repeated = group.node_name() == node!(rust "token_repetition");
-    let all = tokens(group);
-    let inner = match all.as_slice() {
-        [_, _, inner @ .., _, _] if repeated => inner,
-        [_, inner @ .., _] => inner,
-        _ => &[],
-    };
-    let mut unrolled = Vec::new();
-    for token in inner {
-        match token.node_name() {
-            node!(rust "token_repetition") => unrolled.extend(content(*token)),
-            _ => unrolled.push(*token),
-        }
-    }
-    unrolled
 }
 
 pub(super) fn inspect(source: &mut Source<'_>, item: Node<'_>) {
@@ -204,12 +172,15 @@ fn groups<'t>(attribute: &Attribute<'t>) -> Vec<Vec<Node<'t>>> {
         return Vec::new();
     };
     let mut groups = vec![Vec::new()];
-    for child in content(arguments) {
-        let next = child.node_name() == node!(rust ",");
-        if next {
-            groups.push(Vec::new());
-        } else if let Some(group) = groups.last_mut() {
-            group.push(child);
+    for child in tokens(arguments) {
+        match child.node_name() {
+            node!(rust "(") | node!(rust ")") => {}
+            node!(rust ",") => groups.push(Vec::new()),
+            _ => {
+                if let Some(group) = groups.last_mut() {
+                    group.push(child);
+                }
+            }
         }
     }
     groups

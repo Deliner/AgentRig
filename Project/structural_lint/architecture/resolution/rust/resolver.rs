@@ -111,6 +111,10 @@ impl<'a> Rust<'a> {
                 })
             }
             Target::RustPath { path, scope } => self.path_result(path, &[base, scope].concat()),
+            Target::RustTool { path, scope } => {
+                let named = self.path_result(path, &[base, scope].concat());
+                Ok(named.unwrap_or_default())
+            }
             Target::RustInclude { file, .. } => self.include_result(source, file),
             Target::PythonModule(_) | Target::PythonFrom { .. } => {
                 bail!("not a Rust module reference")

@@ -76,7 +76,8 @@ unsupported forms are incomplete-analysis findings at the configured level; this
   `cfg_attr(unix, test)` leaves its item code of the program, as it is where the condition is false.
   `OUT_DIR` includes and item-position macro calls generate their module's unresolved names.
   `#[cfg]` over test and platform predicates keeps every branch; duplicate bindings under exclusive predicates fail.
-  Metavariable paths and, in macro tokens, attributes named by one word are invisible; unresolved macros, local
+  Metavariable paths are invisible. In an attribute in macro tokens so are a name of one word and a path after `arm::`,
+  `rustdoc::` or a tool above that the project does not have; every other path there counts. Unresolved macros, local
   attribute macros and computed includes are incomplete.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal
   runtime imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are
