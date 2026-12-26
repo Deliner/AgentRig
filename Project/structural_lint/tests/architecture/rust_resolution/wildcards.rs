@@ -91,4 +91,181 @@ fn a_wildcard_over_a_generated_module_is_followed_to_the_generated_code() {
     );
     consumer.passes();
     consumer.cycles();
+    let consumer = rust(
+        "pub mod made { include!(concat!(env!(\"OUT_DIR\"), \"/parts.rs\")); } use made::*; \
+         pub fn run() -> i32 { parts::value() + crate::b::value() }",
+    );
+    consumer.passes();
+    consumer.cycles();
+}
+
+#[test]
+fn a_name_that_two_external_wildcards_may_bring_stays_unknown() {
+    let consumer = rust(
+        "use std::collections::*; use std::fmt::*; \
+         pub fn run() -> usize { HashMap::<u8, u8>::new().len() }",
+    );
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.rejects("unresolved Rust name a::HashMap");
+}
+
+#[test]
+fn a_circle_of_imports_keeps_an_external_module_beside_the_function_of_its_name() {
+    let consumer = rust(
+        "pub mod facade { pub use super::words::time; } \
+         pub mod reader { pub use super::facade::time; } \
+         pub mod words { pub fn time() -> u32 { 1 } \
+         pub use super::reader::*; pub use std::*; } \
+         pub fn run() -> u32 { facade::time() + facade::time::Duration::ZERO.subsec_nanos() }",
+    );
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+}
+
+#[test]
+fn an_imported_function_does_not_hide_an_external_module_behind_a_wildcard() {
+    let zero = "pub fn time() -> std::time::Duration { std::time::Duration::ZERO }\n";
+    let app = "use std::*;\nuse crate::parser::time;\n\
+        pub fn run() -> time::Duration { time() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:2 uses src/parser/mod.rs"]});
+    assert_eq!(outgoing(app, &[("src/parser/mod.rs", zero)]), used);
+}
+
+#[test]
+fn an_open_import_of_a_function_brings_the_external_module_of_its_name() {
+    let directory = [
+        ("src/parser/mod.rs", "pub mod facade;\npub mod words;\n"),
+        (
+            "src/parser/facade.rs",
+            "pub use std::*;\npub fn time() -> time::Duration { time::Duration::ZERO }\n",
+        ),
+        (
+            "src/parser/words.rs",
+            "use super::facade::time;\npub fn other() -> std::time::Duration { time() }\n",
+        ),
+    ];
+    let open = "use crate::parser::facade::time;\npub fn run() -> time::Duration { time() }\n";
+    let used = json!({"src/parser": [
+        "src/app/mod.rs:1 uses src/parser/facade.rs",
+        "src/app/mod.rs:2 uses src/parser/facade.rs",
+    ]});
+    assert_eq!(outgoing(open, &directory), used);
+    let closed = "use crate::parser::words::*;\nuse std::*;\n\
+        pub fn run() -> u64 { time::Duration::ZERO.as_secs() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/words.rs"]});
+    assert_eq!(outgoing(closed, &directory), used);
+}
+
+#[test]
+fn a_named_import_goes_before_a_module_behind_a_wildcard() {
+    let directory = [
+        ("src/parser/mod.rs", "pub mod facade;\npub mod words;\n"),
+        ("src/parser/facade.rs", "pub use std::*;\n"),
+        (
+            "src/parser/words.rs",
+            "pub mod time { pub fn run() -> u8 { 1 } }\n",
+        ),
+    ];
+    let app = "use crate::parser::facade::time;\nuse crate::parser::words::*;\n\
+        pub fn run() -> u64 { time::Duration::ZERO.as_secs() }\n";
+    let used = json!({"src/parser": [
+        "src/app/mod.rs:1 uses src/parser/facade.rs",
+        "src/app/mod.rs:2 uses src/parser/words.rs",
+        "src/app/mod.rs:3 uses src/parser/facade.rs",
+    ]});
+    assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_closed_name_hides_what_its_own_file_takes_by_a_wildcard() {
+    for closed in ["fn tools() -> u8 { 3 }", "use super::reader::tools;"] {
+        let words =
+            format!("pub use super::reader::*;\n{closed}\npub fn other() -> u8 {{ tools() }}\n");
+        let directory = [
+            (
+                "src/parser/mod.rs",
+                "pub mod lexer;\nmod reader;\npub mod words;\n",
+            ),
+            ("src/parser/lexer.rs", "pub fn tools() -> u8 { 1 }\n"),
+            ("src/parser/reader.rs", "pub fn tools() -> u8 { 2 }\n"),
+            ("src/parser/words.rs", &words),
+        ];
+        let app = "use crate::parser::words::*;\nuse crate::parser::lexer::*;\n\
+            pub fn run() -> u8 { self::tools() }\n";
+        let used = json!({"src/parser": [
+            "src/app/mod.rs:1 uses src/parser/words.rs",
+            "src/app/mod.rs:2 uses src/parser/lexer.rs",
+            "src/app/mod.rs:3 uses src/parser/lexer.rs",
+        ]});
+        assert_eq!(outgoing(app, &directory), used, "{closed}");
+    }
+}
+
+#[test]
+fn an_external_wildcard_reached_twice_is_one_source() {
+    for words in ["pub use super::facade::*;", "pub use std::collections::*;"] {
+        let consumer = rust(&format!(
+            "pub mod facade {{ pub use super::words::*; pub use std::collections::*; }} \
+             pub mod words {{ {words} }} \
+             pub fn run() -> usize {{ facade::HashMap::<u8, u8>::new().len() }}"
+        ));
+        consumer.compiles("src/lib.rs", &[]);
+        consumer.passes();
+    }
+}
+
+#[test]
+fn an_import_from_the_module_that_opens_its_file_is_no_cycle() {
+    let consumer = rust(
+        "pub mod facade { pub use words::*; use std::collections::*; \
+         mod words { use super::HashMap; \
+         pub fn count() -> usize { HashMap::<u8, u8>::new().len() } } } \
+         pub fn run() -> usize { facade::count() }",
+    );
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+}
+
+#[test]
+fn a_function_from_a_file_with_generated_code_does_not_hide_a_module_behind_a_wildcard() {
+    let directory = [
+        (
+            "src/parser/mod.rs",
+            "pub mod facade;\nmod lexer;\nmod util;\n",
+        ),
+        (
+            "src/parser/facade.rs",
+            "pub use super::util::tools;\npub use super::lexer::*;\n",
+        ),
+        (
+            "src/parser/lexer.rs",
+            "pub mod tools { pub fn run() -> u8 { 1 } }\n",
+        ),
+        (
+            "src/parser/util.rs",
+            "thread_local! { static LEVEL: u8 = const { 1 }; }\n\
+             pub fn tools() -> u8 { LEVEL.with(|level| *level) }\n",
+        ),
+    ];
+    let app = "pub fn run() -> u8 { crate::parser::facade::tools::run() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/lexer.rs"]});
+    assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_long_chain_of_reexports_is_followed_once() {
+    let layers = Vec::from_fn(40, |index| {
+        let next = index + 1;
+        format!(
+            "pub mod d{index} {{ mod own {{ pub const LIMIT: u8 = 1; }} pub use own::*; \
+             mod taken {{ use super::super::d{next}::LIMIT; \
+             pub fn taken{index}() -> u8 {{ LIMIT }} }} pub use taken::*; }}\n"
+        )
+    });
+    let consumer = rust(&format!(
+        "{}pub mod d40 {{ pub const LIMIT: u8 = 1; }}\npub fn run() -> u8 {{ d0::taken0() }}",
+        String::from_iter(layers)
+    ));
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
 }

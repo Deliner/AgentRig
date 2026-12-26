@@ -2,7 +2,7 @@ use super::path_syntax::{compact, path_text, scope, string_literal};
 use super::recording::record;
 use super::standard_attributes::standard;
 use crate::structural_lint::architecture::extraction::references::{
-    PathEnd, RustMacro, Source, Target,
+    PathEnd, RustMacro, Source, Target, WrittenIn,
 };
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -230,6 +230,7 @@ fn serialization(source: &mut Source<'_>, attribute: &Attribute<'_>) {
                     path,
                     end: PathEnd::Name,
                     scope: scope(source, attribute.start),
+                    written_in: WrittenIn::Module,
                 },
             ),
             Some((_, false)) => {}

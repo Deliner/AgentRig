@@ -2,11 +2,16 @@ use super::path_syntax::compact;
 use crate::structural_lint::architecture::extraction::references::{PropagatedCall, Source};
 use crate::structural_lint::source_reading;
 use grammar_names::{Syntax, field, node};
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeSet, HashMap},
+    iter::successors,
+    ops::Range,
+};
 use tree_sitter::Node;
 
 pub fn called(text: source_reading::Code<'_>, root: Node<'_>) -> BTreeSet<String> {
-    let mut called = BTreeSet::new();
+    let mut called = Vec::new();
+    let mut locals = HashMap::<String, Vec<Range<usize>>>::new();
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
         let children: Vec<_> = node.children(&mut node.walk()).collect();
@@ -18,11 +23,67 @@ pub fn called(text: source_reading::Code<'_>, root: Node<'_>) -> BTreeSet<String
             node!(rust "token_tree") | node!(rust "token_repetition") => called_tokens(&children),
             _ => Vec::new(),
         };
-        let names = names.into_iter().filter(|name| identifier(*name));
-        called.extend(names.map(|name| compact(source_reading::text(name, text))));
+        called.extend(names.into_iter().filter(|name| identifier(*name)));
+        for local in bound(node, &children) {
+            let name = compact(source_reading::text(local, text));
+            locals.entry(name).or_default().extend(seen(local));
+        }
         pending.extend(children);
     }
-    called
+    let outer = called.into_iter().filter_map(|name| {
+        let text = compact(source_reading::text(name, text));
+        let mut places = locals.get(&text).into_iter().flatten();
+        let local = places.any(|place| place.contains(&name.start_byte()));
+        (!local).then_some(text)
+    });
+    outer.collect()
+}
+
+fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
+    let mut pending: Vec<_> = match node.node_name() {
+        node!(rust "let_declaration")
+        | node!(rust "let_condition")
+        | node!(rust "parameter")
+        | node!(rust "for_expression") => node.field(field!(rust "pattern")).into_iter().collect(),
+        node!(rust "match_pattern") => children.first().copied().into_iter().collect(),
+        node!(rust "closure_parameters") => children.to_vec(),
+        _ => Vec::new(),
+    };
+    let mut names = Vec::new();
+    while let Some(pattern) = pending.pop() {
+        let name = matches!(
+            pattern.node_name(),
+            node!(rust "identifier") | node!(rust "shorthand_field_identifier")
+        );
+        if name {
+            names.push(pattern);
+        }
+        pending.extend(pattern.children(&mut pattern.walk()));
+    }
+    names
+}
+
+fn seen(local: Node<'_>) -> Option<Range<usize>> {
+    let mut start = local.end_byte();
+    for owner in successors(local.parent(), Node::parent) {
+        match owner.node_name() {
+            node!(rust "let_declaration") | node!(rust "let_condition") => {
+                start = owner.end_byte();
+            }
+            node!(rust "for_expression") => {
+                let taken = owner.field(field!(rust "value"))?;
+                return Some(taken.end_byte()..owner.end_byte());
+            }
+            node!(rust "block")
+            | node!(rust "function_item")
+            | node!(rust "closure_expression")
+            | node!(rust "match_arm")
+            | node!(rust "while_expression")
+            | node!(rust "if_expression") => return Some(start..owner.end_byte()),
+            _ => {}
+        }
+    }
+    None
 }
 
 fn called_tokens<'t>(tokens: &[Node<'t>]) -> Vec<Node<'t>> {

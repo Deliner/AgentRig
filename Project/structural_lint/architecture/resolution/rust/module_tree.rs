@@ -1,4 +1,4 @@
-use super::resolver::{Glob, Module, Rust};
+use super::resolver::{Module, Rust};
 use crate::structural_lint::architecture::extraction::{Reference, References, Target};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
@@ -64,7 +64,7 @@ impl Rust<'_> {
         while let Some(next) = pending.pop() {
             pending.extend(self.load(&next.file, &next.base)?);
         }
-        self.follow_globs();
+        self.follow_uses();
         self.validate_expansions()
     }
 
@@ -106,17 +106,10 @@ impl Rust<'_> {
         }
         self.expansions(file, base);
         for import in &source.rust_imports {
-            let mut key = [base, &import.scope].concat();
-            key.push(import.name.clone());
-            let ordinary = !matches!(import.name.as_str(), "_" | "*");
-            if ordinary {
-                ensure!(
-                    self.imports.insert(key, import).is_none(),
-                    "ambiguous Rust import binding {} in {}",
-                    import.name,
-                    file.display()
-                );
-            }
+            let module = [base, &import.scope].concat();
+            self.uses
+                .add(module, import)
+                .with_context(|| file.display().to_string())?;
         }
         Ok(pending)
     }
@@ -131,17 +124,6 @@ impl Rust<'_> {
         }
         for scope in &source.rust_generated {
             self.generated.insert([base, scope].concat());
-        }
-        for import in source
-            .rust_imports
-            .iter()
-            .filter(|import| import.name == "*")
-        {
-            let globs = self
-                .globs
-                .entry([base, &import.scope].concat())
-                .or_default();
-            globs.push(Glob::waiting(import));
         }
     }
 

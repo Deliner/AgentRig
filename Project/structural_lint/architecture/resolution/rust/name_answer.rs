@@ -1,0 +1,171 @@
+use crate::structural_lint::architecture::extraction::PathEnd;
+use anyhow::{Result, bail};
+
+#[derive(Clone)]
+pub(super) enum Located {
+    Module(Vec<String>),
+    Item(Vec<String>),
+    External(String),
+}
+
+#[derive(Clone)]
+pub(super) struct Found {
+    pub(super) facades: Vec<Vec<String>>,
+    pub(super) place: Located,
+}
+
+impl Found {
+    pub(super) fn at(place: Located) -> Self {
+        let facades = Vec::new();
+        Self { facades, place }
+    }
+
+    pub(super) fn behind(mut self, facade: &[String]) -> Self {
+        self.facades.insert(0, facade.to_vec());
+        self
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum Answer {
+    Found(Found),
+    Waiting,
+    Unresolved(String),
+    Absent,
+}
+
+impl From<Option<Found>> for Answer {
+    fn from(found: Option<Found>) -> Self {
+        found.map_or(Self::Absent, Self::Found)
+    }
+}
+
+impl Answer {
+    pub(super) fn or(self, other: Self) -> Self {
+        match (self, other) {
+            (found @ Self::Found(_), _) | (_, found @ Self::Found(_)) => found,
+            (Self::Waiting, _) | (_, Self::Waiting) => Self::Waiting,
+            (doubt @ Self::Unresolved(_), _) | (_, doubt @ Self::Unresolved(_)) => doubt,
+            (Self::Absent, Self::Absent) => Self::Absent,
+        }
+    }
+
+    pub(super) fn behind(self, facade: &[String]) -> Self {
+        match self {
+            Self::Found(found) => Self::Found(found.behind(facade)),
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => self,
+        }
+    }
+
+    pub(super) fn known(&self) -> bool {
+        match self {
+            Self::Found(_) => true,
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
+        }
+    }
+
+    pub(super) fn waits(&self) -> bool {
+        match self {
+            Self::Waiting => true,
+            Self::Found(_) | Self::Unresolved(_) | Self::Absent => false,
+        }
+    }
+
+    pub(super) fn found(self) -> Result<Found> {
+        match self {
+            Self::Found(found) => Ok(found),
+            Self::Unresolved(reason) => bail!(reason),
+            Self::Waiting | Self::Absent => bail!("the search for a Rust name is not finished"),
+        }
+    }
+}
+
+// DECISION: D136
+#[derive(Clone)]
+pub(super) struct Meaning {
+    pub(super) answer: Answer,
+    pub(super) guess: Option<Found>,
+}
+
+impl From<Answer> for Meaning {
+    fn from(answer: Answer) -> Self {
+        let guess = None;
+        Self { answer, guess }
+    }
+}
+
+impl Meaning {
+    pub(super) fn or(self, other: Self) -> Self {
+        Self {
+            answer: self.answer.or(other.answer),
+            guess: self.guess.or(other.guess),
+        }
+    }
+
+    pub(super) fn or_guessed(self, missing: String) -> Answer {
+        match self.answer {
+            Answer::Absent => self
+                .guess
+                .map_or(Answer::Unresolved(missing), Answer::Found),
+            Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) => self.answer,
+        }
+    }
+
+    fn beside(self, line: &Answer) -> Self {
+        match (&self.answer, line) {
+            (Answer::Absent, Answer::Absent) => Answer::from(self.guess).into(),
+            (Answer::Absent, Answer::Waiting | Answer::Unresolved(_)) => line.clone().into(),
+            (Answer::Absent, Answer::Found(_))
+            | (Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_), _) => self,
+        }
+    }
+}
+
+pub(super) struct Meanings {
+    pub(super) missing: String,
+    pub(super) container: Meaning,
+    pub(super) value: Meaning,
+}
+
+impl From<Answer> for Meanings {
+    fn from(answer: Answer) -> Self {
+        Self {
+            missing: String::new(),
+            container: answer.clone().into(),
+            value: answer.into(),
+        }
+    }
+}
+
+impl Meanings {
+    pub(super) fn sought(self, end: PathEnd) -> Answer {
+        let sought = match end {
+            PathEnd::Module => self.container,
+            PathEnd::Import => self.container.or(self.value),
+            PathEnd::Name => self.value.or(self.container),
+        };
+        sought.or_guessed(self.missing)
+    }
+
+    pub(super) fn imported(self, end: PathEnd) -> Self {
+        let Self {
+            missing,
+            container,
+            value,
+        } = self;
+        let value = match end {
+            PathEnd::Module => Answer::Absent.into(),
+            PathEnd::Import | PathEnd::Name => value,
+        };
+        let either = container.clone().or(value.clone());
+        let line = match either.guess {
+            None => either.or_guessed(missing.clone()),
+            Some(_) => either.answer,
+        };
+        Self {
+            missing,
+            container: container.beside(&line),
+            value: value.beside(&line),
+        }
+    }
+}

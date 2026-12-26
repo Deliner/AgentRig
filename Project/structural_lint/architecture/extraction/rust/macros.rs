@@ -2,7 +2,7 @@ use super::macro_attributes::standard_name;
 use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
 use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
-    Access, PathEnd, RustItem, RustMacro, Source, Target,
+    Access, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
 };
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -158,7 +158,8 @@ fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
         }
         let starts_path = path_start(source, node);
         if starts_path {
-            let TokenPath { path, next } = token_path(source, &children, index);
+            let path = token_path(source, &children, index);
+            let next = path.next;
             let macro_call = children
                 .get(next)
                 .is_some_and(|node| node.node_name() == node!(rust "!"));
@@ -173,8 +174,10 @@ fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
 
 struct TokenPath {
     path: String,
+    end: PathEnd,
     next: usize,
 }
+
 fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPath {
     let mut path = compact(source.text(nodes[start])).replace("$crate", "crate");
     let mut index = start + 1;
@@ -188,10 +191,19 @@ fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPat
         path.push_str(&compact(source.text(pair[1])));
         index += 2;
     }
-    TokenPath { path, next: index }
+    let passed = nodes.get(index..index + 2).is_some_and(|pair| {
+        pair[0].node_name() == node!(rust "::") && pair[1].node_name() != node!(rust "<")
+    });
+    let end = match passed {
+        true => PathEnd::Module,
+        false => PathEnd::Name,
+    };
+    let next = index;
+    TokenPath { path, end, next }
 }
 
-fn record(source: &mut Source<'_>, node: Node<'_>, path: String, arguments: Option<Node<'_>>) {
+fn record(source: &mut Source<'_>, node: Node<'_>, path: TokenPath, arguments: Option<Node<'_>>) {
+    let TokenPath { path, end, .. } = path;
     let scope = scope(source, node);
     if let Some(arguments) = arguments {
         recording::record(
@@ -209,9 +221,24 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: String, arguments: Opti
         let qualified = path.contains("::") && !path.starts_with("Self::");
         let resolvable = qualified && !standard_name(source, node, &path);
         if resolvable {
-            let end = PathEnd::Name;
-            recording::record(source, node, Target::RustPath { path, end, scope });
+            let written_in = written_in(node);
+            let target = Target::RustPath {
+                path,
+                end,
+                scope,
+                written_in,
+            };
+            recording::record(source, node, target);
         }
+    }
+}
+
+fn written_in(node: Node<'_>) -> WrittenIn {
+    let mut owners = std::iter::successors(node.parent(), Node::parent);
+    let rule = owners.any(|owner| owner.node_name() == node!(rust "macro_definition"));
+    match rule {
+        true => WrittenIn::MacroRule,
+        false => WrittenIn::Module,
     }
 }
 

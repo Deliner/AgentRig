@@ -1,0 +1,108 @@
+use super::name_answer::{Answer, Found, Meaning, Meanings};
+use super::name_query::{Kind, Skipped};
+use crate::structural_lint::architecture::extraction::RustImport;
+use anyhow::{Result, ensure};
+use std::{collections::BTreeMap, slice};
+
+// DECISION: D136
+pub(super) struct UseLine<'a> {
+    pub(super) import: &'a RustImport,
+    pub(super) module: Vec<String>,
+    pub(super) brings: Meanings,
+    pub(super) index: usize,
+}
+
+impl UseLine<'_> {
+    fn meaning(&self, kind: Kind) -> &Meaning {
+        match kind {
+            Kind::Container => &self.brings.container,
+            Kind::Value => &self.brings.value,
+        }
+    }
+
+    fn itself(&self, skipped: Skipped) -> bool {
+        match skipped {
+            Skipped::Line(index) => index == self.index,
+            Skipped::Waiting => false,
+        }
+    }
+
+    pub(super) fn answer(&self, kind: Kind, skipped: Skipped) -> Answer {
+        let itself = self.itself(skipped);
+        if itself {
+            return Answer::Absent;
+        }
+        let answer = self.meaning(kind).answer.clone();
+        match (&answer, skipped) {
+            (Answer::Waiting, Skipped::Waiting) => self.given_up(),
+            (Answer::Waiting, Skipped::Line(_))
+            | (Answer::Found(_) | Answer::Unresolved(_) | Answer::Absent, _) => answer,
+        }
+    }
+
+    pub(super) fn guess(&self, kind: Kind, skipped: Skipped) -> Option<Found> {
+        let itself = self.itself(skipped);
+        if itself {
+            return None;
+        }
+        self.meaning(kind).guess.clone()
+    }
+
+    fn given_up(&self) -> Answer {
+        let answers = [&self.brings.container.answer, &self.brings.value.answer];
+        let satisfied = answers.into_iter().any(Answer::known);
+        let wildcard = self.import.name == "*";
+        let harmless = satisfied || wildcard;
+        if harmless {
+            return Answer::Absent;
+        }
+        let alias = [&self.module[..], slice::from_ref(&self.import.name)].concat();
+        Answer::Unresolved(format!("cyclic Rust import alias {}", alias.join("::")))
+    }
+
+    pub(super) fn waiting(&self) -> usize {
+        let answers = [&self.brings.container.answer, &self.brings.value.answer];
+        answers.into_iter().filter(|answer| answer.waits()).count()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct UseLines<'a> {
+    pub(super) lines: Vec<UseLine<'a>>,
+    named: BTreeMap<Vec<String>, usize>,
+    wildcards: BTreeMap<Vec<String>, Vec<usize>>,
+}
+
+impl<'a> UseLines<'a> {
+    pub(super) fn add(&mut self, module: Vec<String>, import: &'a RustImport) -> Result<()> {
+        let index = self.lines.len();
+        match import.name.as_str() {
+            "_" => return Ok(()),
+            "*" => {
+                let wildcards = self.wildcards.entry(module.clone()).or_default();
+                wildcards.push(index);
+            }
+            name => {
+                let key = [&module[..], &[name.to_owned()]].concat();
+                let earlier = self.named.insert(key, index);
+                ensure!(earlier.is_none(), "ambiguous Rust import binding {name}");
+            }
+        }
+        self.lines.push(UseLine {
+            import,
+            module,
+            brings: Answer::Waiting.into(),
+            index,
+        });
+        Ok(())
+    }
+
+    pub(super) fn named(&self, key: &[String]) -> Option<&UseLine<'a>> {
+        self.named.get(key).map(|index| &self.lines[*index])
+    }
+
+    pub(super) fn wildcards(&self, module: &[String]) -> impl Iterator<Item = &UseLine<'a>> {
+        let indexes = self.wildcards.get(module).into_iter().flatten();
+        indexes.map(|index| &self.lines[*index])
+    }
+}

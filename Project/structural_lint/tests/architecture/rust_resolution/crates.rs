@@ -1,10 +1,12 @@
+use super::namesakes::used_outside;
 use crate::structural_lint::tests::architecture::{Consumer, rust};
+use serde_json::json;
 use std::fs;
 
 const ROOTS: &str = "rust_roots: [src/lib.rs, src/b/mod.rs]";
 const PEER: &str = "peer: src/b/mod.rs";
 
-const HIDDEN: [(fn(&Consumer), &str); 6] = [
+const HIDDEN: [(fn(&Consumer), &str); 7] = [
     (
         |consumer| fs::remove_file(consumer.root.join("src/b/mod.rs")).unwrap(),
         "crate root is missing",
@@ -18,8 +20,16 @@ const HIDDEN: [(fn(&Consumer), &str); 6] = [
         "project-relative",
     ),
     (
-        |consumer| consumer.target("pub use peer::Value;"),
+        |consumer| {
+            consumer.configure(PEER, "peer: src/b/mod.rs\n        serde: src/lib.rs");
+            consumer.source("pub use peer::Value;");
+            consumer.target("pub use serde::a::Value;");
+        },
         "cyclic local Rust crate reference",
+    ),
+    (
+        |consumer| consumer.target("pub use peer::Value;"),
+        "unresolved Rust name Value",
     ),
     (
         |consumer| {
@@ -83,4 +93,48 @@ fn local_crates_cannot_hide_incomplete_analysis() {
         hide(&consumer);
         consumer.rejects(expected);
     }
+}
+
+#[test]
+fn a_crate_that_names_itself_sees_its_closed_modules() {
+    let consumer = rust("pub fn run() -> i32 { own::b::value() }");
+    let own = "rust_roots: [src/lib.rs]\n      rust_crates:\n        own: src/lib.rs";
+    consumer.configure("rust_roots: [src/lib.rs]", own);
+    consumer.write(
+        "src/lib.rs",
+        "extern crate self as own; pub mod a; mod b;\n",
+    );
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+    consumer.cycles();
+}
+
+#[test]
+fn a_call_into_a_local_crate_takes_the_function_beside_a_module_of_its_name() {
+    let consumer = peer("pub fn run() -> i32 { peer::parse() }");
+    consumer.target("pub mod parse;\npub use parse::parse;\n");
+    consumer.write("src/b/parse.rs", "pub fn parse() -> i32 { 7 }\n");
+    consumer.contract("src/b");
+    consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+    consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+    consumer.passes();
+    let used = json!({"src/b": ["src/a/mod.rs:1 uses src/b/mod.rs"]});
+    assert_eq!(used_outside(&consumer, "src/a"), used);
+}
+
+#[test]
+fn a_call_into_a_local_crate_takes_the_open_module_beside_a_closed_one_of_its_name() {
+    let consumer = peer("pub fn run() -> i32 { peer::tools::run() }");
+    consumer.target("mod words;\nmod lexer;\npub use words::*;\npub use lexer::*;\n");
+    let closed =
+        "mod tools { pub fn run() -> i32 { 1 } }\npub fn other() -> i32 { tools::run() }\n";
+    consumer.write("src/b/words.rs", closed);
+    let open = "pub mod tools { pub fn run() -> i32 { 7 } }\n";
+    consumer.write("src/b/lexer.rs", open);
+    consumer.contract("src/b");
+    consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+    consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+    consumer.passes();
+    let used = json!({"src/b": ["src/a/mod.rs:1 uses src/b/lexer.rs"]});
+    assert_eq!(used_outside(&consumer, "src/a"), used);
 }

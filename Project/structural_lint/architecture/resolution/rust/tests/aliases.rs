@@ -1,5 +1,5 @@
 use super::{expected, path, sources};
-use crate::structural_lint::architecture::extraction::{PathEnd, Target};
+use crate::structural_lint::architecture::extraction::{PathEnd, Target, WrittenIn};
 use crate::structural_lint::architecture::resolution::rust::Rust;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -45,6 +45,7 @@ fn self_super_and_repeated_super_use_the_actual_module_scope() {
         path: "super::super::super::root".into(),
         end: PathEnd::Name,
         scope: vec!["inline".into()],
+        written_in: WrittenIn::Module,
     };
     assert_eq!(
         resolver
@@ -113,6 +114,21 @@ fn outside_its_parent_a_private_module_name_means_the_item_reexported_under_it()
             expected(file)
         );
     }
+}
+
+#[test]
+fn a_name_from_an_unresolved_import_is_reported_as_the_import_writes_it() {
+    let sources = sources(&[("lib.rs", "use crate::words::gone as tools; mod words {}")]);
+    let external = BTreeSet::new();
+    let resolver = Rust::new(Path::new("lib.rs"), &sources, &external, &BTreeMap::new()).unwrap();
+    let error = resolver
+        .resolve(Path::new("lib.rs"), &path("tools::run"))
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unresolved Rust name words::gone;")
+    );
 }
 
 #[test]

@@ -1,184 +1,157 @@
-use super::name_query::{Binding, Kind, Located, Query, Wanted};
-use super::resolver::{Followed, Glob, Rust};
-use crate::structural_lint::architecture::extraction::{PathEnd, RustImport};
-use anyhow::Result;
-use std::collections::HashSet;
-
-enum Declared {
-    Open(Located),
-    Closed,
-    Absent,
-}
-
-impl Declared {
-    fn of(kind: Kind, seen: Option<Located>) -> Self {
-        match (seen, kind) {
-            (Some(found), _) => Self::Open(found),
-            (None, Kind::Container) => Self::Closed,
-            (None, Kind::Item) => Self::Absent,
-        }
-    }
-}
+use super::name_answer::{Answer, Found, Located, Meaning};
+use super::name_query::{Binding, Kind, Query, Viewer};
+use super::resolver::Rust;
+use std::{
+    collections::{BTreeSet, HashSet},
+    ops::ControlFlow,
+};
 
 // DECISION: D136
 #[derive(Default)]
-pub(super) struct Reached<'s> {
-    pub(super) sources: Vec<&'s Located>,
-    found: Option<Located>,
-    visited: HashSet<(Vec<String>, Option<Vec<String>>)>,
+struct Reached {
+    visited: HashSet<(Vec<String>, Viewer)>,
+    imported: Option<Found>,
+    generated: Option<Located>,
+    external: BTreeSet<String>,
 }
 
-impl<'a> Rust<'a> {
-    pub(super) fn bound(
-        &self,
-        binding: Binding<'_>,
-        query: &mut Query<'_>,
-    ) -> Result<Option<Located>> {
-        match self.declared(binding, query)? {
-            Declared::Open(found) => Ok(Some(found)),
-            Declared::Closed => Ok(None),
-            Declared::Absent => self.brought(binding, query),
+impl Rust<'_> {
+    pub(super) fn meaning(&self, binding: Binding<'_>, query: &Query) -> Meaning {
+        let mut reached = Reached {
+            imported: self.import_guess(binding, query),
+            ..Reached::default()
+        };
+        let answer = match self.declared(binding, query) {
+            ControlFlow::Break(answer) => answer,
+            ControlFlow::Continue(doubt) => self
+                .brought(binding, query, &mut reached)
+                .behind(binding.module)
+                .or(doubt),
+        };
+        let guess = self.guess(binding, reached);
+        Meaning { answer, guess }
+    }
+
+    // DECISION: D136
+    pub(super) fn brings_nothing(&self, binding: Binding<'_>, query: &Query) -> bool {
+        match self.brought(binding, query, &mut Reached::default()) {
+            Answer::Absent => true,
+            Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) => false,
         }
     }
 
-    fn declared(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Declared> {
+    pub(super) fn declared(
+        &self,
+        binding: Binding<'_>,
+        query: &Query,
+    ) -> ControlFlow<Answer, Answer> {
         let Binding { module, kind, .. } = binding;
         let key = binding.key();
         let submodule = self.modules.get(&key).filter(|_| kind.takes_modules());
         if let Some(submodule) = submodule {
             let visible = query.inside(module) || !submodule.private;
-            let seen = visible.then_some(Located::Module(key));
-            return Ok(Declared::of(kind, seen));
+            let seen = visible.then(|| Found::at(Located::Module(key)));
+            return ControlFlow::Break(seen.into());
         }
         let items = self.items.get(&key).into_iter().flatten();
         let items: Vec<_> = items.filter(|item| kind.takes(item)).collect();
         let own = !items.is_empty();
         if own {
             let visible = items.iter().any(|item| query.sees(module, item.access));
-            let seen = visible.then(|| Located::Item(module.to_vec()));
-            match Declared::of(kind, seen) {
-                Declared::Absent => {}
-                known @ (Declared::Open(_) | Declared::Closed) => return Ok(known),
-            }
+            let seen = visible.then(|| Found::at(Located::Item(module.to_vec())));
+            return ControlFlow::Break(seen.into());
         }
         self.imported(binding, query)
     }
 
-    fn imported(&self, binding: Binding<'_>, query: &mut Query<'_>) -> Result<Declared> {
+    fn imported(&self, binding: Binding<'_>, query: &Query) -> ControlFlow<Answer, Answer> {
         let Binding { module, kind, .. } = binding;
-        let key = binding.key();
-        let import = self.imports.get(&key);
-        let Some(import) = import.filter(|import| brings(import, kind)) else {
-            return Ok(Declared::Absent);
+        let Some(line) = self.uses.named(&binding.key()) else {
+            return ControlFlow::Continue(Answer::Absent);
         };
-        let alias = key.join("::");
-        let wanted = Wanted::only(&import.path, kind);
-        let Some(found) = query.once(key, kind, |query| self.path(module, wanted, query)) else {
-            query.fail(format!("cyclic Rust import alias {alias}"));
-            return Ok(Declared::Absent);
-        };
-        let Some(found) = found? else {
-            return Ok(Declared::Absent);
-        };
-        let visible = query.sees(module, import.access);
-        let seen = visible.then(|| self.reexport(module, found, query));
-        Ok(Declared::of(kind, seen))
+        let visible = query.sees(module, line.import.access);
+        match line.answer(kind, query.skipped) {
+            Answer::Found(found) => {
+                let seen = visible.then(|| found.behind(module));
+                ControlFlow::Break(seen.into())
+            }
+            Answer::Waiting => ControlFlow::Break(Answer::Waiting),
+            doubt @ (Answer::Unresolved(_) | Answer::Absent) => ControlFlow::Continue(doubt),
+        }
+    }
+
+    fn import_guess(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
+        let Binding { module, kind, .. } = binding;
+        let line = self.uses.named(&binding.key())?;
+        let visible = query.sees(module, line.import.access);
+        let guess = visible.then(|| line.guess(kind, query.skipped)).flatten()?;
+        Some(guess.behind(module))
     }
 
     // DECISION: D136
-    pub(super) fn brought(
-        &self,
-        binding: Binding<'_>,
-        query: &mut Query<'_>,
-    ) -> Result<Option<Located>> {
-        let found = self.reached(binding, query)?.found;
-        Ok(found.map(|found| self.reexport(binding.module, found, query)))
-    }
-
-    // DECISION: D136
-    pub(super) fn reached(
-        &self,
-        binding: Binding<'_>,
-        query: &mut Query<'_>,
-    ) -> Result<Reached<'_>> {
-        let key = [binding.module, &["*".to_owned(), binding.name.to_owned()]].concat();
-        let mut reached = Reached::default();
-        query
-            .once(key, binding.kind, |query| {
-                self.reach(binding, query, &mut reached)
-            })
-            .transpose()?;
-        Ok(reached)
-    }
-
-    // DECISION: D136
-    fn reach<'s>(
-        &'s self,
-        binding: Binding<'_>,
-        query: &mut Query<'_>,
-        reached: &mut Reached<'s>,
-    ) -> Result<()> {
-        for glob in self.visible_globs(binding.module, query) {
-            let source = match &glob.followed {
-                Followed::Found(source) => source,
-                Followed::Skipped => continue,
-                Followed::Unresolved(reason) => {
-                    query.fail(reason.clone());
+    fn brought(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
+        let Binding { module, name, .. } = binding;
+        let mut answer = Answer::Absent;
+        for line in self.uses.wildcards(module) {
+            let visible = query.sees(module, line.import.access);
+            let source = visible.then(|| line.answer(Kind::Container, query.skipped));
+            let place = match source.unwrap_or(Answer::Absent) {
+                Answer::Found(source) => source.place,
+                doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => {
+                    answer = answer.or(doubt);
                     continue;
                 }
             };
-            reached.sources.push(source);
-            if let Some(module) = source.module() {
-                let inner = Binding { module, ..binding };
-                query.through(binding.module, |query| self.enter(inner, query, reached))?;
+            match place {
+                Located::Module(source) => {
+                    let module = source.as_slice();
+                    let inner = Binding { module, ..binding };
+                    let entered = self.entered(inner, &query.through(binding.module), reached);
+                    answer = answer.or(entered);
+                }
+                Located::External(source) => {
+                    reached.external.insert(format!("{source}::{name}"));
+                }
+                Located::Item(_) => {}
             }
-            let settled = reached.found.is_some();
-            if settled {
+            let known = answer.known();
+            if known {
                 break;
             }
         }
-        Ok(())
+        answer
     }
 
     // DECISION: D136
-    fn enter<'s>(
-        &'s self,
-        binding: Binding<'_>,
-        query: &mut Query<'_>,
-        reached: &mut Reached<'s>,
-    ) -> Result<()> {
-        let visit = (binding.module.to_vec(), query.viewer.clone());
-        let fresh = reached.visited.insert(visit);
-        if fresh {
-            match self.declared(binding, query)? {
-                Declared::Open(found) => reached.found = Some(found),
-                Declared::Closed => {}
-                Declared::Absent => self.reach(binding, query, reached)?,
-            }
+    fn entered(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
+        let Binding { module, .. } = binding;
+        let visit = (module.to_vec(), query.viewer.clone());
+        let repeated = !reached.visited.insert(visit);
+        if repeated {
+            return Answer::Absent;
         }
-        Ok(())
+        let imported = reached.imported.take();
+        reached.imported = imported.or_else(|| self.import_guess(binding, query));
+        let generated = self.generated.contains(module);
+        let place = generated.then(|| Located::Item(module.to_vec()));
+        reached.generated = reached.generated.take().or(place);
+        match self.declared(binding, query) {
+            ControlFlow::Break(answer) => answer,
+            ControlFlow::Continue(doubt) => self.brought(binding, query, reached).or(doubt),
+        }
     }
 
     // DECISION: D136
-    fn visible_globs(&self, module: &[String], query: &Query<'_>) -> Vec<&Glob<'a>> {
-        let globs = self.globs.get(module).into_iter().flatten();
-        globs
-            .filter(|glob| query.sees(module, glob.import.access))
-            .collect()
-    }
-
-    pub(super) fn binds(&self, binding: Binding<'_>) -> bool {
-        let key = binding.key();
-        let mut items = self.items.get(&key).into_iter().flatten();
-        self.modules.contains_key(&key)
-            || self.imports.contains_key(&key)
-            || items.any(|item| binding.kind.takes(item))
-    }
-}
-
-fn brings(import: &RustImport, kind: Kind) -> bool {
-    match import.end {
-        PathEnd::Module => kind.takes_modules(),
-        PathEnd::Import | PathEnd::Name => true,
+    fn guess(&self, binding: Binding<'_>, reached: Reached) -> Option<Found> {
+        let Binding { module, .. } = binding;
+        let generated_here = self.generated.contains(module);
+        let here = generated_here.then(|| Located::Item(module.to_vec()));
+        let mut external = reached.external.into_iter();
+        let only = external.next().filter(|_| external.next().is_none());
+        let place = here
+            .or(reached.generated)
+            .or(only.map(Located::External))
+            .map(|place| Found::at(place).behind(module));
+        reached.imported.or(place)
     }
 }

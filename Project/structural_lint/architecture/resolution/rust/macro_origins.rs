@@ -1,7 +1,8 @@
 use super::module_tree::normalize;
-use super::name_query::{Asker, Binding, Kind, Located, Query, Wanted};
+use super::name_answer::Located;
+use super::name_query::{Binding, Kind, Query, Viewer, Wanted};
 use super::resolver::Rust;
-use crate::structural_lint::architecture::extraction::RustMacro;
+use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -100,26 +101,14 @@ impl Rust<'_> {
     }
 
     fn macro_origin(&self, path: &str, scope: &[String]) -> Result<String> {
-        let module = self
-            .modules
-            .get(scope)
-            .context("Rust module scope is unresolved")?;
-        let asker = || Asker::File(&module.file);
-        let kind = Kind::Container;
-        let binding = Binding {
-            module: scope,
-            name: path,
-            kind,
-        };
         let builtin = standard(path) || derive(path);
         // DECISION: D136
-        let prelude = builtin
-            && !self.imports.contains_key(&binding.key())
-            && self.unbrought(binding, asker())?;
+        let prelude = builtin && self.unnamed(path, scope);
         if prelude {
             return Ok(format!("std::{path}"));
         }
-        match self.located(Wanted::only(path, kind), scope, asker())? {
+        let end = PathEnd::Module;
+        match self.located(Wanted { path, end }, scope, self.file_of(scope)?)? {
             Located::External(origin) => Ok(origin),
             Located::Module(_) if builtin => Ok(format!("std::{path}")),
             Located::Module(_) | Located::Item(_) => {
@@ -129,10 +118,12 @@ impl Rust<'_> {
     }
 
     // DECISION: D136
-    fn unbrought(&self, binding: Binding<'_>, asker: Asker<'_>) -> Result<bool> {
-        let mut query = Query::new(asker);
-        let found = query.within(binding.module, |query| self.brought(binding, query))?;
-        Ok(found.is_none() && query.failure.is_none())
+    fn unnamed(&self, name: &str, module: &[String]) -> bool {
+        let kind = Kind::Container;
+        let binding = Binding { module, name, kind };
+        let imported = self.uses.named(&binding.key()).is_some();
+        let query = Query::settled(Viewer::Module(module.to_vec()));
+        !imported && self.brings_nothing(binding, &query)
     }
 }
 

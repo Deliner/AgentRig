@@ -1,5 +1,6 @@
 use super::{
-    name_query::{Asker, Located, Wanted},
+    name_answer::Located,
+    name_query::{Asker, Wanted},
     resolver::Rust,
 };
 use crate::structural_lint::architecture::extraction::{PathEnd, References, RustImport};
@@ -89,12 +90,12 @@ impl Rust<'_> {
                 continue;
             }
             let (name, module) = key.split_last().context("empty Rust name")?;
-            for glob in self.globs.get(module).into_iter().flatten() {
-                let target = self.module_at(&glob.import.path, module)?;
+            for line in self.uses.wildcards(module) {
+                let target = self.module_at(&line.import.path, module)?;
                 pending.extend(target.map(|target| [target, vec![name.clone()]].concat()));
             }
-            if let Some(import) = self.imports.get(&key) {
-                pending.extend(self.written(&import.path, module)?);
+            if let Some(line) = self.uses.named(&key) {
+                pending.extend(self.written(&line.import.path, module)?);
             }
         }
         Ok(named)
@@ -114,10 +115,13 @@ impl Rust<'_> {
             .rsplit("::")
             .next()
             .is_some_and(|name| KEYWORDS.contains(&name));
-        let wanted = Wanted::written(path, PathEnd::Module);
+        let end = PathEnd::Module;
+        let wanted = Wanted { path, end };
         match self.located(wanted, scope, Asker::OtherCrate)? {
             Located::Module(module) if keyword => return Ok(Some(module)),
-            Located::External(origin) if origin == path => return Ok(None),
+            Located::External(origin) if origin == path.trim_start_matches("::") => {
+                return Ok(None);
+            }
             Located::Module(_) | Located::Item(_) | Located::External(_) => {}
         }
         let Some(key) = self.written(path, scope)? else {
@@ -132,11 +136,12 @@ impl Rust<'_> {
         if declares_type {
             return Ok(None);
         }
-        let imported = match self.imports.get(&key) {
-            Some(import) => self.module_at(&import.path, owner)?,
+        let imported = match self.uses.named(&key) {
+            Some(line) => self.module_at(&line.import.path, owner)?,
             None => None,
         };
-        let unseen = self.globs.contains_key(owner) || self.generated.contains(owner);
+        let wildcard = self.uses.wildcards(owner).next().is_some();
+        let unseen = wildcard || self.generated.contains(owner);
         ensure!(
             imported.is_some() || !unseen,
             "{path} may name a module that `*` or a macro brings"

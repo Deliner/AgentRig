@@ -1,4 +1,6 @@
+use super::namesakes::outgoing;
 use crate::structural_lint::tests::architecture::{INCOMPLETE, rust};
+use serde_json::json;
 
 fn owned(body: &str) -> String {
     format!(
@@ -74,4 +76,53 @@ fn generic_paths_require_one_explicit_bound() {
 fn local_item_shadows_generic_bound() {
     rust("fn call<D: external::Access>() { struct D; D::value(); }")
         .fails("unresolved Rust name a::D");
+}
+
+#[test]
+fn a_module_open_within_the_crate_is_open_to_its_other_modules() {
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/count.rs"]});
+    for access in ["pub", "pub(crate)", "pub(super)"] {
+        let entry = format!("{access} mod count;\n");
+        let directory = [
+            ("src/parser/mod.rs", entry.as_str()),
+            ("src/parser/count.rs", "pub fn count() -> u8 { 1 }\n"),
+        ];
+        let app = "pub fn run() -> u8 { crate::parser::count::count() }\n";
+        assert_eq!(outgoing(app, &directory), used, "{access}");
+    }
+}
+
+const FACADE: &str = "mod facade { pub use std::*; pub use crate::parser::time; }\n\
+    use facade::time::{self};\n";
+
+#[test]
+fn an_import_of_self_takes_only_the_module() {
+    let directory = [
+        (
+            "src/parser/mod.rs",
+            "pub mod words;\npub fn time() -> u8 { 0 }\n",
+        ),
+        ("src/parser/words.rs", "pub fn time() -> u8 { 1 }\n"),
+    ];
+    let (entry, words) = ("src/parser/mod.rs", "src/parser/words.rs");
+    for (rest, used) in [
+        (
+            "pub fn run() -> u64 { time::Duration::ZERO.as_secs() }\n",
+            vec![(1, entry)],
+        ),
+        (
+            "use crate::parser::words::*;\n\
+             pub fn run() -> time::Duration { time::Duration::from_secs(self::time().into()) }\n",
+            vec![(1, entry), (3, words), (4, words)],
+        ),
+    ] {
+        let used = used.iter();
+        let used = used.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
+        let used = json!({"src/parser": Vec::from_iter(used)});
+        assert_eq!(
+            outgoing(&format!("{FACADE}{rest}"), &directory),
+            used,
+            "{rest}"
+        );
+    }
 }

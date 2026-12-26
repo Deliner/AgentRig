@@ -1,5 +1,6 @@
-use super::name_query::{Located, Wanted};
-use crate::structural_lint::architecture::extraction::{References, RustImport, RustItem, Target};
+use super::name_query::Wanted;
+use super::use_lines::UseLines;
+use crate::structural_lint::architecture::extraction::{References, RustItem, Target};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -13,39 +14,19 @@ pub(super) struct Module {
     pub(super) private: bool,
 }
 
-// DECISION: D136
-pub(super) enum Followed {
-    Skipped,
-    Found(Located),
-    Unresolved(String),
-}
-
-// DECISION: D136
-pub(super) struct Glob<'a> {
-    pub(super) import: &'a RustImport,
-    pub(super) followed: Followed,
-}
-
-impl<'a> Glob<'a> {
-    pub(super) fn waiting(import: &'a RustImport) -> Self {
-        let followed = Followed::Unresolved(format!("unresolved Rust import {}::*", import.path));
-        Self { import, followed }
-    }
-}
-
 pub struct Rust<'a> {
     pub(super) sources: &'a BTreeMap<PathBuf, References>,
     pub(super) external: BTreeSet<String>,
     pub(super) local: BTreeSet<String>,
+    pub(super) own: BTreeSet<String>,
     pub(super) modules: BTreeMap<Vec<String>, Module>,
     pub(super) files: BTreeMap<PathBuf, Vec<String>>,
     pub(super) items: BTreeMap<Vec<String>, Vec<&'a RustItem>>,
-    pub(super) imports: BTreeMap<Vec<String>, &'a RustImport>,
+    pub(super) uses: UseLines<'a>,
     // DECISION: D136
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: BTreeSet<Vec<String>>,
     pub(super) macros: BTreeMap<Vec<String>, PathBuf>,
-    pub(super) globs: BTreeMap<Vec<String>, Vec<Glob<'a>>>,
 }
 
 impl<'a> Rust<'a> {
@@ -71,6 +52,8 @@ impl<'a> Rust<'a> {
         let mut resolver = Self::empty(sources);
         resolver.external = external.iter().chain(local.keys()).cloned().collect();
         resolver.local = local.keys().cloned().collect();
+        let own = local.iter().filter(|(_, file)| *file == root);
+        resolver.own = own.map(|(name, _)| name.clone()).collect();
         resolver.load_tree(root)?;
         Ok(resolver)
     }
@@ -80,14 +63,14 @@ impl<'a> Rust<'a> {
             sources,
             external: BTreeSet::new(),
             local: BTreeSet::new(),
+            own: BTreeSet::new(),
             modules: BTreeMap::new(),
             files: BTreeMap::new(),
             items: BTreeMap::new(),
-            imports: BTreeMap::new(),
+            uses: UseLines::default(),
             included: BTreeMap::new(),
             generated: BTreeSet::new(),
             macros: BTreeMap::new(),
-            globs: BTreeMap::new(),
         }
     }
 
@@ -131,9 +114,14 @@ impl<'a> Rust<'a> {
                     external: None,
                 })
             }
-            Target::RustPath { path, end, scope } => {
-                let wanted = Wanted::written(path, *end);
-                self.path_result(wanted, &[base, scope].concat())
+            Target::RustPath {
+                path,
+                end,
+                scope,
+                written_in,
+            } => {
+                let wanted = Wanted { path, end: *end };
+                self.path_result(wanted, &[base, scope].concat(), *written_in)
             }
             Target::RustInclude { file, .. } => self.include_result(source, file),
             Target::PythonModule(_) | Target::PythonFrom { .. } => {

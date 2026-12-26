@@ -55,6 +55,12 @@ pub enum PathEnd {
     Name,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WrittenIn {
+    Module,
+    MacroRule,
+}
+
 #[derive(Debug)]
 pub struct RustItem {
     pub name: String,
@@ -79,6 +85,7 @@ pub enum Target {
         path: String,
         end: PathEnd,
         scope: Vec<String>,
+        written_in: WrittenIn,
     },
     RustMacro(RustMacro),
     RustDerive {

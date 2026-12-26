@@ -2,7 +2,7 @@ use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, s
 use super::prelude;
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
-    PathEnd, Reference, RustImport, Source, Target,
+    PathEnd, Reference, RustImport, Source, Target, WrittenIn,
 };
 use crate::structural_lint::source_reading;
 use grammar_names::{Syntax, node};
@@ -10,10 +10,16 @@ use tree_sitter::Node;
 
 pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
     let target = match target {
-        Target::RustPath { path, end, scope } => Target::RustPath {
+        Target::RustPath {
+            path,
+            end,
+            scope,
+            written_in,
+        } => Target::RustPath {
             path: prelude::path(source, node, prelude::generic_path(source, node, path)),
             end,
             scope,
+            written_in,
         },
         target @ (Target::RustMacro(_)
         | Target::RustDerive { .. }
@@ -81,7 +87,14 @@ struct WrittenPath {
 fn path_use(source: &mut Source<'_>, node: Node<'_>, written: WrittenPath) {
     let WrittenPath { path, end } = written;
     let scope = scope(source, node);
-    record(source, node, Target::RustPath { path, end, scope });
+    let written_in = WrittenIn::Module;
+    let target = Target::RustPath {
+        path,
+        end,
+        scope,
+        written_in,
+    };
+    record(source, node, target);
 }
 
 fn written(source: &mut Source<'_>, node: Node<'_>, prefix: &str) -> Option<String> {

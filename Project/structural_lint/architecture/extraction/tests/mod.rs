@@ -1,4 +1,4 @@
-use super::{PathEnd, Reference, References, Target, extract};
+use super::{PathEnd, Reference, References, Target, WrittenIn, extract};
 use std::path::Path;
 
 fn parse(path: &str, text: &str) -> References {
@@ -14,6 +14,15 @@ fn targets(result: &References) -> Vec<Target> {
         .collect()
 }
 
+fn rule_path(path: &str) -> Target {
+    Target::RustPath {
+        path: path.into(),
+        end: PathEnd::Name,
+        scope: Vec::new(),
+        written_in: WrittenIn::MacroRule,
+    }
+}
+
 fn rust_path(path: &str) -> Target {
     ending(path, PathEnd::Name)
 }
@@ -27,6 +36,7 @@ fn ending(path: &str, end: PathEnd) -> Target {
         path: path.into(),
         end,
         scope: Vec::new(),
+        written_in: WrittenIn::Module,
     }
 }
 
@@ -67,7 +77,8 @@ fn rust_inline_scopes_and_module_declarations_retain_resolution_context() {
             Target::RustPath {
                 path: "super::domain::Api".into(),
                 end: PathEnd::Import,
-                scope: vec!["app".into()]
+                scope: vec!["app".into()],
+                written_in: WrittenIn::Module,
             },
         ]
     );
@@ -186,7 +197,8 @@ fn rust_expansion_forms_become_includes_macro_paths_and_generated_scopes() {
         scope: Vec::new(),
     };
     assert_eq!(found.first(), Some(&include), "{found:?}");
-    assert!(found.contains(&rust_path("crate::b::value")), "{found:?}");
+    let in_rule = rule_path("crate::b::value");
+    assert!(found.contains(&in_rule), "{found:?}");
     assert!(found.contains(&rust_path("crate::c::run")), "{found:?}");
     assert!(
         found

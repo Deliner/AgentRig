@@ -2,9 +2,9 @@ purpose: Verify how Rust attributes, bindings, macros, module wiring, local crat
 files:
   mod.rs: Declare the Rust resolution groups of the directory architecture tests
   attributes.rs: Attributes that name or guard dependencies, string labels and unanalyzed attributes
-  bindings.rs: Rust Self, prelude and generic bound bindings against their lexical owners
+  bindings.rs: Rust Self, prelude, generic bound and self import bindings, and modules open within the crate
   crates.rs: Local Rust crate edges of compiled consumers and crate settings that cannot hide incomplete analysis
-  macros.rs: Macro arguments and definitions, external macro imports and unknown macro provenance
+  macros.rs: Macro arguments, names in macro bodies, external macro imports and unknown macro provenance
   namesakes.rs: Items of one name, closed beside open and a module beside a function, against what the compiler takes
   resources.rs: Embedded resource edges and resource targets that are missing, dynamic, escaping or ignored
   wildcards.rs: What `*` lines bring, beside own modules, through other `*` lines, macros and generated code
