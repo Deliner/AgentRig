@@ -2,27 +2,25 @@
 
 ## Focus
 
-RIG-248: repair what the second review of the branch and the second comparison of scenarios with tests found.
+RIG-248: deliver the card after its last review.
 
 ## Workspace
 
 Branch: feature/RIG-248-compare-setup-byte-for-byte
-Revision: 5c4b0ef9ec3c5939845688b6b668dfa360a4eb63 is the second commit; the base is 87b2f729.
+Revision: 731d8c51a5604a54eb8c09b52abab9dfce44d751 is the third commit; the base is 87b2f729.
 
 ## Progress
 
-- The test of I053 also reverses a hook that holds an allowed line, changes the target of a link, removes a module that
-  holds only defaults and adds a file named like the personal settings elsewhere; the nested YAML lies in `.agentrig`.
-- I053 replaces the record of the second commit, which left out that modules read by the settings loader are compared
-  as it normalizes them.
-- The items of a list are compared as values, so the number 1 and the text "1" differ.
-- The reason of the missing final newline in `rig_differences.yaml` names `sync` beside `init`.
-- The draft RIG-262 names both ways to repair the test map.
+- The card lies in the archive with its acceptance, the answer of the review and the section Defect.
+- The draft RIG-262 no longer says that the gate accepts a root path `just`, nor that its second way never needs an
+  approval.
+- The draft RIG-263 records that `init` and `sync` leave out the final newline of two settings files of the agents.
 
 ## Verification
 
-- Both tests of `tests/rig.rs` pass.
-- 21 weakened comparisons each make the test of I053 fail: `.tmp/RIG-248/mutate.py`.
+- The third review of the whole branch found no error in code or tests of 731d8c51; only cards changed since.
+- The third comparison of scenarios with tests: each row of AC1 and AC2 has a check with the same values.
+- Both tests of `tests/rig.rs` pass at 731d8c51.
 
 ## Blockers
 
@@ -30,6 +28,6 @@ None.
 
 ## Next action
 
-Third review of the whole branch by a new agent and a third comparison of scenarios with tests; then deliver the card,
-pin and merge. The report asks the user about the final newline that `init` and `sync` leave out. Then RIG-249, whose
-trial and draft code lie in `.tmp/RIG-249/`.
+Pin the accepted head with `just propose-pin HEAD`, commit the pin and run `just feature-merge`. The report asks the
+user about the final newline and names the open questions of RIG-262. Then RIG-249, whose trial, draft code and tests
+lie in `.tmp/RIG-249/`; findings for RIG-250 lie in `.tmp/RIG-250/findings.md`.
