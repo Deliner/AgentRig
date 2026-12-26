@@ -66,7 +66,7 @@ fn visible(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<BTreeSet
 }
 
 fn planned_ignore_files(root: &Path, inventory: &Inventory, ignore: &[u8]) -> Result<TempDir> {
-    let planned = tempfile::tempdir()?;
+    let planned = tempfile::tempdir_in(root)?;
     for directory in inventory.directories.keys() {
         let copy = planned.path().join(directory);
         fs::create_dir_all(&copy)?;

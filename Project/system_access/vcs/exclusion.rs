@@ -27,11 +27,8 @@ fn unignored(command: Command, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     if none {
         return Ok(Vec::new());
     }
-    let mut names = Vec::new();
-    for path in &paths {
-        names.push(path.to_str().context("VCS directory path must be UTF-8")?);
-    }
-    let output = ignored(command, &names)?;
+    let names = paths.iter().map(|path| path.as_os_str().as_encoded_bytes());
+    let output = ignored(command, &names.collect::<Vec<_>>())?;
     let hidden: BTreeSet<&[u8]> = output
         .split(|byte| *byte == 0)
         .map(|name| name.trim_prefix(b"./"))
@@ -43,7 +40,7 @@ fn unignored(command: Command, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
 }
 
 pub fn ensure_storable(root: Option<&Path>, paths: &[String]) -> Result<()> {
-    let names: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let names: Vec<&[u8]> = paths.iter().map(String::as_bytes).collect();
     let arguments = ["check-ignore", "--verbose", "--stdin", "-z"];
     let versioned = root.map(Repository::discover).transpose()?.flatten();
     let output = if let Some(repository) = versioned {
@@ -78,10 +75,10 @@ pub fn ensure_storable(root: Option<&Path>, paths: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn ignored(mut command: Command, names: &[&str]) -> Result<Vec<u8>> {
+fn ignored(mut command: Command, names: &[&[u8]]) -> Result<Vec<u8>> {
     let input: Vec<u8> = names
         .iter()
-        .flat_map(|name| "./".bytes().chain(name.bytes()).chain([0]))
+        .flat_map(|name| [&b"./"[..], name, &[0]].concat())
         .collect();
     let mut child = command
         .stdin(Stdio::piped())

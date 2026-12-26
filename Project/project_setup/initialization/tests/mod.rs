@@ -357,6 +357,17 @@ fn init_describes_the_files_that_the_repository_of_the_project_shows() {
 }
 
 #[test]
+fn init_reads_a_linked_ignore_file_no_more_than_git_does() {
+    let (_temp, root) = consumer();
+    write(&root, "docs/README.md", "");
+    write(&root, "rules", "README.md\n");
+    symlink("../rules", root.join("docs/.gitignore")).unwrap();
+    assert_eq!(initialize(&root, &["--key", "RIG"]).unwrap(), 0);
+    let checked = invoke(&root, &["config-check"]);
+    assert_eq!(checked.code, Some(0), "{}", checked.output());
+}
+
+#[test]
 fn init_applies_the_personal_git_rules_only_where_the_repository_does() {
     let (_home, home) = consumer();
     write(&home, "ignore", "README.md\n");

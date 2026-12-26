@@ -1,6 +1,6 @@
 use super::{names, text, yaml};
 use crate::project_setup::initialization::init;
-use crate::tests::{Run, hermetic, launch, run, snapshot, worker};
+use crate::tests::{Run, hermetic, launch, run, snapshot, worker, write};
 use std::{
     collections::BTreeSet,
     fs,
@@ -180,6 +180,18 @@ fn interactive_selects_layout_and_checks() {
     assert!(root.join(".claude/settings.json").is_file());
     assert!(!root.join(".mcp.json").exists());
     installed(&root.join("wizard rig/bin/agentrig"), &root);
+}
+
+#[test]
+fn interactive_init_describes_the_files_that_git_sees() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    write(&root, ".tmp/README.md", "");
+    let mut answers = answered();
+    answers[QUESTIONS - 1] = "yes";
+    let result = interactive(&root, &root, &answers);
+    assert_eq!(result.code, Some(0), "{}", result.output());
+    installed(&root.join(".agentrig/bin/agentrig"), &root);
 }
 
 fn change_after_preview(root: &Path, language: &str, changed: &str) {
