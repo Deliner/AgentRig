@@ -316,12 +316,14 @@ const HIDDEN: [[&str; 4]; 9] = [
 
 fn beside_a_closed_import([facade, words, app]: [&str; 3]) -> String {
     let facade = format!("pub use super::words::*;\n{facade}");
-    let entry = "pub mod facade; mod far; mod lexer; pub mod other; mod reader; mod words;\n";
+    let entry =
+        "pub mod facade; mod far; mod latest; mod lexer; pub mod other; mod reader; mod words;\n";
     let other = "pub mod time { pub fn id() -> u8 { 3 } }\npub fn time() -> u8 { 3 }\n";
     let directory = [
         ("src/parser/mod.rs", entry),
         ("src/parser/facade.rs", facade.as_str()),
         ("src/parser/far.rs", "pub use super::reader::time;\n"),
+        ("src/parser/latest.rs", "pub use super::far::time;\n"),
         ("src/parser/lexer.rs", "pub use super::reader::time;\n"),
         ("src/parser/other.rs", other),
         (
@@ -348,6 +350,32 @@ fn a_closed_import_known_no_later_than_a_wildcard_hides_what_the_wildcard_brings
             beside_a_closed_import([facade, words, app]),
             used,
             "{facade}{words}{app}"
+        );
+    }
+}
+
+#[test]
+fn a_name_is_known_as_early_as_the_earliest_wildcard_brings_it() {
+    let early = "pub use crate::parser::reader::*;\n";
+    let late = "pub use crate::parser::latest::*;\n";
+    let by_aliases = "mod one { pub(super) use super::two::source; }\n\
+        mod two { pub(super) use crate::parser::reader as source; }\npub use self::one::source::*;\n";
+    for wildcards in [[early, late], [late, early], [by_aliases, early]] {
+        let facade = format!("{}{TIME_OF_LEXER}", wildcards.concat());
+        assert_eq!(
+            beside_a_closed_import([&facade, "", GIVEN_ON]),
+            "1 reader",
+            "{facade}"
+        );
+    }
+    let words = "pub use super::far::time;\n";
+    let own = "use self::again::time;\npub fn time() -> u8 { time::id() }\n";
+    for wildcards in [[early, late], [late, early]] {
+        let facade = format!("mod again {{ {} }}\n{own}", wildcards.concat());
+        assert_eq!(
+            beside_a_closed_import([&facade, words, GIVEN_ON]),
+            "1 facade",
+            "{facade}"
         );
     }
 }
@@ -405,4 +433,38 @@ fn a_closed_import_closes_a_module_that_its_own_file_may_see() {
     let app = "pub fn run() -> u8 { crate::facade::tools::run() }\n";
     let used = json!({"src": ["src/app/mod.rs:1 uses src/lexer.rs"]});
     assert_eq!(outgoing_of(library, app, &directory), used);
+}
+
+#[test]
+fn a_module_that_a_closed_wildcard_brings_first_stays_closed() {
+    let entry = "mod far; mod inner; mod latest; mod lexer; mod reader; mod words;\n\
+        mod one { pub(super) use super::two::source; }\nmod two { pub(super) use super::words as source; }\n\
+        use lexer::*;\npub fn time() -> u8 { time::id() }\n";
+    let app = "pub use crate::parser::time;\npub fn run() -> u8 { self::time() }\n";
+    let used = ["1", "2"].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+    let late = "pub use super::latest::*;\nuse super::reader::*;\n";
+    for (words, way) in [
+        ("use super::reader::*;\npub use super::inner::*;\n", "words"),
+        (late, "words"),
+        (late, "one::source"),
+    ] {
+        let entry = format!("{entry}pub use self::{way}::*;\n");
+        let directory = [
+            ("src/parser/mod.rs", entry.as_str()),
+            ("src/parser/far.rs", "pub use super::inner::time;\n"),
+            (
+                "src/parser/inner.rs",
+                "pub mod time { pub fn id() -> u8 { 1 } }\n",
+            ),
+            ("src/parser/latest.rs", "pub use super::far::time;\n"),
+            ("src/parser/lexer.rs", "pub use super::inner::time;\n"),
+            (
+                "src/parser/reader.rs",
+                "pub mod time { pub fn id() -> u8 { 2 } }\n",
+            ),
+            ("src/parser/words.rs", words),
+        ];
+        let found = outgoing(app, &directory);
+        assert_eq!(found, json!({"src/parser": used}), "{words}{way}");
+    }
 }

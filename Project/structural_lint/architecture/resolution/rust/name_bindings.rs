@@ -14,7 +14,7 @@ const DISPUTES_FOLLOWED: usize = 2;
 #[derive(Default)]
 struct Reached {
     disputes: usize,
-    visited: HashMap<(Vec<String>, Viewer), Answer>,
+    visited: HashMap<(Vec<String>, Viewer, usize), Answer>,
     guesses: Guesses,
     asking: Option<Vec<String>>,
 }
@@ -105,7 +105,7 @@ impl Rust<'_> {
         let visible = query.sees(module, line.import.access);
         match (line.answer(kind, query.skipped), visible) {
             (Answer::Found(found), _) => {
-                let round = found.round;
+                let round = query.known(found.round);
                 let further = match found.place {
                     Located::External(_) if line.supposes(kind) => Further::Supposed(round),
                     Located::External(_) => Further::Proven,
@@ -168,6 +168,7 @@ impl Rust<'_> {
     fn brought(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
         let mut answer = Answer::Absent;
         let mut awaited = false;
+        let first = binding.round.max(1);
         for line in self.uses.wildcards(binding.module) {
             let access = line.import.access;
             let visible = query.sees(binding.module, access);
@@ -176,8 +177,8 @@ impl Rust<'_> {
                 awaited |= led.waits() && !access.private();
                 answer = answer.widest(led);
             }
-            let open = answer.open();
-            if open {
+            let settled = answer.open() && answer.in_round(first);
+            if settled {
                 break;
             }
         }
@@ -262,12 +263,51 @@ impl Rust<'_> {
         }
     }
 
+    fn comes_first(
+        &self,
+        binding: Binding<'_>,
+        query: &Query,
+        found: &Found,
+        reached: &Reached,
+    ) -> bool {
+        let Binding { module, .. } = binding;
+        let inside = query.from(module);
+        let asked = Binding {
+            round: 0,
+            ..binding
+        };
+        let brought = self.uses.wildcards(module).filter_map(|line| {
+            match self.led_to(line, asked, &inside, &mut reached.by_a_rival()) {
+                Answer::Found(other) => Some((line.index, other)),
+                Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => None,
+            }
+        });
+        let first = brought.min_by_key(|(index, other)| (other.round, *index));
+        first.is_some_and(|(_, other)| other.place == found.place)
+    }
+
     // DECISION: D136
     fn confirmed(
         &self,
         binding: Binding<'_>,
         query: &Query,
         found: Found,
+        reached: &Reached,
+    ) -> Answer {
+        let first = self.comes_first(binding, query, &found, reached);
+        match self.agreed(binding, query, &found, reached) {
+            Answer::Found(_) if first => Answer::Found(found),
+            Answer::Found(other) => query.seen(other).into(),
+            doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => doubt,
+        }
+    }
+
+    // DECISION: D136
+    fn agreed(
+        &self,
+        binding: Binding<'_>,
+        query: &Query,
+        found: &Found,
         reached: &Reached,
     ) -> Answer {
         let Some(asking) = reached.asking.as_deref() else {
@@ -282,24 +322,24 @@ impl Rust<'_> {
         let inside = query.from(asking);
         let others = self.uses.wildcards(asking);
         let others = others.filter(|line| !line.leads_to(binding.module));
-        let agreed =
+        let others =
             others.map(
                 |line| match self.led_to(line, asked, &inside, &mut reached.by_a_rival()) {
                     Answer::Found(other) => {
                         let same = other.place == found.place;
-                        same.then(|| found.clone()).into()
+                        same.then_some(other).into()
                     }
                     Answer::Waiting => Answer::Waiting,
                     Answer::Unresolved(_) | Answer::Absent => Answer::Absent,
                 },
             );
-        agreed.fold(Answer::Absent, Answer::or)
+        others.fold(Answer::Absent, Answer::or)
     }
 
     // DECISION: D136
     fn entered(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
-        let Binding { module, .. } = binding;
-        let visit = (module.to_vec(), query.viewer.clone());
+        let Binding { module, round, .. } = binding;
+        let visit = (module.to_vec(), query.viewer.clone(), round);
         if let Some(answer) = reached.visited.get(&visit) {
             return answer.clone();
         }

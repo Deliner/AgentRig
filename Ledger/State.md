@@ -2,28 +2,29 @@
 
 ## Focus
 
-RIG-252, twelfth VAC: repair the two errors that the eleventh review proved.
+RIG-252, thirteenth VAC: repair the two errors that the twelfth review proved and one that random crates showed.
 
 ## Workspace
 
 Branch: `feature/RIG-252-resolve-private-namesakes`, point `77a3e03f77325d330a95e72a781b309ee8ee9cd6`.
-Revision: `79c3c540df7d834016fadf1cfe419f66111115dc`, reviewed with two errors of the branch.
+Revision: `9de1550bf45062b1a83c043d681b3713019e42ba`, reviewed with two errors of the branch.
 
 ## Progress
 
-- Each found name knows the round of `use` lines in which rustc learns it. An import by name takes what a `*` brings
-  past a closed import only when it comes in an earlier round than the closed one.
-- A closed import of an external name hides a module, or a function when its file calls the name. As its kind is not
-  known, what it hides stays a guess, used when nothing is proven.
-- `use_aliases.rs`: a route builds the question about its next name in one place instead of two.
+- A name that several `*` bring is known in the round of the earliest of them, not of the first line.
+- Another local crate never looks past a closed import: it sees only the finished crate.
+- When two `*` bring different modules and a further file confirms one, the name belongs to the `*` that brings it
+  first; a closed one that comes first keeps the name closed.
+- Draft RIG-281 records the older error of the review.
 
 ## Verification
 
-- The rule of rounds was asked of rustc in 36 forms of an import by name and 36 through a `*`; all agree.
-- The two new tests fail without the repair; each of 18 breaks of it fails a test.
-- `just test structural_lint`: 515 of 515 passed; `just lint` clean.
-- 1917 random crates that give names on: 11 wrong at the revision above, 3 now, none of them right before the branch.
-- 517 real crates answer as at the revision above; the processor time is the same.
+- The rule of the first `*` was asked of rustc in 60 forms, each in 20 orders of the modules.
+- The three new tests fail without the repairs; each of 12 breaks of them and of 18 breaks before fails a test.
+- `just test structural_lint`: 518 of 518 passed; `just lint` clean.
+- Random crates: two lines of 2700 crates and one asked from another crate are wrong and were right before the
+  branch; in all three the answer of rustc depends on the order of the modules (RIG-274).
+- 517 real crates answer as before this change; two layers over 320 files take 5.7 s of processor, 5.4 s before.
 
 ## Blockers
 

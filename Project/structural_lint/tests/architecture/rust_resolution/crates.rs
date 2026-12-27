@@ -138,3 +138,21 @@ fn a_call_into_a_local_crate_takes_the_open_module_beside_a_closed_one_of_its_na
     let used = json!({"src/b": ["src/a/mod.rs:1 uses src/b/lexer.rs"]});
     assert_eq!(used_outside(&consumer, "src/a"), used);
 }
+
+#[test]
+fn a_local_crate_shows_no_module_that_its_own_closed_import_hides() {
+    let consumer = peer("pub use peer::time;\npub fn run() -> bool { self::time() }\n");
+    consumer.target(
+        "mod lexer;\nmod words;\npub use words::*;\nuse lexer::time;\n\
+         pub fn time() -> bool { time::Duration::ZERO.is_zero() }\n",
+    );
+    consumer.write("src/b/lexer.rs", "pub use std::time;\n");
+    let hidden = "pub mod time { pub fn id() -> i32 { 1 } }\n";
+    consumer.write("src/b/words.rs", hidden);
+    consumer.contract("src/b");
+    consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+    consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+    consumer.passes();
+    let used = ["1", "2"].map(|line| format!("src/a/mod.rs:{line} uses src/b/mod.rs"));
+    assert_eq!(used_outside(&consumer, "src/a"), json!({"src/b": used}));
+}

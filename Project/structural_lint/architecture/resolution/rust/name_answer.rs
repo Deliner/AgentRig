@@ -93,10 +93,12 @@ impl Answer {
 
     pub(super) fn widest(self, other: Self) -> Self {
         match (self, other) {
-            (Self::Found(first), Self::Found(second)) => {
+            (Self::Found(first), Self::Found(second)) if first.place == second.place => {
                 let depth = |found: &Found| found.within.as_ref().map(Vec::len);
-                let wider = first.place == second.place && depth(&second) < depth(&first);
-                Self::Found(if wider { second } else { first })
+                let wider = depth(&second) < depth(&first);
+                let round = first.round.min(second.round);
+                let widest = if wider { second } else { first };
+                Self::Found(Found { round, ..widest })
             }
             (first, second) => first.or(second),
         }
@@ -119,6 +121,13 @@ impl Answer {
     pub(super) fn open(&self) -> bool {
         match self {
             Self::Found(found) => found.within.is_none(),
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
+        }
+    }
+
+    pub(super) fn in_round(&self, round: usize) -> bool {
+        match self {
+            Self::Found(found) => found.round <= round,
             Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
         }
     }

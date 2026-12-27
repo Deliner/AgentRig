@@ -66,6 +66,13 @@ impl Query {
         open.then_some(found)
     }
 
+    pub(super) fn known(&self, round: usize) -> usize {
+        match self.viewer {
+            Viewer::OtherCrate => 0,
+            Viewer::Module(_) | Viewer::Anywhere => round,
+        }
+    }
+
     pub(super) fn from(&self, module: &[String]) -> Self {
         let viewer = Viewer::Module(module.to_vec());
         let skipped = self.skipped;

@@ -380,11 +380,13 @@ const CALLED_HERE: &str = "pub mod facade { pub use crate::parser::facade::*; }\
 const DISPUTED: &str = "use super::reader::*;\npub use super::lexer::*;\n";
 const DISPUTED_BACKWARD: &str = "pub use super::lexer::*;\nuse super::reader::*;\n";
 const TAKEN_TWICE: &str = "use super::lexer::*;\npub use super::lexer::*;\n";
+const TAKEN_AROUND: &str =
+    "use super::lexer::*;\nuse super::reader::*;\npub use super::lexer::*;\n";
 const BESIDE_A_TYPE: &str = "pub use super::words::*;\npub use super::reader::*;\n";
 const TAKEN_AGAIN: &str = "pub use super::words::*;\nuse super::lexer::*;\n";
 const BESIDE_A_DISPUTE: &str = "pub use super::reader::*;\nuse super::words::*;\n";
 const BESIDE_A_DISPUTE_BACKWARD: &str = "use super::words::*;\npub use super::reader::*;\n";
-const DISPUTES: [([&str; 4], &[&str]); 6] = [
+const DISPUTES: [([&str; 4], &[&str]); 7] = [
     ([CALLED, "", BESIDE_A_DISPUTE, DISPUTED], &["facade.rs"]),
     (
         [CALLED, "", BESIDE_A_DISPUTE_BACKWARD, DISPUTED],
@@ -392,6 +394,7 @@ const DISPUTES: [([&str; 4], &[&str]); 6] = [
     ),
     ([CALLED, "", BESIDE_A_TYPE, DISPUTED], &["facade.rs"]),
     ([CALLED, "", TAKEN_AGAIN, DISPUTED_BACKWARD], &["lexer.rs"]),
+    ([CALLED, "", TAKEN_AGAIN, TAKEN_AROUND], &["lexer.rs"]),
     (
         [CALLED, "", "pub use super::words::*;\n", TAKEN_TWICE],
         &["lexer.rs"],
