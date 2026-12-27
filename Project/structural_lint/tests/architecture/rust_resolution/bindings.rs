@@ -161,3 +161,31 @@ fn an_import_of_self_takes_only_the_module() {
         );
     }
 }
+
+const MADE: &str = "macro_rules! made { () => { pub enum parse {} impl parse { pub fn id() -> u32 { 1 } } } }\n\
+    made!();\npub fn parse() -> u32 { 3 }\n";
+
+#[test]
+fn a_name_that_is_only_supposed_counts_on_the_entry_that_opens_it() {
+    for (lexer, words, called) in [
+        (
+            "pub use std::*;\npub fn time() -> u32 { 3 }\n",
+            "time as parse",
+            "parse::Duration::ZERO.subsec_nanos()",
+        ),
+        (MADE, "parse", "parse::id()"),
+    ] {
+        let words = format!("pub use super::lexer::{words};\n");
+        let directory = [
+            (
+                "src/parser/mod.rs",
+                "mod lexer; mod words;\npub use words::*;\n",
+            ),
+            ("src/parser/lexer.rs", lexer),
+            ("src/parser/words.rs", words.as_str()),
+        ];
+        let app = format!("pub fn run() -> u32 {{ crate::parser::{called} }}\n");
+        let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+        assert_eq!(outgoing(&app, &directory), used, "{called}");
+    }
+}

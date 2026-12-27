@@ -158,6 +158,41 @@ fn a_circle_behind_two_wildcards_means_the_same_in_any_order_of_the_wildcards() 
 }
 
 #[test]
+fn a_function_taken_back_by_a_closed_wildcard_is_no_cycle() {
+    let consumer = rust(
+        "pub mod parser { pub use self::words::parse; \
+         pub mod facade { pub use super::lexer::*; use super::words::*; \
+         pub fn other() -> u8 { helped() } } \
+         mod lexer { pub fn parse() -> u8 { 1 } } \
+         mod reader { pub use super::facade::parse; } \
+         mod words { pub use super::reader::parse; pub fn helped() -> u8 { 1 } } } \
+         pub fn run() -> u8 { self::parser::parse() }",
+    );
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+}
+
+#[test]
+fn a_function_that_comes_back_through_its_entry_is_as_open_as_its_open_way() {
+    let ways = ["pub use super::*;\n", "pub use super::lexer::*;\n"];
+    let backward = ways.iter().rev().copied();
+    for inner in [ways.concat(), String::from_iter(backward)] {
+        let directory = [
+            (
+                "src/parser/mod.rs",
+                "mod inner; mod lexer;\nuse lexer::*;\npub use inner::parse as read;\n\
+                 pub fn other() -> u8 { parse() }\n",
+            ),
+            ("src/parser/inner.rs", inner.as_str()),
+            ("src/parser/lexer.rs", "pub fn parse() -> u8 { 1 }\n"),
+        ];
+        let app = "pub fn run() -> u8 { crate::parser::read() }\n";
+        let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+        assert_eq!(outgoing(app, &directory), used, "{inner}");
+    }
+}
+
+#[test]
 fn a_name_taken_from_a_file_that_opens_the_taker_is_no_cycle() {
     let consumer = rust(
         "pub mod reader { pub use std::*; pub use super::facade::*; fn time() {} } \

@@ -34,7 +34,8 @@ impl Scopes {
         let mut names = BTreeSet::from_iter(values);
         let imports = items.iter().flat_map(|item| imports(source, *item));
         let (wildcards, named): (Vec<_>, Vec<_>) = imports.partition(|import| import.name == "*");
-        names.extend(named.into_iter().map(|import| import.name));
+        let named = named.into_iter().filter(|import| !import.only_module);
+        names.extend(named.map(|import| import.name));
         let index = self.opened.len();
         let owner = self.opened.get(around).map(|owner| owner.module);
         let (module, above) = match kind {
@@ -77,6 +78,7 @@ fn value_names(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
         node!(rust "function_item") | node!(rust "const_item") | node!(rust "static_item") => {
             vec![item]
         }
+        node!(rust "struct_item") if names_a_value(item) => vec![item],
         node!(rust "foreign_mod_item") => {
             let body = item.field(field!(rust "body")).into_iter();
             let items = body.flat_map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
@@ -88,6 +90,11 @@ fn value_names(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
         .iter()
         .filter_map(|item| item.field(field!(rust "name")));
     names.map(|name| compact(source.text(name))).collect()
+}
+
+fn names_a_value(item: Node<'_>) -> bool {
+    let fields = item.field(field!(rust "body")).map(|body| body.node_name());
+    fields != Some(node!(rust "field_declaration_list"))
 }
 
 struct Place<'t> {
@@ -171,10 +178,10 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
                 let taken = owner.field(field!(rust "value"))?;
                 return Some(taken.end_byte()..owner.end_byte());
             }
+            node!(rust "parameters") | node!(rust "type_parameters") => {
+                return Some(start..owner.parent()?.end_byte());
+            }
             node!(rust "block")
-            | node!(rust "function_item")
-            | node!(rust "impl_item")
-            | node!(rust "trait_item")
             | node!(rust "closure_expression")
             | node!(rust "match_arm")
             | node!(rust "while_expression") => return Some(start..owner.end_byte()),
@@ -249,7 +256,7 @@ fn standing([before, name, after]: &[Node<'_>; 3]) -> Standing {
     match (before.node_name(), after.node_name()) {
         _ if !word => Standing::Elsewhere,
         (node!(rust ".") | node!(rust "::"), _) => Standing::Elsewhere,
-        (node!(rust "fn"), _) => Standing::Bare,
+        (node!(rust "fn") | node!(rust "struct"), _) => Standing::Bare,
         (_, node!(rust "::")) if generic => Standing::Called,
         (_, node!(rust "::")) => Standing::Elsewhere,
         _ if opened == Some(node!(rust "(")) => Standing::Called,

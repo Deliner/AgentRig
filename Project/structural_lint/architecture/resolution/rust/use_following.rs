@@ -38,11 +38,12 @@ impl Rust<'_> {
             .iter()
             .map(|line| self.followed(*line, Skipped::Waiting(*line)))
             .partition(|followed| followed.brings.container.tells());
-        let settled = match learned.is_empty() {
-            true => rest,
-            false => learned,
-        };
-        for Followed { line, brings } in settled {
+        let (called, rest): (Vec<Followed>, Vec<Followed>) = rest
+            .into_iter()
+            .partition(|followed| followed.brings.value.tells());
+        let mut settled = [learned, called, rest].into_iter();
+        let settled = settled.find(|lines| !lines.is_empty());
+        for Followed { line, brings } in settled.into_iter().flatten() {
             self.uses.lines[line].brings = brings;
         }
     }

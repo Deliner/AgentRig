@@ -14,7 +14,7 @@ const PARSE_TWICE: &[(&str, &str)] = &[
 
 const ENTRY: &str = "src/parser/mod.rs";
 const BODY: &str = "src/parser/parse.rs";
-const USES: [(&str, &[&str]); 11] = [
+const USES: [(&str, &[&str]); 12] = [
     ("parse::load()", &[BODY, BODY]),
     ("parse()", &[ENTRY]),
     ("None.unwrap_or_else(parse)", &[ENTRY]),
@@ -25,6 +25,10 @@ const USES: [(&str, &[&str]); 11] = [
     ),
     ("loaded!(parse)", &[BODY]),
     ("parse() + parse::load()", &[ENTRY, BODY]),
+    (
+        "{ use crate::parser::parse::{self}; parse::load() + parse() }",
+        &[ENTRY, BODY],
+    ),
     (
         "{ let parse::Held { value } = parse::Held { value: 1 }; value + parse() }",
         &[ENTRY, BODY],
@@ -81,7 +85,7 @@ fn a_word_with_a_bracket_in_text_that_is_no_code_is_no_call() {
     }
 }
 
-const LOCAL_NAMES: [&str; 23] = [
+const LOCAL_NAMES: [&str; 25] = [
     "{ let parse = parse::load(); show(parse) }",
     "{ let mut parse = parse::load(); parse += 1; show(parse) }",
     "{ let (parse, _) = (parse::load(), 1); show(parse) }",
@@ -104,6 +108,8 @@ const LOCAL_NAMES: [&str; 23] = [
     "{ extern \"C\" { fn parse(value: u8) -> u8; } parse::load() + unsafe { parse(1) } }",
     "{ const parse: fn() -> u8 = parse::load; parse() }",
     "{ static parse: fn() -> u8 = parse::load; parse() }",
+    "parse::load() + { struct parse(u8); parse(1).0 }",
+    "parse::load() + { struct parse; drop(parse); 1 }",
     "{ fn held<const parse: u8>() -> u8 { show(parse) } held::<1>() + parse::load() }",
 ];
 
@@ -132,6 +138,10 @@ fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
         "{ let one = { let parse = 1; show(parse) }; one + parse() }",
         "{ let held = Held { parse: 1 }; vec![held.parse | parse()][0] }",
         "vec![Held::parse | parse()][0]",
+        "{ struct parse { value: u8 } parse { value: 1 }.value + parse() }",
+        "{ struct Sized<const parse: u8>; parse() }",
+        "{ fn given(taken: fn(parse: u8) -> u8) -> u8 { taken(parse()) } given(show) }",
+        "{ trait Read { fn read(&self, parse: u8) -> u8; fn all(&self) -> u8 { self.read(parse()) } } 1 }",
         "if let Some(parse) = Some(1) { show(parse) } else { parse() }",
         "if let Some(parse) = Some(1) { show(parse) } else if true { parse() } else { 0 }",
     ] {

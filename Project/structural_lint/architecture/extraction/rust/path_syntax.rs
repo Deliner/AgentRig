@@ -127,16 +127,24 @@ pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathE
         let (name, scope) = (name.to_owned(), scope.id());
         source.called.contains(&CalledName { name, scope })
     });
-    match leaf.node_name() {
-        node!(rust "use_wildcard") | node!(rust "self") => PathEnd::Module,
-        _ if called => PathEnd::Name,
-        _ => PathEnd::Import,
+    match called {
+        _ if takes_a_module(leaf) => PathEnd::Module,
+        true => PathEnd::Name,
+        false => PathEnd::Import,
     }
+}
+
+fn takes_a_module(leaf: Node<'_>) -> bool {
+    matches!(
+        leaf.node_name(),
+        node!(rust "use_wildcard") | node!(rust "self")
+    )
 }
 
 pub(super) struct Import {
     pub(super) name: String,
     pub(super) path: String,
+    pub(super) only_module: bool,
 }
 
 pub(super) fn imports(source: &Source<'_>, item: Node<'_>) -> Vec<Import> {
@@ -148,7 +156,12 @@ pub(super) fn imports(source: &Source<'_>, item: Node<'_>) -> Vec<Import> {
     let imports = leaves.into_iter().flatten().filter_map(|leaf| {
         let path = leaf_path(source, leaf.node, &leaf.prefix)?;
         let name = leaf_name(&leaf, &path);
-        Some(Import { name, path })
+        let only_module = takes_a_module(leaf.node);
+        Some(Import {
+            name,
+            path,
+            only_module,
+        })
     });
     imports.collect()
 }

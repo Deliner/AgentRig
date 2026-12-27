@@ -44,14 +44,14 @@ pub(super) enum Further {
 impl Rust<'_> {
     pub(super) fn meaning(&self, binding: Binding<'_>, query: &Query) -> Meaning {
         let mut reached = Reached::default();
-        reached.guesses.imported = self.import_guess(binding, query);
         let answer = match self.declared(binding, query) {
             ControlFlow::Break(answer) => answer,
             ControlFlow::Continue(further) => self
                 .looked_further(further, binding, query, &mut reached)
                 .map(|found| found.behind(binding.module)),
         };
-        let guess = self.guess(binding, reached.guesses);
+        let own = self.import_guess(binding, query);
+        let guess = own.or(self.guess(binding, reached.guesses));
         Meaning { answer, guess }
     }
 
@@ -313,7 +313,8 @@ impl Rust<'_> {
         let place = here
             .or(guesses.generated)
             .or(origin.map(Located::External))
-            .map(|place| Found::at(place).behind(module));
-        guesses.imported.or(place)
+            .map(Found::at);
+        let found = guesses.imported.or(place)?;
+        Some(found.behind(module))
     }
 }
