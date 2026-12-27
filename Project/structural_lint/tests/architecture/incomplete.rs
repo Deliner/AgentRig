@@ -58,6 +58,26 @@ fn unresolved_python_imports_are_incomplete_at_their_line() {
 }
 
 #[test]
+fn every_crate_root_is_reported_with_its_own_reason() {
+    let consumer = Consumer::new(Language::Rust);
+    consumer.write("src/one.rs", "mod first;\n");
+    consumer.write("src/two.rs", "mod second;\n");
+    consumer.contract("src");
+    consumer.configure(
+        "rust_roots: [src/lib.rs]\n",
+        "rust_roots: [src/one.rs, src/lib.rs, src/two.rs]\n",
+    );
+    let found = consumer.located();
+    let reasons = found.iter().filter(|(_, line, _)| line.is_none());
+    let reasons = reasons.map(|(root, _, reason)| {
+        let missing = ["first", "second"].map(|name| reason.contains(&format!("module {name}:")));
+        (root.as_str(), missing)
+    });
+    let expected = [("src/one.rs", [true, false]), ("src/two.rs", [false, true])];
+    assert_eq!(Vec::from_iter(reasons), expected, "{found:?}");
+}
+
+#[test]
 fn nonexpanding_rust_metadata_remains_supported() {
     rust(
         "#![allow(dead_code)]\n#[inline]\n#[doc = \"API\"]\n\

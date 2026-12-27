@@ -1,4 +1,3 @@
-use super::conditions::conditions;
 use super::macro_attributes::standard_name;
 use super::path_syntax::{
     compact, module_item, names_import, opens_generics, scope, self_path, string_literal,
@@ -8,6 +7,7 @@ use crate::structural_lint::architecture::extraction::references::{
     Access, Namespace, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
 };
 use grammar_names::{Syntax, field, node};
+use std::ops::Range;
 use tree_sitter::Node;
 
 pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
@@ -93,7 +93,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
             name: compact(source.text(name)),
             scope: scope(source, node),
             access: Access::Private,
-            conditions: conditions(source, node),
+            conditions: Vec::new(),
             offered: None,
             namespace: Namespace::Values,
         };
@@ -199,25 +199,31 @@ fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPat
         path.push_str(&compact(source.text(pair[1])));
         index += 2;
     }
-    let end = path_end(source, nodes[..start].last(), &nodes[index..]);
+    let end = path_end(source, nodes, start..index);
     let next = index;
     TokenPath { path, end, next }
 }
 
-fn path_end(source: &Source<'_>, before: Option<&Node<'_>>, after: &[Node<'_>]) -> PathEnd {
+fn path_end(source: &Source<'_>, nodes: &[Node<'_>], path: Range<usize>) -> PathEnd {
+    let (before, after) = (&nodes[..path.start], &nodes[path.end..]);
     let sign = |node: Option<&Node<'_>>| node.map_or("", |node| source.text(*node));
     let next = after.first().copied();
     let called = next
         .and_then(|next| next.child(0))
         .map(|bracket| bracket.node_name());
-    match (sign(before), sign(after.first())) {
+    let opened = before
+        .iter()
+        .any(|node| node.node_name() == node!(rust "<"));
+    match (sign(before.last()), sign(after.first())) {
         (_, "::") => after_colons(after),
         _ if called == Some(node!(rust "(")) => PathEnd::Name,
-        ("as" | "->" | "dyn" | "impl" | "<", _)
-        | (_, "<" | ">" | ">>" | "for")
+        (_, ">" | ">>") if opened => PathEnd::Type,
+        ("as" | "->" | "dyn" | "impl", _)
+        | (_, "<" | "for")
+        | ("<", "," | "as")
         | (":", "=" | ";")
-        | ("&", "|") => PathEnd::TypeFirst,
-        _ if next.is_some_and(continues_a_type) => PathEnd::TypeFirst,
+        | ("&", "|") => PathEnd::Type,
+        _ if next.is_some_and(continues_a_type) => PathEnd::Type,
         _ => PathEnd::Name,
     }
 }
@@ -229,7 +235,7 @@ fn after_colons(after: &[Node<'_>]) -> PathEnd {
     match following.first().copied().map(opens_generics) {
         None => PathEnd::Name,
         Some(false) => PathEnd::Module,
-        Some(true) if past_generics(following).is_some_and(continues_a_type) => PathEnd::TypeFirst,
+        Some(true) if past_generics(following).is_some_and(continues_a_type) => PathEnd::Type,
         Some(true) => PathEnd::Name,
     }
 }

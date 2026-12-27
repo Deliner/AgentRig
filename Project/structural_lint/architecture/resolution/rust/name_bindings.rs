@@ -36,11 +36,6 @@ struct Guesses {
     external: BTreeSet<String>,
 }
 
-struct Own {
-    found: Found,
-    conditional: bool,
-}
-
 pub(super) enum Further {
     Any(Answer),
     Unseen(usize),
@@ -76,31 +71,33 @@ impl Rust<'_> {
         binding: Binding<'_>,
         query: &Query,
     ) -> ControlFlow<Answer, Further> {
-        let own = self
-            .own_module(binding)
-            .or_else(|| self.own_item(binding, query));
-        let Some(own) = own else {
-            return self.imported(binding, query);
-        };
-        match (query.seen(own.found), own.conditional) {
-            (None, true) => self.imported(binding, query),
-            (seen, _) => ControlFlow::Break(seen.into()),
+        let module = self.own_module(binding);
+        let item = self.own_item(binding, query);
+        for own in module.into_iter().chain(item) {
+            let conditional = own.conditional;
+            match (query.seen(own), conditional) {
+                (None, true) => {}
+                (seen, _) => return ControlFlow::Break(seen.into()),
+            }
         }
+        self.imported(binding, query)
     }
 
-    fn own_module(&self, binding: Binding<'_>) -> Option<Own> {
+    fn own_module(&self, binding: Binding<'_>) -> Option<Found> {
         let Binding { module, key, .. } = binding;
         let submodule = self.modules.get(key);
         let submodule = submodule.filter(|_| binding.kind.takes_modules())?;
         let within = submodule.private.then(|| module.to_vec());
         let place = Located::Module(key.to_vec());
-        Some(Own {
-            found: Found::declared(place, within).after(binding.round),
-            conditional: !submodule.conditions.is_empty(),
+        let found = Found::declared(place, within).after(binding.round);
+        let conditional = !submodule.conditions.is_empty();
+        Some(Found {
+            conditional,
+            ..found
         })
     }
 
-    fn own_item(&self, binding: Binding<'_>, query: &Query) -> Option<Own> {
+    fn own_item(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
         let Binding { module, kind, .. } = binding;
         let items = self.items.get(binding.key)?.iter().copied();
         let items: Vec<_> = items.filter(|item| kind.takes(item)).collect();
@@ -111,9 +108,11 @@ impl Rust<'_> {
         let closed = items.iter().all(|item| item.access.private());
         let within = closed.then(|| module.to_vec());
         let place = Located::Item(module.to_vec());
-        Some(Own {
-            found: Found::declared(place, within).after(binding.round),
-            conditional: items.iter().all(|item| !item.conditions.is_empty()),
+        let found = Found::declared(place, within).after(binding.round);
+        let conditional = items.iter().all(|item| !item.conditions.is_empty());
+        Some(Found {
+            conditional,
+            ..found
         })
     }
 
@@ -191,7 +190,7 @@ impl Rust<'_> {
     fn import_guess(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
         let Binding { module, kind, .. } = binding;
         let line = self.uses.named(binding.key)?;
-        let guess = line.guess(kind, query.skipped)?;
+        let guess = line.guess(kind)?;
         query.seen(line.carried(guess.behind(module)))
     }
 
@@ -212,7 +211,6 @@ impl Rust<'_> {
         let mut brought = BTreeMap::new();
         let mut awaited = false;
         let mut settled = usize::MAX;
-        let first = binding.round.max(1);
         for line in self.uses.wildcards(binding.module) {
             let access = line.import.access;
             let visible = query.sees(binding.module, access);
@@ -220,7 +218,7 @@ impl Rust<'_> {
             if asked {
                 let led = self.led_to(line, binding, query, reached);
                 awaited |= led.waits() && !access.private();
-                let earliest = led.open() && led.in_round(first);
+                let earliest = led.open() && led.in_round(1);
                 if earliest {
                     settled = line.index;
                 }
@@ -282,29 +280,19 @@ impl Rust<'_> {
     ) -> Answer {
         let Binding { module, .. } = binding;
         let inside = query.from(module);
-        let mut awaited = false;
-        for line in self.uses.wildcards(module) {
-            let closed = !query.sees(module, line.import.access);
-            let beside = closed || line.leads_around(module);
-            let rivals = beside && !line.import.conditional();
-            let led = match rivals {
-                true => self.led_to(line, binding, &inside, &mut reached.past(module)),
-                false => Answer::Absent,
-            };
-            match led {
-                Answer::Found(rival) => {
-                    let other = rival.place != found.place;
-                    let hides = other && query.seen(rival).is_none();
-                    if hides {
-                        return self.confirmed(binding, query, found, reached);
-                    }
-                }
-                Answer::Waiting => awaited |= closed,
-                Answer::Unresolved(_) | Answer::Absent => {}
+        let lines = self.uses.wildcards(module);
+        let mut rivals =
+            lines.map(|line| self.led_to(line, binding, &inside, &mut reached.past(module)));
+        let hidden = rivals.any(|led| match led {
+            Answer::Found(rival) => {
+                let other = rival.place != found.place;
+                let steady = !rival.conditional;
+                other && steady && query.seen(rival).is_none()
             }
-        }
-        match awaited {
-            true => Answer::Waiting,
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+        });
+        match hidden {
+            true => self.confirmed(binding, query, found, reached),
             false => Answer::Found(found),
         }
     }
@@ -337,9 +325,9 @@ impl Rust<'_> {
     ) -> Answer {
         let first = self.comes_first(binding, query, &found, reached);
         match self.agreed(binding, query, &found, reached) {
-            Answer::Found(_) if first => Answer::Found(found),
-            Answer::Found(other) => query.seen(other).into(),
-            doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => doubt,
+            Some(_) if first => Answer::Found(found),
+            Some(other) => query.seen(other).into(),
+            None => Answer::Absent,
         }
     }
 
@@ -350,10 +338,8 @@ impl Rust<'_> {
         query: &Query,
         found: &Found,
         reached: &Reached,
-    ) -> Answer {
-        let Some(asking) = reached.asking.as_deref() else {
-            return Answer::Absent;
-        };
+    ) -> Option<Found> {
+        let asking = reached.asking.as_deref()?;
         let key = &key(asking, binding.name);
         let asked = Binding {
             module: asking,
@@ -361,18 +347,16 @@ impl Rust<'_> {
             ..binding
         };
         let inside = query.from(asking);
-        let others = self.uses.wildcards(asking).map(|line| {
+        self.uses.wildcards(asking).find_map(|line| {
             let mut reached = reached.past(binding.module);
             match self.led_to(line, asked, &inside, &mut reached) {
                 Answer::Found(other) => {
                     let same = other.place == found.place;
-                    same.then_some(other).into()
+                    same.then_some(other)
                 }
-                Answer::Waiting => Answer::Waiting,
-                Answer::Unresolved(_) | Answer::Absent => Answer::Absent,
+                Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => None,
             }
-        });
-        others.fold(Answer::Absent, Answer::or)
+        })
     }
 
     // DECISION: D136

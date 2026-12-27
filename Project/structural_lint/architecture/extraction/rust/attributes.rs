@@ -1,4 +1,5 @@
-use super::path_syntax::{compact, path_text, scope, string_literal};
+use super::conditions;
+use super::path_syntax::{Attribute, compact, groups, scope, string_literal};
 use super::recording::record;
 use super::standard_attributes::standard;
 use crate::structural_lint::architecture::extraction::references::{
@@ -7,70 +8,8 @@ use crate::structural_lint::architecture::extraction::references::{
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
-struct Attribute<'t> {
-    start: Node<'t>,
-    path: String,
-    arguments: Option<Node<'t>>,
-    value: Option<Node<'t>>,
-}
-
-impl<'t> Attribute<'t> {
-    fn written(source: &Source<'_>, item: Node<'t>) -> Option<Self> {
-        let attribute = item
-            .named_children(&mut item.walk())
-            .find(|child| child.node_name() == node!(rust "attribute"))?;
-        Self::read(source, &tokens(attribute))
-    }
-
-    fn read(source: &Source<'_>, tokens: &[Node<'t>]) -> Option<Self> {
-        let after_name = |token: &Node<'_>| {
-            matches!(
-                token.node_name(),
-                node!(rust "token_tree") | node!(rust "=")
-            )
-        };
-        let named = tokens.iter().position(after_name).unwrap_or(tokens.len());
-        let (name, rest) = tokens.split_at(named);
-        let (arguments, value) = match rest {
-            [equals, value] if equals.node_name() == node!(rust "=") => (None, Some(*value)),
-            [arguments] => (Some(*arguments), None),
-            _ => (None, None),
-        };
-        Some(Self {
-            start: *tokens.first()?,
-            path: name
-                .iter()
-                .map(|token| {
-                    path_text(source, *token).unwrap_or_else(|| compact(source.text(*token)))
-                })
-                .collect(),
-            arguments,
-            value,
-        })
-    }
-
-    fn applied(self, source: &Source<'_>) -> Vec<Self> {
-        let nested = match self.path.as_str() {
-            "cfg_attr" => groups(&self).into_iter().skip(1).collect(),
-            "unsafe" => groups(&self),
-            _ => return vec![self],
-        };
-        nested
-            .into_iter()
-            .filter_map(|tokens| Self::read(source, &tokens))
-            .flat_map(|attribute| attribute.applied(source))
-            .collect()
-    }
-}
-
-fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
-    parent
-        .children(&mut parent.walk())
-        .filter(|child| !child.is_extra())
-        .collect()
-}
-
 pub(super) fn inspect(source: &mut Source<'_>, item: Node<'_>) {
+    conditions::of_the_file(source, item);
     let Some(attribute) = Attribute::written(source, item) else {
         return;
     };
@@ -110,7 +49,7 @@ fn analyze(source: &mut Source<'_>, attribute: &Attribute<'_>) {
 fn condition(source: &mut Source<'_>, attribute: &Attribute<'_>) {
     let unsupported = !attribute
         .arguments
-        .is_some_and(|args| super::conditions::supported(&compact(source.text(args))));
+        .is_some_and(|args| conditions::supported(&compact(source.text(args))));
     if unsupported {
         source.unsupported(
             attribute.start,
@@ -169,28 +108,6 @@ pub(super) fn module_path(source: &mut Source<'_>, node: Node<'_>) -> Option<Str
         previous = item.prev_named_sibling();
     }
     result
-}
-
-fn groups<'t>(attribute: &Attribute<'t>) -> Vec<Vec<Node<'t>>> {
-    let Some(arguments) = attribute.arguments else {
-        return Vec::new();
-    };
-    let mut groups = vec![Vec::new()];
-    for child in tokens(arguments) {
-        match child.node_name() {
-            node!(rust "(") | node!(rust ")") => {}
-            node!(rust ",") => groups.push(Vec::new()),
-            _ => {
-                if let Some(group) = groups.last_mut() {
-                    group.push(child);
-                }
-            }
-        }
-    }
-    groups
-        .into_iter()
-        .filter(|group| !group.is_empty())
-        .collect()
 }
 
 fn derives(source: &mut Source<'_>, attribute: &Attribute<'_>) {

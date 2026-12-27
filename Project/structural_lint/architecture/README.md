@@ -74,12 +74,12 @@ unsupported forms are incomplete-analysis findings at the configured level; this
   function first, in a `use` a module first, unless its scope calls the bare name or passes it to a call; macro text has
   to call it and name nothing else so, and a path there is a type only by a sign beside it. Attributes of the Rust
   Reference and names after `clippy::`, `diagnostic::` or `rustfmt::` are no references. An attribute in `cfg_attr`
-  counts as without it, but a conditional `path` is incomplete, and a test mark like `cfg_attr(unix, test)` leaves its
-  item program code. `OUT_DIR` includes and macro calls among items leave unresolved names in their module. `#[cfg]`
-  keeps every branch: a closed name under one hides no open name, and a `use` stands before an item under another; two
-  `use` lines or modules of one name fail. In macro tokens metavariable paths and one-word attributes are invisible, and
-  `#[…]` is read as an attribute: names after these tools, lints in `allow(…)` or its like and `arm::…` in
-  `instruction_set` are no references. Unresolved macros, local attribute macros and computed includes are incomplete.
+  counts as without it, but a conditional `path` is incomplete, and a test mark there marks no test code. `OUT_DIR`
+  includes and macro calls among items leave names in their module unresolved. `#[cfg]` over tests, platforms and
+  features keeps every branch: a closed name under one hides no open one, a `use` precedes a type or value under
+  another, two `use` lines or modules of one name fail. In macro tokens metavariable paths and one-word attributes are
+  invisible, `#[…]` is an attribute: names after these tools, lints as in `allow(…)` and `arm::…` in `instruction_set`
+  are no references. Unresolved macros, local attribute macros, computed includes and other `#[cfg]` are incomplete.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal
   runtime imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are
   incomplete. `.pyi` is parsed but is not a runtime target.

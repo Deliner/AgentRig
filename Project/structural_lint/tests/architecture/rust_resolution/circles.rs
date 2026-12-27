@@ -136,6 +136,23 @@ const TAKEN_TWICE: &[(&str, &str)] = &[
     ("src/parser/reader.rs", "pub use super::lexer::*;\n"),
     ("src/parser/words.rs", "pub use super::parse::{self};\n"),
 ];
+const BOTH_KINDS: &[(&str, &str)] = &[
+    ("src/tail/mod.rs", "pub fn last() -> u8 { 1 }\n"),
+    (
+        "src/head/mod.rs",
+        "pub use crate::parser::lexer as other;\n",
+    ),
+    (
+        "src/parser/mod.rs",
+        "pub mod lexer;\n\
+         use self::lexer::*;\npub use crate::head::other::*;\npub mod facade;\n",
+    ),
+    ("src/parser/facade.rs", "pub use super::parse;\n"),
+    (
+        "src/parser/lexer.rs",
+        "pub mod parse { pub fn run() -> u8 { 2 } }\npub fn parse() -> u8 { 1 }\n",
+    ),
+];
 const ORDERS: [[&str; 3]; 6] = [
     ["tail", "parser", "head"],
     ["tail", "head", "parser"],
@@ -148,7 +165,11 @@ const ORDERS: [[&str; 3]; 6] = [
 #[test]
 fn wildcards_that_wait_for_other_files_mean_the_same_in_any_order_of_the_modules() {
     let app = "use crate::parser::facade::parse;\npub fn run() -> u8 { parse::run() }\n";
-    for (directories, called) in [(DISPUTED, "facade"), (TAKEN_TWICE, "lexer")] {
+    for (directories, called) in [
+        (DISPUTED, "facade"),
+        (TAKEN_TWICE, "lexer"),
+        (BOTH_KINDS, "lexer"),
+    ] {
         let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/{called}.rs"));
         let used = json!({ "src/parser": used });
         for order in ORDERS {
@@ -361,6 +382,82 @@ fn a_disputed_name_is_found_among_files_that_all_bring_each_other() {
     });
     let directories = [BASE, WORDS, ("src/parser/mod.rs", parser.as_str())];
     assert_eq!(outgoing_of(library, app, &directories), used);
+}
+
+#[test]
+fn a_disputed_name_is_found_behind_two_modules_that_open_each_other_for_themselves() {
+    let library = "pub mod app; pub mod base; pub mod parser; pub mod words;\n";
+    let parser = "pub mod head { pub use crate::base::*; use super::tail::*; }\n\
+        pub mod tail { pub use crate::base::*; use super::head::*; }\n";
+    let app = "pub fn run() -> u8 { crate::parser::head::tools::run() }\n";
+    let used = json!({"src/base": ["src/app/mod.rs:1 uses src/base/mod.rs"]});
+    let directories = [BASE, WORDS, ("src/parser/mod.rs", parser)];
+    assert_eq!(outgoing_of(library, app, &directories), used);
+}
+
+#[test]
+fn a_name_brought_under_another_name_is_a_rival_too() {
+    let directory = [
+        (
+            "src/parser/mod.rs",
+            "pub mod facade; mod gears; mod lexer; mod reader; mod words;\n",
+        ),
+        (
+            "src/parser/facade.rs",
+            "pub use super::words::*;\npub use super::reader::*;\n",
+        ),
+        (
+            "src/parser/gears.rs",
+            "pub mod gears { pub fn run() -> u8 { 3 } }\n",
+        ),
+        ("src/parser/lexer.rs", MODULE),
+        (
+            "src/parser/reader.rs",
+            "pub use super::gears::gears as parse;\n",
+        ),
+        (
+            "src/parser/words.rs",
+            "use super::reader::*;\npub use super::lexer::*;\n",
+        ),
+    ];
+    let app = "pub fn run() -> u8 { crate::parser::facade::parse::run() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/gears.rs"]});
+    assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_disputed_module_brings_nothing_to_an_import_by_name() {
+    let directories = [
+        (
+            "src/facade/mod.rs",
+            "pub use crate::words::*;\npub use crate::parser::parse as token;\n",
+        ),
+        ("src/words/mod.rs", "pub enum token { One }\n"),
+        (
+            "src/parser/mod.rs",
+            "pub fn parse() {}\nuse crate::lexer::*;\npub(crate) use crate::base::*;\n",
+        ),
+        ("src/lexer/mod.rs", "pub(crate) struct parse;\n"),
+        ("src/base/mod.rs", "pub mod parse {}\n"),
+    ];
+    let library = "pub mod app; pub mod base; pub mod facade; pub mod lexer; pub mod parser; pub mod words;\n";
+    let app = "pub fn run() -> crate::facade::token { crate::facade::token::One }\n";
+    let used = json!({"src/facade": ["src/app/mod.rs:1 uses src/facade/mod.rs"]});
+    assert_eq!(outgoing_of(library, app, &directories), used);
+}
+
+#[test]
+fn a_name_that_no_file_has_is_sought_once_among_files_that_all_bring_each_other() {
+    let count = 14;
+    let modules = String::from_iter((0..count).map(|own| {
+        let others = (0..count).filter(|other| *other != own);
+        let others = others.map(|other| format!("pub use super::m{other}::*; "));
+        let others = String::from_iter(others);
+        format!("pub mod m{own} {{ {others}pub fn made{own}() -> String {{ String::new() }} }}\n")
+    }));
+    let consumer = rust(&modules);
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
 }
 
 #[test]

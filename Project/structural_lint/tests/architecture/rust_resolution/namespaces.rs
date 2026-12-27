@@ -113,6 +113,10 @@ const TYPES_IN_TEXT: &[(&str, &str)] = &[
     ),
     (
         SIZED,
+        "fn size(one: token) -> u8 { vec![<self::token as Clone>::clone(&one)][0].size }",
+    ),
+    (
+        SIZED,
         "fn size(one: token) -> u8 { vec![{ let y: self::token; y = one; y.size }][0] }",
     ),
     (
@@ -122,6 +126,10 @@ const TYPES_IN_TEXT: &[(&str, &str)] = &[
     (
         GENERIC,
         "fn size() -> u8 { vec![self::token::<u8>::make()][0] }",
+    ),
+    (
+        GENERIC,
+        "fn size() -> u8 { vec![self::token::<<u8 as ToOwned>::Owned>::make()][0] }",
     ),
     (
         GENERIC,
@@ -164,7 +172,17 @@ const TYPES_IN_TEXT: &[(&str, &str)] = &[
         "macro_rules! made { () => { $crate::app::token { size: 1 } } } fn size() -> u8 { made!().size }",
     ),
 ];
+const TYPE_BESIDE: &str = "pub struct LIMIT { size: u8 }";
 const VALUES_IN_TEXT: &[(&str, &str)] = &[
+    (
+        TYPE_BESIDE,
+        "fn size() -> bool { vec![1 < self::LIMIT][0] }",
+    ),
+    (
+        TYPE_BESIDE,
+        "fn size() -> bool { vec![self::LIMIT > 1][0] }",
+    ),
+    (TYPE_BESIDE, "fn size() -> u8 { vec![self::LIMIT >> 1][0] }"),
     (SIZED, "fn size() -> bool { vec![1 < self::token(1)][0] }"),
     (
         GENERIC_MADE,
@@ -185,7 +203,33 @@ fn signs_around_a_path_in_macro_text_tell_a_type() {
     checked(VALUES_IN_TEXT, Some(GIVEN_BY_FILE));
 }
 
-const CLOSED_FIELDS: [&str; 4] = [
+#[test]
+fn a_sign_of_a_type_in_macro_text_means_a_module_last() {
+    let built = "($($name:ident)::+ { }) => { $($name)::+() }";
+    let entered = "($($name:ident)::+ { }) => { $($name)::+::size() }";
+    let both = "pub mod token;\nmod lexer;\npub use lexer::token;\n";
+    let module = "pub mod token;\nmod lexer;\npub use lexer::other;\n";
+    let functions = "pub fn token() -> u8 { 1 }\npub fn other() -> u8 { 2 }\n";
+    for (rule, entry, file) in [(built, both, "mod"), (entered, module, "token")] {
+        let directories = [
+            ("src/parser/mod.rs", entry),
+            ("src/parser/lexer.rs", functions),
+            ("src/parser/token.rs", "pub fn size() -> u8 { 1 }\n"),
+        ];
+        let app = format!(
+            "macro_rules! page {{ {rule} }}\npub fn run() -> u8 {{ page!(crate::parser::token {{ }}) }}\n"
+        );
+        let used = format!("src/app/mod.rs:2 uses src/parser/{file}.rs");
+        assert_eq!(
+            outgoing(&app, &directories),
+            json!({ "src/parser": [used] }),
+            "{app}"
+        );
+    }
+}
+
+const CLOSED_FIELDS: [&str; 5] = [
+    "pub struct token(pub(in self) u8);\n",
     "pub struct token(u8);\nimpl token { pub fn size(&self) -> u8 { self.0 } }\n",
     "pub struct token(pub u8, u8);\nimpl token { pub fn size(&self) -> u8 { self.1 } }\n",
     "pub struct token(#[allow(unused)] pub(self) u8);\n",
@@ -221,6 +265,26 @@ fn a_struct_with_a_closed_field_leaves_its_name_to_an_open_function() {
     }
     for words in OPEN_FIELDS {
         assert_eq!(used(words), expected("src/words.rs"), "{words}");
+    }
+}
+
+#[test]
+fn a_closed_struct_leaves_its_name_to_an_open_function() {
+    let library = "pub mod app; pub mod lexer; pub mod words;\n";
+    let app = "use crate::words::*;\nuse crate::lexer::*;\n\
+        pub fn run() { let _ = self::token; other(); }\n";
+    for closed in ["struct token;", "struct token(pub u8);"] {
+        let words = format!("{closed}\npub fn other() {{ let _ = token; }}\n");
+        let directory = [
+            ("src/words.rs", words.as_str()),
+            ("src/lexer.rs", "pub fn token(size: u8) -> u8 { size }\n"),
+        ];
+        let used = json!({"src": [
+            "src/app/mod.rs:1 uses src/words.rs",
+            "src/app/mod.rs:2 uses src/lexer.rs",
+            "src/app/mod.rs:3 uses src/lexer.rs",
+        ]});
+        assert_eq!(outgoing_of(library, app, &directory), used, "{closed}");
     }
 }
 

@@ -265,3 +265,88 @@ pub(super) fn module_item(node: Node<'_>) -> bool {
         parent.node_name() == node!(rust "source_file") || inline_module
     })
 }
+
+pub(super) struct Attribute<'t> {
+    pub(super) start: Node<'t>,
+    pub(super) path: String,
+    pub(super) arguments: Option<Node<'t>>,
+    pub(super) value: Option<Node<'t>>,
+}
+
+impl<'t> Attribute<'t> {
+    pub(super) fn written(source: &Source<'_>, item: Node<'t>) -> Option<Self> {
+        let attribute = item
+            .named_children(&mut item.walk())
+            .find(|child| child.node_name() == node!(rust "attribute"))?;
+        Self::read(source, &tokens(attribute))
+    }
+
+    fn read(source: &Source<'_>, tokens: &[Node<'t>]) -> Option<Self> {
+        let after_name = |token: &Node<'_>| {
+            matches!(
+                token.node_name(),
+                node!(rust "token_tree") | node!(rust "=")
+            )
+        };
+        let named = tokens.iter().position(after_name).unwrap_or(tokens.len());
+        let (name, rest) = tokens.split_at(named);
+        let (arguments, value) = match rest {
+            [equals, value] if equals.node_name() == node!(rust "=") => (None, Some(*value)),
+            [arguments] => (Some(*arguments), None),
+            _ => (None, None),
+        };
+        Some(Self {
+            start: *tokens.first()?,
+            path: name
+                .iter()
+                .map(|token| {
+                    path_text(source, *token).unwrap_or_else(|| compact(source.text(*token)))
+                })
+                .collect(),
+            arguments,
+            value,
+        })
+    }
+
+    pub(super) fn applied(self, source: &Source<'_>) -> Vec<Self> {
+        let nested = match self.path.as_str() {
+            "cfg_attr" => groups(&self).into_iter().skip(1).collect(),
+            "unsafe" => groups(&self),
+            _ => return vec![self],
+        };
+        nested
+            .into_iter()
+            .filter_map(|tokens| Self::read(source, &tokens))
+            .flat_map(|attribute| attribute.applied(source))
+            .collect()
+    }
+}
+
+fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
+    parent
+        .children(&mut parent.walk())
+        .filter(|child| !child.is_extra())
+        .collect()
+}
+
+pub(super) fn groups<'t>(attribute: &Attribute<'t>) -> Vec<Vec<Node<'t>>> {
+    let Some(arguments) = attribute.arguments else {
+        return Vec::new();
+    };
+    let mut groups = vec![Vec::new()];
+    for child in tokens(arguments) {
+        match child.node_name() {
+            node!(rust "(") | node!(rust ")") => {}
+            node!(rust ",") => groups.push(Vec::new()),
+            _ => {
+                if let Some(group) = groups.last_mut() {
+                    group.push(child);
+                }
+            }
+        }
+    }
+    groups
+        .into_iter()
+        .filter(|group| !group.is_empty())
+        .collect()
+}

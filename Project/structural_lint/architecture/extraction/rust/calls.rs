@@ -233,7 +233,8 @@ fn called_in_text<'t>(source: &Source<'_>, text: Node<'t>) -> Vec<Node<'t>> {
                 Standing::Elsewhere => {}
             }
         }
-        pending.extend(tokens);
+        let groups = tokens.into_iter().filter(|token| token.child_count() > 0);
+        pending.extend(groups);
     }
     called.retain(|name| !given.contains(&compact(source.text(*name))));
     called

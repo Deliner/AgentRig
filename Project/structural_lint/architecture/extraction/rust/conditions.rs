@@ -1,6 +1,6 @@
-use super::path_syntax::compact;
+use super::path_syntax::{Attribute, compact};
 use crate::structural_lint::architecture::extraction::references::Source;
-use grammar_names::{Syntax, node};
+use grammar_names::{Syntax, field, node};
 use std::iter::successors;
 use tree_sitter::Node;
 
@@ -8,10 +8,31 @@ pub(super) fn conditions(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
     let before = successors(item.prev_named_sibling(), Node::prev_named_sibling);
     let decorations = before
         .take_while(|node| node.is_extra() || node.node_name() == node!(rust "attribute_item"));
-    let written = decorations.map(|node| compact(source.text(node)));
-    written
-        .filter(|attribute| attribute.starts_with("#[cfg("))
+    let body = item.field(field!(rust "body")).into_iter();
+    let within = body.flat_map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
+    let within = within.filter(|node| node.node_name() == node!(rust "inner_attribute_item"));
+    let written = decorations.chain(within);
+    written.flat_map(|node| required(source, node)).collect()
+}
+
+fn required(source: &Source<'_>, attribute: Node<'_>) -> Vec<String> {
+    let written = Attribute::written(source, attribute).into_iter();
+    let applied = written.flat_map(|attribute| attribute.applied(source));
+    let conditions = applied.filter(|attribute| attribute.path == "cfg");
+    let arguments = conditions.filter_map(|condition| condition.arguments);
+    arguments
+        .map(|arguments| compact(source.text(arguments)))
         .collect()
+}
+
+pub(super) fn of_the_file(source: &mut Source<'_>, attribute: Node<'_>) {
+    let inner = attribute.node_name() == node!(rust "inner_attribute_item");
+    let owner = attribute.parent().map(|owner| owner.node_name());
+    let whole = inner && owner == Some(node!(rust "source_file"));
+    if whole {
+        let written = required(source, attribute);
+        source.output.rust_conditions.extend(written);
+    }
 }
 
 pub(super) fn supported(arguments: &str) -> bool {

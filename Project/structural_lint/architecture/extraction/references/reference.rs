@@ -4,6 +4,7 @@ use crate::structural_lint::architecture::contract_rules::{Issue, Relation};
 pub struct References {
     pub items: Vec<Reference>,
     pub issues: Vec<Issue>,
+    pub rust_conditions: Vec<String>,
     pub rust_items: Vec<RustItem>,
     pub rust_imports: Vec<RustImport>,
     pub rust_macros: Vec<RustItem>,
@@ -60,6 +61,7 @@ impl Access {
 pub enum PathEnd {
     Module,
     TypeFirst,
+    Type,
     Name,
 }
 

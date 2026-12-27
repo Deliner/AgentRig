@@ -4,6 +4,7 @@ use crate::structural_lint::architecture::extraction::references::{
 };
 use crate::structural_lint::source_reading::{attributed, in_test_context, test_marker};
 use grammar_names::{Syntax, field, node};
+use std::mem::replace;
 use tree_sitter::Node;
 
 pub(super) fn inspect(source: &mut Source<'_>, modifier: Node<'_>) {
@@ -27,40 +28,42 @@ pub(super) fn of_use(source: &mut Source<'_>, declaration: Node<'_>) {
     }
 }
 
-pub(super) fn access(source: &Source<'_>, item: Node<'_>) -> Access {
-    granted(source, modifier(item))
+pub(super) fn access(item: Node<'_>) -> Access {
+    modifier(item).map_or(Access::Private, granted)
 }
 
-fn granted(source: &Source<'_>, modifier: Option<Node<'_>>) -> Access {
-    let written = modifier.map(|modifier| compact(source.text(modifier)));
-    match written.as_deref() {
-        None | Some("pub(self)") => Access::Private,
-        Some("pub") => Access::Public,
+fn granted(modifier: Node<'_>) -> Access {
+    let scope = modifier
+        .named_children(&mut modifier.walk())
+        .find(|child| !child.is_extra());
+    match scope.map(|scope| scope.node_name()) {
+        None => Access::Public,
+        Some(node!(rust "self")) => Access::Private,
         Some(_) => Access::Limited,
     }
 }
 
-pub(super) fn constructor(source: &Source<'_>, item: Node<'_>) -> Access {
+pub(super) fn constructor(item: Node<'_>) -> Access {
     let fields = item.field(field!(rust "body")).into_iter();
     let fields = fields.flat_map(|fields| {
         let mut parts = Vec::from_iter(fields.named_children(&mut fields.walk()));
         parts.retain(|part| !part.is_extra());
         parts
     });
-    let mut access = access(source, item);
-    let mut modifier = None;
+    let mut access = access(item);
+    let mut field = Access::Private;
     for part in fields {
         match part.node_name() {
-            node!(rust "visibility_modifier") => modifier = Some(part),
+            node!(rust "visibility_modifier") => field = granted(part),
             node!(rust "attribute_item") => {}
-            _ => access = access.narrowed(granted(source, modifier.take())),
+            _ => access = access.narrowed(replace(&mut field, Access::Private)),
         }
     }
     access
 }
 
 pub(super) fn offered(source: &Source<'_>, item: Node<'_>) -> Option<usize> {
-    let working = access(source, item).public() && !test_code(source, item);
+    let working = access(item).public() && !test_code(source, item);
     working.then(|| item.start_position().row + 1)
 }
 

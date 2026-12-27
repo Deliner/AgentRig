@@ -2,31 +2,30 @@
 
 ## Focus
 
-RIG-252 (Plan): a closed name hides no open one. Fifteenth VAC: repair what the fourteenth review proved. Last card of
+RIG-252 (Plan): a closed name hides no open one. Sixteenth VAC: repair what the fifteenth review proved. Last card of
 the set 247, 248, 249, 250, 251, 252, 254; the other six are merged.
 
 ## Workspace
 
 - Branch: feature/RIG-252-resolve-private-namesakes
-- Revision: 62526c89edf7aff57e26812c14daf7c4b51c1fcc
+- Revision: b7c1fc52e013ae0e1837f80ec94fd857e39debb0
 - Branch point: 77a3e03f77325d330a95e72a781b309ee8ee9cd6
 
 ## Progress
 
-- Items, modules and `use` lines carry their `#[cfg]` lines; a closed name of one branch hides none of the other.
-- A struct that its name builds is as open as its most closed field; a type is recognized in macro text by its signs.
-- Disputes of wildcards are followed only for names that the crate declares more than once.
-- Worker threads have a stack of 64 MB, and the resolvers are built in them.
-- The search of a standard macro name behind a wildcard is removed as needless.
-- Drafts of older errors: RIG-282, RIG-283.
+- A condition counts where it is written: before the item, inside its module, over its whole file, in `cfg_attr`.
+- A macro of a standard name that a wildcard brings from another crate has the name of that crate again.
+- Signs beside a path in macro text mean a type, never a module; an import renamed for both kinds is a rival.
+- Five pieces of the search that no valid crate needed are removed; two more stay for speed, measured.
+- Drafts of older errors and of one refusal: RIG-284, RIG-285, RIG-286, RIG-287.
 
 ## Verification
 
-- `just test structural_lint system_access parallel_map`: 572 of 572. `just lint`: clean.
+- `just test structural_lint system_access parallel_map`: 583 of 583. `just lint`: clean.
 - Each break of the changed places fails a test, measured on a copy of the tree.
-- 517 crates of the local registry: no crash, 54 answer otherwise than 62526c8, nearly all by refusals gone.
-- 928 random crates: the search with and without the new filter answers alike.
-- Trees of 341 modules: 1.54 s of processor before the branch, 7.22 s at 62526c8, 1.23 s now. Chains of 3000 pass.
+- 517 crates of the local registry answer as at b7c1fc5, no crash.
+- 599 random crates checked against what the built program prints: no difference from b7c1fc5.
+- Deep trees whose files take names both ways are 5 to 13 times slower than before the branch; no cheap repair known.
 
 ## Blockers
 
@@ -34,5 +33,5 @@ None.
 
 ## Next action
 
-Commit, then a new review of the whole branch by four new agents (.tmp/RIG-252/review15/). Clean: acceptance, archive,
+Commit, then a new review of the whole branch by four new agents (.tmp/RIG-252/review16/). Clean: acceptance, archive,
 pin, merge. An error of the branch: repair it with a test and review again.

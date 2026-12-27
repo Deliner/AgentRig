@@ -68,7 +68,7 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
             path,
             end,
             scope: scope(source, node),
-            access: visibility::access(source, declaration),
+            access: visibility::access(declaration),
             conditions: conditions(source, declaration),
             test: visibility::test_code(source, declaration),
         });

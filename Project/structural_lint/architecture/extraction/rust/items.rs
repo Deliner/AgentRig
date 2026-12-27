@@ -80,7 +80,7 @@ fn module(source: &mut Source<'_>, node: Node<'_>) {
         let mut path = scope(source, node);
         path.push(compact(source.text(name)));
         let file = attributes::module_path(source, node);
-        let private = visibility::access(source, node).private();
+        let private = visibility::access(node).private();
         record(
             source,
             node,
@@ -111,10 +111,10 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
         };
         let declared = RustItem {
             offered: visibility::offered(source, node),
-            ..item(namespace(node), visibility::access(source, node))
+            ..item(namespace(node), visibility::access(node))
         };
         let constructor = calls::constructed(node)
-            .then(|| item(Namespace::Values, visibility::constructor(source, node)));
+            .then(|| item(Namespace::Values, visibility::constructor(node)));
         let items = [declared].into_iter().chain(constructor);
         let items = Vec::from_iter(items);
         source.output.rust_items.extend(items);

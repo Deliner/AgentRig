@@ -178,11 +178,14 @@ impl Rust<'_> {
             .modules
             .get(&[base, parent].concat())
             .context("parent module is unresolved")?;
-        let module = self.module_location(parent, reference)?;
+        let mut module = self.module_location(parent, reference)?;
         let pending = (!inline).then(|| Pending {
             file: module.file.clone(),
             base: key.clone(),
         });
+        let written = pending.iter().map(|next| &self.sources[&next.file]);
+        let within = written.flat_map(|source| source.rust_conditions.iter().cloned());
+        module.conditions.extend(within);
         let duplicate = self.modules.insert(key.clone(), module).is_some();
         ensure!(!duplicate, "duplicate Rust module {}", key.join("::"));
         if let Some(next) = &pending {

@@ -163,6 +163,27 @@ fn a_disallowed_path_is_found_where_an_excluding_condition_declares_its_name() {
 
 // DECISION: D105
 #[test]
+fn a_macro_that_a_wildcard_brings_is_named_by_its_crate() {
+    let source = "use alloc::vec;\npub fn run() -> usize { vec![1u8].len() }\n\
+        pub mod inner { use super::*;\npub fn run() -> usize { vec![1u8].len() } }\n";
+    for (path, lines) in [("alloc::vec", vec![1, 2, 4]), ("std::vec", Vec::new())] {
+        let consumer = declared("[std, alloc]", source);
+        let library = "extern crate alloc;\npub mod a;\npub mod b;\n";
+        consumer.write("src/lib.rs", library);
+        consumer.compiles("src/lib.rs", &[]);
+        let banned = POLICY.replace("std::fs", path);
+        let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
+        consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
+        let found = lines.into_iter().map(|line| {
+            let message = format!("`{path}` {REASON}");
+            ("src/a/mod.rs".to_owned(), Some(line), message)
+        });
+        assert_eq!(consumer.located(), Vec::from_iter(found), "{path}");
+    }
+}
+
+// DECISION: D105
+#[test]
 fn a_type_that_shares_its_name_with_an_external_macro_is_no_disallowed_path() {
     let banned = POLICY.replace("std::fs", "std::matches::size");
     let settings = format!("rust_roots: [src/lib.rs]\n{banned}");

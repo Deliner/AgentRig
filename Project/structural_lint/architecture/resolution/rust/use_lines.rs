@@ -1,4 +1,4 @@
-use super::name_answer::{Answer, Found, Located, Meaning, Meanings};
+use super::name_answer::{Answer, Found, Meaning, Meanings};
 use super::name_query::{Kind, Skipped};
 use crate::structural_lint::architecture::extraction::{Access, PathEnd, RustImport};
 use anyhow::{Result, ensure};
@@ -43,40 +43,34 @@ impl UseLine<'_> {
 
     pub(super) fn supposes(&self, kind: Kind) -> bool {
         match (self.import.end, kind) {
-            (PathEnd::Module | PathEnd::TypeFirst, Kind::Container)
+            (PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type, Kind::Container)
             | (PathEnd::Name, Kind::Value) => true,
-            (PathEnd::Module | PathEnd::TypeFirst, Kind::Value)
+            (PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type, Kind::Value)
             | (PathEnd::Name, Kind::Container) => false,
         }
     }
 
-    pub(super) fn guess(&self, kind: Kind, skipped: Skipped) -> Option<Found> {
-        let itself = self.itself(skipped);
-        if itself {
-            return None;
-        }
+    pub(super) fn guess(&self, kind: Kind) -> Option<Found> {
         self.meaning(kind).guess.clone()
     }
 
     pub(super) fn carried(&self, found: Found) -> Found {
         let closed = self.import.access.private();
         let within = closed.then(|| self.module.clone()).or(found.within);
-        Found { within, ..found }
-    }
-
-    pub(super) fn leads_around(&self, module: &[String]) -> bool {
-        match &self.brings.container.answer {
-            Answer::Found(source) => match &source.place {
-                Located::Module(source) => module.starts_with(source),
-                Located::Item(_) | Located::External(_) => false,
-            },
-            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+        let conditional = found.conditional || self.import.conditional();
+        Found {
+            within,
+            conditional,
+            ..found
         }
     }
 
+    fn answers(&self) -> [&Answer; 2] {
+        [&self.brings.container.answer, &self.brings.value.answer]
+    }
+
     fn given_up(&self) -> Answer {
-        let answers = [&self.brings.container.answer, &self.brings.value.answer];
-        let satisfied = answers.into_iter().any(Answer::known);
+        let satisfied = self.answers().into_iter().any(Answer::known);
         let wildcard = self.import.name == "*";
         let harmless = satisfied || wildcard;
         if harmless {
@@ -87,8 +81,8 @@ impl UseLine<'_> {
     }
 
     pub(super) fn waiting(&self) -> usize {
-        let answers = [&self.brings.container.answer, &self.brings.value.answer];
-        answers.into_iter().filter(|answer| answer.waits()).count()
+        let answers = self.answers().into_iter();
+        answers.filter(|answer| answer.waits()).count()
     }
 }
 

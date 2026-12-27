@@ -1,6 +1,6 @@
 use super::module_tree::normalize;
-use super::name_answer::Located;
-use super::name_query::{Wanted, key};
+use super::name_answer::{Answer, Located};
+use super::name_query::{Binding, Kind, Query, Viewer, Wanted, key};
 use super::resolver::Rust;
 use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
@@ -100,12 +100,31 @@ impl Rust<'_> {
         Ok(())
     }
 
+    fn brought_macro(&self, name: &str, module: &[String]) -> Option<String> {
+        let binding = Binding {
+            module,
+            name,
+            key: &key(module, name),
+            kind: Kind::Container,
+            round: 0,
+        };
+        let query = Query::settled(Viewer::Module(module.to_vec()));
+        match self.meaning(binding, &query).answer {
+            Answer::Found(found) => match found.place {
+                Located::External(origin) => Some(origin),
+                Located::Module(_) | Located::Item(_) => None,
+            },
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => None,
+        }
+    }
+
     fn macro_origin(&self, path: &str, scope: &[String]) -> Result<String> {
         let builtin = standard(path) || derive(path);
         // DECISION: D136
         let prelude = builtin && self.uses.named(&key(scope, path)).is_none();
         if prelude {
-            return Ok(format!("std::{path}"));
+            let brought = standard(path).then(|| self.brought_macro(path, scope));
+            return Ok(brought.flatten().unwrap_or_else(|| format!("std::{path}")));
         }
         let end = PathEnd::Module;
         match self.located(Wanted { path, end }, scope, self.file_of(scope)?)? {

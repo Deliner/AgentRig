@@ -221,16 +221,22 @@ fn a_named_import_goes_before_a_module_behind_a_wildcard() {
 
 #[test]
 fn a_closed_name_hides_what_its_own_file_takes_by_a_wildcard() {
-    for closed in ["fn tools() -> u8 { 3 }", "use super::reader::tools;"] {
-        let words =
-            format!("pub use super::reader::*;\n{closed}\npub fn other() -> u8 {{ tools() }}\n");
+    for closed in [
+        "fn tools() -> u8 { 3 }",
+        "use super::reader::tools;",
+        "use super::reader::id as tools;",
+    ] {
+        let words = format!("pub use super::reader::*;\n{closed}\npub fn other() {{ tools(); }}\n");
         let directory = [
             (
                 "src/parser/mod.rs",
                 "pub mod lexer;\nmod reader;\npub mod words;\n",
             ),
             ("src/parser/lexer.rs", "pub fn tools() -> u8 { 1 }\n"),
-            ("src/parser/reader.rs", "pub fn tools() -> u8 { 2 }\n"),
+            (
+                "src/parser/reader.rs",
+                "pub use std::process::id;\npub fn tools() -> u8 { 2 }\n",
+            ),
             ("src/parser/words.rs", &words),
         ];
         let app = "use crate::parser::words::*;\nuse crate::parser::lexer::*;\n\

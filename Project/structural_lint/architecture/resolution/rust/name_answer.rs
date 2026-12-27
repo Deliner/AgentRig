@@ -15,6 +15,7 @@ pub(super) struct Found {
     pub(super) within: Option<Vec<String>>,
     pub(super) own: Option<Vec<String>>,
     pub(super) round: usize,
+    pub(super) conditional: bool,
 }
 
 impl Found {
@@ -25,6 +26,7 @@ impl Found {
             within: None,
             own: None,
             round: 0,
+            conditional: false,
         }
     }
 
@@ -170,9 +172,17 @@ impl From<Answer> for Meaning {
 
 impl Meaning {
     fn itself(self) -> Self {
-        Self {
-            answer: self.answer.map(Found::itself),
-            guess: self.guess.map(Found::itself),
+        let answer = self.answer.map(Found::itself);
+        Self { answer, ..self }
+    }
+
+    fn module(&self) -> bool {
+        match &self.answer {
+            Answer::Found(found) => match found.place {
+                Located::Module(_) => true,
+                Located::Item(_) | Located::External(_) => false,
+            },
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
         }
     }
 
@@ -227,6 +237,8 @@ impl Meanings {
         let sought = match end {
             PathEnd::Module => self.container,
             PathEnd::TypeFirst => self.container.or(self.value),
+            PathEnd::Type if self.container.module() => self.value.or(self.container),
+            PathEnd::Type => self.container.or(self.value),
             PathEnd::Name => self.value.or(self.container),
         };
         sought.or_guessed(self.missing)
@@ -240,7 +252,7 @@ impl Meanings {
         } = self;
         let (container, value) = match end {
             PathEnd::Module => (container.itself(), Answer::Absent.into()),
-            PathEnd::TypeFirst | PathEnd::Name => (container, value),
+            PathEnd::TypeFirst | PathEnd::Type | PathEnd::Name => (container, value),
         };
         let either = container.clone().or(value.clone());
         let line = match either.guess {
