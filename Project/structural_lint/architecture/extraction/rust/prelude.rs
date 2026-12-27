@@ -1,6 +1,4 @@
-use super::path_syntax::{
-    Prefix, compact, leaf_name, leaf_path, local_function, names_import, path_text, use_leaves,
-};
+use super::path_syntax::{Prefix, compact, imports, local_function, names_import, path_text};
 use crate::structural_lint::architecture::extraction::references::Source;
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -70,24 +68,9 @@ fn shadowed(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
 
 // DECISION: D136
 fn imported(source: &Source<'_>, item: Node<'_>, name: &str) -> Option<String> {
-    let declaration = item.node_name() == node!(rust "use_declaration");
-    let argument = declaration
-        .then(|| item.field(field!(rust "argument")))
-        .flatten()?;
-    use_leaves(source, argument, "")
-        .into_iter()
-        .find_map(|leaf| {
-            let path = leaf_path(source, leaf.node, &leaf.prefix)?;
-            (leaf_name(&leaf, &path) == name).then_some(path)
-        })
-}
-
-pub(super) fn gives_function(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {
-    match item.node_name() {
-        node!(rust "use_declaration") => imported(source, item, name).is_some(),
-        node!(rust "function_item") => names(source, item, name),
-        _ => false,
-    }
+    let mut imports = imports(source, item).into_iter();
+    let import = imports.find(|import| import.name == name)?;
+    Some(import.path)
 }
 
 fn names(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {

@@ -1,6 +1,5 @@
 use super::macro_attributes::marked;
-use super::path_syntax::{compact, name_scopes, opens_generics};
-use super::prelude::gives_function;
+use super::path_syntax::{ScopeKind, compact, imports, opened_scope, opens_generics};
 use crate::structural_lint::architecture::extraction::references::{
     CalledName, PropagatedCall, Source,
 };
@@ -12,59 +11,115 @@ use std::{
 };
 use tree_sitter::Node;
 
+struct Scope {
+    id: usize,
+    names: BTreeSet<String>,
+    module: usize,
+    above: Option<usize>,
+    beyond: Option<usize>,
+}
+
+#[derive(Default)]
+struct Scopes {
+    opened: Vec<Scope>,
+}
+
+impl Scopes {
+    fn open(&mut self, source: &Source<'_>, node: Node<'_>, around: usize) -> usize {
+        let Some(kind) = opened_scope(node) else {
+            return around;
+        };
+        let items = Vec::from_iter(node.named_children(&mut node.walk()));
+        let functions = items.iter().filter_map(|item| function_name(source, *item));
+        let mut names = BTreeSet::from_iter(functions);
+        let imports = items.iter().flat_map(|item| imports(source, *item));
+        let (wildcards, named): (Vec<_>, Vec<_>) = imports.partition(|import| import.name == "*");
+        names.extend(named.into_iter().map(|import| import.name));
+        let index = self.opened.len();
+        let owner = self.opened.get(around).map(|owner| owner.module);
+        let (module, above) = match kind {
+            ScopeKind::Module => (index, owner),
+            ScopeKind::Block => {
+                let module = owner.unwrap_or(index);
+                (
+                    module,
+                    self.opened.get(module).and_then(|module| module.above),
+                )
+            }
+        };
+        let from_above = wildcards.iter().any(|wildcard| wildcard.path == "super");
+        let beyond = match kind {
+            _ if from_above => above,
+            ScopeKind::Block if wildcards.is_empty() => Some(around),
+            ScopeKind::Module | ScopeKind::Block => None,
+        };
+        self.opened.push(Scope {
+            id: node.id(),
+            names,
+            module,
+            above,
+            beyond,
+        });
+        index
+    }
+
+    fn giving(&self, scope: usize, name: &str) -> Option<usize> {
+        let mut scopes = successors(self.opened.get(scope), |scope| {
+            self.opened.get(scope.beyond?)
+        });
+        let giving = scopes.find(|scope| scope.names.contains(name))?;
+        Some(giving.id)
+    }
+}
+
+fn function_name(source: &Source<'_>, item: Node<'_>) -> Option<String> {
+    let function = item.node_name() == node!(rust "function_item");
+    let name = function
+        .then(|| item.field(field!(rust "name")))
+        .flatten()?;
+    Some(compact(source.text(name)))
+}
+
+struct Place<'t> {
+    node: Node<'t>,
+    scope: usize,
+}
+
 pub fn called(source: &Source<'_>, root: Node<'_>) -> BTreeSet<CalledName> {
+    let mut scopes = Scopes::default();
     let mut called = Vec::new();
     let mut locals = HashMap::<String, Vec<Range<usize>>>::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        let attribute = attribute(node);
-        if attribute {
-            continue;
-        }
-        let children: Vec<_> = node.children(&mut node.walk()).collect();
-        let names = match node.node_name() {
-            node!(rust "call_expression") | node!(rust "generic_function") => {
-                node.field(field!(rust "function")).into_iter().collect()
-            }
-            node!(rust "arguments") => children.clone(),
-            node!(rust "token_tree") | node!(rust "token_repetition") => called_tokens(&children),
-            _ => Vec::new(),
+    let mut pending = vec![Place {
+        node: root,
+        scope: 0,
+    }];
+    while let Some(Place { node, scope }) = pending.pop() {
+        let scope = scopes.open(source, node, scope);
+        let children = match node.node_name() {
+            node!(rust "attribute_item")
+            | node!(rust "inner_attribute_item")
+            | node!(rust "token_tree") => Vec::new(),
+            _ => Vec::from_iter(node.children(&mut node.walk())),
         };
-        called.extend(names.into_iter().filter(|name| identifier(*name)));
+        let names = match node.node_name() {
+            node!(rust "token_tree") => called_in_text(source, node),
+            _ => called_in_code(node, &children),
+        };
+        called.extend(names.into_iter().map(|node| Place { node, scope }));
         for local in bound(node, &children) {
             let name = compact(source.text(local));
             locals.entry(name).or_default().extend(seen(local));
         }
-        pending.extend(children);
+        pending.extend(children.into_iter().map(|node| Place { node, scope }));
     }
-    let outer = called.into_iter().filter_map(|node| {
+    let outer = called.into_iter().filter_map(|Place { node, scope }| {
         let name = compact(source.text(node));
         let mut places = locals.get(&name).into_iter().flatten();
         let local = places.any(|place| place.contains(&node.start_byte()));
-        let scope = (!local)
-            .then(|| giving_scope(source, node, &name))
-            .flatten()?;
+        let scope = (!local).then(|| scopes.giving(scope, &name)).flatten()?;
         Some(CalledName { name, scope })
     });
     outer.collect()
-}
-
-fn giving_scope(source: &Source<'_>, called: Node<'_>, name: &str) -> Option<usize> {
-    let scopes = Vec::from_iter(name_scopes(called));
-    let (file, inner) = scopes.split_last()?;
-    let gives = |scope: &&Node<'_>| {
-        let mut items = Vec::from_iter(scope.named_children(&mut scope.walk())).into_iter();
-        items.any(|item| gives_function(source, item, name))
-    };
-    Some(inner.iter().find(gives).unwrap_or(file).id())
-}
-
-fn attribute(node: Node<'_>) -> bool {
-    match node.node_name() {
-        node!(rust "attribute_item") | node!(rust "inner_attribute_item") => true,
-        node!(rust "token_tree") => marked(node),
-        _ => false,
-    }
 }
 
 fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
@@ -77,10 +132,7 @@ fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
         node!(rust "closure_parameters") => children.to_vec(),
         _ => Vec::new(),
     };
-    let mut names = match node.node_name() {
-        node!(rust "token_tree") | node!(rust "token_repetition") => bound_tokens(children),
-        _ => Vec::new(),
-    };
+    let mut names = Vec::new();
     while let Some(pattern) = pending.pop() {
         let name = matches!(
             pattern.node_name(),
@@ -97,25 +149,6 @@ fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
     names
 }
 
-fn bound_tokens<'t>(tokens: &[Node<'t>]) -> Vec<Node<'t>> {
-    let tokens = written(tokens);
-    let bound = tokens.array_windows().filter(|[before, name, after]| {
-        let binds = match (before.node_name(), after.node_name()) {
-            (node!(rust ".") | node!(rust "::"), _) | (_, node!(rust "::")) => false,
-            (node!(rust "let") | node!(rust "for"), _) | (_, node!(rust "|")) => true,
-            (before, node!(rust ",") | node!(rust ":")) => before == node!(rust "|"),
-            _ => false,
-        };
-        binds && identifier(*name)
-    });
-    bound.map(|[_, name, _]| *name).collect()
-}
-
-fn written<'t>(tokens: &[Node<'t>]) -> Vec<Node<'t>> {
-    let tokens = tokens.iter().filter(|token| !token.is_extra());
-    tokens.copied().collect()
-}
-
 fn seen(local: Node<'_>) -> Option<Range<usize>> {
     let mut start = local.end_byte();
     for owner in successors(local.parent(), Node::parent) {
@@ -128,8 +161,6 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
                 return Some(taken.end_byte()..owner.end_byte());
             }
             node!(rust "block")
-            | node!(rust "token_tree")
-            | node!(rust "token_repetition")
             | node!(rust "function_item")
             | node!(rust "closure_expression")
             | node!(rust "match_arm")
@@ -144,30 +175,65 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
     None
 }
 
-fn called_tokens<'t>(tokens: &[Node<'t>]) -> Vec<Node<'t>> {
-    let tokens = written(tokens);
-    let used = tokens.array_windows().filter(|[before, name, after]| {
-        let opened = after.child(0).map(|bracket| bracket.node_name());
-        let generic = after.node_name() == node!(rust "::")
-            && after.next_sibling().is_some_and(opens_generics);
-        let called = generic || opened == Some(node!(rust "("));
-        match before.node_name() {
-            node!(rust ".") | node!(rust "::") | node!(rust "fn") => false,
-            node!(rust "(") | node!(rust ",") => {
-                let ends = matches!(after.node_name(), node!(rust ",") | node!(rust ")"));
-                let passed = ends && among_arguments(*name);
-                passed || called
-            }
-            _ => called,
+fn called_in_code<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
+    let names = match node.node_name() {
+        node!(rust "call_expression") | node!(rust "generic_function") => {
+            node.field(field!(rust "function")).into_iter().collect()
         }
-    });
-    used.map(|[_, name, _]| *name).collect()
+        node!(rust "arguments") => children.to_vec(),
+        _ => Vec::new(),
+    };
+    let names = names.into_iter().filter(|name| identifier(*name));
+    names.collect()
 }
 
-fn among_arguments(name: Node<'_>) -> bool {
-    let brackets = name.parent();
-    let taker = brackets.and_then(|brackets| brackets.prev_sibling());
-    taker.is_some_and(identifier)
+fn called_in_text<'t>(source: &Source<'_>, text: Node<'t>) -> Vec<Node<'t>> {
+    let mut called = Vec::new();
+    let mut given = BTreeSet::new();
+    let mut pending = vec![text];
+    while let Some(group) = pending.pop() {
+        let attribute = marked(group);
+        if attribute {
+            continue;
+        }
+        let children = Vec::from_iter(group.children(&mut group.walk()));
+        let tokens = children.iter().filter(|token| !token.is_extra());
+        let tokens = Vec::from_iter(tokens.copied());
+        for window in tokens.array_windows() {
+            let [_, name, _] = window;
+            match standing(window) {
+                Standing::Called => called.push(*name),
+                Standing::Bare => {
+                    given.insert(compact(source.text(*name)));
+                }
+                Standing::Elsewhere => {}
+            }
+        }
+        pending.extend(tokens);
+    }
+    called.retain(|name| !given.contains(&compact(source.text(*name))));
+    called
+}
+
+enum Standing {
+    Called,
+    Bare,
+    Elsewhere,
+}
+
+fn standing([before, name, after]: &[Node<'_>; 3]) -> Standing {
+    let opened = after.child(0).map(|bracket| bracket.node_name());
+    let generic = after.next_sibling().is_some_and(opens_generics);
+    let word = identifier(*name);
+    match (before.node_name(), after.node_name()) {
+        _ if !word => Standing::Elsewhere,
+        (node!(rust ".") | node!(rust "::"), _) => Standing::Elsewhere,
+        (node!(rust "fn"), _) => Standing::Bare,
+        (_, node!(rust "::")) if generic => Standing::Called,
+        (_, node!(rust "::")) => Standing::Elsewhere,
+        _ if opened == Some(node!(rust "(")) => Standing::Called,
+        _ => Standing::Bare,
+    }
 }
 
 fn identifier(node: Node<'_>) -> bool {

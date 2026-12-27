@@ -102,18 +102,28 @@ pub(super) fn opens_generics(token: Node<'_>) -> bool {
     matches!(token.node_name(), node!(rust "<") | node!(rust "<<"))
 }
 
-pub(super) fn name_scopes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    successors(node.parent(), Node::parent).filter(|owner| match owner.node_name() {
-        node!(rust "source_file") | node!(rust "block") => true,
-        node!(rust "declaration_list") => owner
-            .parent()
-            .is_some_and(|holder| holder.node_name() == node!(rust "mod_item")),
-        _ => false,
-    })
+pub(super) enum ScopeKind {
+    Module,
+    Block,
+}
+
+pub(super) fn opened_scope(node: Node<'_>) -> Option<ScopeKind> {
+    let module = || {
+        let holder = node.parent()?;
+        (holder.node_name() == node!(rust "mod_item")).then_some(ScopeKind::Module)
+    };
+    match node.node_name() {
+        node!(rust "source_file") => Some(ScopeKind::Module),
+        node!(rust "block") => Some(ScopeKind::Block),
+        node!(rust "declaration_list") => module(),
+        _ => None,
+    }
 }
 
 pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathEnd {
-    let called = name_scopes(leaf).next().is_some_and(|scope| {
+    let mut owners = successors(leaf.parent(), Node::parent);
+    let scope = owners.find(|owner| opened_scope(*owner).is_some());
+    let called = scope.is_some_and(|scope| {
         let (name, scope) = (name.to_owned(), scope.id());
         source.called.contains(&CalledName { name, scope })
     });
@@ -122,6 +132,25 @@ pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathE
         _ if called => PathEnd::Name,
         _ => PathEnd::Import,
     }
+}
+
+pub(super) struct Import {
+    pub(super) name: String,
+    pub(super) path: String,
+}
+
+pub(super) fn imports(source: &Source<'_>, item: Node<'_>) -> Vec<Import> {
+    let declaration = item.node_name() == node!(rust "use_declaration");
+    let argument = declaration.then(|| item.field(field!(rust "argument")));
+    let leaves = argument
+        .flatten()
+        .map(|argument| use_leaves(source, argument, ""));
+    let imports = leaves.into_iter().flatten().filter_map(|leaf| {
+        let path = leaf_path(source, leaf.node, &leaf.prefix)?;
+        let name = leaf_name(&leaf, &path);
+        Some(Import { name, path })
+    });
+    imports.collect()
 }
 
 pub(super) fn leaf_path(source: &Source<'_>, node: Node<'_>, prefix: &str) -> Option<String> {

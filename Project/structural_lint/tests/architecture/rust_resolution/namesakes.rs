@@ -2,6 +2,7 @@ use crate::structural_lint::tests::architecture::coupling::edges;
 use crate::structural_lint::tests::architecture::dependency_rules::measured;
 use crate::structural_lint::tests::architecture::{Consumer, INCOMPLETE, Language, messages};
 use serde_json::{Value, json};
+use std::thread;
 
 const CYCLES: &str = "file-cycle";
 const BYPASS: &str = "entry-bypass";
@@ -111,22 +112,33 @@ fn counts_only_on(files: &Files<'_>, file: &str) {
 }
 
 const LEXER: &str = "src/lexer.rs";
-const CLOSED_BESIDE_OPEN: [[&str; 5]; 15] = [
-    [PARSE, FORWARD, NOTHING_CLOSED, FUNCTION, FACADE.file],
-    [PARSE, FORWARD, CLOSED_MODULE, FUNCTION, FACADE.file],
-    [PARSE, BACKWARD, CLOSED_MODULE, FUNCTION, FACADE.file],
-    [PARSE, FORWARD, PRIVATE_PARSE, FUNCTION, FACADE.file],
-    [PARSE, FORWARD, IMPORTED_PARSE, FUNCTION, FACADE.file],
-    [PARSE, FORWARD, GLOBBED_PARSE, FUNCTION, FACADE.file],
-    [TAKE_PARSE, FORWARD, CLOSED_MODULE, FUNCTION, FACADE.file],
-    [RUN, FORWARD, NOTHING_CLOSED, TOOLS, LEXER],
-    [RUN, FORWARD, CLOSED_TOOLS, TOOLS, LEXER],
-    [RUN, BACKWARD, CLOSED_TOOLS, TOOLS, LEXER],
-    [RUN, FORWARD, CLOSED_FUNCTION, TOOLS, LEXER],
-    [TAKE, FORWARD, NOTHING_CLOSED, TOOLS, LEXER],
-    [TAKE, FORWARD, CLOSED_FUNCTION, TOOLS, LEXER],
-    [RUN, FORWARD, CLOSED_IMPORT, TOOLS, LEXER],
-    [RUN, FORWARD, CLOSED_GLOB, TOOLS, LEXER],
+const BESIDE_PARSE: [&str; 5] = [
+    NOTHING_CLOSED,
+    CLOSED_MODULE,
+    PRIVATE_PARSE,
+    IMPORTED_PARSE,
+    GLOBBED_PARSE,
+];
+const BESIDE_TOOLS: [&str; 5] = [
+    NOTHING_CLOSED,
+    CLOSED_TOOLS,
+    CLOSED_FUNCTION,
+    CLOSED_IMPORT,
+    CLOSED_GLOB,
+];
+const CLOSED_BESIDE_OPEN: [([[&str; 2]; 3], [&str; 5], &str, &str); 2] = [
+    (
+        [[PARSE, FORWARD], [PARSE, BACKWARD], [TAKE_PARSE, FORWARD]],
+        BESIDE_PARSE,
+        FUNCTION,
+        FACADE.file,
+    ),
+    (
+        [[RUN, FORWARD], [RUN, BACKWARD], [TAKE, FORWARD]],
+        BESIDE_TOOLS,
+        TOOLS,
+        LEXER,
+    ),
 ];
 const TOOLS_APART: &[(&str, &str)] = &[
     (
@@ -142,17 +154,19 @@ const TOOLS_APART: &[(&str, &str)] = &[
 // INVARIANT: I066
 #[test]
 fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
-    for [caller, facade, words, lexer, file] in CLOSED_BESIDE_OPEN {
-        let files = reexported([caller, facade, words, lexer, READER]);
-        counts_only_on(&files, file);
-    }
-    for words in [
-        NOTHING_CLOSED,
-        CLOSED_MODULE,
-        PRIVATE_PARSE,
-        IMPORTED_PARSE,
-        GLOBBED_PARSE,
-    ] {
+    thread::scope(|scope| {
+        for (calls, closed, lexer, file) in CLOSED_BESIDE_OPEN {
+            for [caller, facade] in calls {
+                scope.spawn(move || {
+                    for words in closed {
+                        let files = reexported([caller, facade, words, lexer, READER]);
+                        counts_only_on(&files, file);
+                    }
+                });
+            }
+        }
+    });
+    for words in BESIDE_PARSE {
         let files = reexported([PARSE, CALLED_INSIDE, words, FUNCTION, READER]);
         assert_eq!(counted(&files, &FACADE), [LEXER], "{words}");
     }
@@ -161,7 +175,9 @@ fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
     assert_eq!(outgoing(app, TOOLS_APART), used);
     for (caller, words, unknown) in [
         (PARSE, CLOSED_MODULE, "facade::parse"),
+        (TAKE_PARSE, CLOSED_MODULE, "facade::parse"),
         (RUN, CLOSED_TOOLS, "facade::tools"),
+        (TAKE, CLOSED_TOOLS, "facade::tools"),
     ] {
         let nothing_open = reexported([caller, FORWARD, words, NOTHING_CLOSED, READER]);
         measured(Language::Rust, CYCLES, &nothing_open).fails(&format!(
@@ -236,9 +252,13 @@ fn parser<'f>([call, entry, facade, taker]: [&'f str; 4]) -> Files<'f> {
 }
 
 const MODULE_AND_FUNCTION: &str = "pub fn limit() -> u8 { crate::parser::facade::count::LIMIT }\n\
-    pub fn run() -> u8 { crate::parser::facade::count() }\n";
+    pub fn run() -> u8 { crate::parser::facade::count() }\n\
+    pub fn entered() -> u8 { crate::parser::count() }\n";
 const MODULE_IN_ITS_FILE: &[(&str, &str)] = &[
-    ("src/parser/mod.rs", "pub mod facade; mod lexer;\n"),
+    (
+        "src/parser/mod.rs",
+        "pub mod facade; mod lexer;\npub use facade::count;\n",
+    ),
     (
         "src/parser/facade.rs",
         "pub mod count;\npub use super::lexer::count;\n",
@@ -305,7 +325,10 @@ fn an_open_module_does_not_hide_a_function_of_its_name() {
     }
     let used = json!({
         "src/parser/facade": ["src/app/mod.rs:1 uses src/parser/facade/count.rs"],
-        "src/parser": ["src/app/mod.rs:2 uses src/parser/facade.rs"],
+        "src/parser": [
+            "src/app/mod.rs:2 uses src/parser/facade.rs",
+            "src/app/mod.rs:3 uses src/parser/mod.rs",
+        ],
     });
     assert_eq!(outgoing(MODULE_AND_FUNCTION, MODULE_IN_ITS_FILE), used);
 }

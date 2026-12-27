@@ -138,6 +138,26 @@ fn wildcards_that_wait_for_other_files_mean_the_same_in_any_order_of_the_modules
 }
 
 #[test]
+fn a_circle_behind_two_wildcards_means_the_same_in_any_order_of_the_wildcards() {
+    let open = "pub use self::words::*;";
+    for narrower in ["use self::facade::*;", "pub(super) use self::facade::*;"] {
+        for wildcards in [[narrower, open], [open, narrower]] {
+            let consumer = rust(&format!(
+                "pub mod parser {{ {} pub use self::opener::read; \
+                 mod facade {{ pub use super::words::*; pub use super::lexer::*; }} \
+                 mod words {{ pub use super::facade::*; }} \
+                 mod lexer {{ pub fn parse() -> u8 {{ 1 }} }} \
+                 mod opener {{ pub use super::parse as read; }} }} \
+                 pub fn run() -> u8 {{ self::parser::read() }}",
+                wildcards.concat()
+            ));
+            consumer.compiles("src/lib.rs", &[]);
+            consumer.passes();
+        }
+    }
+}
+
+#[test]
 fn a_name_taken_from_a_file_that_opens_the_taker_is_no_cycle() {
     let consumer = rust(
         "pub mod reader { pub use std::*; pub use super::facade::*; fn time() {} } \

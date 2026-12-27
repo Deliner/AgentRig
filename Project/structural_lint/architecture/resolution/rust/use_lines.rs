@@ -1,6 +1,6 @@
 use super::name_answer::{Answer, Found, Located, Meaning, Meanings};
 use super::name_query::{Kind, Skipped};
-use crate::structural_lint::architecture::extraction::RustImport;
+use crate::structural_lint::architecture::extraction::{Access, RustImport};
 use anyhow::{Result, ensure};
 use std::{collections::HashMap, slice};
 
@@ -97,7 +97,13 @@ impl UseLine<'_> {
 pub(super) struct UseLines<'a> {
     pub(super) lines: Vec<UseLine<'a>>,
     named: HashMap<Vec<String>, usize>,
-    wildcards: HashMap<Vec<String>, Vec<usize>>,
+    wildcards: HashMap<Vec<String>, Wildcards>,
+}
+
+#[derive(Default)]
+struct Wildcards {
+    open: Vec<usize>,
+    closed: Vec<usize>,
 }
 
 impl<'a> UseLines<'a> {
@@ -107,7 +113,11 @@ impl<'a> UseLines<'a> {
             "_" => return Ok(()),
             "*" => {
                 let wildcards = self.wildcards.entry(module.clone()).or_default();
-                wildcards.push(index);
+                let lines = match import.access {
+                    Access::Public | Access::Limited => &mut wildcards.open,
+                    Access::Private => &mut wildcards.closed,
+                };
+                lines.push(index);
             }
             name => {
                 let key = [&module[..], &[name.to_owned()]].concat();
@@ -129,7 +139,8 @@ impl<'a> UseLines<'a> {
     }
 
     pub(super) fn wildcards(&self, module: &[String]) -> impl Iterator<Item = &UseLine<'a>> {
-        let indexes = self.wildcards.get(module).into_iter().flatten();
+        let wildcards = self.wildcards.get(module).into_iter();
+        let indexes = wildcards.flat_map(|lines| lines.open.iter().chain(&lines.closed));
         indexes.map(|index| &self.lines[*index])
     }
 }

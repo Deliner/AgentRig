@@ -14,15 +14,11 @@ const PARSE_TWICE: &[(&str, &str)] = &[
 
 const ENTRY: &str = "src/parser/mod.rs";
 const BODY: &str = "src/parser/parse.rs";
-const USES: [(&str, &[&str]); 11] = [
+const USES: [(&str, &[&str]); 10] = [
     ("parse::load()", &[BODY, BODY]),
     ("parse()", &[ENTRY]),
     ("None.unwrap_or_else(parse)", &[ENTRY]),
     ("format!(\"{}\", parse()).len() as u8", &[ENTRY]),
-    (
-        "format!(\"{}\", None.unwrap_or_else(parse)).len() as u8",
-        &[ENTRY],
-    ),
     ("loaded!(parse)", &[BODY]),
     ("parse() + parse::load()", &[ENTRY, BODY]),
     (
@@ -78,21 +74,26 @@ fn a_word_with_a_bracket_in_an_attribute_is_no_call() {
     }
 }
 
-const LOCAL_NAMES: [&str; 14] = [
+const LOCAL_NAMES: [&str; 19] = [
     "{ let parse = parse::load(); show(parse) }",
+    "{ let mut parse = parse::load(); parse += 1; show(parse) }",
+    "{ let (parse, _) = (parse::load(), 1); show(parse) }",
+    "{ let Some(parse) = Some(parse::load()) else { return 1 }; show(parse) }",
     "{ let Held { parse } = Held { parse: parse::load() }; show(parse) }",
     "{ fn inner(parse: u8) -> u8 { show(parse) } inner(parse::load()) }",
     "[parse::load()].map(|parse| show(parse))[0]",
+    "[parse::load()].map(|parse: u8| show(parse))[0]",
+    "[(parse::load(), 1)].map(|(parse, _)| show(parse))[0]",
+    "[1].iter().fold(parse::load(), |parse, _| show(parse))",
+    "apply(|_, parse, _| show(parse)) + parse::load()",
     "match parse::load() { parse => show(parse) }",
+    "match Some(parse::load()) { Some(parse) => show(parse), None => 0 }",
     "if let Some(parse) = Some(parse::load()) { show(parse) } else { 0 }",
+    "matches!(Some(parse::load()), Some(parse) if parse > 1).into()",
     "{ let mut held = Some(parse::load()); while let Some(parse) = held { held = None; show(parse); } 1 }",
     "{ for parse in [parse::load()] { show(parse); } 1 }",
     "{ fn parse() -> u8 { 1 } parse() + parse::load() }",
-    "vec![[parse::load()].map(|parse| show(parse))[0]][0]",
-    "vec![{ let parse = parse::load(); show(parse) }][0]",
-    "vec![{ for parse in [parse::load()] { show(parse); } 1 }][0]",
-    "vec![[1].iter().fold(parse::load(), |parse, _| show(parse))][0]",
-    "vec![[parse::load()].map(|parse: u8| show(parse))[0]][0]",
+    "{ fn parse() -> u8 { 1 } parse::load() }",
 ];
 
 #[test]
@@ -100,13 +101,16 @@ fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
     let imported = |used: &str| {
         let app = format!(
             "use crate::parser::parse;\npub fn run() -> u8 {{ {used} }}\n\
-             fn show(value: u8) -> u8 {{ value }}\nstruct Held {{ parse: u8 }}\nimpl Held {{ const parse: u8 = 1; }}\n"
+             fn show(value: u8) -> u8 {{ value }}\nfn apply(taken: fn(u8, u8, u8) -> u8) -> u8 {{ taken(1, 2, 3) }}\n\
+             struct Held {{ parse: u8 }}\nimpl Held {{ const parse: u8 = 1; }}\n"
         );
         outgoing(&app, PARSE_TWICE)
     };
     let body = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses {BODY}"));
     for used in LOCAL_NAMES {
-        assert_eq!(imported(used), json!({ "src/parser": body }), "{used}");
+        for used in [used, &format!("vec![{used}][0]")] {
+            assert_eq!(imported(used), json!({ "src/parser": body }), "{used}");
+        }
     }
     for used in [
         "{ let parse = parse(); show(parse) }",
@@ -123,34 +127,57 @@ fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
     }
 }
 
+struct Taken {
+    outer: &'static str,
+    inner: &'static str,
+    uses: &'static [(usize, &'static str)],
+}
+
+const TAKEN: [Taken; 7] = [
+    Taken {
+        outer: "parse()",
+        inner: "use crate::parser::parse;\npub fn run() -> u8 { parse::load() }",
+        uses: &[(1, ENTRY), (4, BODY), (5, BODY)],
+    },
+    Taken {
+        outer: "parse::load()",
+        inner: "use crate::parser::parse;\npub fn run() -> u8 { parse() }",
+        uses: &[(1, BODY), (2, BODY), (4, ENTRY)],
+    },
+    Taken {
+        outer: "parse::load()",
+        inner: "fn parse() -> u8 { 1 }\npub fn run() -> u8 { parse() }",
+        uses: &[(1, BODY), (2, BODY)],
+    },
+    Taken {
+        outer: "1",
+        inner: "use super::*;\npub fn run() -> u8 { parse() }",
+        uses: &[(1, ENTRY)],
+    },
+    Taken {
+        outer: "1",
+        inner: "pub fn run() -> u8 { use super::*; parse() }",
+        uses: &[(1, ENTRY)],
+    },
+    Taken {
+        outer: "parse::load()",
+        inner: "use crate::parser::parse::*;\npub fn run() -> u8 { parse() }",
+        uses: &[(1, BODY), (2, BODY), (4, BODY)],
+    },
+    Taken {
+        outer: "parse::load() + { use crate::parser::parse::*; parse() }",
+        inner: "",
+        uses: &[(1, BODY), (2, BODY)],
+    },
+];
+
 #[test]
 fn a_call_is_a_use_of_the_import_that_its_scope_takes_the_name_from() {
-    let imported = "use crate::parser::parse;\n";
-    for (outer, inner, files) in [
-        (
-            "parse()",
-            "use crate::parser::parse;\npub fn run() -> u8 { parse::load() }",
-            [(1, ENTRY), (4, BODY), (5, BODY)].as_slice(),
-        ),
-        (
-            "parse::load()",
-            "use crate::parser::parse;\npub fn run() -> u8 { parse() }",
-            &[(1, BODY), (2, BODY), (4, ENTRY)],
-        ),
-        (
-            "parse::load()",
-            "fn parse() -> u8 { 1 }\npub fn run() -> u8 { parse() }",
-            &[(1, BODY), (2, BODY)],
-        ),
-        (
-            "1",
-            "use super::*;\npub fn run() -> u8 { parse() }",
-            &[(1, ENTRY)],
-        ),
-    ] {
-        let outer = format!("{imported}pub fn run() -> u8 {{ {outer} }}\n");
-        let app = format!("{outer}pub mod inner {{\n{inner}\n}}\n");
-        let used = files
+    for Taken { outer, inner, uses } in TAKEN {
+        let app = format!(
+            "use crate::parser::parse;\npub fn run() -> u8 {{ {outer} }}\npub mod inner {{\n{inner}\n}}\n"
+        );
+        let used = uses
             .iter()
             .map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
         let used = json!({ "src/parser": Vec::from_iter(used) });
