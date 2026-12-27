@@ -1,7 +1,7 @@
 use crate::structural_lint::architecture::extraction::PathEnd;
 use anyhow::{Result, bail};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) enum Located {
     Module(Vec<String>),
     Item(Vec<String>),
@@ -12,17 +12,29 @@ pub(super) enum Located {
 pub(super) struct Found {
     pub(super) facades: Vec<Vec<String>>,
     pub(super) place: Located,
+    pub(super) within: Option<Vec<String>>,
 }
 
 impl Found {
     pub(super) fn at(place: Located) -> Self {
-        let facades = Vec::new();
-        Self { facades, place }
+        Self {
+            facades: Vec::new(),
+            place,
+            within: None,
+        }
     }
 
     pub(super) fn behind(mut self, facade: &[String]) -> Self {
         self.facades.insert(0, facade.to_vec());
         self
+    }
+
+    pub(super) fn in_another_crate(self, origin: String) -> Self {
+        Self {
+            place: Located::External(origin),
+            within: None,
+            ..self
+        }
     }
 }
 
@@ -50,9 +62,9 @@ impl Answer {
         }
     }
 
-    pub(super) fn behind(self, facade: &[String]) -> Self {
+    pub(super) fn map(self, change: impl FnOnce(Found) -> Found) -> Self {
         match self {
-            Self::Found(found) => Self::Found(found.behind(facade)),
+            Self::Found(found) => Self::Found(change(found)),
             Self::Waiting | Self::Unresolved(_) | Self::Absent => self,
         }
     }

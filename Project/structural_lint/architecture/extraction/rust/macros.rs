@@ -210,18 +210,15 @@ fn rooted(before: &[Node<'_>]) -> bool {
     let [earlier @ .., colons] = before else {
         return false;
     };
-    let continued = earlier.last().is_some_and(|owner| {
-        matches!(
-            owner.node_name(),
-            node!(rust ">")
-                | node!(rust ">>")
-                | node!(rust "metavariable")
-                | node!(rust "primitive_type")
-                | node!(rust "token_repetition")
-                | node!(rust "default")
-                | node!(rust "union")
-                | node!(rust "gen")
-        )
+    let continued = earlier.last().is_some_and(|owner| match owner.node_name() {
+        node!(rust ">") | node!(rust ">>") => owner.end_byte() == colons.start_byte(),
+        node!(rust "metavariable")
+        | node!(rust "primitive_type")
+        | node!(rust "token_repetition")
+        | node!(rust "default")
+        | node!(rust "union")
+        | node!(rust "gen") => true,
+        _ => false,
     });
     colons.node_name() == node!(rust "::") && !continued
 }

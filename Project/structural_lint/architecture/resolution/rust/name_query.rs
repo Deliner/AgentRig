@@ -1,3 +1,4 @@
+use super::name_answer::Found;
 use crate::structural_lint::architecture::extraction::{Access, PathEnd, RustItem};
 use std::path::Path;
 
@@ -59,6 +60,12 @@ impl Query {
         self.inside(module) || !access.private()
     }
 
+    pub(super) fn seen(&self, found: Found) -> Option<Found> {
+        let owner = found.within.as_ref();
+        let open = owner.is_none_or(|owner| self.inside(owner));
+        open.then_some(found)
+    }
+
     pub(super) fn through(&self, facade: &[String]) -> Self {
         Self {
             viewer: self.viewer.through(facade),
@@ -99,11 +106,10 @@ pub(super) struct Wanted<'p> {
 pub(super) struct Binding<'b> {
     pub(super) module: &'b [String],
     pub(super) name: &'b str,
+    pub(super) key: &'b [String],
     pub(super) kind: Kind,
 }
 
-impl Binding<'_> {
-    pub(super) fn key(&self) -> Vec<String> {
-        [self.module, &[self.name.to_owned()]].concat()
-    }
+pub(super) fn key(module: &[String], name: &str) -> Vec<String> {
+    [module, &[name.to_owned()]].concat()
 }

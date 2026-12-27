@@ -4,7 +4,7 @@ use crate::structural_lint::architecture::extraction::{References, RustItem, Tar
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -19,13 +19,13 @@ pub struct Rust<'a> {
     pub(super) external: BTreeSet<String>,
     pub(super) local: BTreeSet<String>,
     pub(super) own: BTreeSet<String>,
-    pub(super) modules: BTreeMap<Vec<String>, Module>,
+    pub(super) modules: HashMap<Vec<String>, Module>,
     pub(super) files: BTreeMap<PathBuf, Vec<String>>,
-    pub(super) items: BTreeMap<Vec<String>, Vec<&'a RustItem>>,
+    pub(super) items: HashMap<Vec<String>, Vec<&'a RustItem>>,
     pub(super) uses: UseLines<'a>,
     // DECISION: D136
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
-    pub(super) generated: BTreeSet<Vec<String>>,
+    pub(super) generated: HashSet<Vec<String>>,
     pub(super) macros: BTreeMap<Vec<String>, PathBuf>,
 }
 
@@ -64,12 +64,12 @@ impl<'a> Rust<'a> {
             external: BTreeSet::new(),
             local: BTreeSet::new(),
             own: BTreeSet::new(),
-            modules: BTreeMap::new(),
+            modules: HashMap::new(),
             files: BTreeMap::new(),
-            items: BTreeMap::new(),
+            items: HashMap::new(),
             uses: UseLines::default(),
             included: BTreeMap::new(),
-            generated: BTreeSet::new(),
+            generated: HashSet::new(),
             macros: BTreeMap::new(),
         }
     }

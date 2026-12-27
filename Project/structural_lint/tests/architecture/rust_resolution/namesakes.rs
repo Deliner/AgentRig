@@ -17,6 +17,10 @@ const CALLER: Call<'_> = Call {
     file: "src/caller.rs",
     back: "pub fn back() -> u8 { super::caller::run() }\n",
 };
+const FACADE: Call<'_> = Call {
+    file: "src/facade.rs",
+    back: "pub fn back() -> u8 { super::facade::inside() }\n",
+};
 const TAKER: Call<'_> = Call {
     file: "src/parser/taker.rs",
     back: "pub fn back() -> u8 { super::taker::limit() }\n",
@@ -53,6 +57,9 @@ const BACKWARD: &str = "pub use super::lexer::*;\npub use super::words::*;\n";
 const PARSE: &str = "pub fn run() -> u8 { super::facade::parse() }\n";
 const RUN: &str = "pub fn run() -> u8 { super::facade::tools::run() }\n";
 const TAKE: &str = "use super::facade::tools;\npub fn run() -> u8 { tools::run() }\n";
+const TAKE_PARSE: &str = "use super::facade::parse; pub fn run() -> u8 { parse() }\n";
+const CALLED_INSIDE: &str = "pub fn inside() -> u8 { self::parse() }\n\
+    pub use super::words::*;\npub use super::lexer::*;\n";
 const FUNCTION: &str = "pub fn parse() -> u8 { 1 }\n";
 const TOOLS: &str = "pub mod tools { pub fn run() -> u8 { 1 } }\n";
 const NOTHING_CLOSED: &str = "pub fn other() -> u8 { 2 }\n";
@@ -113,8 +120,16 @@ fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
         (PARSE, FORWARD, PRIVATE_PARSE, FUNCTION, "src/facade.rs"),
         (PARSE, FORWARD, IMPORTED_PARSE, FUNCTION, "src/facade.rs"),
         (PARSE, FORWARD, GLOBBED_PARSE, FUNCTION, "src/facade.rs"),
+        (
+            TAKE_PARSE,
+            FORWARD,
+            CLOSED_MODULE,
+            FUNCTION,
+            "src/facade.rs",
+        ),
         (RUN, FORWARD, NOTHING_CLOSED, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_TOOLS, TOOLS, "src/lexer.rs"),
+        (RUN, BACKWARD, CLOSED_TOOLS, TOOLS, "src/lexer.rs"),
         (RUN, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
         (TAKE, FORWARD, NOTHING_CLOSED, TOOLS, "src/lexer.rs"),
         (TAKE, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
@@ -123,6 +138,10 @@ fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
     ] {
         let files = reexported([caller, facade, words, lexer, READER]);
         counts_only_on(&files, file);
+    }
+    for words in [NOTHING_CLOSED, PRIVATE_PARSE, IMPORTED_PARSE] {
+        let files = reexported([PARSE, CALLED_INSIDE, words, FUNCTION, READER]);
+        assert_eq!(counted(&files, &FACADE), ["src/lexer.rs"], "{words}");
     }
     let nothing_open = reexported([PARSE, FORWARD, CLOSED_MODULE, NOTHING_CLOSED, TOOLS]);
     measured(Language::Rust, CYCLES, &nothing_open)
@@ -152,7 +171,15 @@ fn files_that_reexport_each_other_in_a_circle_keep_their_open_names() {
         TOOLS,
         "pub mod tools { pub fn run() -> u8 { 2 } }\n",
     ];
+    let disputed_on_the_way = [
+        RUN,
+        FORWARD,
+        "pub use super::facade::*;\nuse super::reader::*;\n",
+        TOOLS,
+        "pub enum tools {} impl tools { pub fn run() -> u8 { 2 } }\n",
+    ];
     for (texts, file) in [
+        (disputed_on_the_way, "src/lexer.rs"),
         (through_words, "src/lexer.rs"),
         (past_a_function, "src/reader.rs"),
         (back_to_its_own_line, "src/lexer.rs"),
@@ -309,9 +336,17 @@ fn an_import_of_two_namesakes_counts_on_what_the_file_does_with_the_name() {
         ("parse()", vec![entry]),
         ("None.unwrap_or_else(parse)", vec![entry]),
         ("format!(\"{}\", parse()).len() as u8", vec![entry]),
+        (
+            "format!(\"{}\", None.unwrap_or_else(parse)).len() as u8",
+            vec![entry],
+        ),
+        ("loaded!(parse)", vec![body]),
         ("parse() + parse::load()", vec![entry, body]),
     ] {
-        let app = format!("use crate::parser::parse;\npub fn run() -> u8 {{ {used} }}\n");
+        let app = format!(
+            "use crate::parser::parse;\n\
+             macro_rules! loaded {{ ($name:ident) => {{ $name::load() }} }} pub fn run() -> u8 {{ {used} }}\n"
+        );
         let lines = (1..).zip(files);
         let expected = lines.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
         let expected = Vec::from_iter(expected);
@@ -368,6 +403,8 @@ fn a_local_variable_is_no_use_of_the_function_of_its_name() {
         "if let Some(parse) = Some(parse()) { show(parse) } else { 0 }",
         "{ for parse in [parse()] { show(parse); } 1 }",
         "{ let one = { let parse = 1; show(parse) }; one + parse() }",
+        "if let Some(parse) = Some(1) { show(parse) } else { parse() }",
+        "if let Some(parse) = Some(1) { show(parse) } else if true { parse() } else { 0 }",
     ] {
         let entry = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
         assert_eq!(imported(used), entry, "{used}");

@@ -78,8 +78,11 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
             | node!(rust "function_item")
             | node!(rust "closure_expression")
             | node!(rust "match_arm")
-            | node!(rust "while_expression")
-            | node!(rust "if_expression") => return Some(start..owner.end_byte()),
+            | node!(rust "while_expression") => return Some(start..owner.end_byte()),
+            node!(rust "if_expression") => {
+                let taken = owner.field(field!(rust "consequence"))?;
+                return Some(start..taken.end_byte());
+            }
             _ => {}
         }
     }
@@ -87,19 +90,27 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
 }
 
 fn called_tokens<'t>(tokens: &[Node<'t>]) -> Vec<Node<'t>> {
-    let tokens: Vec<_> = tokens.iter().filter(|token| !token.is_extra()).collect();
-    let calls = tokens.windows(2).enumerate().filter(|(index, pair)| {
-        let before = index
-            .checked_sub(1)
-            .map(|before| tokens[before].node_name());
-        let continues = matches!(
-            before,
-            Some(node!(rust ".") | node!(rust "::") | node!(rust "fn"))
-        );
-        let opened = pair[1].child(0).map(|bracket| bracket.node_name());
-        opened == Some(node!(rust "(")) && !continues
+    let tokens = tokens.iter().filter(|token| !token.is_extra());
+    let tokens: Vec<_> = tokens.copied().collect();
+    let used = tokens.array_windows().filter(|[before, name, after]| {
+        let opened = after.child(0).map(|bracket| bracket.node_name());
+        match before.node_name() {
+            node!(rust ".") | node!(rust "::") | node!(rust "fn") => false,
+            node!(rust "(") | node!(rust ",") => {
+                let ends = matches!(after.node_name(), node!(rust ",") | node!(rust ")"));
+                let passed = ends && among_arguments(*name);
+                passed || opened == Some(node!(rust "("))
+            }
+            _ => opened == Some(node!(rust "(")),
+        }
     });
-    calls.map(|(_, pair)| *pair[0]).collect()
+    used.map(|[_, name, _]| *name).collect()
+}
+
+fn among_arguments(name: Node<'_>) -> bool {
+    let brackets = name.parent();
+    let taker = brackets.and_then(|brackets| brackets.prev_sibling());
+    taker.is_some_and(identifier)
 }
 
 fn identifier(node: Node<'_>) -> bool {

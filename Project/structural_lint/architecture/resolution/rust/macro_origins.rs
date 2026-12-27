@@ -1,6 +1,6 @@
 use super::module_tree::normalize;
 use super::name_answer::Located;
-use super::name_query::{Binding, Kind, Query, Viewer, Wanted};
+use super::name_query::{Binding, Kind, Query, Viewer, Wanted, key};
 use super::resolver::Rust;
 use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
@@ -119,9 +119,14 @@ impl Rust<'_> {
 
     // DECISION: D136
     fn unnamed(&self, name: &str, module: &[String]) -> bool {
-        let kind = Kind::Container;
-        let binding = Binding { module, name, kind };
-        let imported = self.uses.named(&binding.key()).is_some();
+        let key = &key(module, name);
+        let binding = Binding {
+            module,
+            name,
+            key,
+            kind: Kind::Container,
+        };
+        let imported = self.uses.named(key).is_some();
         let query = Query::settled(Viewer::Module(module.to_vec()));
         !imported && self.brings_nothing(binding, &query)
     }

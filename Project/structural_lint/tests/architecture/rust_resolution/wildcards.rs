@@ -244,6 +244,100 @@ fn a_closed_name_hides_what_its_own_file_takes_by_a_wildcard() {
     }
 }
 
+const CARRIED: &str = "pub mod prelude { pub use super::parse; }\n";
+const CLOSED_BESIDE_A_FUNCTION: [&str; 4] = [
+    "mod parse { pub fn parse() -> u8 { 1 } }\npub use parse::parse;\n",
+    "enum parse {}\npub fn parse() -> u8 { 1 }\n",
+    "use super::reader::parse;\npub fn parse() -> u8 { 1 }\n",
+    "mod inner { use super::super::reader::*; pub fn parse() -> u8 { 1 } \
+     pub mod deep { pub use super::parse; } }\npub use inner::deep::parse;\n",
+];
+
+#[test]
+fn an_open_import_does_not_open_a_closed_module_of_the_same_name() {
+    for closed in CLOSED_BESIDE_A_FUNCTION {
+        let words = format!("{closed}{CARRIED}");
+        let directory = [
+            (
+                "src/parser/mod.rs",
+                "pub mod facade; mod lexer; mod reader; mod words;\n",
+            ),
+            (
+                "src/parser/facade.rs",
+                "pub use super::words::prelude::*;\npub use super::lexer::*;\n",
+            ),
+            (
+                "src/parser/lexer.rs",
+                "pub mod parse { pub fn run() -> u8 { 2 } }\n",
+            ),
+            (
+                "src/parser/reader.rs",
+                "pub mod parse { pub fn inner() -> u8 { 3 } }\n",
+            ),
+            ("src/parser/words.rs", &words),
+        ];
+        let app = "pub fn run() -> u8 { crate::parser::facade::parse::run() }\n";
+        let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/lexer.rs"]});
+        assert_eq!(outgoing(app, &directory), used, "{closed}");
+    }
+}
+
+#[test]
+fn a_closed_name_of_an_external_module_does_not_close_what_is_taken_through_it() {
+    let entry = "use std::io as inner;\npub use self::inner::Error;\n";
+    let app = "pub fn run() -> Option<crate::parser::Error> { None }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    assert_eq!(outgoing(app, &[("src/parser/mod.rs", entry)]), used);
+}
+
+const TYPE: &str = "pub enum parse {} impl parse { pub fn run() -> u8 { 3 } }\n";
+const MODULE: &str = "pub mod parse { pub fn run() -> u8 { 2 } }\n";
+const CALLED: &str = "pub fn run() -> u8 { crate::parser::facade::parse::run() }\n";
+const CALLED_HERE: &str = "pub mod facade { pub use crate::parser::facade::*; }\n\
+    pub mod both { pub use super::facade::*; pub use crate::parser::reader::*; }\n\
+    pub fn run() -> u8 { both::parse::run() }\n";
+
+#[test]
+fn a_name_that_two_wildcards_dispute_is_taken_from_elsewhere() {
+    let entry = "pub mod facade; mod lexer; pub mod reader; mod words;\n";
+    let around = format!("{entry}mod parse {{ pub fn inner() -> u8 {{ 1 }} }}\n");
+    let disputed = "use super::reader::*;\npub use super::lexer::*;\n";
+    let twice = "use super::lexer::*;\npub use super::lexer::*;\n";
+    let beside = "pub use super::words::*;\npub use super::reader::*;\n";
+    let line = |number: u8, file: &str| format!("src/app/mod.rs:{number} uses src/parser/{file}");
+    for (app, entry, facade, words, used) in [
+        (CALLED, entry, beside, disputed, vec![line(1, "facade.rs")]),
+        (
+            CALLED,
+            entry,
+            "pub use super::words::*;\n",
+            twice,
+            vec![line(1, "lexer.rs")],
+        ),
+        (
+            CALLED_HERE,
+            &around,
+            "pub use super::*;\npub use super::lexer::*;\n",
+            disputed,
+            vec![
+                line(1, "facade.rs"),
+                line(2, "reader.rs"),
+                line(3, "reader.rs"),
+            ],
+        ),
+    ] {
+        let directory = [
+            ("src/parser/mod.rs", entry),
+            ("src/parser/facade.rs", facade),
+            ("src/parser/lexer.rs", MODULE),
+            ("src/parser/reader.rs", TYPE),
+            ("src/parser/words.rs", words),
+        ];
+        let used = json!({ "src/parser": used });
+        assert_eq!(outgoing(app, &directory), used, "{facade}{words}");
+    }
+}
+
 #[test]
 fn an_external_wildcard_reached_twice_is_one_source() {
     for words in ["pub use super::facade::*;", "pub use std::collections::*;"] {

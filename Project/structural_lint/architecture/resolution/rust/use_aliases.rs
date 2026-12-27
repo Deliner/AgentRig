@@ -1,5 +1,5 @@
 use super::name_answer::{Answer, Found, Located, Meaning, Meanings};
-use super::name_query::{Asker, Binding, Kind, Query, Viewer, Wanted};
+use super::name_query::{Asker, Binding, Kind, Query, Viewer, Wanted, key};
 use super::resolver::Rust;
 use crate::structural_lint::architecture::extraction::{PathEnd, WrittenIn, prelude_origin};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
@@ -102,7 +102,7 @@ impl Rust<'_> {
     }
 
     fn asked_by(&self, found: Found, asker: Asker<'_>) -> Located {
-        let Found { facades, place } = found;
+        let Found { facades, place, .. } = found;
         let mut facades = facades.into_iter();
         let facade = match (&place, asker) {
             (Located::Module(_), _) | (Located::External(_), Asker::OtherCrate) => None,
@@ -131,7 +131,16 @@ impl Rust<'_> {
             Stop::Name { route, name } => (route, name),
         };
         let Route { module, among, .. } = &route;
-        let named = |kind| self.component(Binding { module, name, kind }, *among, query);
+        let key = &key(module, name);
+        let named = |kind| {
+            let binding = Binding {
+                module,
+                name,
+                key,
+                kind,
+            };
+            self.component(binding, *among, query)
+        };
         Meanings {
             missing: missing(module, name),
             container: named(Kind::Container),
@@ -153,27 +162,29 @@ impl Rust<'_> {
             let binding = Binding {
                 module: &route.module,
                 name,
+                key: &key(&route.module, name),
                 kind: Kind::Container,
             };
             let meaning = self.component(binding, among, query);
-            let Found { facades, place } = match meaning.or_guessed(missing(&route.module, name)) {
+            let found = match meaning.or_guessed(missing(&route.module, name)) {
                 Answer::Found(found) => found,
                 doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => {
                     return Stop::At(doubt);
                 }
             };
-            let place = match place {
+            let found = match &found.place {
                 Located::Module(inner) => {
-                    route.module = inner;
+                    route.module.clone_from(inner);
                     continue;
                 }
-                Located::Item(owner) => Located::Item(owner),
+                Located::Item(_) => found,
                 Located::External(origin) => {
                     let names = route.names;
-                    Located::External(names.fold(origin, |path, name| format!("{path}::{name}")))
+                    let origin = names.fold(origin.clone(), |path, name| format!("{path}::{name}"));
+                    found.in_another_crate(origin)
                 }
             };
-            return Stop::At(Answer::Found(Found { facades, place }));
+            return Stop::At(Answer::Found(found));
         }
         Stop::At(Answer::Found(Found::at(Located::Module(route.module))))
     }
@@ -181,10 +192,7 @@ impl Rust<'_> {
     fn component(&self, binding: Binding<'_>, among: Among, query: &Query) -> Meaning {
         let named = match among {
             Among::Crates => Some(self.among_crates(binding)),
-            Among::Scope => match self.declared(binding, query) {
-                ControlFlow::Break(_) => None,
-                ControlFlow::Continue(_) => self.crate_named(binding).map(Answer::Found),
-            },
+            Among::Scope => self.crate_in_scope(binding, query).map(Answer::Found),
             Among::Module => None,
         };
         if let Some(answer) = named {
@@ -193,6 +201,23 @@ impl Rust<'_> {
         let Meaning { answer, guess } = self.meaning(binding, query);
         let guess = self.hidden(binding, among, query).or(guess);
         Meaning { answer, guess }
+    }
+
+    // DECISION: D105
+    fn crate_in_scope(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
+        let own_item = format!("{}::", binding.name);
+        let shadowed = match self.declared(binding, query) {
+            ControlFlow::Continue(_) => false,
+            ControlFlow::Break(Answer::Found(found)) => match found.place {
+                Located::External(origin) => !origin.starts_with(&own_item),
+                Located::Module(_) | Located::Item(_) => true,
+            },
+            ControlFlow::Break(Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => true,
+        };
+        match shadowed {
+            true => None,
+            false => self.crate_named(binding),
+        }
     }
 
     fn among_crates(&self, binding: Binding<'_>) -> Answer {

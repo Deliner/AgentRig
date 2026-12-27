@@ -1,16 +1,25 @@
 use super::name_answer::{Answer, Found, Located, Meaning};
-use super::name_query::{Binding, Kind, Query, Viewer};
+use super::name_query::{Binding, Kind, Query, Viewer, key};
 use super::resolver::Rust;
+use super::use_lines::UseLine;
 use crate::structural_lint::architecture::extraction::prelude_origin;
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap},
     ops::ControlFlow,
 };
+
+#[derive(Clone, Copy, Default)]
+enum Sought {
+    #[default]
+    Name,
+    Rival,
+}
 
 // DECISION: D136
 #[derive(Default)]
 struct Reached {
-    visited: HashSet<(Vec<String>, Viewer)>,
+    sought: Sought,
+    visited: HashMap<(Vec<String>, Viewer), Answer>,
     imported: Option<Found>,
     generated: Option<Located>,
     external: BTreeSet<String>,
@@ -26,7 +35,7 @@ impl Rust<'_> {
             ControlFlow::Break(answer) => answer,
             ControlFlow::Continue(doubt) => self
                 .brought(binding, query, &mut reached)
-                .behind(binding.module)
+                .map(|found| found.behind(binding.module))
                 .or(doubt),
         };
         let guess = self.guess(binding, reached);
@@ -46,94 +55,154 @@ impl Rust<'_> {
         binding: Binding<'_>,
         query: &Query,
     ) -> ControlFlow<Answer, Answer> {
-        let Binding { module, kind, .. } = binding;
-        let key = binding.key();
-        let submodule = self.modules.get(&key).filter(|_| kind.takes_modules());
+        let Binding {
+            module, key, kind, ..
+        } = binding;
+        let submodule = self.modules.get(key).filter(|_| kind.takes_modules());
         if let Some(submodule) = submodule {
-            let visible = query.inside(module) || !submodule.private;
-            let seen = visible.then(|| Found::at(Located::Module(key)));
-            return ControlFlow::Break(seen.into());
+            let within = submodule.private.then(|| module.to_vec());
+            let place = Located::Module(key.to_vec());
+            let found = Found {
+                within,
+                ..Found::at(place)
+            };
+            return ControlFlow::Break(query.seen(found).into());
         }
-        let items = self.items.get(&key).into_iter().flatten();
+        let items = self.items.get(key).into_iter().flatten();
         let items: Vec<_> = items.filter(|item| kind.takes(item)).collect();
         let own = !items.is_empty();
         if own {
-            let visible = items.iter().any(|item| query.sees(module, item.access));
-            let seen = visible.then(|| Found::at(Located::Item(module.to_vec())));
-            return ControlFlow::Break(seen.into());
+            let closed = items.iter().all(|item| item.access.private());
+            let within = closed.then(|| module.to_vec());
+            let place = Located::Item(module.to_vec());
+            let found = Found {
+                within,
+                ..Found::at(place)
+            };
+            return ControlFlow::Break(query.seen(found).into());
         }
         self.imported(binding, query)
     }
 
     fn imported(&self, binding: Binding<'_>, query: &Query) -> ControlFlow<Answer, Answer> {
         let Binding { module, kind, .. } = binding;
-        let Some(line) = self.uses.named(&binding.key()) else {
+        let Some(line) = self.uses.named(binding.key) else {
             return ControlFlow::Continue(Answer::Absent);
         };
         let visible = query.sees(module, line.import.access);
-        let answer = line.answer(kind, query.skipped);
-        match (&answer, visible) {
-            (Answer::Found(_), false) => ControlFlow::Break(Answer::Absent),
-            (Answer::Found(_), true) => ControlFlow::Break(answer.behind(module)),
-            (Answer::Waiting, _) => ControlFlow::Break(answer),
+        match (line.answer(kind, query.skipped), visible) {
+            (Answer::Found(found), _) => {
+                let found = line.carried(found.behind(module));
+                ControlFlow::Break(query.seen(found).into())
+            }
+            (Answer::Waiting, _) => ControlFlow::Break(Answer::Waiting),
             (Answer::Unresolved(_) | Answer::Absent, false) => {
                 ControlFlow::Continue(Answer::Absent)
             }
-            (Answer::Unresolved(_) | Answer::Absent, true) => ControlFlow::Continue(answer),
+            (doubt @ (Answer::Unresolved(_) | Answer::Absent), true) => {
+                ControlFlow::Continue(doubt)
+            }
         }
     }
 
     fn import_guess(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
         let Binding { module, kind, .. } = binding;
-        let line = self.uses.named(&binding.key())?;
-        let visible = query.sees(module, line.import.access);
-        let guess = visible.then(|| line.guess(kind, query.skipped)).flatten()?;
-        Some(guess.behind(module))
+        let line = self.uses.named(binding.key)?;
+        let guess = line.guess(kind, query.skipped)?;
+        query.seen(line.carried(guess.behind(module)))
     }
 
     // DECISION: D136
     fn brought(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
-        let Binding { module, name, .. } = binding;
         let mut answer = Answer::Absent;
-        for line in self.uses.wildcards(module) {
-            let visible = query.sees(module, line.import.access);
-            let source = visible.then(|| line.answer(Kind::Container, query.skipped));
-            let place = match source.unwrap_or(Answer::Absent) {
-                Answer::Found(source) => source.place,
-                doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => {
-                    answer = answer.or(doubt);
-                    continue;
-                }
-            };
-            match place {
-                Located::Module(source) => {
-                    let module = source.as_slice();
-                    let inner = Binding { module, ..binding };
-                    let entered = self.entered(inner, &query.through(binding.module), reached);
-                    answer = answer.or(entered);
-                }
-                Located::External(source) => {
-                    reached.external.insert(format!("{source}::{name}"));
-                }
-                Located::Item(_) => {}
+        for line in self.uses.wildcards(binding.module) {
+            let visible = query.sees(binding.module, line.import.access);
+            if visible {
+                answer = answer.or(self.led_to(line, binding, query, reached));
             }
             let known = answer.known();
             if known {
                 break;
             }
         }
-        answer
+        match (answer, reached.sought) {
+            (Answer::Found(found), Sought::Name) => {
+                let rivalled = self.rivalled(binding, query, &found);
+                (!rivalled).then_some(found).into()
+            }
+            (answer, Sought::Name | Sought::Rival) => answer,
+        }
+    }
+
+    fn led_to(
+        &self,
+        line: &UseLine<'_>,
+        binding: Binding<'_>,
+        query: &Query,
+        reached: &mut Reached,
+    ) -> Answer {
+        let source = match line.answer(Kind::Container, query.skipped) {
+            Answer::Found(source) => source.place,
+            doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => return doubt,
+        };
+        match source {
+            Located::Module(source) => {
+                let module = source.as_slice();
+                let key = &key(module, binding.name);
+                let inner = Binding {
+                    module,
+                    key,
+                    ..binding
+                };
+                let entered = self.entered(inner, &query.through(binding.module), reached);
+                entered.map(|found| line.carried(found))
+            }
+            Located::External(source) => {
+                let external = format!("{source}::{}", binding.name);
+                reached.external.insert(external);
+                Answer::Absent
+            }
+            Located::Item(_) => Answer::Absent,
+        }
+    }
+
+    // DECISION: D136
+    fn rivalled(&self, binding: Binding<'_>, query: &Query, found: &Found) -> bool {
+        let Binding { module, .. } = binding;
+        let inside = Query {
+            viewer: Viewer::Module(module.to_vec()),
+            skipped: query.skipped,
+        };
+        let mut lines = self.uses.wildcards(module).filter(|line| {
+            let closed = !query.sees(module, line.import.access);
+            closed || line.leads_around(module)
+        });
+        lines.any(|line| {
+            let mut reached = Reached {
+                sought: Sought::Rival,
+                ..Reached::default()
+            };
+            match self.led_to(line, binding, &inside, &mut reached) {
+                Answer::Found(rival) => {
+                    let other = rival.place != found.place;
+                    other && query.seen(rival).is_none()
+                }
+                Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+            }
+        })
     }
 
     // DECISION: D136
     fn entered(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
         let Binding { module, .. } = binding;
         let visit = (module.to_vec(), query.viewer.clone());
-        let repeated = !reached.visited.insert(visit);
-        let line = self.uses.named(&binding.key());
+        if let Some(answer) = reached.visited.get(&visit) {
+            return answer.clone();
+        }
+        reached.visited.insert(visit.clone(), Answer::Absent);
+        let line = self.uses.named(binding.key);
         let followed = line.is_some_and(|line| line.itself(query.skipped));
-        let nothing_new = repeated || followed;
-        if nothing_new {
+        if followed {
             return Answer::Absent;
         }
         let imported = reached.imported.take();
@@ -141,10 +210,12 @@ impl Rust<'_> {
         let generated = self.generated.contains(module);
         let place = generated.then(|| Located::Item(module.to_vec()));
         reached.generated = reached.generated.take().or(place);
-        match self.declared(binding, query) {
+        let answer = match self.declared(binding, query) {
             ControlFlow::Break(answer) => answer,
             ControlFlow::Continue(doubt) => self.brought(binding, query, reached).or(doubt),
-        }
+        };
+        reached.visited.insert(visit, answer.clone());
+        answer
     }
 
     // DECISION: D136

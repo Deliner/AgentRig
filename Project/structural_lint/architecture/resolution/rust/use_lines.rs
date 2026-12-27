@@ -1,8 +1,8 @@
-use super::name_answer::{Answer, Found, Meaning, Meanings};
+use super::name_answer::{Answer, Found, Located, Meaning, Meanings};
 use super::name_query::{Kind, Skipped};
 use crate::structural_lint::architecture::extraction::RustImport;
 use anyhow::{Result, ensure};
-use std::{collections::BTreeMap, slice};
+use std::{collections::HashMap, slice};
 
 // DECISION: D136
 pub(super) struct UseLine<'a> {
@@ -49,6 +49,22 @@ impl UseLine<'_> {
         self.meaning(kind).guess.clone()
     }
 
+    pub(super) fn carried(&self, found: Found) -> Found {
+        let closed = self.import.access.private();
+        let within = closed.then(|| self.module.clone()).or(found.within);
+        Found { within, ..found }
+    }
+
+    pub(super) fn leads_around(&self, module: &[String]) -> bool {
+        match &self.brings.container.answer {
+            Answer::Found(source) => match &source.place {
+                Located::Module(source) => module.starts_with(source),
+                Located::Item(_) | Located::External(_) => false,
+            },
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+        }
+    }
+
     fn given_up(&self) -> Answer {
         let answers = [&self.brings.container.answer, &self.brings.value.answer];
         let satisfied = answers.into_iter().any(Answer::known);
@@ -70,8 +86,8 @@ impl UseLine<'_> {
 #[derive(Default)]
 pub(super) struct UseLines<'a> {
     pub(super) lines: Vec<UseLine<'a>>,
-    named: BTreeMap<Vec<String>, usize>,
-    wildcards: BTreeMap<Vec<String>, Vec<usize>>,
+    named: HashMap<Vec<String>, usize>,
+    wildcards: HashMap<Vec<String>, Vec<usize>>,
 }
 
 impl<'a> UseLines<'a> {

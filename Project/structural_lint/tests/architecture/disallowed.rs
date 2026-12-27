@@ -1,4 +1,4 @@
-use super::{Consumer, Language, described, rust};
+use super::{Consumer, Language, declared, described, rust};
 
 const POLICY: &str = "      disallowed:
         - path: std::fs
@@ -71,6 +71,43 @@ fn disallowed_paths_flag_references_outside_allowed_files() {
         [("src/a/mod.rs".to_owned(), Some(3), message)]
     );
     assert!(described()["architecture"].get("disallowed").is_some());
+}
+
+// DECISION: D105
+#[test]
+fn a_disallowed_path_is_found_beside_an_import_named_as_its_crate() {
+    let banned = POLICY.replace("std::fs", "log::Level");
+    let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
+    let named = |path: &str| format!("`{path}` {REASON}");
+    for (external, source, expected) in [
+        (
+            "[std, log]",
+            "use log::{log, Level};\npub fn run() { log!(Level::Info, \"yes\"); }\n",
+            vec![(1, named("log::Level")), (2, named("log::Level::Info"))],
+        ),
+        (
+            "[std, log]",
+            "use log::log;\npub fn run() { log!(log::Level::Info, \"yes\"); }\n",
+            vec![(2, named("log::Level::Info"))],
+        ),
+        (
+            "[std, log]",
+            "use log::log;\nuse log::Level as Kind;\npub fn run() { log!(Kind::Info, \"yes\"); }\n",
+            vec![(2, named("log::Level")), (3, named("log::Level::Info"))],
+        ),
+        (
+            "[std, log, tracing]",
+            "use tracing::log;\nuse ::log::Record;\npub fn run(_: Record) { log!(log::Level::Info, \"yes\"); }\n",
+            Vec::new(),
+        ),
+    ] {
+        let consumer = declared(external, source);
+        consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
+        let file = || "src/a/mod.rs".to_owned();
+        let expected = expected.into_iter();
+        let expected = expected.map(|(line, message)| (file(), Some(line), message));
+        assert_eq!(consumer.located(), Vec::from_iter(expected), "{source}");
+    }
 }
 
 #[test]

@@ -71,10 +71,10 @@ unsupported forms are incomplete-analysis findings at the configured level; this
 - Rust 2018+: modules, literal `#[path]`, imports, aliases, globs and `Self`; paths in macro arguments and
   `macro_rules!` bodies, literal `include!` and resource includes, standard derives, serde callbacks and external
   attribute macros. A name means what the asking code sees: before `::` a module or type, last in a path a function
-  first, in a `use` a module first, unless the file calls it or passes it to a call. Attributes of the Rust Reference
-  for the rig's Rust version and any name after `clippy::`, `diagnostic::` or `rustfmt::` are no references. An
-  attribute in `cfg_attr` counts as written without it, but a module file chosen by a condition (`path`) is incomplete,
-  and a test mark such as `cfg_attr(unix, test)` leaves its item code of the program. `OUT_DIR` includes and
+  first, in a `use` a module first, unless the file calls the bare name or passes it to a call. Attributes of the Rust
+  Reference for the rig's Rust version and any name after `clippy::`, `diagnostic::` or `rustfmt::` are no references.
+  An attribute in `cfg_attr` counts as written without it, but a module file chosen by a condition (`path`) is
+  incomplete, and a test mark such as `cfg_attr(unix, test)` leaves its item code of the program. `OUT_DIR` includes and
   item-position macro calls leave unresolved names in their module. `#[cfg]` over test and platform predicates keeps
   every branch; duplicate bindings under exclusive predicates fail. Metavariable paths and one-word attributes in macro
   tokens are invisible. `#[…]` in macro tokens is read as an attribute whatever the macro takes it for: the name after

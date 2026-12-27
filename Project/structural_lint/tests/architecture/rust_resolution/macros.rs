@@ -75,6 +75,7 @@ fn a_macro_argument_names_a_crate_after_leading_colons() {
     for used in [
         "vec![0; ::core::cmp::max(2, 1)].len()",
         "{ assert!({ {} ::core::cmp::max(2, 1) } == 2); 2 }",
+        "{ let size = 3; assert!(size > ::core::cmp::max(2, 1)); size }",
     ] {
         let entry = format!("pub mod core;\npub fn make() -> usize {{ {used} }}\n");
         let directory = [
