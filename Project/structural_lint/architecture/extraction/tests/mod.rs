@@ -91,7 +91,7 @@ fn rust_comments_raw_identifiers_and_generic_arguments_preserve_paths() {
     let found = targets(&result);
     assert!(found.contains(&rust_module("crate::type")), "{found:?}");
     assert!(
-        found.contains(&rust_path("crate::model::Item")),
+        found.contains(&rust_module("crate::model::Item")),
         "{found:?}"
     );
     assert!(

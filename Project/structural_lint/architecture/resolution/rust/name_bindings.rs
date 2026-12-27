@@ -4,7 +4,7 @@ use super::resolver::Rust;
 use super::use_lines::UseLine;
 use crate::structural_lint::architecture::extraction::prelude_origin;
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     ops::ControlFlow,
 };
 
@@ -13,17 +13,17 @@ const DISPUTES_FOLLOWED: usize = 2;
 // DECISION: D136
 #[derive(Default)]
 struct Reached {
-    disputes: usize,
+    disputed: Vec<Vec<String>>,
     visited: HashMap<(Vec<String>, Viewer, usize), Answer>,
     guesses: Guesses,
     asking: Option<Vec<String>>,
 }
 
 impl Reached {
-    fn by_a_rival(&self) -> Self {
-        let disputes = self.disputes + 1;
+    fn past(&self, module: &[String]) -> Self {
+        let disputed = [&self.disputed[..], &[module.to_vec()]].concat();
         Self {
-            disputes,
+            disputed,
             ..Self::default()
         }
     }
@@ -166,27 +166,40 @@ impl Rust<'_> {
 
     // DECISION: D136
     fn brought(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
-        let mut answer = Answer::Absent;
+        let disputable = reached.disputed.len() < DISPUTES_FOLLOWED;
+        match self.first_brought(binding, query, reached) {
+            Answer::Found(found) if disputable => self.contested(binding, query, found, reached),
+            answer @ (Answer::Found(_)
+            | Answer::Waiting
+            | Answer::Unresolved(_)
+            | Answer::Absent) => answer,
+        }
+    }
+
+    fn first_brought(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
+        let mut brought = BTreeMap::new();
         let mut awaited = false;
+        let mut settled = usize::MAX;
         let first = binding.round.max(1);
         for line in self.uses.wildcards(binding.module) {
             let access = line.import.access;
             let visible = query.sees(binding.module, access);
-            if visible {
+            let asked = visible && line.index < settled;
+            if asked {
                 let led = self.led_to(line, binding, query, reached);
                 awaited |= led.waits() && !access.private();
-                answer = answer.widest(led);
-            }
-            let settled = answer.open() && answer.in_round(first);
-            if settled {
-                break;
+                let earliest = led.open() && led.in_round(first);
+                if earliest {
+                    settled = line.index;
+                }
+                brought.insert(line.index, led);
             }
         }
+        let brought = brought.into_values();
+        let answer = brought.fold(Answer::Absent, Answer::earliest);
         let may_open = awaited && !answer.open();
-        let disputable = reached.disputes < DISPUTES_FOLLOWED;
         match answer {
             Answer::Found(_) if may_open => Answer::Waiting,
-            Answer::Found(found) if disputable => self.contested(binding, query, found, reached),
             Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => answer,
         }
     }
@@ -242,7 +255,7 @@ impl Rust<'_> {
             let closed = !query.sees(module, line.import.access);
             let rivals = closed || line.leads_around(module);
             let led = match rivals {
-                true => self.led_to(line, binding, &inside, &mut reached.by_a_rival()),
+                true => self.led_to(line, binding, &inside, &mut reached.past(module)),
                 false => Answer::Absent,
             };
             match led {
@@ -270,20 +283,15 @@ impl Rust<'_> {
         found: &Found,
         reached: &Reached,
     ) -> bool {
-        let Binding { module, .. } = binding;
-        let inside = query.from(module);
+        let inside = query.from(binding.module);
         let asked = Binding {
             round: 0,
             ..binding
         };
-        let brought = self.uses.wildcards(module).filter_map(|line| {
-            match self.led_to(line, asked, &inside, &mut reached.by_a_rival()) {
-                Answer::Found(other) => Some((line.index, other)),
-                Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => None,
-            }
-        });
-        let first = brought.min_by_key(|(index, other)| (other.round, *index));
-        first.is_some_and(|(_, other)| other.place == found.place)
+        match self.first_brought(asked, &inside, &mut reached.past(binding.module)) {
+            Answer::Found(first) => first.place == found.place,
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+        }
     }
 
     // DECISION: D136
@@ -320,25 +328,27 @@ impl Rust<'_> {
             ..binding
         };
         let inside = query.from(asking);
-        let others = self.uses.wildcards(asking);
-        let others = others.filter(|line| !line.leads_to(binding.module));
-        let others =
-            others.map(
-                |line| match self.led_to(line, asked, &inside, &mut reached.by_a_rival()) {
-                    Answer::Found(other) => {
-                        let same = other.place == found.place;
-                        same.then_some(other).into()
-                    }
-                    Answer::Waiting => Answer::Waiting,
-                    Answer::Unresolved(_) | Answer::Absent => Answer::Absent,
-                },
-            );
+        let others = self.uses.wildcards(asking).map(|line| {
+            let mut reached = reached.past(binding.module);
+            match self.led_to(line, asked, &inside, &mut reached) {
+                Answer::Found(other) => {
+                    let same = other.place == found.place;
+                    same.then_some(other).into()
+                }
+                Answer::Waiting => Answer::Waiting,
+                Answer::Unresolved(_) | Answer::Absent => Answer::Absent,
+            }
+        });
         others.fold(Answer::Absent, Answer::or)
     }
 
     // DECISION: D136
     fn entered(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
         let Binding { module, round, .. } = binding;
+        let disputed = reached.disputed.iter().any(|disputed| disputed == module);
+        if disputed {
+            return Answer::Absent;
+        }
         let visit = (module.to_vec(), query.viewer.clone(), round);
         if let Some(answer) = reached.visited.get(&visit) {
             return answer.clone();

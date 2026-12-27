@@ -4,7 +4,9 @@ use super::macros;
 use super::path_syntax::{compact, module_item, scope, use_leaves};
 use super::recording::{self, import_leaf, record};
 use super::visibility;
-use crate::structural_lint::architecture::extraction::references::{RustItem, Source, Target};
+use crate::structural_lint::architecture::extraction::references::{
+    Namespace, RustItem, Source, Target,
+};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
@@ -102,18 +104,19 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
             scope: scope(source, node),
             access: visibility::access(source, node),
             offered: visibility::offered(source, node),
-            is_type: is_type(node),
+            namespace: namespace(node),
         });
     }
 }
 
-fn is_type(node: Node<'_>) -> bool {
-    matches!(
-        node.node_name(),
+fn namespace(node: Node<'_>) -> Namespace {
+    match node.node_name() {
+        node!(rust "struct_item") if calls::names_a_value(node) => Namespace::Both,
         node!(rust "struct_item")
-            | node!(rust "enum_item")
-            | node!(rust "union_item")
-            | node!(rust "type_item")
-            | node!(rust "trait_item")
-    )
+        | node!(rust "enum_item")
+        | node!(rust "union_item")
+        | node!(rust "type_item")
+        | node!(rust "trait_item") => Namespace::Types,
+        _ => Namespace::Values,
+    }
 }

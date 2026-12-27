@@ -70,16 +70,16 @@ unsupported forms are incomplete-analysis findings at the configured level; this
 
 - Rust 2018+: modules, literal `#[path]`, imports, aliases, globs and `Self`; paths in macro arguments and
   `macro_rules!` bodies, literal `include!` and resource includes, standard derives, serde callbacks and external
-  attribute macros. A name means what the asking code sees: before `::` a module or type, last in a path a function
-  first, in a `use` a module first, unless its scope calls the bare name or passes it to a call; macro text has to call
-  it and name nothing else so. Attributes of the Rust Reference and any name after `clippy::`, `diagnostic::` or
+  attribute macros. A name means what the asking code sees: before `::` or as a type no function, last in another path a
+  function first, in a `use` a module first, unless its scope calls the bare name or passes it to a call; macro text has
+  to call it and name nothing else so. Attributes of the Rust Reference and any name after `clippy::`, `diagnostic::` or
   `rustfmt::` are no references. An attribute in `cfg_attr` counts as written without it, but a conditional `path` is
   incomplete, and a test mark like `cfg_attr(unix, test)` leaves its item code of the program. `OUT_DIR` includes and
   macro calls among items leave unresolved names in their module. `#[cfg]` over test and platform predicates keeps every
-  branch; duplicate bindings under exclusive predicates fail. Metavariable paths and one-word attributes in macro tokens
-  are invisible. `#[…]` in macro tokens is read as an attribute whatever the macro takes it for: the name after a tool
-  above, a lint after `clippy::` or `rustdoc::` in `allow(…)` or its like and `arm::…` in `instruction_set` are no
-  references; every other path is. Unresolved macros, local attribute macros and computed includes are incomplete.
+  branch; duplicate bindings under exclusive predicates fail. In macro tokens metavariable paths and one-word attributes
+  are invisible, and `#[…]` is read as an attribute whatever the macro takes it for: the name after a tool above, a lint
+  after `clippy::` or `rustdoc::` in `allow(…)` or its like and `arm::…` in `instruction_set` are no references; every
+  other path is. Unresolved macros, local attribute macros and computed includes are incomplete.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal
   runtime imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are
   incomplete. `.pyi` is parsed but is not a runtime target.

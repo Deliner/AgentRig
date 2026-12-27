@@ -4,7 +4,7 @@ use super::path_syntax::{
 };
 use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
-    Access, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
+    Access, Namespace, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
 };
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -93,7 +93,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
             scope: scope(source, node),
             access: Access::Private,
             offered: None,
-            is_type: false,
+            namespace: Namespace::Values,
         };
         source.output.rust_macros.push(item);
     }

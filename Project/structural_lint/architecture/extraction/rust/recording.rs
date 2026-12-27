@@ -74,7 +74,10 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
 
 pub(super) fn qualified(source: &mut Source<'_>, node: Node<'_>) {
     if let Some(path) = written(source, node, "") {
-        let end = PathEnd::Name;
+        let end = match node.node_name() {
+            node!(rust "scoped_type_identifier") => PathEnd::Module,
+            _ => PathEnd::Name,
+        };
         path_use(source, node, WrittenPath { path, end });
     }
 }

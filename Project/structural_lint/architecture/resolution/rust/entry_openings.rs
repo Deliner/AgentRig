@@ -172,7 +172,9 @@ impl Rust<'_> {
     fn declares_type(&self, name: &str, module: &[String]) -> bool {
         self.parts(module).iter().any(|part| {
             let mut items = part.source.rust_items.iter();
-            items.any(|item| item.is_type && item.name == name && item.scope == part.inside)
+            items.any(|item| {
+                item.namespace.holds_types() && item.name == name && item.scope == part.inside
+            })
         })
     }
 

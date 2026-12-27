@@ -12,6 +12,15 @@ const PARSE_TWICE: &[(&str, &str)] = &[
     ),
 ];
 
+const GIVEN: [(&str, &str); 2] = [
+    ("src/parser/mod.rs", "mod lexer;\npub use lexer::*;\n"),
+    (
+        "src/parser/lexer.rs",
+        "pub fn token(size: u8) -> u8 { size }\npub fn other() -> u8 { 1 }\n",
+    ),
+];
+const GIVEN_BY_ENTRY: &str = "src/app/mod.rs:1 uses src/parser/mod.rs";
+const GIVEN_BY_FILE: &str = "src/app/mod.rs:3 uses src/parser/lexer.rs";
 const ENTRY: &str = "src/parser/mod.rs";
 const BODY: &str = "src/parser/parse.rs";
 const USES: [(&str, &[&str]); 12] = [
@@ -237,5 +246,55 @@ fn a_call_is_a_use_of_the_import_that_its_scope_takes_the_name_from() {
             .map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
         let used = json!({ "src/parser": Vec::from_iter(used) });
         assert_eq!(outgoing(&app, PARSE_TWICE), used, "{app}");
+    }
+}
+
+#[test]
+fn a_struct_that_its_name_builds_stands_before_a_function_of_a_wildcard() {
+    for (declared, used, by_file) in [
+        ("struct token(u8);", "self::token(1).0", None),
+        ("struct token;", "{ let _ = self::token; 1 }", None),
+        ("struct token(u8);", "vec![self::token(1)][0].0", None),
+        (
+            "struct token { size: u8 }",
+            "self::token(1)",
+            Some(GIVEN_BY_FILE),
+        ),
+        ("enum token {}", "self::token(1)", Some(GIVEN_BY_FILE)),
+    ] {
+        let app = format!(
+            "use crate::parser::*;\n{declared}\npub fn run() -> u8 {{ other() + {used} }}\n"
+        );
+        let expected = Vec::from_iter([GIVEN_BY_ENTRY].into_iter().chain(by_file));
+        assert_eq!(
+            outgoing(&app, &GIVEN),
+            json!({ "src/parser": expected }),
+            "{app}"
+        );
+    }
+}
+
+#[test]
+fn a_path_in_the_place_of_a_type_means_no_function() {
+    for (declared, used) in [
+        (
+            "struct token { size: u8 }",
+            "fn size(one: &self::token) -> u8 { one.size }",
+        ),
+        (
+            "struct token { size: u8 }",
+            "fn size() -> u8 { self::token { size: 1 }.size }",
+        ),
+        (
+            "enum token { One }",
+            "mod inner { fn size(_: super::token) {} }",
+        ),
+        ("trait token {}", "impl self::token for u8 {}"),
+        ("type token = u8;", "fn size() -> self::token { other() }"),
+    ] {
+        let app =
+            format!("use crate::parser::*;\n{declared}\n{used} pub fn run() -> u8 {{ other() }}\n");
+        let expected = json!({"src/parser": [GIVEN_BY_ENTRY]});
+        assert_eq!(outgoing(&app, &GIVEN), expected, "{app}");
     }
 }

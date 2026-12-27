@@ -266,8 +266,8 @@ impl<'a> Resolvers<'a> {
     }
 
     fn resolved(&self, path: &Path, references: &References) -> Dependencies {
-        let mut gaps = references.issues.clone();
-        let mut violations = Vec::new();
+        let mut gaps = BTreeSet::from_iter(references.issues.iter().cloned());
+        let mut violations = BTreeSet::new();
         let mut edges = Vec::new();
         let mut used = Externals::default();
         for reference in &references.items {
@@ -280,7 +280,9 @@ impl<'a> Resolvers<'a> {
                     }
                     edges.extend(self.edges(path, reference, resolved));
                 }
-                Err(error) => gaps.push(incomplete(path, Some(reference.line), error)),
+                Err(error) => {
+                    gaps.insert(incomplete(path, Some(reference.line), error));
+                }
             }
         }
         violations.extend(self.disallowed.methods(path, &references.propagated_calls));
@@ -315,7 +317,7 @@ impl<'a> Resolvers<'a> {
 // DECISION: D141
 pub(super) struct Dependencies {
     pub edges: Vec<Dependency>,
-    pub incomplete: Vec<Issue>,
-    pub violations: Vec<Issue>,
+    pub incomplete: BTreeSet<Issue>,
+    pub violations: BTreeSet<Issue>,
     pub used: Externals,
 }

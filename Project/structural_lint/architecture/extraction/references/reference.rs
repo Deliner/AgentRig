@@ -61,13 +61,36 @@ pub enum WrittenIn {
     MacroRule,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum Namespace {
+    Types,
+    Values,
+    Both,
+}
+
+impl Namespace {
+    pub fn holds_types(self) -> bool {
+        match self {
+            Self::Types | Self::Both => true,
+            Self::Values => false,
+        }
+    }
+
+    pub fn holds_values(self) -> bool {
+        match self {
+            Self::Values | Self::Both => true,
+            Self::Types => false,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct RustItem {
     pub name: String,
     pub scope: Vec<String>,
     pub access: Access,
     pub offered: Option<usize>,
-    pub is_type: bool,
+    pub namespace: Namespace,
 }
 
 #[derive(Debug)]

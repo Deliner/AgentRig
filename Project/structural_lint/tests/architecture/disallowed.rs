@@ -111,6 +111,31 @@ fn a_disallowed_path_is_found_beside_an_import_named_as_its_crate() {
 }
 
 #[test]
+fn a_line_that_names_one_path_as_a_type_and_as_a_value_is_reported_once() {
+    let banned = POLICY.replace("std::fs", "std::num::Wrapping");
+    let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
+    for (path, problem) in [
+        (
+            "std::num::Wrapping",
+            format!("`std::num::Wrapping` {REASON}"),
+        ),
+        (
+            "self::missing",
+            "dependency analysis incomplete: unresolved Rust name a::missing; imported, \
+             generated or lexical bindings require analysis"
+                .to_owned(),
+        ),
+    ] {
+        let consumer = rust(&format!(
+            "pub fn one() {{ let _: {path}<u8> = {path}(1); }}\n"
+        ));
+        consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
+        let found = [("src/a/mod.rs".to_owned(), Some(1), problem)];
+        assert_eq!(consumer.located(), found, "{path}");
+    }
+}
+
+#[test]
 fn disallowed_methods_flag_bare_calls_whose_errors_propagate() {
     let consumer = rust(METHOD_CALLS);
     consumer.target(&METHOD_CALLS.replace("run", "value"));

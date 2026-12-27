@@ -103,8 +103,8 @@ impl Kind {
 
     pub(super) fn takes(self, item: &RustItem) -> bool {
         match self {
-            Self::Container => item.is_type,
-            Self::Value => !item.is_type,
+            Self::Container => item.namespace.holds_types(),
+            Self::Value => item.namespace.holds_values(),
         }
     }
 }

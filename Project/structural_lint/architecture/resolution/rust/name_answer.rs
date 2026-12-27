@@ -57,6 +57,18 @@ impl Found {
         self
     }
 
+    fn earliest(self, other: Self) -> Self {
+        let round = self.round.min(other.round);
+        let same = self.place == other.place;
+        let depth = |found: &Self| found.within.as_ref().map(Vec::len);
+        let taken = match same {
+            true => depth(&other) < depth(&self),
+            false => other.round < self.round,
+        };
+        let earliest = if taken { other } else { self };
+        Self { round, ..earliest }
+    }
+
     pub(super) fn in_another_crate(self, origin: String) -> Self {
         Self {
             place: Located::External(origin),
@@ -91,15 +103,9 @@ impl Answer {
         }
     }
 
-    pub(super) fn widest(self, other: Self) -> Self {
+    pub(super) fn earliest(self, other: Self) -> Self {
         match (self, other) {
-            (Self::Found(first), Self::Found(second)) if first.place == second.place => {
-                let depth = |found: &Found| found.within.as_ref().map(Vec::len);
-                let wider = depth(&second) < depth(&first);
-                let round = first.round.min(second.round);
-                let widest = if wider { second } else { first };
-                Self::Found(Found { round, ..widest })
-            }
+            (Self::Found(first), Self::Found(second)) => Self::Found(first.earliest(second)),
             (first, second) => first.or(second),
         }
     }

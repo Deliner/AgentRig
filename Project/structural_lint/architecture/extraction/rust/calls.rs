@@ -93,7 +93,7 @@ fn value_names(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
     names.map(|name| compact(source.text(name))).collect()
 }
 
-fn names_a_value(item: Node<'_>) -> bool {
+pub(super) fn names_a_value(item: Node<'_>) -> bool {
     let fields = item.field(field!(rust "body")).map(|body| body.node_name());
     fields != Some(node!(rust "field_declaration_list"))
 }
