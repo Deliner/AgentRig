@@ -1,4 +1,4 @@
-use super::namesakes::outgoing;
+use super::namesakes::{outgoing, outgoing_of};
 use crate::structural_lint::tests::architecture::{declared, rust};
 use serde_json::json;
 
@@ -61,6 +61,79 @@ fn a_circle_of_imports_means_the_same_in_any_order_of_its_modules() {
         let consumer = rust(&format!("{modules} pub fn run() -> u32 {{ user::run() }}"));
         consumer.compiles("src/lib.rs", &[]);
         consumer.passes();
+    }
+}
+
+const TYPE: &str = "pub enum parse {} impl parse { pub fn run() -> u8 { 3 } }\n";
+const MODULE: &str = "pub mod parse { pub fn run() -> u8 { 2 } }\n";
+const DISPUTED: &[(&str, &str)] = &[
+    (
+        "src/tail/mod.rs",
+        "pub use crate::parser::reader as source;\n",
+    ),
+    (
+        "src/head/mod.rs",
+        "pub use crate::parser::lexer as other;\n",
+    ),
+    (
+        "src/parser/mod.rs",
+        "pub mod facade; pub mod lexer; pub mod reader; mod words;\n",
+    ),
+    (
+        "src/parser/facade.rs",
+        "pub use super::words::*;\npub use super::reader::*;\n",
+    ),
+    ("src/parser/lexer.rs", MODULE),
+    ("src/parser/reader.rs", TYPE),
+    (
+        "src/parser/words.rs",
+        "use crate::tail::source::*;\npub use crate::head::other::*;\n",
+    ),
+];
+const TAKEN_TWICE: &[(&str, &str)] = &[
+    (
+        "src/tail/mod.rs",
+        "pub use crate::parser::reader as source;\n",
+    ),
+    (
+        "src/head/mod.rs",
+        "pub use crate::parser::lexer as other;\n",
+    ),
+    (
+        "src/parser/mod.rs",
+        "pub mod facade; pub mod lexer; pub mod reader; mod words;\n\
+         use crate::head::other::*;\npub use crate::tail::source::*;\n",
+    ),
+    (
+        "src/parser/facade.rs",
+        "pub use super::words::parse::{self};\n",
+    ),
+    ("src/parser/lexer.rs", MODULE),
+    ("src/parser/reader.rs", "pub use super::lexer::*;\n"),
+    ("src/parser/words.rs", "pub use super::parse::{self};\n"),
+];
+const ORDERS: [[&str; 3]; 6] = [
+    ["tail", "parser", "head"],
+    ["tail", "head", "parser"],
+    ["parser", "tail", "head"],
+    ["parser", "head", "tail"],
+    ["head", "tail", "parser"],
+    ["head", "parser", "tail"],
+];
+
+#[test]
+fn wildcards_that_wait_for_other_files_mean_the_same_in_any_order_of_the_modules() {
+    let app = "use crate::parser::facade::parse;\npub fn run() -> u8 { parse::run() }\n";
+    for (directories, called) in [(DISPUTED, "facade"), (TAKEN_TWICE, "lexer")] {
+        let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/{called}.rs"));
+        let used = json!({ "src/parser": used });
+        for order in ORDERS {
+            let [first, second, third] = order;
+            let library =
+                format!("pub mod {first}; pub mod {second}; pub mod {third}; pub mod app;\n");
+            let found = outgoing_of(&library, app, directories);
+            assert_eq!(found, used, "{called} {order:?}");
+        }
     }
 }
 

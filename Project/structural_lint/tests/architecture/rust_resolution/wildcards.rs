@@ -377,44 +377,44 @@ const CALLED: &str = "pub fn run() -> u8 { crate::parser::facade::parse::run() }
 const CALLED_HERE: &str = "pub mod facade { pub use crate::parser::facade::*; }\n\
     pub mod both { pub use super::facade::*; pub use crate::parser::reader::*; }\n\
     pub fn run() -> u8 { both::parse::run() }\n";
+const DISPUTED: &str = "use super::reader::*;\npub use super::lexer::*;\n";
+const DISPUTED_BACKWARD: &str = "pub use super::lexer::*;\nuse super::reader::*;\n";
+const TAKEN_TWICE: &str = "use super::lexer::*;\npub use super::lexer::*;\n";
+const BESIDE_A_TYPE: &str = "pub use super::words::*;\npub use super::reader::*;\n";
+const TAKEN_AGAIN: &str = "pub use super::words::*;\nuse super::lexer::*;\n";
+const DISPUTES: [([&str; 4], &[&str]); 4] = [
+    ([CALLED, "", BESIDE_A_TYPE, DISPUTED], &["facade.rs"]),
+    ([CALLED, "", TAKEN_AGAIN, DISPUTED_BACKWARD], &["lexer.rs"]),
+    (
+        [CALLED, "", "pub use super::words::*;\n", TAKEN_TWICE],
+        &["lexer.rs"],
+    ),
+    (
+        [
+            CALLED_HERE,
+            "mod parse { pub fn inner() -> u8 { 1 } }\n",
+            "pub use super::*;\npub use super::lexer::*;\n",
+            DISPUTED,
+        ],
+        &["facade.rs", "reader.rs", "reader.rs"],
+    ),
+];
 
 #[test]
 fn a_name_that_two_wildcards_dispute_is_taken_from_elsewhere() {
-    let entry = "pub mod facade; mod lexer; pub mod reader; mod words;\n";
-    let around = format!("{entry}mod parse {{ pub fn inner() -> u8 {{ 1 }} }}\n");
-    let disputed = "use super::reader::*;\npub use super::lexer::*;\n";
-    let twice = "use super::lexer::*;\npub use super::lexer::*;\n";
-    let beside = "pub use super::words::*;\npub use super::reader::*;\n";
-    let line = |number: u8, file: &str| format!("src/app/mod.rs:{number} uses src/parser/{file}");
-    for (app, entry, facade, words, used) in [
-        (CALLED, entry, beside, disputed, vec![line(1, "facade.rs")]),
-        (
-            CALLED,
-            entry,
-            "pub use super::words::*;\n",
-            twice,
-            vec![line(1, "lexer.rs")],
-        ),
-        (
-            CALLED_HERE,
-            &around,
-            "pub use super::*;\npub use super::lexer::*;\n",
-            disputed,
-            vec![
-                line(1, "facade.rs"),
-                line(2, "reader.rs"),
-                line(3, "reader.rs"),
-            ],
-        ),
-    ] {
+    for ([app, around, facade, words], files) in DISPUTES {
+        let entry = format!("pub mod facade; mod lexer; pub mod reader; mod words;\n{around}");
+        let lines = (1..).zip(files);
+        let used =
+            lines.map(|(line, file)| format!("src/app/mod.rs:{line} uses src/parser/{file}"));
         let directory = [
-            ("src/parser/mod.rs", entry),
+            ("src/parser/mod.rs", entry.as_str()),
             ("src/parser/facade.rs", facade),
             ("src/parser/lexer.rs", MODULE),
             ("src/parser/reader.rs", TYPE),
             ("src/parser/words.rs", words),
         ];
-        let used = json!({ "src/parser": used });
+        let used = json!({ "src/parser": Vec::from_iter(used) });
         assert_eq!(outgoing(app, &directory), used, "{facade}{words}");
     }
 }

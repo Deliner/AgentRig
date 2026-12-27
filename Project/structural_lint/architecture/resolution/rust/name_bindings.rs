@@ -21,6 +21,17 @@ struct Reached {
     sought: Sought,
     visited: HashMap<(Vec<String>, Viewer), Answer>,
     guesses: Guesses,
+    asking: Option<Vec<String>>,
+}
+
+impl Reached {
+    fn by_a_rival() -> Self {
+        let sought = Sought::Rival;
+        Self {
+            sought,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -147,20 +158,25 @@ impl Rust<'_> {
     // DECISION: D136
     fn brought(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
         let mut answer = Answer::Absent;
+        let mut awaited = false;
         for line in self.uses.wildcards(binding.module) {
-            let visible = query.sees(binding.module, line.import.access);
+            let access = line.import.access;
+            let visible = query.sees(binding.module, access);
             if visible {
-                answer = answer.widest(self.led_to(line, binding, query, reached));
+                let led = self.led_to(line, binding, query, reached);
+                awaited |= led.waits() && !access.private();
+                answer = answer.widest(led);
             }
             let open = answer.open();
             if open {
                 break;
             }
         }
+        let may_open = awaited && !answer.open();
         match (answer, reached.sought) {
+            (Answer::Found(_), _) if may_open => Answer::Waiting,
             (Answer::Found(found), Sought::Name) => {
-                let rivalled = self.rivalled(binding, query, &found);
-                (!rivalled).then_some(found).into()
+                self.contested(binding, query, found, reached.asking.as_deref())
             }
             (answer, Sought::Name | Sought::Rival) => answer,
         }
@@ -186,7 +202,9 @@ impl Rust<'_> {
                     key,
                     ..binding
                 };
+                let outer = reached.asking.replace(binding.module.to_vec());
                 let entered = self.entered(inner, &query.through(binding.module), reached);
+                reached.asking = outer;
                 entered.map(|found| line.carried(found))
             }
             Located::External(source) => {
@@ -199,29 +217,72 @@ impl Rust<'_> {
     }
 
     // DECISION: D136
-    fn rivalled(&self, binding: Binding<'_>, query: &Query, found: &Found) -> bool {
+    fn contested(
+        &self,
+        binding: Binding<'_>,
+        query: &Query,
+        found: Found,
+        asking: Option<&[String]>,
+    ) -> Answer {
         let Binding { module, .. } = binding;
-        let inside = Query {
-            viewer: Viewer::Module(module.to_vec()),
-            skipped: query.skipped,
-        };
-        let mut lines = self.uses.wildcards(module).filter(|line| {
+        let inside = query.from(module);
+        let mut awaited = false;
+        for line in self.uses.wildcards(module) {
             let closed = !query.sees(module, line.import.access);
-            closed || line.leads_around(module)
-        });
-        lines.any(|line| {
-            let mut reached = Reached {
-                sought: Sought::Rival,
-                ..Reached::default()
+            let rivals = closed || line.leads_around(module);
+            let led = match rivals {
+                true => self.led_to(line, binding, &inside, &mut Reached::by_a_rival()),
+                false => Answer::Absent,
             };
-            match self.led_to(line, binding, &inside, &mut reached) {
+            match led {
                 Answer::Found(rival) => {
                     let other = rival.place != found.place;
-                    other && query.seen(rival).is_none()
+                    let hides = other && query.seen(rival).is_none();
+                    if hides {
+                        return self.confirmed(binding, query, found, asking);
+                    }
                 }
-                Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+                Answer::Waiting => awaited |= closed,
+                Answer::Unresolved(_) | Answer::Absent => {}
             }
-        })
+        }
+        match awaited {
+            true => Answer::Waiting,
+            false => Answer::Found(found),
+        }
+    }
+
+    // DECISION: D136
+    fn confirmed(
+        &self,
+        binding: Binding<'_>,
+        query: &Query,
+        found: Found,
+        asking: Option<&[String]>,
+    ) -> Answer {
+        let Some(asking) = asking else {
+            return Answer::Absent;
+        };
+        let key = &key(asking, binding.name);
+        let asked = Binding {
+            module: asking,
+            key,
+            ..binding
+        };
+        let inside = query.from(asking);
+        let others = self.uses.wildcards(asking);
+        let others = others.filter(|line| !line.leads_to(binding.module));
+        let agreed = others.map(|line| {
+            match self.led_to(line, asked, &inside, &mut Reached::by_a_rival()) {
+                Answer::Found(other) => {
+                    let same = other.place == found.place;
+                    same.then(|| found.clone()).into()
+                }
+                Answer::Waiting => Answer::Waiting,
+                Answer::Unresolved(_) | Answer::Absent => Answer::Absent,
+            }
+        });
+        agreed.fold(Answer::Absent, Answer::or)
     }
 
     // DECISION: D136

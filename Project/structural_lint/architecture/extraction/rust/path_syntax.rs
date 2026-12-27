@@ -1,5 +1,6 @@
-use crate::structural_lint::architecture::extraction::references::{PathEnd, Source};
+use crate::structural_lint::architecture::extraction::references::{CalledName, PathEnd, Source};
 use grammar_names::{Syntax, field, node};
+use std::iter::successors;
 use tree_sitter::Node;
 
 pub(super) fn compact(path: &str) -> String {
@@ -97,8 +98,25 @@ pub(super) fn leaf_name(leaf: &UseLeaf<'_>, path: &str) -> String {
     })
 }
 
+pub(super) fn opens_generics(token: Node<'_>) -> bool {
+    matches!(token.node_name(), node!(rust "<") | node!(rust "<<"))
+}
+
+pub(super) fn name_scopes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    successors(node.parent(), Node::parent).filter(|owner| match owner.node_name() {
+        node!(rust "source_file") | node!(rust "block") => true,
+        node!(rust "declaration_list") => owner
+            .parent()
+            .is_some_and(|holder| holder.node_name() == node!(rust "mod_item")),
+        _ => false,
+    })
+}
+
 pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathEnd {
-    let called = source.called.contains(name);
+    let called = name_scopes(leaf).next().is_some_and(|scope| {
+        let (name, scope) = (name.to_owned(), scope.id());
+        source.called.contains(&CalledName { name, scope })
+    });
     match leaf.node_name() {
         node!(rust "use_wildcard") | node!(rust "self") => PathEnd::Module,
         _ if called => PathEnd::Name,

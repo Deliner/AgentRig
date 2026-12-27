@@ -2,32 +2,32 @@
 
 ## Focus
 
-RIG-252, sixth VAC: repair the errors that the fifth review proved and close the gaps that the comparison found.
+RIG-252, seventh VAC: repair the six errors that the sixth review proved and check two more cases of the invariants.
 
 ## Workspace
 
 Branch: `feature/RIG-252-resolve-private-namesakes`
-Revision: `2d42bfecf7b43ec0ae8870a171e31f2f9aa5ff62`, reviewed with three findings of the branch and one older.
+Revision: `05dfef5a7eba901e39f7d35d0d3b47371a0cceb3`, reviewed with six findings of the branch.
 
 ## Progress
 
-- `name_answer.rs`, `name_bindings.rs`: a thing that a closed and an open wildcard line both bring is open, whatever
-  the order of the lines.
-- `name_bindings.rs`: a closed import of an external name, whose kind is unknown, does not hide an open name behind a
-  wildcard; behind such an import only what is proven counts, no guess.
-- `calls.rs`, `macro_attributes.rs`: a word with a bracket inside an attribute is no call, in macro text too.
-- `namesakes.rs`, `wildcards.rs`: rows for the inside call, a module in a file of its own and a name that only a
-  closed module or function has; the oracles of I066 and I068 say what the tests check.
-- RIG-275 is the draft of the older error and of three more places like it.
+- `calls.rs`, `prelude.rs`, `path_syntax.rs`, `recorder.rs`: a call belongs to the import that its scope takes the
+  name from; paths in patterns bind no name; closures and `let` in macro text do; `parse::<u8>()` there is a call.
+- `macros.rs`: `::<<` opens types in macro text as `::<` does.
+- `name_bindings.rs`: a name is settled only when no wildcard line that could change the answer waits; a name that two
+  lines dispute is taken when a second line of the asking file brings the same thing.
+- `called_names.rs` holds the tests of calls, moved out of `namesakes.rs`; the tests of I066 and I068 check a call
+  inside the reexporting file beside a closed module and an outside path through the entry to an open module.
 
 ## Verification
 
-- `just test structural_lint::architecture structural_lint::tests::architecture`: 181 of 181 passed.
+- `just test structural_lint::architecture structural_lint::tests::architecture`: 183 of 183 passed.
 - `just lint` reports nothing. Each repair was broken in a copy, and each break failed a test.
+- The scripts of the review give right answers in every order of the modules.
 - 517 crates of the local registry: the answers are those of the revision above, none ends the program.
-- Random crates with external names against `rustc`: of 466 dense ones 36 are wrong, 249 before the branch; of 329
-  without external names none is wrong.
-- Not done yet: a sixth review of the whole branch and a new comparison of the scenarios with the tests.
+- Random crates against `rustc`: of 754 by the generator of the reviewer 2 are wrong, both wrong before the branch; of
+  307 dense ones with external names 25 are wrong, 163 before the branch; of 257 without external names none.
+- Not done yet: a seventh review of the whole branch and a new comparison of the scenarios with the tests.
 
 ## Blockers
 

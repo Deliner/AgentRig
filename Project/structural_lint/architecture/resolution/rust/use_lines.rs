@@ -55,6 +55,16 @@ impl UseLine<'_> {
         Found { within, ..found }
     }
 
+    pub(super) fn leads_to(&self, module: &[String]) -> bool {
+        match &self.brings.container.answer {
+            Answer::Found(source) => match &source.place {
+                Located::Module(source) => source == module,
+                Located::Item(_) | Located::External(_) => false,
+            },
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+        }
+    }
+
     pub(super) fn leads_around(&self, module: &[String]) -> bool {
         match &self.brings.container.answer {
             Answer::Found(source) => match &source.place {

@@ -82,6 +82,14 @@ fn imported(source: &Source<'_>, item: Node<'_>, name: &str) -> Option<String> {
         })
 }
 
+pub(super) fn gives_function(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {
+    match item.node_name() {
+        node!(rust "use_declaration") => imported(source, item, name).is_some(),
+        node!(rust "function_item") => names(source, item, name),
+        _ => false,
+    }
+}
+
 fn names(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {
     let imported = item.node_name() == node!(rust "use_declaration");
     if imported {

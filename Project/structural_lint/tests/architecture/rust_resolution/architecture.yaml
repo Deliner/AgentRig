@@ -3,6 +3,7 @@ files:
   mod.rs: Declare the Rust resolution groups of the directory architecture tests
   attributes.rs: Attributes that name or guard dependencies, string labels and unanalyzed attributes
   bindings.rs: Rust Self, prelude, generic bound and self import bindings, and modules open within the crate
+  called_names.rs: Which import of a module and a function of one name a file uses, by its calls and by the names it gives again
   circles.rs: Imports that wait for each other, through an entry, in a circle, in a wide directory or named as their crate
   crates.rs: Local Rust crate edges of compiled consumers and crate settings that cannot hide incomplete analysis
   macros.rs: Macro arguments, names in macro bodies, external macro imports and unknown macro provenance

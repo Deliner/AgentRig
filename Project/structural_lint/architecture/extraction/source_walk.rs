@@ -12,14 +12,10 @@ pub fn extract(path: &Path, text: &str) -> Result<References> {
     let tree = crate::structural_lint::source_parsers::parse(path, text)?
         .context("unsupported dependency language")?;
     let text = source_reading::Code::new(path, text);
-    let called = match handler.name {
-        "rust" => rust::called(text, tree.root_node()),
-        _ => BTreeSet::new(),
-    };
     let mut source = Source {
         path,
         text,
-        called,
+        called: BTreeSet::new(),
         output: References::default(),
     };
     let malformed = tree.root_node().has_error();
@@ -27,6 +23,10 @@ pub fn extract(path: &Path, text: &str) -> Result<References> {
         source.unsupported(first_error(tree.root_node()), "malformed source syntax");
         return Ok(source.output);
     }
+    source.called = match handler.name {
+        "rust" => rust::called(&source, tree.root_node()),
+        _ => BTreeSet::new(),
+    };
     let mut pending = vec![tree.root_node()];
     while let Some(node) = pending.pop() {
         let descend = match handler.name {

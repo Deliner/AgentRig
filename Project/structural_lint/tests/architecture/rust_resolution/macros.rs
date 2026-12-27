@@ -137,11 +137,24 @@ fn a_macro_body_names_the_module_before_colons() {
     ];
     let named = "macro_rules! take { ($name:ident) => { $crate::parser::count::$name } }\n\
         pub fn run() -> u8 { take!(LIMIT) }\n";
-    let typed = "macro_rules! take { () => { $crate::parser::count::<u8>() } }\n\
-        pub fn run() -> u8 { take!() }\n";
-    for (app, file) in [(named, "src/parser/count.rs"), (typed, "src/parser/mod.rs")] {
+    let typed = |kind: &str| {
+        let call = format!("$crate::parser::count::<{kind}>()");
+        format!("macro_rules! take {{ () => {{ {call} }} }}\npub fn run() -> u8 {{ take!() }}\n")
+    };
+    let imported = |kind: &str| {
+        let call = format!("format!(\"{{}}\", count::<{kind}>()).len()");
+        format!("use crate::parser::count; pub fn run() -> usize {{ {call} }}\n")
+    };
+    let item = "<Vec<u8> as IntoIterator>::Item";
+    for (app, file) in [
+        (named.to_owned(), "src/parser/count.rs"),
+        (typed("u8"), "src/parser/mod.rs"),
+        (typed(item), "src/parser/mod.rs"),
+        (imported("u8"), "src/parser/mod.rs"),
+        (imported(item), "src/parser/mod.rs"),
+    ] {
         let used = json!({"src/parser": [format!("src/app/mod.rs:1 uses {file}")]});
-        assert_eq!(outgoing(app, &directory), used, "{app}");
+        assert_eq!(outgoing(&app, &directory), used, "{app}");
     }
 }
 

@@ -4,10 +4,16 @@ use grammar_names::{Syntax, field, node};
 use std::{collections::BTreeSet, path::Path};
 use tree_sitter::Node;
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub struct CalledName {
+    pub name: String,
+    pub scope: usize,
+}
+
 pub struct Source<'a> {
     pub path: &'a Path,
     pub text: source_reading::Code<'a>,
-    pub called: BTreeSet<String>,
+    pub called: BTreeSet<CalledName>,
     pub output: References,
 }
 

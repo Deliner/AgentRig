@@ -146,7 +146,13 @@ fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
         let files = reexported([caller, facade, words, lexer, READER]);
         counts_only_on(&files, file);
     }
-    for words in [NOTHING_CLOSED, PRIVATE_PARSE, IMPORTED_PARSE, GLOBBED_PARSE] {
+    for words in [
+        NOTHING_CLOSED,
+        CLOSED_MODULE,
+        PRIVATE_PARSE,
+        IMPORTED_PARSE,
+        GLOBBED_PARSE,
+    ] {
         let files = reexported([PARSE, CALLED_INSIDE, words, FUNCTION, READER]);
         assert_eq!(counted(&files, &FACADE), [LEXER], "{words}");
     }
@@ -206,6 +212,7 @@ fn files_that_reexport_each_other_in_a_circle_keep_their_open_names() {
 }
 
 const THROUGH_ENTRY: &str = "pub fn run() -> u8 { crate::parser::count() }\n";
+const LIMIT_THROUGH_ENTRY: &str = "pub fn run() -> u8 { crate::parser::count::LIMIT }\n";
 const PAST_ENTRY: &str = "pub fn run() -> u8 { crate::parser::facade::count() }\n";
 const EMPTY_MODULE: &str = "pub mod count {}\npub use super::lexer::count;\n";
 const FILLED_MODULE: &str =
@@ -243,6 +250,29 @@ const MODULE_IN_ITS_FILE: &[(&str, &str)] = &[
 const BYPASSED: &str = "src/app/mod.rs:Some(1): uses src/parser/facade.rs inside src/parser \
     past its entry src/parser/mod.rs";
 
+const FROM_OUTSIDE: [([&str; 4], &str, Option<&str>); 4] = [
+    (
+        [THROUGH_ENTRY, ENTRY, EMPTY_MODULE, NOTHING_TAKEN],
+        "src/parser/mod.rs",
+        None,
+    ),
+    (
+        [THROUGH_ENTRY, ENTRY, FILLED_MODULE, LIMIT_TAKEN],
+        "src/parser/mod.rs",
+        None,
+    ),
+    (
+        [LIMIT_THROUGH_ENTRY, ENTRY, FILLED_MODULE, NOTHING_TAKEN],
+        "src/parser/facade.rs",
+        Some(BYPASSED),
+    ),
+    (
+        [PAST_ENTRY, OPEN_ENTRY, EMPTY_MODULE, NOTHING_TAKEN],
+        "src/parser/facade.rs",
+        Some(BYPASSED),
+    ),
+];
+
 fn reported(consumer: &Consumer) -> Vec<String> {
     let found = consumer.located().into_iter();
     let found = found.map(|(path, line, message)| {
@@ -255,27 +285,15 @@ fn reported(consumer: &Consumer) -> Vec<String> {
 // INVARIANT: I068
 #[test]
 fn an_open_module_does_not_hide_a_function_of_its_name() {
-    let filled = [THROUGH_ENTRY, ENTRY, FILLED_MODULE, LIMIT_TAKEN];
-    for (texts, file, expected) in [
-        (
-            [THROUGH_ENTRY, ENTRY, EMPTY_MODULE, NOTHING_TAKEN],
-            "src/parser/mod.rs",
-            None,
-        ),
-        (filled, "src/parser/mod.rs", None),
-        (
-            [PAST_ENTRY, OPEN_ENTRY, EMPTY_MODULE, NOTHING_TAKEN],
-            "src/parser/facade.rs",
-            Some(BYPASSED),
-        ),
-    ] {
+    for (texts, file, expected) in FROM_OUTSIDE {
         let consumer = measured(Language::Rust, BYPASS, &parser(texts));
         consumer.compiles("src/lib.rs", &[]);
         assert_eq!(reported(&consumer), Vec::from_iter(expected));
         let used = json!({"src/parser": [format!("src/app/mod.rs:1 uses {file}")]});
         assert_eq!(used_outside(&consumer, "src/app"), used, "{texts:?}");
     }
-    assert_eq!(counted(&parser(filled), &TAKER), ["src/parser/facade.rs"]);
+    let filled = parser([THROUGH_ENTRY, ENTRY, FILLED_MODULE, LIMIT_TAKEN]);
+    assert_eq!(counted(&filled, &TAKER), ["src/parser/facade.rs"]);
     for (call, facade, file) in [
         (CALLED_TOOLS, FORWARD, "src/facade.rs"),
         (CALLED_TOOLS, BACKWARD, "src/facade.rs"),
@@ -293,8 +311,12 @@ fn an_open_module_does_not_hide_a_function_of_its_name() {
 }
 
 pub(super) fn outgoing(app: &str, directory: &[(&str, &str)]) -> Value {
-    let library = ("src/lib.rs", "pub mod app; pub mod parser;\n");
-    let files = [&[library, ("src/app/mod.rs", app)], directory].concat();
+    outgoing_of("pub mod app; pub mod parser;\n", app, directory)
+}
+
+pub(super) fn outgoing_of(library: &str, app: &str, directories: &[(&str, &str)]) -> Value {
+    let files = [("src/lib.rs", library), ("src/app/mod.rs", app)];
+    let files = [&files, directories].concat();
     let consumer = measured(Language::Rust, CYCLES, &files);
     consumer.compiles("src/lib.rs", &[]);
     consumer.passes();
@@ -333,64 +355,6 @@ fn a_function_is_never_the_name_before_colons() {
     }
 }
 
-const PARSE_TWICE: &[(&str, &str)] = &[
-    (
-        "src/parser/mod.rs",
-        "pub mod parse;\npub use parse::parse;\n",
-    ),
-    (
-        "src/parser/parse.rs",
-        "pub fn parse() -> u8 { 1 }\npub fn load() -> u8 { 2 }\n",
-    ),
-];
-
-#[test]
-fn an_import_of_two_namesakes_counts_on_what_the_file_does_with_the_name() {
-    let (entry, body) = ("src/parser/mod.rs", "src/parser/parse.rs");
-    for (used, files) in [
-        ("parse::load()", vec![body, body]),
-        ("parse()", vec![entry]),
-        ("None.unwrap_or_else(parse)", vec![entry]),
-        ("format!(\"{}\", parse()).len() as u8", vec![entry]),
-        (
-            "format!(\"{}\", None.unwrap_or_else(parse)).len() as u8",
-            vec![entry],
-        ),
-        ("loaded!(parse)", vec![body]),
-        ("parse() + parse::load()", vec![entry, body]),
-    ] {
-        let app = format!(
-            "use crate::parser::parse;\n\
-             macro_rules! loaded {{ ($name:ident) => {{ $name::load() }} }} pub fn run() -> u8 {{ {used} }}\n"
-        );
-        let lines = (1..).zip(files);
-        let expected = lines.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
-        let expected = Vec::from_iter(expected);
-        let found = outgoing(&app, PARSE_TWICE);
-        assert_eq!(found, json!({ "src/parser": expected }), "{used}");
-    }
-}
-
-#[test]
-fn a_word_with_a_bracket_in_an_attribute_is_no_call() {
-    let directory = [
-        ("src/parser/mod.rs", "pub mod any;\npub use any::any;\n"),
-        (
-            "src/parser/any.rs",
-            "pub fn any() -> u8 { 1 }\npub fn load() -> u8 { 2 }\n",
-        ),
-    ];
-    let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/any.rs"));
-    let used = json!({ "src/parser": used });
-    for app in [
-        "use crate::parser::any;\n#[cfg(any(unix, windows))] pub fn run() -> u8 { any::load() }\n",
-        "use crate::parser::any;\npub fn run() -> u8 { any::load() }\n\
-         macro_rules! made { () => { #[cfg(any(unix, windows))] fn made() {} } } made!();\n",
-    ] {
-        assert_eq!(outgoing(app, &directory), used, "{app}");
-    }
-}
-
 #[test]
 fn a_closed_type_does_not_hide_a_function_behind_a_wildcard() {
     let directory = [
@@ -407,42 +371,4 @@ fn a_closed_type_does_not_hide_a_function_behind_a_wildcard() {
     let app = "pub fn run() -> u8 { crate::parser::facade::tools() }\n";
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/facade.rs"]});
     assert_eq!(outgoing(app, &directory), used);
-}
-
-const LOCAL_NAMES: [&str; 8] = [
-    "{ let parse = parse::load(); show(parse) }",
-    "{ let Held { parse } = Held { parse: parse::load() }; show(parse) }",
-    "{ fn inner(parse: u8) -> u8 { show(parse) } inner(parse::load()) }",
-    "[parse::load()].map(|parse| show(parse))[0]",
-    "match parse::load() { parse => show(parse) }",
-    "if let Some(parse) = Some(parse::load()) { show(parse) } else { 0 }",
-    "{ let mut held = Some(parse::load()); while let Some(parse) = held { held = None; show(parse); } 1 }",
-    "{ for parse in [parse::load()] { show(parse); } 1 }",
-];
-
-#[test]
-fn a_local_variable_is_no_use_of_the_function_of_its_name() {
-    let imported = |used: &str| {
-        let app = format!(
-            "use crate::parser::parse;\npub fn run() -> u8 {{ {used} }}\n\
-             fn show(value: u8) -> u8 {{ value }}\nstruct Held {{ parse: u8 }}\n"
-        );
-        outgoing(&app, PARSE_TWICE)
-    };
-    let body = "src/parser/parse.rs";
-    let body = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses {body}"));
-    for used in LOCAL_NAMES {
-        assert_eq!(imported(used), json!({ "src/parser": body }), "{used}");
-    }
-    for used in [
-        "{ let parse = parse(); show(parse) }",
-        "if let Some(parse) = Some(parse()) { show(parse) } else { 0 }",
-        "{ for parse in [parse()] { show(parse); } 1 }",
-        "{ let one = { let parse = 1; show(parse) }; one + parse() }",
-        "if let Some(parse) = Some(1) { show(parse) } else { parse() }",
-        "if let Some(parse) = Some(1) { show(parse) } else if true { parse() } else { 0 }",
-    ] {
-        let entry = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
-        assert_eq!(imported(used), entry, "{used}");
-    }
 }

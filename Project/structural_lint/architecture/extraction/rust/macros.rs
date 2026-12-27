@@ -1,5 +1,7 @@
 use super::macro_attributes::standard_name;
-use super::path_syntax::{compact, module_item, names_import, scope, self_path, string_literal};
+use super::path_syntax::{
+    compact, module_item, names_import, opens_generics, scope, self_path, string_literal,
+};
 use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
     Access, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
@@ -195,9 +197,9 @@ fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPat
         path.push_str(&compact(source.text(pair[1])));
         index += 2;
     }
-    let passed = nodes.get(index..index + 2).is_some_and(|pair| {
-        pair[0].node_name() == node!(rust "::") && pair[1].node_name() != node!(rust "<")
-    });
+    let passed = nodes
+        .get(index..index + 2)
+        .is_some_and(|pair| pair[0].node_name() == node!(rust "::") && !opens_generics(pair[1]));
     let end = match passed {
         true => PathEnd::Module,
         false => PathEnd::Name,

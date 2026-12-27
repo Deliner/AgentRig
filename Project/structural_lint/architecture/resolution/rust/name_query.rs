@@ -66,6 +66,12 @@ impl Query {
         open.then_some(found)
     }
 
+    pub(super) fn from(&self, module: &[String]) -> Self {
+        let viewer = Viewer::Module(module.to_vec());
+        let skipped = self.skipped;
+        Self { viewer, skipped }
+    }
+
     pub(super) fn through(&self, facade: &[String]) -> Self {
         Self {
             viewer: self.viewer.through(facade),
