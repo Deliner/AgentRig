@@ -13,6 +13,7 @@ pub(super) struct Found {
     pub(super) facades: Vec<Vec<String>>,
     pub(super) place: Located,
     pub(super) within: Option<Vec<String>>,
+    pub(super) own: Option<Vec<String>>,
 }
 
 impl Found {
@@ -21,7 +22,24 @@ impl Found {
             facades: Vec::new(),
             place,
             within: None,
+            own: None,
         }
+    }
+
+    pub(super) fn declared(place: Located, within: Option<Vec<String>>) -> Self {
+        let own = within.clone();
+        let facades = Vec::new();
+        Self {
+            facades,
+            place,
+            within,
+            own,
+        }
+    }
+
+    fn itself(self) -> Self {
+        let within = self.own.clone();
+        Self { within, ..self }
     }
 
     pub(super) fn behind(mut self, facade: &[String]) -> Self {
@@ -33,6 +51,7 @@ impl Found {
         Self {
             place: Located::External(origin),
             within: None,
+            own: None,
             ..self
         }
     }
@@ -125,6 +144,13 @@ impl From<Answer> for Meaning {
 }
 
 impl Meaning {
+    fn itself(self) -> Self {
+        Self {
+            answer: self.answer.map(Found::itself),
+            guess: self.guess.map(Found::itself),
+        }
+    }
+
     pub(super) fn tells(&self) -> bool {
         self.answer.known() || self.guess.is_some()
     }
@@ -187,9 +213,9 @@ impl Meanings {
             container,
             value,
         } = self;
-        let value = match end {
-            PathEnd::Module => Answer::Absent.into(),
-            PathEnd::Import | PathEnd::Name => value,
+        let (container, value) = match end {
+            PathEnd::Module => (container.itself(), Answer::Absent.into()),
+            PathEnd::Import | PathEnd::Name => (container, value),
         };
         let either = container.clone().or(value.clone());
         let line = match either.guess {

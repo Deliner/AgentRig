@@ -30,8 +30,8 @@ impl Scopes {
             return around;
         };
         let items = Vec::from_iter(node.named_children(&mut node.walk()));
-        let functions = items.iter().filter_map(|item| function_name(source, *item));
-        let mut names = BTreeSet::from_iter(functions);
+        let values = items.iter().flat_map(|item| value_names(source, *item));
+        let mut names = BTreeSet::from_iter(values);
         let imports = items.iter().flat_map(|item| imports(source, *item));
         let (wildcards, named): (Vec<_>, Vec<_>) = imports.partition(|import| import.name == "*");
         names.extend(named.into_iter().map(|import| import.name));
@@ -72,12 +72,22 @@ impl Scopes {
     }
 }
 
-fn function_name(source: &Source<'_>, item: Node<'_>) -> Option<String> {
-    let function = item.node_name() == node!(rust "function_item");
-    let name = function
-        .then(|| item.field(field!(rust "name")))
-        .flatten()?;
-    Some(compact(source.text(name)))
+fn value_names(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
+    let items = match item.node_name() {
+        node!(rust "function_item") | node!(rust "const_item") | node!(rust "static_item") => {
+            vec![item]
+        }
+        node!(rust "foreign_mod_item") => {
+            let body = item.field(field!(rust "body")).into_iter();
+            let items = body.flat_map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
+            items.collect()
+        }
+        _ => Vec::new(),
+    };
+    let names = items
+        .iter()
+        .filter_map(|item| item.field(field!(rust "name")));
+    names.map(|name| compact(source.text(name))).collect()
 }
 
 struct Place<'t> {
@@ -128,6 +138,7 @@ fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
         | node!(rust "let_condition")
         | node!(rust "parameter")
         | node!(rust "for_expression") => node.field(field!(rust "pattern")).into_iter().collect(),
+        node!(rust "const_parameter") => node.field(field!(rust "name")).into_iter().collect(),
         node!(rust "match_pattern") => children.first().copied().into_iter().collect(),
         node!(rust "closure_parameters") => children.to_vec(),
         _ => Vec::new(),
@@ -162,6 +173,8 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
             }
             node!(rust "block")
             | node!(rust "function_item")
+            | node!(rust "impl_item")
+            | node!(rust "trait_item")
             | node!(rust "closure_expression")
             | node!(rust "match_arm")
             | node!(rust "while_expression") => return Some(start..owner.end_byte()),
@@ -192,8 +205,8 @@ fn called_in_text<'t>(source: &Source<'_>, text: Node<'t>) -> Vec<Node<'t>> {
     let mut given = BTreeSet::new();
     let mut pending = vec![text];
     while let Some(group) = pending.pop() {
-        let attribute = marked(group);
-        if attribute {
+        let skipped = marked(group) || without_code(source, group);
+        if skipped {
             continue;
         }
         let children = Vec::from_iter(group.children(&mut group.walk()));
@@ -213,6 +226,14 @@ fn called_in_text<'t>(source: &Source<'_>, text: Node<'t>) -> Vec<Node<'t>> {
     }
     called.retain(|name| !given.contains(&compact(source.text(*name))));
     called
+}
+
+fn without_code(source: &Source<'_>, text: Node<'_>) -> bool {
+    let sign = text.prev_sibling();
+    let sign = sign.filter(|sign| sign.node_name() == node!(rust "!"));
+    let owner = sign.and_then(|sign| sign.prev_sibling());
+    let name = owner.and_then(|owner| source.text(owner).rsplit("::").next());
+    matches!(name, Some("cfg" | "stringify"))
 }
 
 enum Standing {

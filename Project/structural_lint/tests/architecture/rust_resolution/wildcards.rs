@@ -382,7 +382,14 @@ const DISPUTED_BACKWARD: &str = "pub use super::lexer::*;\nuse super::reader::*;
 const TAKEN_TWICE: &str = "use super::lexer::*;\npub use super::lexer::*;\n";
 const BESIDE_A_TYPE: &str = "pub use super::words::*;\npub use super::reader::*;\n";
 const TAKEN_AGAIN: &str = "pub use super::words::*;\nuse super::lexer::*;\n";
-const DISPUTES: [([&str; 4], &[&str]); 4] = [
+const BESIDE_A_DISPUTE: &str = "pub use super::reader::*;\nuse super::words::*;\n";
+const BESIDE_A_DISPUTE_BACKWARD: &str = "use super::words::*;\npub use super::reader::*;\n";
+const DISPUTES: [([&str; 4], &[&str]); 6] = [
+    ([CALLED, "", BESIDE_A_DISPUTE, DISPUTED], &["facade.rs"]),
+    (
+        [CALLED, "", BESIDE_A_DISPUTE_BACKWARD, DISPUTED],
+        &["facade.rs"],
+    ),
     ([CALLED, "", BESIDE_A_TYPE, DISPUTED], &["facade.rs"]),
     ([CALLED, "", TAKEN_AGAIN, DISPUTED_BACKWARD], &["lexer.rs"]),
     (

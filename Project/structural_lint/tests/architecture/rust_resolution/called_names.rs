@@ -14,11 +14,15 @@ const PARSE_TWICE: &[(&str, &str)] = &[
 
 const ENTRY: &str = "src/parser/mod.rs";
 const BODY: &str = "src/parser/parse.rs";
-const USES: [(&str, &[&str]); 10] = [
+const USES: [(&str, &[&str]); 11] = [
     ("parse::load()", &[BODY, BODY]),
     ("parse()", &[ENTRY]),
     ("None.unwrap_or_else(parse)", &[ENTRY]),
     ("format!(\"{}\", parse()).len() as u8", &[ENTRY]),
+    (
+        "format!(\"{}\", parse /* called */ ()).len() as u8",
+        &[ENTRY],
+    ),
     ("loaded!(parse)", &[BODY]),
     ("parse() + parse::load()", &[ENTRY, BODY]),
     (
@@ -55,7 +59,7 @@ fn an_import_of_two_namesakes_counts_on_what_the_file_does_with_the_name() {
 }
 
 #[test]
-fn a_word_with_a_bracket_in_an_attribute_is_no_call() {
+fn a_word_with_a_bracket_in_text_that_is_no_code_is_no_call() {
     let directory = [
         ("src/parser/mod.rs", "pub mod any;\npub use any::any;\n"),
         (
@@ -69,12 +73,15 @@ fn a_word_with_a_bracket_in_an_attribute_is_no_call() {
         "use crate::parser::any;\n#[cfg(any(unix, windows))] pub fn run() -> u8 { any::load() }\n",
         "use crate::parser::any;\npub fn run() -> u8 { any::load() }\n\
          macro_rules! made { () => { #[cfg(any(unix, windows))] fn made() {} } } made!();\n",
+        "use crate::parser::any;\npub fn run() -> u8 { if std::cfg!(any(unix, windows)) { any::load() } else { 1 } }\n",
+        "use crate::parser::any;\npub fn run() -> u8 { vec![if cfg!(any(unix)) { any::load() } else { 1 }][0] }\n",
+        "use crate::parser::any;\npub fn run() -> u8 { any::load() + stringify!(any(1)).len() as u8 }\n",
     ] {
         assert_eq!(outgoing(app, &directory), used, "{app}");
     }
 }
 
-const LOCAL_NAMES: [&str; 19] = [
+const LOCAL_NAMES: [&str; 23] = [
     "{ let parse = parse::load(); show(parse) }",
     "{ let mut parse = parse::load(); parse += 1; show(parse) }",
     "{ let (parse, _) = (parse::load(), 1); show(parse) }",
@@ -94,6 +101,10 @@ const LOCAL_NAMES: [&str; 19] = [
     "{ for parse in [parse::load()] { show(parse); } 1 }",
     "{ fn parse() -> u8 { 1 } parse() + parse::load() }",
     "{ fn parse() -> u8 { 1 } parse::load() }",
+    "{ extern \"C\" { fn parse(value: u8) -> u8; } parse::load() + unsafe { parse(1) } }",
+    "{ const parse: fn() -> u8 = parse::load; parse() }",
+    "{ static parse: fn() -> u8 = parse::load; parse() }",
+    "{ fn held<const parse: u8>() -> u8 { show(parse) } held::<1>() + parse::load() }",
 ];
 
 #[test]
@@ -102,7 +113,9 @@ fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
         let app = format!(
             "use crate::parser::parse;\npub fn run() -> u8 {{ {used} }}\n\
              fn show(value: u8) -> u8 {{ value }}\nfn apply(taken: fn(u8, u8, u8) -> u8) -> u8 {{ taken(1, 2, 3) }}\n\
-             struct Held {{ parse: u8 }}\nimpl Held {{ const parse: u8 = 1; }}\n"
+             struct Held {{ parse: u8 }}\nimpl Held {{ const parse: u8 = 1; }}\n\
+             pub struct Kept<const SIZE: u8>;\nimpl<const parse: u8> Kept<{{ parse }}> {{ pub fn value() -> u8 {{ show(parse) }} }}\n\
+             pub trait Given<const parse: u8> {{ fn given() -> u8 {{ show(parse) }} }}\n"
         );
         outgoing(&app, PARSE_TWICE)
     };

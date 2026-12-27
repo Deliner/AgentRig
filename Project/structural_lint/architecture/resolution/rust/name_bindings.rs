@@ -8,27 +8,22 @@ use std::{
     ops::ControlFlow,
 };
 
-#[derive(Clone, Copy, Default)]
-enum Sought {
-    #[default]
-    Name,
-    Rival,
-}
+const DISPUTES_FOLLOWED: usize = 2;
 
 // DECISION: D136
 #[derive(Default)]
 struct Reached {
-    sought: Sought,
+    disputes: usize,
     visited: HashMap<(Vec<String>, Viewer), Answer>,
     guesses: Guesses,
     asking: Option<Vec<String>>,
 }
 
 impl Reached {
-    fn by_a_rival() -> Self {
-        let sought = Sought::Rival;
+    fn by_a_rival(&self) -> Self {
+        let disputes = self.disputes + 1;
         Self {
-            sought,
+            disputes,
             ..Self::default()
         }
     }
@@ -80,10 +75,7 @@ impl Rust<'_> {
         if let Some(submodule) = submodule {
             let within = submodule.private.then(|| module.to_vec());
             let place = Located::Module(key.to_vec());
-            let found = Found {
-                within,
-                ..Found::at(place)
-            };
+            let found = Found::declared(place, within);
             return ControlFlow::Break(query.seen(found).into());
         }
         let items = self.items.get(key).into_iter().flatten();
@@ -93,10 +85,7 @@ impl Rust<'_> {
             let closed = items.iter().all(|item| item.access.private());
             let within = closed.then(|| module.to_vec());
             let place = Located::Item(module.to_vec());
-            let found = Found {
-                within,
-                ..Found::at(place)
-            };
+            let found = Found::declared(place, within);
             return ControlFlow::Break(query.seen(found).into());
         }
         self.imported(binding, query)
@@ -173,12 +162,11 @@ impl Rust<'_> {
             }
         }
         let may_open = awaited && !answer.open();
-        match (answer, reached.sought) {
-            (Answer::Found(_), _) if may_open => Answer::Waiting,
-            (Answer::Found(found), Sought::Name) => {
-                self.contested(binding, query, found, reached.asking.as_deref())
-            }
-            (answer, Sought::Name | Sought::Rival) => answer,
+        let disputable = reached.disputes < DISPUTES_FOLLOWED;
+        match answer {
+            Answer::Found(_) if may_open => Answer::Waiting,
+            Answer::Found(found) if disputable => self.contested(binding, query, found, reached),
+            Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => answer,
         }
     }
 
@@ -222,7 +210,7 @@ impl Rust<'_> {
         binding: Binding<'_>,
         query: &Query,
         found: Found,
-        asking: Option<&[String]>,
+        reached: &Reached,
     ) -> Answer {
         let Binding { module, .. } = binding;
         let inside = query.from(module);
@@ -231,7 +219,7 @@ impl Rust<'_> {
             let closed = !query.sees(module, line.import.access);
             let rivals = closed || line.leads_around(module);
             let led = match rivals {
-                true => self.led_to(line, binding, &inside, &mut Reached::by_a_rival()),
+                true => self.led_to(line, binding, &inside, &mut reached.by_a_rival()),
                 false => Answer::Absent,
             };
             match led {
@@ -239,7 +227,7 @@ impl Rust<'_> {
                     let other = rival.place != found.place;
                     let hides = other && query.seen(rival).is_none();
                     if hides {
-                        return self.confirmed(binding, query, found, asking);
+                        return self.confirmed(binding, query, found, reached);
                     }
                 }
                 Answer::Waiting => awaited |= closed,
@@ -258,9 +246,9 @@ impl Rust<'_> {
         binding: Binding<'_>,
         query: &Query,
         found: Found,
-        asking: Option<&[String]>,
+        reached: &Reached,
     ) -> Answer {
-        let Some(asking) = asking else {
+        let Some(asking) = reached.asking.as_deref() else {
             return Answer::Absent;
         };
         let key = &key(asking, binding.name);
@@ -272,16 +260,17 @@ impl Rust<'_> {
         let inside = query.from(asking);
         let others = self.uses.wildcards(asking);
         let others = others.filter(|line| !line.leads_to(binding.module));
-        let agreed = others.map(|line| {
-            match self.led_to(line, asked, &inside, &mut Reached::by_a_rival()) {
-                Answer::Found(other) => {
-                    let same = other.place == found.place;
-                    same.then(|| found.clone()).into()
-                }
-                Answer::Waiting => Answer::Waiting,
-                Answer::Unresolved(_) | Answer::Absent => Answer::Absent,
-            }
-        });
+        let agreed =
+            others.map(
+                |line| match self.led_to(line, asked, &inside, &mut reached.by_a_rival()) {
+                    Answer::Found(other) => {
+                        let same = other.place == found.place;
+                        same.then(|| found.clone()).into()
+                    }
+                    Answer::Waiting => Answer::Waiting,
+                    Answer::Unresolved(_) | Answer::Absent => Answer::Absent,
+                },
+            );
         agreed.fold(Answer::Absent, Answer::or)
     }
 

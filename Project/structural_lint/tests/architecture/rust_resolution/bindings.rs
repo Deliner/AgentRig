@@ -92,6 +92,41 @@ fn a_module_open_within_the_crate_is_open_to_its_other_modules() {
     }
 }
 
+const TOOLS_AND_KIND: &str = "pub mod tools { pub fn run() -> u8 { 1 } }\n\
+    pub enum Kind {}\nimpl Kind { pub fn run() -> u8 { 2 } }\n";
+const TIME: &str = "time::Duration::ZERO.subsec_nanos() as u8";
+const OPENED_BY_SELF: [[&str; 4]; 4] = [
+    ["lexer::tools", "tools::{self}", "tools::run()", "lexer.rs"],
+    ["lexer::*", "tools::{self, run}", "tools::run()", "lexer.rs"],
+    [
+        "lexer::Kind",
+        "Kind::{self as Open}",
+        "Open::run()",
+        "words.rs",
+    ],
+    ["std::time", "time::{self}", TIME, "words.rs"],
+];
+
+#[test]
+fn an_import_of_self_is_as_open_as_the_module_it_names() {
+    for [taken, opened, called, file] in OPENED_BY_SELF {
+        let entry = format!("pub mod lexer; pub mod words;\nuse {taken};\n");
+        let words = format!("pub use super::{opened};\n");
+        let directory = [
+            ("src/parser/mod.rs", entry.as_str()),
+            ("src/parser/lexer.rs", TOOLS_AND_KIND),
+            ("src/parser/words.rs", words.as_str()),
+        ];
+        let app = format!("pub fn run() -> u8 {{ crate::parser::words::{called} }}\n");
+        let used = format!("src/app/mod.rs:1 uses src/parser/{file}");
+        let used = json!({ "src/parser": [used] });
+        assert_eq!(outgoing(&app, &directory), used, "{taken} {opened}");
+    }
+    let closed = "pub mod parser { mod tools { pub fn run() -> u8 { 1 } } pub use self::tools::{self as open}; } \
+        pub fn run() -> u8 { self::parser::open::run() }";
+    rust(closed).fails("unresolved Rust name a::parser::open");
+}
+
 const FACADE: &str = "mod facade { pub use std::*; pub use crate::parser::time; }\n\
     use facade::time::{self};\n";
 
