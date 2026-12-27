@@ -38,7 +38,8 @@ struct Guesses {
 
 pub(super) enum Further {
     Any(Answer),
-    Unseen,
+    Unseen(usize),
+    Supposed(usize),
     Proven,
 }
 
@@ -70,13 +71,17 @@ impl Rust<'_> {
         query: &Query,
     ) -> ControlFlow<Answer, Further> {
         let Binding {
-            module, key, kind, ..
+            module,
+            key,
+            kind,
+            round,
+            ..
         } = binding;
         let submodule = self.modules.get(key).filter(|_| kind.takes_modules());
         if let Some(submodule) = submodule {
             let within = submodule.private.then(|| module.to_vec());
             let place = Located::Module(key.to_vec());
-            let found = Found::declared(place, within);
+            let found = Found::declared(place, within).after(round);
             return ControlFlow::Break(query.seen(found).into());
         }
         let items = self.items.get(key).into_iter().flatten();
@@ -86,7 +91,7 @@ impl Rust<'_> {
             let closed = items.iter().all(|item| item.access.private());
             let within = closed.then(|| module.to_vec());
             let place = Located::Item(module.to_vec());
-            let found = Found::declared(place, within);
+            let found = Found::declared(place, within).after(round);
             return ControlFlow::Break(query.seen(found).into());
         }
         self.imported(binding, query)
@@ -100,14 +105,15 @@ impl Rust<'_> {
         let visible = query.sees(module, line.import.access);
         match (line.answer(kind, query.skipped), visible) {
             (Answer::Found(found), _) => {
-                let found = line.carried(found.behind(module));
-                let of_unknown_kind = match found.place {
-                    Located::External(_) => true,
-                    Located::Module(_) | Located::Item(_) => false,
+                let round = found.round;
+                let further = match found.place {
+                    Located::External(_) if line.supposes(kind) => Further::Supposed(round),
+                    Located::External(_) => Further::Proven,
+                    Located::Module(_) | Located::Item(_) => Further::Unseen(round),
                 };
+                let found = line.carried(found.behind(module)).after(binding.round);
                 match query.seen(found) {
-                    None if of_unknown_kind => ControlFlow::Continue(Further::Proven),
-                    None => ControlFlow::Continue(Further::Unseen),
+                    None => ControlFlow::Continue(further),
                     seen => ControlFlow::Break(seen.into()),
                 }
             }
@@ -130,7 +136,18 @@ impl Rust<'_> {
     ) -> Answer {
         match further {
             Further::Any(doubt) => self.brought(binding, query, reached).or(doubt),
-            Further::Unseen => self.brought(binding, query, reached),
+            Further::Unseen(round) | Further::Supposed(round) => {
+                match self.brought(binding, query, reached) {
+                    Answer::Found(late) if late.round >= round => {
+                        reached.guesses.imported = Some(late);
+                        Answer::Absent
+                    }
+                    early @ (Answer::Found(_)
+                    | Answer::Waiting
+                    | Answer::Unresolved(_)
+                    | Answer::Absent) => early,
+                }
+            }
             Further::Proven => {
                 let guesses = reached.guesses.clone();
                 let answer = self.brought(binding, query, reached);
@@ -181,16 +198,18 @@ impl Rust<'_> {
         reached: &mut Reached,
     ) -> Answer {
         let source = match line.answer(Kind::Container, query.skipped) {
-            Answer::Found(source) => source.place,
+            Answer::Found(source) => source,
             doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => return doubt,
         };
-        match source {
-            Located::Module(source) => {
-                let module = source.as_slice();
+        match source.place {
+            Located::Module(module) => {
+                let module = module.as_slice();
                 let key = &key(module, binding.name);
+                let round = source.round.max(binding.round);
                 let inner = Binding {
                     module,
                     key,
+                    round,
                     ..binding
                 };
                 let outer = reached.asking.replace(binding.module.to_vec());
@@ -297,7 +316,10 @@ impl Rust<'_> {
         reached.guesses.generated = reached.guesses.generated.take().or(place);
         let answer = match self.declared(binding, query) {
             ControlFlow::Break(answer) => answer,
-            ControlFlow::Continue(Further::Unseen) => Answer::Absent,
+            ControlFlow::Continue(Further::Unseen(_)) => Answer::Absent,
+            ControlFlow::Continue(Further::Supposed(_)) => {
+                self.looked_further(Further::Supposed(0), binding, query, reached)
+            }
             ControlFlow::Continue(further) => self.looked_further(further, binding, query, reached),
         };
         reached.visited.insert(visit, answer.clone());

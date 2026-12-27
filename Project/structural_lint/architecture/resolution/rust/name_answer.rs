@@ -14,6 +14,7 @@ pub(super) struct Found {
     pub(super) place: Located,
     pub(super) within: Option<Vec<String>>,
     pub(super) own: Option<Vec<String>>,
+    pub(super) round: usize,
 }
 
 impl Found {
@@ -23,18 +24,27 @@ impl Found {
             place,
             within: None,
             own: None,
+            round: 0,
         }
     }
 
     pub(super) fn declared(place: Located, within: Option<Vec<String>>) -> Self {
         let own = within.clone();
-        let facades = Vec::new();
         Self {
-            facades,
-            place,
             within,
             own,
+            ..Self::at(place)
         }
+    }
+
+    pub(super) fn after(self, round: usize) -> Self {
+        let round = self.round.max(round);
+        Self { round, ..self }
+    }
+
+    pub(super) fn imported(self) -> Self {
+        let round = self.round + 1;
+        Self { round, ..self }
     }
 
     fn itself(self) -> Self {

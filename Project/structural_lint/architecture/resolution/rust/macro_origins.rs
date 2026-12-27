@@ -125,6 +125,7 @@ impl Rust<'_> {
             name,
             key,
             kind: Kind::Container,
+            round: 0,
         };
         let imported = self.uses.named(key).is_some();
         let query = Query::settled(Viewer::Module(module.to_vec()));

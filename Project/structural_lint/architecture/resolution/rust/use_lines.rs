@@ -1,6 +1,6 @@
 use super::name_answer::{Answer, Found, Located, Meaning, Meanings};
 use super::name_query::{Kind, Skipped};
-use crate::structural_lint::architecture::extraction::{Access, RustImport};
+use crate::structural_lint::architecture::extraction::{Access, PathEnd, RustImport};
 use anyhow::{Result, ensure};
 use std::{collections::HashMap, slice};
 
@@ -36,7 +36,18 @@ impl UseLine<'_> {
         match (answer, skipped) {
             (Answer::Waiting, Skipped::Waiting(_)) => self.given_up(),
             (Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) | Answer::Absent, _) => {
-                answer.clone()
+                answer.clone().map(Found::imported)
+            }
+        }
+    }
+
+    pub(super) fn supposes(&self, kind: Kind) -> bool {
+        match (self.import.end, kind) {
+            (PathEnd::Module | PathEnd::Import, Kind::Container) | (PathEnd::Name, Kind::Value) => {
+                true
+            }
+            (PathEnd::Module | PathEnd::Import, Kind::Value) | (PathEnd::Name, Kind::Container) => {
+                false
             }
         }
     }

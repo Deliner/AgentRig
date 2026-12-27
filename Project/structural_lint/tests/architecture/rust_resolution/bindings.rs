@@ -256,6 +256,134 @@ fn an_import_by_name_goes_past_a_closed_import_to_what_a_wildcard_brings() {
     }
 }
 
+const GIVEN_ON: &str = "pub use crate::parser::facade::time;\n";
+const GIVEN_THROUGH_ALIASES: &str = "mod one { pub use super::two::facade; }\n\
+    mod two { pub use crate::parser::facade; }\npub use self::one::facade::time;\n";
+const GIVEN_AND_OPENED: &str = "mod again { pub use crate::parser::facade::time; }\nuse self::again::*;\n\
+    use crate::parser::other::*;\npub fn run() -> u8 { time::id() }\n";
+const TWICE_OPENED: &str = "use crate::parser::facade::*;\nuse crate::parser::other::*;\n";
+const MODULE_IN_WORDS: &str = "pub mod time { pub fn id() -> u8 { 1 } }\n";
+const TYPE_IN_WORDS: &str = "pub enum time {} impl time { pub fn id() -> u8 { 1 } }\n";
+const FUNCTION_IN_WORDS: &str = "pub fn time() -> u8 { 1 }\n";
+const TIME_OF_READER: &str = "use super::reader::time;\npub fn time() -> u8 { time::id() }\n";
+const TIME_OF_LEXER: &str = "use super::lexer::time;\npub fn time() -> u8 { time::id() }\n";
+const TIME_OF_STD: &str =
+    "use std::time;\npub fn time() -> bool { time::Duration::ZERO.is_zero() }\n";
+const ONLY_THE_MODULE_OF_STD: &str =
+    "use std::time::{self};\npub fn time() -> bool { time::Duration::ZERO.is_zero() }\n";
+const FUNCTION_OF_STD: &str =
+    "use std::mem::drop as time;\npub fn end() { let last = time; last(1) }\n";
+const MODULE_OF_STD: &str =
+    "use std::time;\npub fn end() -> bool { time::Duration::ZERO.is_zero() }\n";
+const BOTH_IN_WORDS: &str =
+    "pub mod time { pub fn id() -> u8 { 1 } }\npub fn time() -> u8 { time::id() }\n";
+const HIDDEN: [[&str; 4]; 9] = [
+    [MODULE_OF_STD, BOTH_IN_WORDS, GIVEN_ON, "1 facade"],
+    [TIME_OF_READER, MODULE_IN_WORDS, GIVEN_ON, "1 facade"],
+    [TIME_OF_STD, MODULE_IN_WORDS, GIVEN_ON, "1 facade"],
+    [
+        ONLY_THE_MODULE_OF_STD,
+        MODULE_IN_WORDS,
+        GIVEN_ON,
+        "1 facade",
+    ],
+    [
+        TIME_OF_LEXER,
+        "pub use super::far::time;\n",
+        GIVEN_ON,
+        "1 facade",
+    ],
+    [
+        TIME_OF_LEXER,
+        MODULE_IN_WORDS,
+        GIVEN_THROUGH_ALIASES,
+        "1 facade, 2 facade, 3 facade",
+    ],
+    [FUNCTION_OF_STD, MODULE_IN_WORDS, GIVEN_ON, "1 words"],
+    [
+        TIME_OF_LEXER,
+        "pub use super::reader::time;\n",
+        GIVEN_THROUGH_ALIASES,
+        "1 facade, 2 facade, 3 facade",
+    ],
+    [
+        TIME_OF_READER,
+        TYPE_IN_WORDS,
+        GIVEN_AND_OPENED,
+        "1 facade, 3 other, 4 other",
+    ],
+];
+
+fn beside_a_closed_import([facade, words, app]: [&str; 3]) -> String {
+    let facade = format!("pub use super::words::*;\n{facade}");
+    let entry = "pub mod facade; mod far; mod lexer; pub mod other; mod reader; mod words;\n";
+    let other = "pub mod time { pub fn id() -> u8 { 3 } }\npub fn time() -> u8 { 3 }\n";
+    let directory = [
+        ("src/parser/mod.rs", entry),
+        ("src/parser/facade.rs", facade.as_str()),
+        ("src/parser/far.rs", "pub use super::reader::time;\n"),
+        ("src/parser/lexer.rs", "pub use super::reader::time;\n"),
+        ("src/parser/other.rs", other),
+        (
+            "src/parser/reader.rs",
+            "pub mod time { pub fn id() -> u8 { 2 } }\n",
+        ),
+        ("src/parser/words.rs", words),
+    ];
+    let found = outgoing(app, &directory);
+    let lines = found["src/parser"].as_array().into_iter().flatten();
+    let lines = lines.filter_map(|line| line.as_str());
+    let lines = lines.map(|line| {
+        line.replace("src/app/mod.rs:", "")
+            .replace("uses src/parser/", "")
+            .replace(".rs", "")
+    });
+    Vec::from_iter(lines).join(", ")
+}
+
+#[test]
+fn a_closed_import_known_no_later_than_a_wildcard_hides_what_the_wildcard_brings() {
+    for [facade, words, app, used] in HIDDEN {
+        assert_eq!(
+            beside_a_closed_import([facade, words, app]),
+            used,
+            "{facade}{words}{app}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_import_hides_from_other_wildcards_only_what_it_may_bring() {
+    let function = "use std::mem::drop as time;\npub fn end() { time(1) }\n";
+    let macro_of_std = "use std::format as time;\npub fn end() -> String { time!(\"end\") }\n";
+    let path = "pub fn run() -> u8 { time::id() }\n";
+    let call = "pub fn run() -> u8 { self::time() }\n";
+    for (facade, words, used) in [
+        (TIME_OF_LEXER, MODULE_IN_WORDS, path),
+        (MODULE_OF_STD, MODULE_IN_WORDS, path),
+        (function, FUNCTION_IN_WORDS, call),
+    ] {
+        let app = format!("{TWICE_OPENED}{used}");
+        assert_eq!(
+            beside_a_closed_import([facade, words, &app]),
+            "1 facade, 2 other, 3 other",
+            "{facade}"
+        );
+    }
+    for (facade, words, used) in [
+        (MODULE_OF_STD, FUNCTION_IN_WORDS, call),
+        (function, MODULE_IN_WORDS, path),
+        (macro_of_std, MODULE_IN_WORDS, path),
+    ] {
+        let app = format!("use crate::parser::facade::*;\n{used}");
+        assert_eq!(
+            beside_a_closed_import([facade, words, &app]),
+            "1 facade, 2 words",
+            "{facade}"
+        );
+    }
+}
+
 #[test]
 fn a_closed_import_closes_a_module_that_its_own_file_may_see() {
     let library = "mod tools { pub fn run() -> u8 { 2 } }\n\

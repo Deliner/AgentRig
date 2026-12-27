@@ -114,6 +114,7 @@ pub(super) struct Binding<'b> {
     pub(super) name: &'b str,
     pub(super) key: &'b [String],
     pub(super) kind: Kind,
+    pub(super) round: usize,
 }
 
 pub(super) fn key(module: &[String], name: &str) -> Vec<String> {

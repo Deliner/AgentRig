@@ -15,6 +15,7 @@ enum Among {
 
 struct Route<'p> {
     module: Vec<String>,
+    round: usize,
     among: Among,
     names: Peekable<Split<'p, &'static str>>,
 }
@@ -28,6 +29,7 @@ impl<'p> Route<'p> {
         }
         let mut route = Self {
             module: scope.to_vec(),
+            round: 0,
             among: Among::Scope,
             names: written.split("::").peekable(),
         };
@@ -49,6 +51,16 @@ impl<'p> Route<'p> {
             route.among = Among::Module;
         }
         Ok(route)
+    }
+
+    fn binding<'b>(&'b self, name: &'b str, key: &'b [String], kind: Kind) -> Binding<'b> {
+        Binding {
+            module: &self.module,
+            name,
+            key,
+            kind,
+            round: self.round,
+        }
     }
 }
 
@@ -130,19 +142,10 @@ impl Rust<'_> {
             Stop::At(answer) => return answer.into(),
             Stop::Name { route, name } => (route, name),
         };
-        let Route { module, among, .. } = &route;
-        let key = &key(module, name);
-        let named = |kind| {
-            let binding = Binding {
-                module,
-                name,
-                key,
-                kind,
-            };
-            self.component(binding, *among, query)
-        };
+        let key = &key(&route.module, name);
+        let named = |kind| self.component(route.binding(name, key, kind), route.among, query);
         Meanings {
-            missing: missing(module, name),
+            missing: missing(&route.module, name),
             container: named(Kind::Container),
             value: named(Kind::Value),
         }
@@ -159,12 +162,8 @@ impl Rust<'_> {
                 return Stop::Name { route, name };
             }
             let among = mem::replace(&mut route.among, Among::Module);
-            let binding = Binding {
-                module: &route.module,
-                name,
-                key: &key(&route.module, name),
-                kind: Kind::Container,
-            };
+            let key = &key(&route.module, name);
+            let binding = route.binding(name, key, Kind::Container);
             let meaning = self.component(binding, among, query);
             let found = match meaning.or_guessed(missing(&route.module, name)) {
                 Answer::Found(found) => found,
@@ -175,6 +174,7 @@ impl Rust<'_> {
             let found = match &found.place {
                 Located::Module(inner) => {
                     route.module.clone_from(inner);
+                    route.round = found.round;
                     continue;
                 }
                 Located::Item(_) => found,
