@@ -1,4 +1,4 @@
-use super::namesakes::outgoing;
+use super::namesakes::{outgoing, outgoing_of};
 use crate::structural_lint::tests::architecture::{INCOMPLETE, rust};
 use serde_json::json;
 
@@ -188,4 +188,93 @@ fn a_name_that_is_only_supposed_counts_on_the_entry_that_opens_it() {
         let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
         assert_eq!(outgoing(&app, &directory), used, "{called}");
     }
+}
+
+struct Beside {
+    own: &'static str,
+    file: &'static [(&'static str, &'static str)],
+    words: &'static str,
+    reader: &'static str,
+    called: &'static str,
+    uses: &'static [&'static str],
+}
+
+const BESIDE_A_CLOSED_IMPORT: [Beside; 3] = [
+    Beside {
+        own: "pub fn time() -> u8 { time::far() }\n",
+        file: &[],
+        words: "pub mod time { pub fn id() -> u8 { 1 } }\n",
+        reader: "pub mod time { pub fn far() -> u8 { 2 } }\n",
+        called: "time::id()",
+        uses: &["1 uses src/parser/words.rs", "2 uses src/parser/words.rs"],
+    },
+    Beside {
+        own: "pub mod time;\npub fn read() -> u8 { time() }\n",
+        file: &[("src/parser/facade/time.rs", "")],
+        words: "pub fn time() -> u8 { 1 }\n",
+        reader: "pub fn time() -> u8 { 2 }\n",
+        called: "time()",
+        uses: &["1 uses src/parser/facade.rs"],
+    },
+    Beside {
+        own: "pub fn time() -> u8 { time::far() }\n",
+        file: &[],
+        words: "pub use std::*;\n",
+        reader: "pub mod time { pub fn far() -> u8 { 2 } }\n",
+        called: "time::Duration::ZERO.subsec_nanos() as u8",
+        uses: &["1 uses src/parser/facade.rs", "2 uses src/parser/facade.rs"],
+    },
+];
+
+#[test]
+fn an_import_by_name_goes_past_a_closed_import_to_what_a_wildcard_brings() {
+    for beside in BESIDE_A_CLOSED_IMPORT {
+        let Beside { own, called, .. } = beside;
+        let facade = format!("pub use super::words::*;\nuse super::lexer::time;\n{own}");
+        let entry = "pub mod facade;\nmod lexer; mod reader; mod words;\n";
+        let directory = [
+            ("src/parser/mod.rs", entry),
+            ("src/parser/facade.rs", facade.as_str()),
+            ("src/parser/lexer.rs", "pub use super::reader::time;\n"),
+            ("src/parser/reader.rs", beside.reader),
+            ("src/parser/words.rs", beside.words),
+        ];
+        let app = "use crate::parser::facade::time;\npub fn run() -> u8 { ".to_owned();
+        let found = outgoing(
+            &(app + called + " }\n"),
+            &[&directory, beside.file].concat(),
+        );
+        let used = beside
+            .uses
+            .iter()
+            .map(|used| format!("src/app/mod.rs:{used}"));
+        assert_eq!(
+            found,
+            json!({ "src/parser": Vec::from_iter(used) }),
+            "{own}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_import_closes_a_module_that_its_own_file_may_see() {
+    let library = "mod tools { pub fn run() -> u8 { 2 } }\n\
+        pub mod app; pub mod facade; mod lexer; mod words;\n";
+    let directory = [
+        (
+            "src/facade.rs",
+            "pub use super::words::*;\npub use super::lexer::*;\n",
+        ),
+        (
+            "src/lexer.rs",
+            "pub mod tools { pub fn run() -> u8 { 1 } }\n",
+        ),
+        (
+            "src/words.rs",
+            "use super::tools;\npub fn other() -> u8 { tools::run() }\n",
+        ),
+    ];
+    let app = "pub fn run() -> u8 { crate::facade::tools::run() }\n";
+    let used = json!({"src": ["src/app/mod.rs:1 uses src/lexer.rs"]});
+    assert_eq!(outgoing_of(library, app, &directory), used);
 }

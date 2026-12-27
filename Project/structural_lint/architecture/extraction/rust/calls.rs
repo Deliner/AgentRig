@@ -13,6 +13,7 @@ use tree_sitter::Node;
 
 struct Scope {
     id: usize,
+    start: usize,
     names: BTreeSet<String>,
     module: usize,
     above: Option<usize>,
@@ -56,6 +57,7 @@ impl Scopes {
         };
         self.opened.push(Scope {
             id: node.id(),
+            start: node.start_byte(),
             names,
             module,
             above,
@@ -64,12 +66,11 @@ impl Scopes {
         index
     }
 
-    fn giving(&self, scope: usize, name: &str) -> Option<usize> {
+    fn giving(&self, scope: usize, name: &str) -> Option<&Scope> {
         let mut scopes = successors(self.opened.get(scope), |scope| {
             self.opened.get(scope.beyond?)
         });
-        let giving = scopes.find(|scope| scope.names.contains(name))?;
-        Some(giving.id)
+        scopes.find(|scope| scope.names.contains(name))
     }
 }
 
@@ -131,10 +132,12 @@ pub fn called(source: &Source<'_>, root: Node<'_>) -> BTreeSet<CalledName> {
     }
     let outer = called.into_iter().filter_map(|Place { node, scope }| {
         let name = compact(source.text(node));
-        let mut places = locals.get(&name).into_iter().flatten();
-        let local = places.any(|place| place.contains(&node.start_byte()));
-        let scope = (!local).then(|| scopes.giving(scope, &name)).flatten()?;
-        Some(CalledName { name, scope })
+        let giving = scopes.giving(scope, &name)?;
+        let places = locals.get(&name).into_iter().flatten();
+        let mut places = places.filter(|place| place.contains(&node.start_byte()));
+        let local = places.any(|place| !place.contains(&giving.start));
+        let scope = giving.id;
+        (!local).then_some(CalledName { name, scope })
     });
     outer.collect()
 }

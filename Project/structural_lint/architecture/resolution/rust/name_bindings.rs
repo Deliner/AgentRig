@@ -38,6 +38,7 @@ struct Guesses {
 
 pub(super) enum Further {
     Any(Answer),
+    Unseen,
     Proven,
 }
 
@@ -106,6 +107,7 @@ impl Rust<'_> {
                 };
                 match query.seen(found) {
                     None if of_unknown_kind => ControlFlow::Continue(Further::Proven),
+                    None => ControlFlow::Continue(Further::Unseen),
                     seen => ControlFlow::Break(seen.into()),
                 }
             }
@@ -128,6 +130,7 @@ impl Rust<'_> {
     ) -> Answer {
         match further {
             Further::Any(doubt) => self.brought(binding, query, reached).or(doubt),
+            Further::Unseen => self.brought(binding, query, reached),
             Further::Proven => {
                 let guesses = reached.guesses.clone();
                 let answer = self.brought(binding, query, reached);
@@ -294,6 +297,7 @@ impl Rust<'_> {
         reached.guesses.generated = reached.guesses.generated.take().or(place);
         let answer = match self.declared(binding, query) {
             ControlFlow::Break(answer) => answer,
+            ControlFlow::Continue(Further::Unseen) => Answer::Absent,
             ControlFlow::Continue(further) => self.looked_further(further, binding, query, reached),
         };
         reached.visited.insert(visit, answer.clone());

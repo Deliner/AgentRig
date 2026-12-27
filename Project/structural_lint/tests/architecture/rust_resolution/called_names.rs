@@ -63,6 +63,17 @@ fn an_import_of_two_namesakes_counts_on_what_the_file_does_with_the_name() {
 }
 
 #[test]
+fn a_call_that_names_its_types_is_a_call() {
+    let directory = [
+        PARSE_TWICE[0],
+        (BODY, "pub fn parse<T: Default>() -> T { T::default() }\n"),
+    ];
+    let app = "use crate::parser::parse;\npub fn run() -> u8 { parse::<u8>() }\n";
+    let entry = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    assert_eq!(outgoing(app, &directory), entry);
+}
+
+#[test]
 fn a_word_with_a_bracket_in_text_that_is_no_code_is_no_call() {
     let directory = [
         ("src/parser/mod.rs", "pub mod any;\npub use any::any;\n"),
@@ -148,6 +159,27 @@ fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
         let entry = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
         assert_eq!(imported(used), entry, "{used}");
     }
+}
+
+const OPENED_INSIDE: [&str; 7] = [
+    "let parse = 1; let one = { use crate::parser::parse; parse() }; one + parse",
+    "let parse = inner(); fn inner() -> u8 { use crate::parser::parse; parse() } parse",
+    "let parse = 1; let one = { use crate::parser::parse; None.unwrap_or_else(parse) }; one + parse",
+    "let parse = 1; let one = { use crate::parser::parse; vec![parse()][0] }; one + parse",
+    "for parse in [1] { use crate::parser::parse; return parse() + 1; } 1",
+    "match Some(1) { Some(parse) => { use crate::parser::parse; parse() } None => 1 }",
+    "[1].map(|parse| { use crate::parser::parse; parse() })[0]",
+];
+
+#[test]
+fn a_name_given_outside_a_block_does_not_hide_the_import_of_the_block() {
+    let used = |body: &str| outgoing(&format!("pub fn run() -> u8 {{ {body} }}\n"), PARSE_TWICE);
+    let on = |file: &str| json!({ "src/parser": [format!("src/app/mod.rs:1 uses {file}")] });
+    for body in OPENED_INSIDE {
+        assert_eq!(used(body), on(ENTRY), "{body}");
+    }
+    let beside = "let parse = || 1; use crate::parser::parse; parse() + parse::load()";
+    assert_eq!(used(beside), on(BODY));
 }
 
 struct Taken {

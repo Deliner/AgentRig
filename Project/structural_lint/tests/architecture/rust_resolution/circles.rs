@@ -64,6 +64,22 @@ fn a_circle_of_imports_means_the_same_in_any_order_of_its_modules() {
     }
 }
 
+#[test]
+fn an_import_does_not_wait_for_a_closed_one_that_takes_the_name_back_from_it() {
+    let directory = [
+        ("src/parser/mod.rs", "pub mod facade; mod words;\n"),
+        (
+            "src/parser/facade.rs",
+            "pub use super::words::*;\nuse crate::app::parse::{self};\n\
+             pub fn parse() -> u8 { parse::run() }\n",
+        ),
+        ("src/parser/words.rs", MODULE),
+    ];
+    let app = "pub use crate::parser::facade::parse;\npub fn run() -> u8 { parse::run() }\n";
+    let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/words.rs"));
+    assert_eq!(outgoing(app, &directory), json!({ "src/parser": used }));
+}
+
 const TYPE: &str = "pub enum parse {} impl parse { pub fn run() -> u8 { 3 } }\n";
 const MODULE: &str = "pub mod parse { pub fn run() -> u8 { 2 } }\n";
 const DISPUTED: &[(&str, &str)] = &[
