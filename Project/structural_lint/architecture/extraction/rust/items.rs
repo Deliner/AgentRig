@@ -1,5 +1,6 @@
 use super::attributes;
 use super::calls;
+use super::conditions::conditions;
 use super::macros;
 use super::path_syntax::{compact, module_item, scope, use_leaves};
 use super::recording::{self, import_leaf, record};
@@ -87,6 +88,7 @@ fn module(source: &mut Source<'_>, node: Node<'_>) {
                 path,
                 inline: node.field(field!(rust "body")).is_some(),
                 private,
+                conditions: conditions(source, node),
                 file,
             },
         );
@@ -99,19 +101,28 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
         .then(|| node.field(field!(rust "name")))
         .flatten();
     if let Some(name) = name {
-        source.output.rust_items.push(RustItem {
+        let item = |namespace, access| RustItem {
             name: compact(source.text(name)),
             scope: scope(source, node),
-            access: visibility::access(source, node),
+            access,
+            conditions: conditions(source, node),
+            offered: None,
+            namespace,
+        };
+        let declared = RustItem {
             offered: visibility::offered(source, node),
-            namespace: namespace(node),
-        });
+            ..item(namespace(node), visibility::access(source, node))
+        };
+        let constructor = calls::constructed(node)
+            .then(|| item(Namespace::Values, visibility::constructor(source, node)));
+        let items = [declared].into_iter().chain(constructor);
+        let items = Vec::from_iter(items);
+        source.output.rust_items.extend(items);
     }
 }
 
 fn namespace(node: Node<'_>) -> Namespace {
     match node.node_name() {
-        node!(rust "struct_item") if calls::names_a_value(node) => Namespace::Both,
         node!(rust "struct_item")
         | node!(rust "enum_item")
         | node!(rust "union_item")

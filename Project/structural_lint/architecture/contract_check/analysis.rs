@@ -135,13 +135,13 @@ impl<'a> Resolvers<'a> {
     ) -> Result<(Self, Vec<Issue>)> {
         let mut rust = Vec::new();
         let mut issues = Vec::new();
-        for path in &settings.rust_roots {
-            match Rust::new(
-                path,
-                sources,
-                &settings.external.rust,
-                &settings.rust_crates,
-            ) {
+        let roots = Vec::from_iter(&settings.rust_roots);
+        let external = &settings.external.rust;
+        let resolvers = in_parallel(&roots, |root| {
+            Rust::new(root, sources, external, &settings.rust_crates)
+        })?;
+        for (path, resolver) in roots.into_iter().zip(resolvers) {
+            match resolver {
                 Ok(resolver) => rust.push(resolver),
                 Err(error) => issues.push(incomplete(path, None, error)),
             }
@@ -160,8 +160,10 @@ impl<'a> Resolvers<'a> {
         ))
     }
 
-    pub fn unopened(&self) -> Vec<Unopened<'_>> {
-        self.rust.iter().flat_map(Rust::unopened).collect()
+    pub fn unopened(&self) -> Result<Vec<Unopened<'_>>> {
+        let resolvers = Vec::from_iter(&self.rust);
+        let unopened = in_parallel(&resolvers, |resolver| resolver.unopened())?;
+        Ok(unopened.into_iter().flatten().collect())
     }
 
     pub fn resolve(&self, path: &Path, target: &Target) -> Result<Resolved> {

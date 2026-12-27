@@ -135,6 +135,48 @@ fn a_line_that_names_one_path_as_a_type_and_as_a_value_is_reported_once() {
     }
 }
 
+const EXCLUDED: [(&str, &str, Option<usize>); 5] = [
+    ("#[cfg(unix)]", "#[cfg(not(unix))]", Some(7)),
+    ("#[cfg(unix)] #[allow(unused)]", "#[cfg(windows)]", Some(7)),
+    ("#[cfg(feature = \"own\")]", "#[cfg(feature=\"own\")]", None),
+    ("#[cfg(test)]", "#[cfg(not(test))]", None),
+    ("#[cfg(not(test))]", "#[cfg(test)]", Some(7)),
+];
+
+// DECISION: D105
+#[test]
+fn a_disallowed_path_is_found_where_an_excluding_condition_declares_its_name() {
+    let banned = POLICY.replace("std::fs", "std::fs::File::open");
+    let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
+    for (import, declaration, line) in EXCLUDED {
+        let consumer = rust(&format!(
+            "{import}\nuse std::fs::File;\n{declaration}\nstruct File;\n\
+             {declaration}\nimpl File {{ fn open(_: &str) -> Result<u8, u8> {{ Ok(1) }} }}\n\
+             pub fn run() -> bool {{ File::open(\"a\").is_ok() }}\n"
+        ));
+        consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
+        let message = format!("`std::fs::File::open` {REASON}");
+        let found = line.map(|line| ("src/a/mod.rs".to_owned(), Some(line), message));
+        assert_eq!(consumer.located(), Vec::from_iter(found), "{import}");
+    }
+}
+
+// DECISION: D105
+#[test]
+fn a_type_that_shares_its_name_with_an_external_macro_is_no_disallowed_path() {
+    let banned = POLICY.replace("std::fs", "std::matches::size");
+    let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
+    for (import, declaration) in [("", ""), ("#[cfg(unix)]", ""), ("", "#[cfg(not(windows))]")] {
+        let consumer = rust(&format!(
+            "{import} pub use std::matches;\n{declaration} pub struct matches;\n\
+             {declaration} impl matches {{ fn size() -> u8 {{ 1 }} }}\n\
+             pub fn run() -> u8 {{ matches::size() }}\n"
+        ));
+        consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
+        assert_eq!(consumer.located(), [], "{import} {declaration}");
+    }
+}
+
 #[test]
 fn disallowed_methods_flag_bare_calls_whose_errors_propagate() {
     let consumer = rust(METHOD_CALLS);

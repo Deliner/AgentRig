@@ -362,3 +362,16 @@ fn a_disputed_name_is_found_among_files_that_all_bring_each_other() {
     let directories = [BASE, WORDS, ("src/parser/mod.rs", parser.as_str())];
     assert_eq!(outgoing_of(library, app, &directories), used);
 }
+
+#[test]
+fn a_long_chain_of_wildcards_is_followed_to_its_end() {
+    let length = 1000;
+    let links =
+        (1..length).map(|link| format!("pub mod m{link} {{ pub use super::m{}::*; }}\n", link + 1));
+    let links = String::from_iter(links);
+    let parser = format!("{links}pub mod m{length} {{ pub fn parse() -> u8 {{ 1 }} }}\n");
+    let app = "pub fn run() -> u8 { crate::parser::m1::parse() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    let directory = [("src/parser/mod.rs", parser.as_str())];
+    assert_eq!(outgoing(app, &directory), used);
+}

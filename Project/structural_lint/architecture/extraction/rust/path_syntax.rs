@@ -130,7 +130,7 @@ pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathE
     match called {
         _ if takes_a_module(leaf) => PathEnd::Module,
         true => PathEnd::Name,
-        false => PathEnd::Import,
+        false => PathEnd::TypeFirst,
     }
 }
 
@@ -177,18 +177,10 @@ pub(super) fn leaf_path(source: &Source<'_>, node: Node<'_>, prefix: &str) -> Op
     Some(self_path(source, node, path))
 }
 
-pub(super) fn names_import(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
-    let mut pending = vec![node];
-    while let Some(node) = pending.pop() {
-        let wildcard = node.node_name() == node!(rust "use_wildcard");
-        let named = node.node_name() == node!(rust "identifier") && source.text(node) == name;
-        let matches = wildcard || named;
-        if matches {
-            return true;
-        }
-        pending.extend(node.named_children(&mut node.walk()));
-    }
-    false
+pub(super) fn names_import(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {
+    let imports = imports(source, item);
+    let mut names = imports.iter().map(|import| import.name.as_str());
+    names.any(|imported| imported == name || imported == "*")
 }
 
 pub(super) fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> String {

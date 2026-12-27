@@ -48,7 +48,7 @@ fn rust_use_groups_aliases_wildcards_and_qualified_calls() {
         targets(&result),
         [
             rust_module("crate::domain"),
-            ending("crate::domain::api::Item", PathEnd::Import),
+            ending("crate::domain::api::Item", PathEnd::TypeFirst),
             rust_module("crate::domain::private"),
             rust_path("crate::storage::save"),
         ]
@@ -66,17 +66,19 @@ fn rust_inline_scopes_and_module_declarations_retain_resolution_context() {
                 path: vec!["app".into()],
                 inline: true,
                 private: true,
+                conditions: Vec::new(),
                 file: None,
             },
             Target::RustModule {
                 path: vec!["app".into(), "nested".into()],
                 inline: false,
                 private: false,
+                conditions: Vec::new(),
                 file: None,
             },
             Target::RustPath {
                 path: "super::domain::Api".into(),
-                end: PathEnd::Import,
+                end: PathEnd::TypeFirst,
                 scope: vec!["app".into()],
                 written_in: WrittenIn::Module,
             },

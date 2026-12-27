@@ -64,6 +64,7 @@ impl Rust<'_> {
         while let Some(next) = pending.pop() {
             pending.extend(self.load(&next.file, &next.base)?);
         }
+        self.repeated = self.repeated_names();
         self.follow_uses();
         self.validate_expansions()
     }
@@ -75,6 +76,7 @@ impl Rust<'_> {
                 file: root.into(),
                 directory: root.parent().context("crate root has no parent")?.into(),
                 private: false,
+                conditions: Vec::new(),
             },
         );
         self.files.insert(root.into(), Vec::new());
@@ -199,6 +201,7 @@ impl Rust<'_> {
             path,
             inline,
             private,
+            conditions,
             file,
         } = &reference.target
         else {
@@ -211,6 +214,7 @@ impl Rust<'_> {
                 directory: directory.into(),
                 file,
                 private: *private,
+                conditions: conditions.clone(),
             });
         }
         let name = path.last().context("empty Rust module declaration")?;
@@ -229,6 +233,7 @@ impl Rust<'_> {
             file,
             directory,
             private: *private,
+            conditions: conditions.clone(),
         })
     }
 

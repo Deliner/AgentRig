@@ -43,12 +43,10 @@ impl UseLine<'_> {
 
     pub(super) fn supposes(&self, kind: Kind) -> bool {
         match (self.import.end, kind) {
-            (PathEnd::Module | PathEnd::Import, Kind::Container) | (PathEnd::Name, Kind::Value) => {
-                true
-            }
-            (PathEnd::Module | PathEnd::Import, Kind::Value) | (PathEnd::Name, Kind::Container) => {
-                false
-            }
+            (PathEnd::Module | PathEnd::TypeFirst, Kind::Container)
+            | (PathEnd::Name, Kind::Value) => true,
+            (PathEnd::Module | PathEnd::TypeFirst, Kind::Value)
+            | (PathEnd::Name, Kind::Container) => false,
         }
     }
 
@@ -133,6 +131,10 @@ impl<'a> UseLines<'a> {
             index,
         });
         Ok(())
+    }
+
+    pub(super) fn names(&self) -> impl Iterator<Item = &Vec<String>> {
+        self.named.keys()
     }
 
     pub(super) fn named(&self, key: &[String]) -> Option<&UseLine<'a>> {

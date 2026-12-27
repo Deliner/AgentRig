@@ -187,3 +187,19 @@ fn a_macro_body_names_what_the_place_of_its_call_can_see() {
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/lexer.rs"]});
     assert_eq!(outgoing(open, &directory), used);
 }
+
+#[test]
+fn a_macro_is_told_from_another_item_of_its_name() {
+    for app in [
+        "pub mod words { pub use std::fmt::Debug; }\nuse words::*;\n\
+         #[derive(Debug)] pub struct Held;\npub fn run(held: &dyn Debug) -> usize { size_of_val(held) }\n",
+        "pub mod words { pub trait Debug {} }\nuse words::*;\n\
+         #[derive(Debug)] pub struct Held;\nimpl self::words::Debug for Held {}\n",
+        "pub mod words { pub struct line { pub size: u32 } }\nuse words::*;\n\
+         pub fn run(held: line) -> u32 { held.size + line!() }\n",
+        "use std::debug_assert as check;\npub fn check() {}\npub fn run() { check(); check!(true); }\n",
+    ] {
+        let directory = [("src/parser/mod.rs", "pub const LIMIT: usize = 1;\n")];
+        assert_eq!(outgoing(app, &directory), json!({}), "{app}");
+    }
+}

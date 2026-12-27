@@ -79,7 +79,7 @@ fn value_names(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
         node!(rust "function_item") | node!(rust "const_item") | node!(rust "static_item") => {
             vec![item]
         }
-        node!(rust "struct_item") if names_a_value(item) => vec![item],
+        node!(rust "struct_item") if constructed(item) => vec![item],
         node!(rust "foreign_mod_item") => {
             let body = item.field(field!(rust "body")).into_iter();
             let items = body.flat_map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
@@ -93,9 +93,10 @@ fn value_names(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
     names.map(|name| compact(source.text(name))).collect()
 }
 
-pub(super) fn names_a_value(item: Node<'_>) -> bool {
+pub(super) fn constructed(item: Node<'_>) -> bool {
     let fields = item.field(field!(rust "body")).map(|body| body.node_name());
-    fields != Some(node!(rust "field_declaration_list"))
+    let named_fields = fields == Some(node!(rust "field_declaration_list"));
+    item.node_name() == node!(rust "struct_item") && !named_fields
 }
 
 struct Place<'t> {

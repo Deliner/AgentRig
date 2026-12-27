@@ -1,3 +1,4 @@
+use super::conditions::conditions;
 use super::macro_attributes::standard_name;
 use super::path_syntax::{
     compact, module_item, names_import, opens_generics, scope, self_path, string_literal,
@@ -92,6 +93,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
             name: compact(source.text(name)),
             scope: scope(source, node),
             access: Access::Private,
+            conditions: conditions(source, node),
             offered: None,
             namespace: Namespace::Values,
         };
@@ -197,15 +199,59 @@ fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPat
         path.push_str(&compact(source.text(pair[1])));
         index += 2;
     }
-    let passed = nodes
-        .get(index..index + 2)
-        .is_some_and(|pair| pair[0].node_name() == node!(rust "::") && !opens_generics(pair[1]));
-    let end = match passed {
-        true => PathEnd::Module,
-        false => PathEnd::Name,
-    };
+    let end = path_end(source, nodes[..start].last(), &nodes[index..]);
     let next = index;
     TokenPath { path, end, next }
+}
+
+fn path_end(source: &Source<'_>, before: Option<&Node<'_>>, after: &[Node<'_>]) -> PathEnd {
+    let sign = |node: Option<&Node<'_>>| node.map_or("", |node| source.text(*node));
+    let next = after.first().copied();
+    let called = next
+        .and_then(|next| next.child(0))
+        .map(|bracket| bracket.node_name());
+    match (sign(before), sign(after.first())) {
+        (_, "::") => after_colons(after),
+        _ if called == Some(node!(rust "(")) => PathEnd::Name,
+        ("as" | "->" | "dyn" | "impl" | "<", _)
+        | (_, "<" | ">" | ">>" | "for")
+        | (":", "=" | ";")
+        | ("&", "|") => PathEnd::TypeFirst,
+        _ if next.is_some_and(continues_a_type) => PathEnd::TypeFirst,
+        _ => PathEnd::Name,
+    }
+}
+
+fn after_colons(after: &[Node<'_>]) -> PathEnd {
+    let [_, following @ ..] = after else {
+        return PathEnd::Name;
+    };
+    match following.first().copied().map(opens_generics) {
+        None => PathEnd::Name,
+        Some(false) => PathEnd::Module,
+        Some(true) if past_generics(following).is_some_and(continues_a_type) => PathEnd::TypeFirst,
+        Some(true) => PathEnd::Name,
+    }
+}
+
+fn past_generics<'t>(tokens: &[Node<'t>]) -> Option<Node<'t>> {
+    let mut depth = 0;
+    let closing = tokens.iter().position(|token| {
+        depth += match token.node_name() {
+            node!(rust "<") => 1,
+            node!(rust "<<") => 2,
+            node!(rust ">") => -1,
+            node!(rust ">>") => -2,
+            _ => 0,
+        };
+        depth <= 0
+    })?;
+    tokens.get(closing + 1).copied()
+}
+
+fn continues_a_type(token: Node<'_>) -> bool {
+    let braces = token.child(0).map(|bracket| bracket.node_name()) == Some(node!(rust "{"));
+    braces || token.node_name() == node!(rust "::")
 }
 
 fn rooted(before: &[Node<'_>]) -> bool {

@@ -226,7 +226,7 @@ impl Meanings {
     pub(super) fn sought(self, end: PathEnd) -> Answer {
         let sought = match end {
             PathEnd::Module => self.container,
-            PathEnd::Import => self.container.or(self.value),
+            PathEnd::TypeFirst => self.container.or(self.value),
             PathEnd::Name => self.value.or(self.container),
         };
         sought.or_guessed(self.missing)
@@ -240,7 +240,7 @@ impl Meanings {
         } = self;
         let (container, value) = match end {
             PathEnd::Module => (container.itself(), Answer::Absent.into()),
-            PathEnd::Import | PathEnd::Name => (container, value),
+            PathEnd::TypeFirst | PathEnd::Name => (container, value),
         };
         let either = container.clone().or(value.clone());
         let line = match either.guess {

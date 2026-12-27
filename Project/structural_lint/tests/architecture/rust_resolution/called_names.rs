@@ -12,15 +12,6 @@ const PARSE_TWICE: &[(&str, &str)] = &[
     ),
 ];
 
-const GIVEN: [(&str, &str); 2] = [
-    ("src/parser/mod.rs", "mod lexer;\npub use lexer::*;\n"),
-    (
-        "src/parser/lexer.rs",
-        "pub fn token(size: u8) -> u8 { size }\npub fn other() -> u8 { 1 }\n",
-    ),
-];
-const GIVEN_BY_ENTRY: &str = "src/app/mod.rs:1 uses src/parser/mod.rs";
-const GIVEN_BY_FILE: &str = "src/app/mod.rs:3 uses src/parser/lexer.rs";
 const ENTRY: &str = "src/parser/mod.rs";
 const BODY: &str = "src/parser/parse.rs";
 const USES: [(&str, &[&str]); 12] = [
@@ -133,6 +124,24 @@ const LOCAL_NAMES: [&str; 25] = [
     "{ fn held<const parse: u8>() -> u8 { show(parse) } held::<1>() + parse::load() }",
 ];
 
+const CALLED_BESIDE: [&str; 15] = [
+    "{ let parse = parse(); show(parse) }",
+    "if let Some(parse) = Some(parse()) { show(parse) } else { 0 }",
+    "{ for parse in [parse()] { show(parse); } 1 }",
+    "{ let one = { let parse = 1; show(parse) }; one + parse() }",
+    "{ let held = Held { parse: 1 }; vec![held.parse | parse()][0] }",
+    "vec![Held::parse | parse()][0]",
+    "{ struct parse { value: u8 } parse { value: 1 }.value + parse() }",
+    "{ struct Sized<const parse: u8>; parse() }",
+    "{ fn given(taken: fn(parse: u8) -> u8) -> u8 { taken(parse()) } given(show) }",
+    "{ trait Read { fn read(&self, parse: u8) -> u8; fn all(&self) -> u8 { self.read(parse()) } } 1 }",
+    "if let Some(parse) = Some(1) { show(parse) } else { parse() }",
+    "if let Some(parse) = Some(1) { show(parse) } else if true { parse() } else { 0 }",
+    "{ let mut held = Some(1); while let Some(parse) = held { held = None; show(parse); } parse() }",
+    "[1].map(|parse| show(parse))[0] + parse()",
+    "match Some(1) { Some(parse) => show(parse), None => parse() }",
+];
+
 #[test]
 fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
     let imported = |used: &str| {
@@ -151,20 +160,7 @@ fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
             assert_eq!(imported(used), json!({ "src/parser": body }), "{used}");
         }
     }
-    for used in [
-        "{ let parse = parse(); show(parse) }",
-        "if let Some(parse) = Some(parse()) { show(parse) } else { 0 }",
-        "{ for parse in [parse()] { show(parse); } 1 }",
-        "{ let one = { let parse = 1; show(parse) }; one + parse() }",
-        "{ let held = Held { parse: 1 }; vec![held.parse | parse()][0] }",
-        "vec![Held::parse | parse()][0]",
-        "{ struct parse { value: u8 } parse { value: 1 }.value + parse() }",
-        "{ struct Sized<const parse: u8>; parse() }",
-        "{ fn given(taken: fn(parse: u8) -> u8) -> u8 { taken(parse()) } given(show) }",
-        "{ trait Read { fn read(&self, parse: u8) -> u8; fn all(&self) -> u8 { self.read(parse()) } } 1 }",
-        "if let Some(parse) = Some(1) { show(parse) } else { parse() }",
-        "if let Some(parse) = Some(1) { show(parse) } else if true { parse() } else { 0 }",
-    ] {
+    for used in CALLED_BESIDE {
         let entry = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
         assert_eq!(imported(used), entry, "{used}");
     }
@@ -246,55 +242,5 @@ fn a_call_is_a_use_of_the_import_that_its_scope_takes_the_name_from() {
             .map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
         let used = json!({ "src/parser": Vec::from_iter(used) });
         assert_eq!(outgoing(&app, PARSE_TWICE), used, "{app}");
-    }
-}
-
-#[test]
-fn a_struct_that_its_name_builds_stands_before_a_function_of_a_wildcard() {
-    for (declared, used, by_file) in [
-        ("struct token(u8);", "self::token(1).0", None),
-        ("struct token;", "{ let _ = self::token; 1 }", None),
-        ("struct token(u8);", "vec![self::token(1)][0].0", None),
-        (
-            "struct token { size: u8 }",
-            "self::token(1)",
-            Some(GIVEN_BY_FILE),
-        ),
-        ("enum token {}", "self::token(1)", Some(GIVEN_BY_FILE)),
-    ] {
-        let app = format!(
-            "use crate::parser::*;\n{declared}\npub fn run() -> u8 {{ other() + {used} }}\n"
-        );
-        let expected = Vec::from_iter([GIVEN_BY_ENTRY].into_iter().chain(by_file));
-        assert_eq!(
-            outgoing(&app, &GIVEN),
-            json!({ "src/parser": expected }),
-            "{app}"
-        );
-    }
-}
-
-#[test]
-fn a_path_in_the_place_of_a_type_means_no_function() {
-    for (declared, used) in [
-        (
-            "struct token { size: u8 }",
-            "fn size(one: &self::token) -> u8 { one.size }",
-        ),
-        (
-            "struct token { size: u8 }",
-            "fn size() -> u8 { self::token { size: 1 }.size }",
-        ),
-        (
-            "enum token { One }",
-            "mod inner { fn size(_: super::token) {} }",
-        ),
-        ("trait token {}", "impl self::token for u8 {}"),
-        ("type token = u8;", "fn size() -> self::token { other() }"),
-    ] {
-        let app =
-            format!("use crate::parser::*;\n{declared}\n{used} pub fn run() -> u8 {{ other() }}\n");
-        let expected = json!({"src/parser": [GIVEN_BY_ENTRY]});
-        assert_eq!(outgoing(&app, &GIVEN), expected, "{app}");
     }
 }

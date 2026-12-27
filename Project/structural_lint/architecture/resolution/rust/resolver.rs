@@ -12,6 +12,7 @@ pub(super) struct Module {
     pub(super) file: PathBuf,
     pub(super) directory: PathBuf,
     pub(super) private: bool,
+    pub(super) conditions: Vec<String>,
 }
 
 pub struct Rust<'a> {
@@ -23,6 +24,7 @@ pub struct Rust<'a> {
     pub(super) files: BTreeMap<PathBuf, Vec<String>>,
     pub(super) items: HashMap<Vec<String>, Vec<&'a RustItem>>,
     pub(super) uses: UseLines<'a>,
+    pub(super) repeated: HashSet<String>,
     // DECISION: D136
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: HashSet<Vec<String>>,
@@ -68,6 +70,7 @@ impl<'a> Rust<'a> {
             files: BTreeMap::new(),
             items: HashMap::new(),
             uses: UseLines::default(),
+            repeated: HashSet::new(),
             included: BTreeMap::new(),
             generated: HashSet::new(),
             macros: BTreeMap::new(),

@@ -1,13 +1,14 @@
 use super::analysis::Resolvers;
 use crate::structural_lint::architecture::contract_rules::Issue;
 use crate::structural_lint::architecture::extraction::References;
+use anyhow::Result;
 use std::{collections::BTreeMap, path::PathBuf};
 
 pub(super) fn visibility_issues(
     resolvers: &Resolvers<'_>,
     sources: &BTreeMap<PathBuf, References>,
-) -> Vec<Issue> {
-    let unopened = resolvers.unopened().into_iter().map(|item| Issue {
+) -> Result<Vec<Issue>> {
+    let unopened = resolvers.unopened()?.into_iter().map(|item| Issue {
         path: item.file.into(),
         line: Some(item.line),
         message: format!(
@@ -26,5 +27,5 @@ pub(super) fn visibility_issues(
             ),
         })
     });
-    unopened.chain(named).collect()
+    Ok(unopened.chain(named).collect())
 }

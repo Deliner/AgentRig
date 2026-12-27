@@ -2,30 +2,31 @@
 
 ## Focus
 
-RIG-252, fourteenth VAC: repair the five errors that the thirteenth review proved.
+RIG-252 (Plan): a closed name hides no open one. Fifteenth VAC: repair what the fourteenth review proved. Last card of
+the set 247, 248, 249, 250, 251, 252, 254; the other six are merged.
 
 ## Workspace
 
-Branch: `feature/RIG-252-resolve-private-namesakes`, point `77a3e03f77325d330a95e72a781b309ee8ee9cd6`.
-Revision: `43ed2cbabfc0d4342b21c2e314eedbd33493a43c`, reviewed with five errors of the branch.
+- Branch: feature/RIG-252-resolve-private-namesakes
+- Revision: 62526c89edf7aff57e26812c14daf7c4b51c1fcc
+- Branch point: 77a3e03f77325d330a95e72a781b309ee8ee9cd6
 
 ## Progress
 
-- A struct that its name builds counts as a type and as a value; a path in the place of a type means no function.
-- Of two `*` that bring different modules the file itself uses the one that comes first, by round and then by line.
-- A disputed file is not entered again, so a name is no witness of itself.
-- A line that names one path as a type and as a value gets one message.
-- The user wants the branch free of errors and suggested subagents to speed the work up.
+- Items, modules and `use` lines carry their `#[cfg]` lines; a closed name of one branch hides none of the other.
+- A struct that its name builds is as open as its most closed field; a type is recognized in macro text by its signs.
+- Disputes of wildcards are followed only for names that the crate declares more than once.
+- Worker threads have a stack of 64 MB, and the resolvers are built in them.
+- The search of a standard macro name behind a wildcard is removed as needless.
+- Drafts of older errors: RIG-282, RIG-283.
 
 ## Verification
 
-- `just test structural_lint` and `just lint` pass on the content of this commit.
-- Of the breaks of this change three fail no test: following a dispute three times or without end instead of twice,
-  and entering the disputed file again when the first `*` is asked.
-- Random crates against rustc: wrong only where the program before the branch is wrong too or where the answer of
-  rustc depends on the order of the modules (RIG-274).
-- 517 real crates: no crash; besides `cranelift-codegen` only `log` answers otherwise, and rightly.
-- Two layers over 320 files take 4.8 s of processor, as before this change.
+- `just test structural_lint system_access parallel_map`: 572 of 572. `just lint`: clean.
+- Each break of the changed places fails a test, measured on a copy of the tree.
+- 517 crates of the local registry: no crash, 54 answer otherwise than 62526c8, nearly all by refusals gone.
+- 928 random crates: the search with and without the new filter answers alike.
+- Trees of 341 modules: 1.54 s of processor before the branch, 7.22 s at 62526c8, 1.23 s now. Chains of 3000 pass.
 
 ## Blockers
 
@@ -33,5 +34,5 @@ None.
 
 ## Next action
 
-Commit, then let four new agents review the whole branch side by side, each with its own part, and repair together
-what they prove.
+Commit, then a new review of the whole branch by four new agents (.tmp/RIG-252/review15/). Clean: acceptance, archive,
+pin, merge. An error of the branch: repair it with a test and review again.

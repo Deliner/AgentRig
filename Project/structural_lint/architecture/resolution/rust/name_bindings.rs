@@ -2,9 +2,9 @@ use super::name_answer::{Answer, Found, Located, Meaning};
 use super::name_query::{Binding, Kind, Query, Viewer, key};
 use super::resolver::Rust;
 use super::use_lines::UseLine;
-use crate::structural_lint::architecture::extraction::prelude_origin;
+use crate::structural_lint::architecture::extraction::{RustItem, prelude_origin};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ops::ControlFlow,
 };
 
@@ -36,6 +36,11 @@ struct Guesses {
     external: BTreeSet<String>,
 }
 
+struct Own {
+    found: Found,
+    conditional: bool,
+}
+
 pub(super) enum Further {
     Any(Answer),
     Unseen(usize),
@@ -57,12 +62,13 @@ impl Rust<'_> {
         Meaning { answer, guess }
     }
 
-    // DECISION: D136
-    pub(super) fn brings_nothing(&self, binding: Binding<'_>, query: &Query) -> bool {
-        match self.brought(binding, query, &mut Reached::default()) {
-            Answer::Absent => true,
-            Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) => false,
-        }
+    pub(super) fn repeated_names(&self) -> HashSet<String> {
+        let declared = self.modules.keys().chain(self.items.keys());
+        let names = declared
+            .chain(self.uses.names())
+            .filter_map(|key| key.last());
+        let mut once = HashSet::new();
+        names.filter(|name| !once.insert(*name)).cloned().collect()
     }
 
     pub(super) fn declared(
@@ -70,31 +76,52 @@ impl Rust<'_> {
         binding: Binding<'_>,
         query: &Query,
     ) -> ControlFlow<Answer, Further> {
-        let Binding {
-            module,
-            key,
-            kind,
-            round,
-            ..
-        } = binding;
-        let submodule = self.modules.get(key).filter(|_| kind.takes_modules());
-        if let Some(submodule) = submodule {
-            let within = submodule.private.then(|| module.to_vec());
-            let place = Located::Module(key.to_vec());
-            let found = Found::declared(place, within).after(round);
-            return ControlFlow::Break(query.seen(found).into());
+        let own = self
+            .own_module(binding)
+            .or_else(|| self.own_item(binding, query));
+        let Some(own) = own else {
+            return self.imported(binding, query);
+        };
+        match (query.seen(own.found), own.conditional) {
+            (None, true) => self.imported(binding, query),
+            (seen, _) => ControlFlow::Break(seen.into()),
         }
-        let items = self.items.get(key).into_iter().flatten();
+    }
+
+    fn own_module(&self, binding: Binding<'_>) -> Option<Own> {
+        let Binding { module, key, .. } = binding;
+        let submodule = self.modules.get(key);
+        let submodule = submodule.filter(|_| binding.kind.takes_modules())?;
+        let within = submodule.private.then(|| module.to_vec());
+        let place = Located::Module(key.to_vec());
+        Some(Own {
+            found: Found::declared(place, within).after(binding.round),
+            conditional: !submodule.conditions.is_empty(),
+        })
+    }
+
+    fn own_item(&self, binding: Binding<'_>, query: &Query) -> Option<Own> {
+        let Binding { module, kind, .. } = binding;
+        let items = self.items.get(binding.key)?.iter().copied();
         let items: Vec<_> = items.filter(|item| kind.takes(item)).collect();
-        let own = !items.is_empty();
-        if own {
-            let closed = items.iter().all(|item| item.access.private());
-            let within = closed.then(|| module.to_vec());
-            let place = Located::Item(module.to_vec());
-            let found = Found::declared(place, within).after(round);
-            return ControlFlow::Break(query.seen(found).into());
+        let absent = items.is_empty() || self.replaced(binding, &items, query);
+        if absent {
+            return None;
         }
-        self.imported(binding, query)
+        let closed = items.iter().all(|item| item.access.private());
+        let within = closed.then(|| module.to_vec());
+        let place = Located::Item(module.to_vec());
+        Some(Own {
+            found: Found::declared(place, within).after(binding.round),
+            conditional: items.iter().all(|item| !item.conditions.is_empty()),
+        })
+    }
+
+    // DECISION: D136
+    fn replaced(&self, binding: Binding<'_>, items: &[&RustItem], query: &Query) -> bool {
+        let line = self.uses.named(binding.key);
+        let apart = line.is_some_and(|line| items.iter().all(|item| line.import.excludes(item)));
+        apart && self.imported(binding, query).is_break()
     }
 
     fn imported(&self, binding: Binding<'_>, query: &Query) -> ControlFlow<Answer, Further> {
@@ -103,6 +130,10 @@ impl Rust<'_> {
             return ControlFlow::Continue(Further::Any(Answer::Absent));
         };
         let visible = query.sees(module, line.import.access);
+        let absent = !visible && line.import.conditional();
+        if absent {
+            return ControlFlow::Continue(Further::Any(Answer::Absent));
+        }
         match (line.answer(kind, query.skipped), visible) {
             (Answer::Found(found), _) => {
                 let round = query.known(found.round);
@@ -166,7 +197,8 @@ impl Rust<'_> {
 
     // DECISION: D136
     fn brought(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
-        let disputable = reached.disputed.len() < DISPUTES_FOLLOWED;
+        let repeated = self.repeated.contains(binding.name);
+        let disputable = repeated && reached.disputed.len() < DISPUTES_FOLLOWED;
         match self.first_brought(binding, query, reached) {
             Answer::Found(found) if disputable => self.contested(binding, query, found, reached),
             answer @ (Answer::Found(_)
@@ -253,7 +285,8 @@ impl Rust<'_> {
         let mut awaited = false;
         for line in self.uses.wildcards(module) {
             let closed = !query.sees(module, line.import.access);
-            let rivals = closed || line.leads_around(module);
+            let beside = closed || line.leads_around(module);
+            let rivals = beside && !line.import.conditional();
             let led = match rivals {
                 true => self.led_to(line, binding, &inside, &mut reached.past(module)),
                 false => Answer::Absent,

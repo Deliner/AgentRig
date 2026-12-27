@@ -55,7 +55,7 @@ pub(super) fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option
         sources: sources.map(|(path, _)| path.as_path()).collect(),
     };
     let open = declaring.open_directories()?;
-    let visibility = visibility_issues(&resolvers, parsed.rust());
+    let visibility = visibility_issues(&resolvers, parsed.rust())?;
     Ok(Some(Measured {
         root,
         scope,

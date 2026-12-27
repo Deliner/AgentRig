@@ -3,7 +3,7 @@ files:
   mod.rs: Table of contents of the directory
   attributes.rs: Dependency-bearing attributes, attribute macros and explicit unsupported attribute findings
   calls.rs: Record bare method calls whose error result is propagated directly, and the names a file calls or passes to a call
-  conditions.rs: Recognize test and target-platform cfg predicates analyzed as unconditional code
+  conditions.rs: Read the cfg predicates of an item and recognize the test and target-platform ones analyzed as unconditional code
   macros.rs: Supported macro reference extraction and incomplete expansion findings
   macro_attributes.rs: Whether a path in macro tokens stands where the language takes the name of an attribute, a lint or an instruction set
   path_syntax.rs: Read Rust paths, use trees, string literals and module scope from syntax without recording
@@ -12,6 +12,6 @@ files:
   recording.rs: Record normalized Rust path references and module-level imports with their test context
   declared_only.rs: Whether a Rust source holds nothing but module declarations without a body
   items.rs: Record the modules, items, imports and qualified paths of a Rust syntax node
-  visibility.rs: Whether an item or import is plain pub outside test code, and each visibility that names a path
+  visibility.rs: How open an item, an import or the constructor of a struct is, plain pub outside test code, and each visibility that names a path
 directories:
   tests: Verify which Rust cfg predicates the extraction analyzes as unconditional code

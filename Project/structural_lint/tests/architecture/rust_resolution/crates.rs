@@ -1,4 +1,4 @@
-use super::namesakes::used_outside;
+use super::namesakes::{outgoing_of, used_outside};
 use crate::structural_lint::tests::architecture::{Consumer, rust};
 use serde_json::json;
 use std::fs;
@@ -155,4 +155,35 @@ fn a_local_crate_shows_no_module_that_its_own_closed_import_hides() {
     consumer.passes();
     let used = ["1", "2"].map(|line| format!("src/a/mod.rs:{line} uses src/b/mod.rs"));
     assert_eq!(used_outside(&consumer, "src/a"), json!({"src/b": used}));
+}
+
+#[test]
+fn a_crate_is_told_from_a_module_or_a_function_of_its_name() {
+    let library =
+        "extern crate alloc;\npub mod app; pub mod facade; pub mod words;\npub fn alloc() {}\n";
+    let facade = "pub use crate::words::core;\npub fn std() -> u8 { 1 }\n";
+    let words = "pub mod core { pub mod level { pub fn own() -> u8 { 1 } } }\n";
+    let directories = [("src/facade/mod.rs", facade), ("src/words/mod.rs", words)];
+    let of_facade = |line: usize| format!("src/app/mod.rs:{line} uses src/facade/mod.rs");
+    let of_words = |line: usize| format!("src/app/mod.rs:{line} uses src/words/mod.rs");
+    for (app, used) in [
+        (
+            "pub fn run() -> usize { crate::alloc::vec::Vec::<u8>::new().len() }\n",
+            json!({}),
+        ),
+        (
+            "use crate::facade::*;\nuse std::cmp::max;\npub fn run() -> u8 { max(self::std(), 1) }\n",
+            json!({ "src/facade": [of_facade(1), of_facade(3)] }),
+        ),
+        (
+            "use crate::facade::*;\nuse std as noted;\npub fn run() -> u8 { noted() }\n",
+            json!({ "src/facade": [of_facade(1), of_facade(2)] }),
+        ),
+        (
+            "use core::level;\nuse crate::facade::core;\npub fn run() -> u8 { level::own() }\n",
+            json!({ "src/words": [of_words(1), of_words(2), of_words(3)] }),
+        ),
+    ] {
+        assert_eq!(outgoing_of(library, app, &directories), used, "{app}");
+    }
 }

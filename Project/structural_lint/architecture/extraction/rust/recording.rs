@@ -1,3 +1,4 @@
+use super::conditions::conditions;
 use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, scope};
 use super::prelude;
 use super::visibility;
@@ -68,14 +69,22 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
             end,
             scope: scope(source, node),
             access: visibility::access(source, declaration),
+            conditions: conditions(source, declaration),
+            test: visibility::test_code(source, declaration),
         });
     }
 }
 
 pub(super) fn qualified(source: &mut Source<'_>, node: Node<'_>) {
     if let Some(path) = written(source, node, "") {
+        let owner = node.parent().map(|owner| owner.node_name());
+        let generic = matches!(
+            owner,
+            Some(node!(rust "generic_type") | node!(rust "generic_type_with_turbofish"))
+        );
         let end = match node.node_name() {
             node!(rust "scoped_type_identifier") => PathEnd::Module,
+            _ if generic => PathEnd::Module,
             _ => PathEnd::Name,
         };
         path_use(source, node, WrittenPath { path, end });

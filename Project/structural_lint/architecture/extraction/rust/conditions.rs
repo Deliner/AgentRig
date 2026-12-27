@@ -1,3 +1,19 @@
+use super::path_syntax::compact;
+use crate::structural_lint::architecture::extraction::references::Source;
+use grammar_names::{Syntax, node};
+use std::iter::successors;
+use tree_sitter::Node;
+
+pub(super) fn conditions(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
+    let before = successors(item.prev_named_sibling(), Node::prev_named_sibling);
+    let decorations = before
+        .take_while(|node| node.is_extra() || node.node_name() == node!(rust "attribute_item"));
+    let written = decorations.map(|node| compact(source.text(node)));
+    written
+        .filter(|attribute| attribute.starts_with("#[cfg("))
+        .collect()
+}
+
 pub(super) fn supported(arguments: &str) -> bool {
     arguments
         .strip_prefix('(')

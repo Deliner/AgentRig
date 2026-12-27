@@ -1,6 +1,6 @@
 use super::module_tree::normalize;
 use super::name_answer::Located;
-use super::name_query::{Binding, Kind, Query, Viewer, Wanted, key};
+use super::name_query::{Wanted, key};
 use super::resolver::Rust;
 use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
@@ -103,7 +103,7 @@ impl Rust<'_> {
     fn macro_origin(&self, path: &str, scope: &[String]) -> Result<String> {
         let builtin = standard(path) || derive(path);
         // DECISION: D136
-        let prelude = builtin && self.unnamed(path, scope);
+        let prelude = builtin && self.uses.named(&key(scope, path)).is_none();
         if prelude {
             return Ok(format!("std::{path}"));
         }
@@ -115,21 +115,6 @@ impl Rust<'_> {
                 bail!("Rust local macro expansion is not analyzed: {path}")
             }
         }
-    }
-
-    // DECISION: D136
-    fn unnamed(&self, name: &str, module: &[String]) -> bool {
-        let key = &key(module, name);
-        let binding = Binding {
-            module,
-            name,
-            key,
-            kind: Kind::Container,
-            round: 0,
-        };
-        let imported = self.uses.named(key).is_some();
-        let query = Query::settled(Viewer::Module(module.to_vec()));
-        !imported && self.brings_nothing(binding, &query)
     }
 }
 

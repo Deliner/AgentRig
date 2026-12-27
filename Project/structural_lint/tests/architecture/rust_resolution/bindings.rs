@@ -468,3 +468,10 @@ fn a_module_that_a_closed_wildcard_brings_first_stays_closed() {
         assert_eq!(found, json!({"src/parser": used}), "{words}{way}");
     }
 }
+
+#[test]
+fn imports_without_a_name_are_no_namesakes() {
+    let consumer = rust("use std::fmt::Write as _; use std::io::Read as _; pub fn run() {}");
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+}

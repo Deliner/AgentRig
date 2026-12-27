@@ -33,6 +33,14 @@ pub enum Access {
 }
 
 impl Access {
+    pub fn narrowed(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Private, _) | (_, Self::Private) => Self::Private,
+            (Self::Limited, _) | (_, Self::Limited) => Self::Limited,
+            (Self::Public, Self::Public) => Self::Public,
+        }
+    }
+
     pub fn public(self) -> bool {
         match self {
             Self::Public => true,
@@ -51,7 +59,7 @@ impl Access {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PathEnd {
     Module,
-    Import,
+    TypeFirst,
     Name,
 }
 
@@ -65,20 +73,19 @@ pub enum WrittenIn {
 pub enum Namespace {
     Types,
     Values,
-    Both,
 }
 
 impl Namespace {
     pub fn holds_types(self) -> bool {
         match self {
-            Self::Types | Self::Both => true,
+            Self::Types => true,
             Self::Values => false,
         }
     }
 
     pub fn holds_values(self) -> bool {
         match self {
-            Self::Values | Self::Both => true,
+            Self::Values => true,
             Self::Types => false,
         }
     }
@@ -89,6 +96,7 @@ pub struct RustItem {
     pub name: String,
     pub scope: Vec<String>,
     pub access: Access,
+    pub conditions: Vec<String>,
     pub offered: Option<usize>,
     pub namespace: Namespace,
 }
@@ -100,6 +108,19 @@ pub struct RustImport {
     pub end: PathEnd,
     pub scope: Vec<String>,
     pub access: Access,
+    pub conditions: Vec<String>,
+    pub test: bool,
+}
+
+impl RustImport {
+    pub fn conditional(&self) -> bool {
+        !self.conditions.is_empty()
+    }
+
+    pub fn excludes(&self, item: &RustItem) -> bool {
+        let conditional = self.conditional() && !item.conditions.is_empty();
+        conditional && !self.test && self.conditions != item.conditions
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,6 +140,7 @@ pub enum Target {
         path: Vec<String>,
         inline: bool,
         private: bool,
+        conditions: Vec<String>,
         file: Option<String>,
     },
     // DECISION: D136
