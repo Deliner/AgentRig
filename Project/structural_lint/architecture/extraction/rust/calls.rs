@@ -1,3 +1,4 @@
+use super::macro_attributes::marked;
 use super::path_syntax::compact;
 use crate::structural_lint::architecture::extraction::references::{PropagatedCall, Source};
 use crate::structural_lint::source_reading;
@@ -14,6 +15,10 @@ pub fn called(text: source_reading::Code<'_>, root: Node<'_>) -> BTreeSet<String
     let mut locals = HashMap::<String, Vec<Range<usize>>>::new();
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
+        let attribute = attribute(node);
+        if attribute {
+            continue;
+        }
         let children: Vec<_> = node.children(&mut node.walk()).collect();
         let names = match node.node_name() {
             node!(rust "call_expression") | node!(rust "generic_function") => {
@@ -37,6 +42,14 @@ pub fn called(text: source_reading::Code<'_>, root: Node<'_>) -> BTreeSet<String
         (!local).then_some(text)
     });
     outer.collect()
+}
+
+fn attribute(node: Node<'_>) -> bool {
+    match node.node_name() {
+        node!(rust "attribute_item") | node!(rust "inner_attribute_item") => true,
+        node!(rust "token_tree") => marked(node),
+        _ => false,
+    }
 }
 
 fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {

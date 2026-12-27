@@ -110,42 +110,58 @@ fn counts_only_on(files: &Files<'_>, file: &str) {
     assert_eq!(used_outside(&consumer, "src/caller"), used, "{files:?}");
 }
 
+const LEXER: &str = "src/lexer.rs";
+const CLOSED_BESIDE_OPEN: [[&str; 5]; 15] = [
+    [PARSE, FORWARD, NOTHING_CLOSED, FUNCTION, FACADE.file],
+    [PARSE, FORWARD, CLOSED_MODULE, FUNCTION, FACADE.file],
+    [PARSE, BACKWARD, CLOSED_MODULE, FUNCTION, FACADE.file],
+    [PARSE, FORWARD, PRIVATE_PARSE, FUNCTION, FACADE.file],
+    [PARSE, FORWARD, IMPORTED_PARSE, FUNCTION, FACADE.file],
+    [PARSE, FORWARD, GLOBBED_PARSE, FUNCTION, FACADE.file],
+    [TAKE_PARSE, FORWARD, CLOSED_MODULE, FUNCTION, FACADE.file],
+    [RUN, FORWARD, NOTHING_CLOSED, TOOLS, LEXER],
+    [RUN, FORWARD, CLOSED_TOOLS, TOOLS, LEXER],
+    [RUN, BACKWARD, CLOSED_TOOLS, TOOLS, LEXER],
+    [RUN, FORWARD, CLOSED_FUNCTION, TOOLS, LEXER],
+    [TAKE, FORWARD, NOTHING_CLOSED, TOOLS, LEXER],
+    [TAKE, FORWARD, CLOSED_FUNCTION, TOOLS, LEXER],
+    [RUN, FORWARD, CLOSED_IMPORT, TOOLS, LEXER],
+    [RUN, FORWARD, CLOSED_GLOB, TOOLS, LEXER],
+];
+const TOOLS_APART: &[(&str, &str)] = &[
+    (
+        "src/parser/mod.rs",
+        "pub mod facade; mod lexer; mod words;\n",
+    ),
+    ("src/parser/facade.rs", FORWARD),
+    ("src/parser/words.rs", CLOSED_FUNCTION),
+    ("src/parser/lexer.rs", "pub mod tools;\n"),
+    ("src/parser/lexer/tools.rs", "pub fn run() -> u8 { 1 }\n"),
+];
+
 // INVARIANT: I066
 #[test]
 fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
-    for (caller, facade, words, lexer, file) in [
-        (PARSE, FORWARD, NOTHING_CLOSED, FUNCTION, "src/facade.rs"),
-        (PARSE, FORWARD, CLOSED_MODULE, FUNCTION, "src/facade.rs"),
-        (PARSE, BACKWARD, CLOSED_MODULE, FUNCTION, "src/facade.rs"),
-        (PARSE, FORWARD, PRIVATE_PARSE, FUNCTION, "src/facade.rs"),
-        (PARSE, FORWARD, IMPORTED_PARSE, FUNCTION, "src/facade.rs"),
-        (PARSE, FORWARD, GLOBBED_PARSE, FUNCTION, "src/facade.rs"),
-        (
-            TAKE_PARSE,
-            FORWARD,
-            CLOSED_MODULE,
-            FUNCTION,
-            "src/facade.rs",
-        ),
-        (RUN, FORWARD, NOTHING_CLOSED, TOOLS, "src/lexer.rs"),
-        (RUN, FORWARD, CLOSED_TOOLS, TOOLS, "src/lexer.rs"),
-        (RUN, BACKWARD, CLOSED_TOOLS, TOOLS, "src/lexer.rs"),
-        (RUN, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
-        (TAKE, FORWARD, NOTHING_CLOSED, TOOLS, "src/lexer.rs"),
-        (TAKE, FORWARD, CLOSED_FUNCTION, TOOLS, "src/lexer.rs"),
-        (RUN, FORWARD, CLOSED_IMPORT, TOOLS, "src/lexer.rs"),
-        (RUN, FORWARD, CLOSED_GLOB, TOOLS, "src/lexer.rs"),
-    ] {
+    for [caller, facade, words, lexer, file] in CLOSED_BESIDE_OPEN {
         let files = reexported([caller, facade, words, lexer, READER]);
         counts_only_on(&files, file);
     }
-    for words in [NOTHING_CLOSED, PRIVATE_PARSE, IMPORTED_PARSE] {
+    for words in [NOTHING_CLOSED, PRIVATE_PARSE, IMPORTED_PARSE, GLOBBED_PARSE] {
         let files = reexported([PARSE, CALLED_INSIDE, words, FUNCTION, READER]);
-        assert_eq!(counted(&files, &FACADE), ["src/lexer.rs"], "{words}");
+        assert_eq!(counted(&files, &FACADE), [LEXER], "{words}");
     }
-    let nothing_open = reexported([PARSE, FORWARD, CLOSED_MODULE, NOTHING_CLOSED, TOOLS]);
-    measured(Language::Rust, CYCLES, &nothing_open)
-        .fails("dependency analysis incomplete: unresolved Rust name facade::parse;");
+    let app = "pub fn run() -> u8 { crate::parser::facade::tools::run() }\n";
+    let used = json!({"src/parser/lexer": ["src/app/mod.rs:1 uses src/parser/lexer/tools.rs"]});
+    assert_eq!(outgoing(app, TOOLS_APART), used);
+    for (caller, words, unknown) in [
+        (PARSE, CLOSED_MODULE, "facade::parse"),
+        (RUN, CLOSED_TOOLS, "facade::tools"),
+    ] {
+        let nothing_open = reexported([caller, FORWARD, words, NOTHING_CLOSED, READER]);
+        measured(Language::Rust, CYCLES, &nothing_open).fails(&format!(
+            "dependency analysis incomplete: unresolved Rust name {unknown};"
+        ));
+    }
 }
 
 #[test]
@@ -352,6 +368,26 @@ fn an_import_of_two_namesakes_counts_on_what_the_file_does_with_the_name() {
         let expected = Vec::from_iter(expected);
         let found = outgoing(&app, PARSE_TWICE);
         assert_eq!(found, json!({ "src/parser": expected }), "{used}");
+    }
+}
+
+#[test]
+fn a_word_with_a_bracket_in_an_attribute_is_no_call() {
+    let directory = [
+        ("src/parser/mod.rs", "pub mod any;\npub use any::any;\n"),
+        (
+            "src/parser/any.rs",
+            "pub fn any() -> u8 { 1 }\npub fn load() -> u8 { 2 }\n",
+        ),
+    ];
+    let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/any.rs"));
+    let used = json!({ "src/parser": used });
+    for app in [
+        "use crate::parser::any;\n#[cfg(any(unix, windows))] pub fn run() -> u8 { any::load() }\n",
+        "use crate::parser::any;\npub fn run() -> u8 { any::load() }\n\
+         macro_rules! made { () => { #[cfg(any(unix, windows))] fn made() {} } } made!();\n",
+    ] {
+        assert_eq!(outgoing(app, &directory), used, "{app}");
     }
 }
 

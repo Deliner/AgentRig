@@ -20,25 +20,32 @@ enum Sought {
 struct Reached {
     sought: Sought,
     visited: HashMap<(Vec<String>, Viewer), Answer>,
+    guesses: Guesses,
+}
+
+#[derive(Clone, Default)]
+struct Guesses {
     imported: Option<Found>,
     generated: Option<Located>,
     external: BTreeSet<String>,
 }
 
+pub(super) enum Further {
+    Any(Answer),
+    Proven,
+}
+
 impl Rust<'_> {
     pub(super) fn meaning(&self, binding: Binding<'_>, query: &Query) -> Meaning {
-        let mut reached = Reached {
-            imported: self.import_guess(binding, query),
-            ..Reached::default()
-        };
+        let mut reached = Reached::default();
+        reached.guesses.imported = self.import_guess(binding, query);
         let answer = match self.declared(binding, query) {
             ControlFlow::Break(answer) => answer,
-            ControlFlow::Continue(doubt) => self
-                .brought(binding, query, &mut reached)
-                .map(|found| found.behind(binding.module))
-                .or(doubt),
+            ControlFlow::Continue(further) => self
+                .looked_further(further, binding, query, &mut reached)
+                .map(|found| found.behind(binding.module)),
         };
-        let guess = self.guess(binding, reached);
+        let guess = self.guess(binding, reached.guesses);
         Meaning { answer, guess }
     }
 
@@ -54,7 +61,7 @@ impl Rust<'_> {
         &self,
         binding: Binding<'_>,
         query: &Query,
-    ) -> ControlFlow<Answer, Answer> {
+    ) -> ControlFlow<Answer, Further> {
         let Binding {
             module, key, kind, ..
         } = binding;
@@ -84,23 +91,48 @@ impl Rust<'_> {
         self.imported(binding, query)
     }
 
-    fn imported(&self, binding: Binding<'_>, query: &Query) -> ControlFlow<Answer, Answer> {
+    fn imported(&self, binding: Binding<'_>, query: &Query) -> ControlFlow<Answer, Further> {
         let Binding { module, kind, .. } = binding;
         let Some(line) = self.uses.named(binding.key) else {
-            return ControlFlow::Continue(Answer::Absent);
+            return ControlFlow::Continue(Further::Any(Answer::Absent));
         };
         let visible = query.sees(module, line.import.access);
         match (line.answer(kind, query.skipped), visible) {
             (Answer::Found(found), _) => {
                 let found = line.carried(found.behind(module));
-                ControlFlow::Break(query.seen(found).into())
+                let of_unknown_kind = match found.place {
+                    Located::External(_) => true,
+                    Located::Module(_) | Located::Item(_) => false,
+                };
+                match query.seen(found) {
+                    None if of_unknown_kind => ControlFlow::Continue(Further::Proven),
+                    seen => ControlFlow::Break(seen.into()),
+                }
             }
             (Answer::Waiting, _) => ControlFlow::Break(Answer::Waiting),
             (Answer::Unresolved(_) | Answer::Absent, false) => {
-                ControlFlow::Continue(Answer::Absent)
+                ControlFlow::Continue(Further::Any(Answer::Absent))
             }
             (doubt @ (Answer::Unresolved(_) | Answer::Absent), true) => {
-                ControlFlow::Continue(doubt)
+                ControlFlow::Continue(Further::Any(doubt))
+            }
+        }
+    }
+
+    fn looked_further(
+        &self,
+        further: Further,
+        binding: Binding<'_>,
+        query: &Query,
+        reached: &mut Reached,
+    ) -> Answer {
+        match further {
+            Further::Any(doubt) => self.brought(binding, query, reached).or(doubt),
+            Further::Proven => {
+                let guesses = reached.guesses.clone();
+                let answer = self.brought(binding, query, reached);
+                reached.guesses = guesses;
+                answer
             }
         }
     }
@@ -118,10 +150,10 @@ impl Rust<'_> {
         for line in self.uses.wildcards(binding.module) {
             let visible = query.sees(binding.module, line.import.access);
             if visible {
-                answer = answer.or(self.led_to(line, binding, query, reached));
+                answer = answer.widest(self.led_to(line, binding, query, reached));
             }
-            let known = answer.known();
-            if known {
+            let open = answer.open();
+            if open {
                 break;
             }
         }
@@ -159,7 +191,7 @@ impl Rust<'_> {
             }
             Located::External(source) => {
                 let external = format!("{source}::{}", binding.name);
-                reached.external.insert(external);
+                reached.guesses.external.insert(external);
                 Answer::Absent
             }
             Located::Item(_) => Answer::Absent,
@@ -205,33 +237,33 @@ impl Rust<'_> {
         if followed {
             return Answer::Absent;
         }
-        let imported = reached.imported.take();
-        reached.imported = imported.or_else(|| self.import_guess(binding, query));
+        let imported = reached.guesses.imported.take();
+        reached.guesses.imported = imported.or_else(|| self.import_guess(binding, query));
         let generated = self.generated.contains(module);
         let place = generated.then(|| Located::Item(module.to_vec()));
-        reached.generated = reached.generated.take().or(place);
+        reached.guesses.generated = reached.guesses.generated.take().or(place);
         let answer = match self.declared(binding, query) {
             ControlFlow::Break(answer) => answer,
-            ControlFlow::Continue(doubt) => self.brought(binding, query, reached).or(doubt),
+            ControlFlow::Continue(further) => self.looked_further(further, binding, query, reached),
         };
         reached.visited.insert(visit, answer.clone());
         answer
     }
 
     // DECISION: D136
-    fn guess(&self, binding: Binding<'_>, reached: Reached) -> Option<Found> {
+    fn guess(&self, binding: Binding<'_>, guesses: Guesses) -> Option<Found> {
         let Binding { module, name, .. } = binding;
         let generated_here = self.generated.contains(module);
         let here = generated_here.then(|| Located::Item(module.to_vec()));
-        let mut external = reached.external.into_iter();
+        let mut external = guesses.external.into_iter();
         let origin = match (external.next(), external.next()) {
             (only, None) => only,
             (_, Some(_)) => prelude_origin(name),
         };
         let place = here
-            .or(reached.generated)
+            .or(guesses.generated)
             .or(origin.map(Located::External))
             .map(|place| Found::at(place).behind(module));
-        reached.imported.or(place)
+        guesses.imported.or(place)
     }
 }

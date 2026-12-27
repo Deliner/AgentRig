@@ -290,6 +290,87 @@ fn a_closed_name_of_an_external_module_does_not_close_what_is_taken_through_it()
     assert_eq!(outgoing(app, &[("src/parser/mod.rs", entry)]), used);
 }
 
+#[test]
+fn a_closed_wildcard_does_not_close_what_an_open_one_brings_too() {
+    let entry = |first, second| {
+        format!(
+            "mod facade; mod lexer; mod words;\n{first}\n{second}\npub use words::parse as read;\n"
+        )
+    };
+    let (closed, open) = ("use lexer::*;", "pub use facade::*;");
+    for entry in [entry(closed, open), entry(open, closed)] {
+        for (lexer, called, file) in [
+            ("pub fn parse() -> u8 { 1 }\n", "read()", "mod.rs"),
+            (MODULE, "read::run()", "lexer.rs"),
+        ] {
+            let directory = [
+                ("src/parser/mod.rs", entry.as_str()),
+                ("src/parser/facade.rs", "pub use super::lexer::*;\n"),
+                ("src/parser/lexer.rs", lexer),
+                ("src/parser/words.rs", "pub use super::parse;\n"),
+            ];
+            let app = format!("pub fn run() -> u8 {{ crate::parser::{called} }}\n");
+            let used = json!({"src/parser": [format!("src/app/mod.rs:1 uses src/parser/{file}")]});
+            assert_eq!(outgoing(&app, &directory), used, "{entry}{lexer}");
+        }
+    }
+}
+
+#[test]
+fn a_closed_import_of_an_external_name_does_not_hide_an_open_one_behind_a_wildcard() {
+    for (import, lexer, called, file) in [
+        (
+            "use std::format as parse; pub fn other() -> String { parse!(\"one\") }",
+            "pub fn parse() -> u8 { 1 }\n",
+            "parse()",
+            "mod.rs",
+        ),
+        (
+            "use std::mem::drop as parse; pub fn other() { parse(1) }",
+            MODULE,
+            "parse::run()",
+            "lexer.rs",
+        ),
+    ] {
+        let entry = format!("mod lexer;\n{import}\npub use lexer::*;\n");
+        let directory = [
+            ("src/parser/mod.rs", entry.as_str()),
+            ("src/parser/lexer.rs", lexer),
+        ];
+        let app = format!("pub fn run() -> u8 {{ crate::parser::{called} }}\n");
+        let used = json!({"src/parser": [format!("src/app/mod.rs:1 uses src/parser/{file}")]});
+        assert_eq!(outgoing(&app, &directory), used, "{import}");
+    }
+}
+
+#[test]
+fn a_macro_behind_a_closed_import_of_an_external_name_is_not_taken_for_its_maker() {
+    let made = |name: &str| {
+        let rule = "macro_rules! made { ($name:ident) => { pub struct $name; impl $name { pub fn run() -> u8 { 1 } } } }";
+        format!("{rule} made!({name});\n")
+    };
+    let [reader, words] = ["read", "parse"].map(made);
+    let directory = [
+        (
+            "src/parser/mod.rs",
+            "pub mod lexer;\nmod reader;\npub mod words;\n",
+        ),
+        (
+            "src/parser/lexer.rs",
+            "use std::mem::drop as parse;\npub use super::reader::*;\npub fn other() { parse(1) }\n",
+        ),
+        ("src/parser/reader.rs", reader.as_str()),
+        ("src/parser/words.rs", words.as_str()),
+    ];
+    let app = "use crate::parser::lexer::*;\nuse crate::parser::words::*;\npub fn run() -> u8 { parse::run() }\n";
+    let used = json!({"src/parser": [
+        "src/app/mod.rs:1 uses src/parser/lexer.rs",
+        "src/app/mod.rs:2 uses src/parser/words.rs",
+        "src/app/mod.rs:3 uses src/parser/words.rs",
+    ]});
+    assert_eq!(outgoing(app, &directory), used);
+}
+
 const TYPE: &str = "pub enum parse {} impl parse { pub fn run() -> u8 { 3 } }\n";
 const MODULE: &str = "pub mod parse { pub fn run() -> u8 { 2 } }\n";
 const CALLED: &str = "pub fn run() -> u8 { crate::parser::facade::parse::run() }\n";

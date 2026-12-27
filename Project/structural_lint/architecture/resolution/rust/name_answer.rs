@@ -62,6 +62,17 @@ impl Answer {
         }
     }
 
+    pub(super) fn widest(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Found(first), Self::Found(second)) => {
+                let depth = |found: &Found| found.within.as_ref().map(Vec::len);
+                let wider = first.place == second.place && depth(&second) < depth(&first);
+                Self::Found(if wider { second } else { first })
+            }
+            (first, second) => first.or(second),
+        }
+    }
+
     pub(super) fn map(self, change: impl FnOnce(Found) -> Found) -> Self {
         match self {
             Self::Found(found) => Self::Found(change(found)),
@@ -72,6 +83,13 @@ impl Answer {
     pub(super) fn known(&self) -> bool {
         match self {
             Self::Found(_) => true,
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
+        }
+    }
+
+    pub(super) fn open(&self) -> bool {
+        match self {
+            Self::Found(found) => found.within.is_none(),
             Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
         }
     }

@@ -44,7 +44,7 @@ fn name<'s>(source: &'s Source<'_>, token: Node<'_>) -> &'s str {
     source.text(token).trim_prefix("r#")
 }
 
-fn marked(group: Node<'_>) -> bool {
+pub(super) fn marked(group: Node<'_>) -> bool {
     let bracketed = group
         .child(0)
         .is_some_and(|open| open.node_name() == node!(rust "["));
