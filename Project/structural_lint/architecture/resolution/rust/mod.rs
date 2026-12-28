@@ -1,3 +1,4 @@
+mod entered_names;
 mod entry_openings;
 mod macro_origins;
 mod module_tree;

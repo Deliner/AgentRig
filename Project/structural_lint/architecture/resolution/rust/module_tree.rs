@@ -1,5 +1,7 @@
+use super::name_query::key;
 use super::resolver::{Module, Rust};
-use crate::structural_lint::architecture::extraction::{Reference, References, Target};
+use super::use_lines::Placed;
+use crate::structural_lint::architecture::extraction::{Access, Reference, References, Target};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -45,6 +47,7 @@ impl<'a> Rust<'a> {
 struct Pending {
     file: PathBuf,
     base: Vec<String>,
+    conditions: Vec<String>,
 }
 
 impl Pending {
@@ -52,6 +55,20 @@ impl Pending {
         Self {
             file: root.to_path_buf(),
             base: Vec::new(),
+            conditions: Vec::new(),
+        }
+    }
+
+    fn under(self, conditions: &[String]) -> Self {
+        let conditions = [conditions, &self.conditions].concat();
+        Self { conditions, ..self }
+    }
+
+    fn placed<T>(&self, written: T, conditions: &[String]) -> Placed<T> {
+        let conditional = !(self.conditions.is_empty() && conditions.is_empty());
+        Placed {
+            written,
+            conditional,
         }
     }
 }
@@ -62,7 +79,7 @@ impl Rust<'_> {
         self.plant(root)?;
         let mut pending = vec![Pending::root(root)];
         while let Some(next) = pending.pop() {
-            pending.extend(self.load(&next.file, &next.base)?);
+            pending.extend(self.load(&next)?);
         }
         self.repeated = self.repeated_names();
         self.follow_uses();
@@ -75,7 +92,7 @@ impl Rust<'_> {
             Module {
                 file: root.into(),
                 directory: root.parent().context("crate root has no parent")?.into(),
-                private: false,
+                access: Access::Public,
                 conditions: Vec::new(),
             },
         );
@@ -83,7 +100,8 @@ impl Rust<'_> {
         Ok(())
     }
 
-    fn load(&mut self, file: &Path, base: &[String]) -> Result<Vec<Pending>> {
+    fn load(&mut self, next: &Pending) -> Result<Vec<Pending>> {
+        let Pending { file, base, .. } = next;
         let sources = self.sources;
         let source = sources
             .get(file)
@@ -99,21 +117,35 @@ impl Rust<'_> {
         let mut pending = Vec::new();
         for reference in &source.items {
             pending.extend(self.declare(base, reference)?);
-            pending.extend(self.include(file, base, reference)?);
+            self.condition(next, reference);
+            let included = self.include(file, base, reference)?;
+            pending.extend(included.map(|inner| inner.under(&next.conditions)));
         }
         for item in &source.rust_items {
-            let mut key = [base, &item.scope].concat();
-            key.push(item.name.clone());
+            let key = key(&[base.as_slice(), &item.scope].concat(), &item.name);
+            let item = next.placed(item, &item.conditions);
             self.items.entry(key).or_default().push(item);
         }
         self.expansions(file, base);
         for import in &source.rust_imports {
-            let module = [base, &import.scope].concat();
+            let module = [base.as_slice(), &import.scope].concat();
             self.uses
-                .add(module, import)
+                .add(module, next.placed(import, &import.conditions))
                 .with_context(|| file.display().to_string())?;
         }
+        self.name_crates(next);
         Ok(pending)
+    }
+
+    fn name_crates(&mut self, next: &Pending) {
+        for named in &self.sources[&next.file].rust_crates {
+            let known = named.path == "self" || self.external.contains(&named.path);
+            if known {
+                let scope = [next.base.as_slice(), &named.scope].concat();
+                let placed = next.placed(named, &named.conditions);
+                self.crates.insert(key(&scope, &named.name), placed);
+            }
+        }
     }
 
     // DECISION: D136
@@ -139,19 +171,24 @@ impl Rust<'_> {
         let Target::RustInclude {
             file: included,
             scope,
+            conditions,
         } = &reference.target
         else {
             return Ok(None);
         };
-        let target = included_file(file, included)?;
+        let file = included_file(file, included)?;
         let base = [base, scope].concat();
-        let fresh = self.sources.contains_key(&target)
+        let fresh = self.sources.contains_key(&file)
             && self
                 .included
-                .entry(target.clone())
+                .entry(file.clone())
                 .or_default()
                 .insert(base.clone());
-        Ok(fresh.then_some(Pending { file: target, base }))
+        Ok(fresh.then_some(Pending {
+            file,
+            base,
+            conditions: conditions.clone(),
+        }))
     }
 
     pub(super) fn include_result(&self, source: &Path, file: &str) -> Result<Resolved> {
@@ -168,6 +205,16 @@ impl Rust<'_> {
         })
     }
 
+    fn condition(&mut self, within: &Pending, reference: &Reference) {
+        let Target::RustModule { path, .. } = &reference.target else {
+            return;
+        };
+        let declared = self.modules.get_mut(&[&within.base[..], path].concat());
+        if let Some(module) = declared {
+            module.conditions.extend_from_slice(&within.conditions);
+        }
+    }
+
     fn declare(&mut self, base: &[String], reference: &Reference) -> Result<Option<Pending>> {
         let Target::RustModule { path, inline, .. } = &reference.target else {
             return Ok(None);
@@ -182,6 +229,7 @@ impl Rust<'_> {
         let pending = (!inline).then(|| Pending {
             file: module.file.clone(),
             base: key.clone(),
+            conditions: Vec::new(),
         });
         let written = pending.iter().map(|next| &self.sources[&next.file]);
         let within = written.flat_map(|source| source.rust_conditions.iter().cloned());
@@ -203,7 +251,7 @@ impl Rust<'_> {
         let Target::RustModule {
             path,
             inline,
-            private,
+            access,
             conditions,
             file,
         } = &reference.target
@@ -216,7 +264,7 @@ impl Rust<'_> {
             return Ok(Module {
                 directory: directory.into(),
                 file,
-                private: *private,
+                access: *access,
                 conditions: conditions.clone(),
             });
         }
@@ -235,7 +283,7 @@ impl Rust<'_> {
         Ok(Module {
             file,
             directory,
-            private: *private,
+            access: *access,
             conditions: conditions.clone(),
         })
     }

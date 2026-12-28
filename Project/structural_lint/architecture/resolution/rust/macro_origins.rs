@@ -2,7 +2,7 @@ use super::module_tree::normalize;
 use super::name_answer::{Answer, Located};
 use super::name_query::{Binding, Kind, Query, Viewer, Wanted, key};
 use super::resolver::Rust;
-use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro};
+use crate::structural_lint::architecture::extraction::{PathEnd, RustMacro, standard_macro};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -100,6 +100,22 @@ impl Rust<'_> {
         Ok(())
     }
 
+    fn may_be_a_macro(&self, origin: &str) -> bool {
+        let (owner, rest) = origin.split_once("::").unwrap_or((origin, ""));
+        let standard = matches!(owner, "std" | "core" | "alloc");
+        match (self.local.contains(owner), standard) {
+            (true, _) => self.defines_a_macro(rest),
+            (false, true) => !rest.contains("::"),
+            (false, false) => true,
+        }
+    }
+
+    fn defines_a_macro(&self, path: &str) -> bool {
+        let name = path.rsplit("::").next();
+        let mut macros = self.sources.values().flat_map(|file| &file.rust_macros);
+        macros.any(|defined| Some(defined.name.as_str()) == name)
+    }
+
     fn brought_macro(&self, name: &str, module: &[String]) -> Option<String> {
         let binding = Binding {
             module,
@@ -111,7 +127,7 @@ impl Rust<'_> {
         let query = Query::settled(Viewer::Module(module.to_vec()));
         match self.meaning(binding, &query).answer {
             Answer::Found(found) => match found.place {
-                Located::External(origin) => Some(origin),
+                Located::External(origin) => self.may_be_a_macro(&origin).then_some(origin),
                 Located::Module(_) | Located::Item(_) => None,
             },
             Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => None,
@@ -119,15 +135,17 @@ impl Rust<'_> {
     }
 
     fn macro_origin(&self, path: &str, scope: &[String]) -> Result<String> {
-        let builtin = standard(path) || derive(path);
+        let builtin = standard_macro(path) || derive(path);
         // DECISION: D136
         let prelude = builtin && self.uses.named(&key(scope, path)).is_none();
         if prelude {
-            let brought = standard(path).then(|| self.brought_macro(path, scope));
+            let brought = standard_macro(path).then(|| self.brought_macro(path, scope));
             return Ok(brought.flatten().unwrap_or_else(|| format!("std::{path}")));
         }
         let end = PathEnd::Module;
+        let another = |origin: &str| standard_macro(path) && !self.may_be_a_macro(origin);
         match self.located(Wanted { path, end }, scope, self.file_of(scope)?)? {
+            Located::External(origin) if another(&origin) => Ok(format!("std::{path}")),
             Located::External(origin) => Ok(origin),
             Located::Module(_) if builtin => Ok(format!("std::{path}")),
             Located::Module(_) | Located::Item(_) => {
@@ -141,45 +159,5 @@ fn derive(name: &str) -> bool {
     matches!(
         name,
         "Clone" | "Copy" | "Debug" | "Default" | "Eq" | "Hash" | "Ord" | "PartialEq" | "PartialOrd"
-    )
-}
-
-fn standard(name: &str) -> bool {
-    matches!(
-        name,
-        "assert"
-            | "assert_eq"
-            | "assert_ne"
-            | "debug_assert"
-            | "debug_assert_eq"
-            | "debug_assert_ne"
-            | "format"
-            | "format_args"
-            | "print"
-            | "println"
-            | "eprint"
-            | "eprintln"
-            | "write"
-            | "writeln"
-            | "vec"
-            | "matches"
-            | "panic"
-            | "unreachable"
-            | "todo"
-            | "unimplemented"
-            | "cfg"
-            | "env"
-            | "option_env"
-            | "include_str"
-            | "include_bytes"
-            | "column"
-            | "compile_error"
-            | "concat"
-            | "dbg"
-            | "file"
-            | "line"
-            | "module_path"
-            | "stringify"
-            | "thread_local"
     )
 }

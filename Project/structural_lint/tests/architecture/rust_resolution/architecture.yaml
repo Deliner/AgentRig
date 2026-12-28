@@ -7,6 +7,7 @@ files:
   circles.rs: Imports that wait for each other, through an entry, in a circle, in a wide directory or named as their crate
   conditions.rs: Names of which each stands under its own condition of the build
   crates.rs: Local Rust crate edges of compiled consumers and crate settings that cannot hide incomplete analysis
+  disputes.rs: Names that two `*` lines bring into one file from different modules
   macros.rs: Macro arguments, names in macro bodies, external macro imports and unknown macro provenance
   namesakes.rs: Items of one name, closed beside open and a module beside a function, against what the compiler takes
   namespaces.rs: A name as a type and as a value, by its place in code and macro text, by closed fields, conditions and imports

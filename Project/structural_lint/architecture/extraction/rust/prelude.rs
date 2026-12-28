@@ -1,6 +1,7 @@
-use super::path_syntax::{Prefix, compact, imports, local_function, names_import, path_text};
+use super::path_syntax::{Prefix, compact, imports, names_import, path_text};
 use crate::structural_lint::architecture::extraction::references::Source;
 use grammar_names::{Syntax, field, node};
+use std::iter::successors;
 use tree_sitter::Node;
 
 pub(super) fn path(source: &Source<'_>, node: Node<'_>, path: String) -> String {
@@ -66,13 +67,6 @@ fn shadowed(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
     false
 }
 
-// DECISION: D136
-fn imported(source: &Source<'_>, item: Node<'_>, name: &str) -> Option<String> {
-    let mut imports = imports(source, item).into_iter();
-    let import = imports.find(|import| import.name == name)?;
-    Some(import.path)
-}
-
 fn names(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {
     let imported = item.node_name() == node!(rust "use_declaration");
     if imported {
@@ -82,25 +76,40 @@ fn names(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {
         .is_some_and(|binding| compact(source.text(binding)) == name)
 }
 
-pub(super) fn generic_path(source: &Source<'_>, node: Node<'_>, path: String) -> String {
-    let Some((name, suffix)) = path.split_once("::") else {
-        return path;
+pub(super) struct LocalPath {
+    pub(super) path: String,
+    pub(super) wildcards: Vec<String>,
+}
+
+pub(super) fn local_path(source: &Source<'_>, node: Node<'_>, path: String) -> LocalPath {
+    let (name, suffix) = path.split_once("::").unwrap_or((&path, ""));
+    let Bindings { named, brought } = enclosing(source, node, name);
+    let path = match named {
+        Some(Binding::Path(bound)) if suffix.is_empty() => bound,
+        Some(Binding::Path(bound)) => Prefix(&bound).join(suffix),
+        Some(Binding::Opaque) | None => path,
     };
-    let mut parent = node.parent();
-    while let Some(owner) = parent {
-        if let Some(binding) = lexical_binding(source, owner, name) {
-            return match binding {
-                Binding::Path(bound) => Prefix(&bound).join(suffix),
-                Binding::Opaque => path,
-            };
-        }
-        let separate_scope = owner.node_name() == node!(rust "mod_item") || local_function(owner);
-        if separate_scope {
+    let wildcards = brought;
+    LocalPath { path, wildcards }
+}
+
+pub(super) fn brought(source: &Source<'_>, node: Node<'_>, name: &str) -> Option<Vec<String>> {
+    let Bindings { named, brought } = enclosing(source, node, name);
+    named.is_none().then_some(brought)
+}
+
+fn enclosing(source: &Source<'_>, node: Node<'_>, name: &str) -> Bindings {
+    let mut enclosing = Bindings::default();
+    for owner in successors(node.parent(), Node::parent) {
+        let Bindings { named, brought } = bindings(source, owner, name);
+        enclosing.brought.extend(brought);
+        let last = named.is_some() || owner.node_name() == node!(rust "mod_item");
+        if last {
+            enclosing.named = named;
             break;
         }
-        parent = owner.parent();
     }
-    path
+    enclosing
 }
 
 // DECISION: D136
@@ -109,23 +118,52 @@ enum Binding {
     Opaque,
 }
 
-fn lexical_binding(source: &Source<'_>, owner: Node<'_>, name: &str) -> Option<Binding> {
+#[derive(Default)]
+struct Bindings {
+    named: Option<Binding>,
+    brought: Vec<String>,
+}
+
+fn bindings(source: &Source<'_>, owner: Node<'_>, name: &str) -> Bindings {
     let block = owner.node_name() == node!(rust "block");
-    let bound = if block {
-        let binding = owner
-            .named_children(&mut owner.walk())
-            .find(|item| names(source, *item, name))?;
-        imported(source, binding, name)
-    } else {
-        let parameters = owner.field(field!(rust "type_parameters"))?;
-        let parameter = parameters
-            .named_children(&mut parameters.walk())
-            .find(|item| {
-                item.field(field!(rust "name"))
-                    .is_some_and(|binding| source.text(binding) == name)
-            })?;
-        single_bound(source, parameter)
-    };
+    match block {
+        true => in_block(source, owner, name),
+        false => Bindings {
+            named: parameter(source, owner, name),
+            brought: Vec::new(),
+        },
+    }
+}
+
+fn in_block(source: &Source<'_>, block: Node<'_>, name: &str) -> Bindings {
+    let mut bindings = Bindings::default();
+    for item in block.named_children(&mut block.walk()) {
+        for import in imports(source, item) {
+            match import.name.as_str() {
+                "*" => bindings.brought.push(import.path),
+                imported if imported == name => bindings.named = Some(Binding::Path(import.path)),
+                _ => {}
+            }
+        }
+        let declared = item
+            .field(field!(rust "name"))
+            .is_some_and(|binding| compact(source.text(binding)) == name);
+        if declared {
+            bindings.named = Some(Binding::Opaque);
+        }
+    }
+    bindings
+}
+
+fn parameter(source: &Source<'_>, owner: Node<'_>, name: &str) -> Option<Binding> {
+    let parameters = owner.field(field!(rust "type_parameters"))?;
+    let parameter = parameters
+        .named_children(&mut parameters.walk())
+        .find(|item| {
+            item.field(field!(rust "name"))
+                .is_some_and(|binding| source.text(binding) == name)
+        })?;
+    let bound = single_bound(source, parameter);
     Some(bound.map_or(Binding::Opaque, Binding::Path))
 }
 
@@ -139,4 +177,44 @@ fn single_bound(source: &Source<'_>, parameter: Node<'_>) -> Option<String> {
         return None;
     };
     path_text(source, *bound)
+}
+
+pub fn standard_macro(name: &str) -> bool {
+    matches!(
+        name,
+        "assert"
+            | "assert_eq"
+            | "assert_ne"
+            | "debug_assert"
+            | "debug_assert_eq"
+            | "debug_assert_ne"
+            | "format"
+            | "format_args"
+            | "print"
+            | "println"
+            | "eprint"
+            | "eprintln"
+            | "write"
+            | "writeln"
+            | "vec"
+            | "matches"
+            | "panic"
+            | "unreachable"
+            | "todo"
+            | "unimplemented"
+            | "cfg"
+            | "env"
+            | "option_env"
+            | "include_str"
+            | "include_bytes"
+            | "column"
+            | "compile_error"
+            | "concat"
+            | "dbg"
+            | "file"
+            | "line"
+            | "module_path"
+            | "stringify"
+            | "thread_local"
+    )
 }

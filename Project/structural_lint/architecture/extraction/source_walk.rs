@@ -1,13 +1,13 @@
 use super::python;
 use super::references::References;
-use super::references::Source;
+use super::references::{Source, WrittenNames};
 use super::rust;
 use crate::structural_lint::{languages, source_reading};
 use anyhow::{Context, Result};
 use std::{collections::BTreeSet, path::Path};
 use tree_sitter::Node;
 
-pub fn extract(path: &Path, text: &str) -> Result<References> {
+pub fn extract(path: &Path, text: &str, sought: &BTreeSet<String>) -> Result<References> {
     let handler = languages::handler(path).context("unsupported dependency language")?;
     let tree = crate::structural_lint::source_parsers::parse(path, text)?
         .context("unsupported dependency language")?;
@@ -15,7 +15,7 @@ pub fn extract(path: &Path, text: &str) -> Result<References> {
     let mut source = Source {
         path,
         text,
-        called: BTreeSet::new(),
+        written: WrittenNames::default(),
         output: References::default(),
     };
     let malformed = tree.root_node().has_error();
@@ -23,10 +23,10 @@ pub fn extract(path: &Path, text: &str) -> Result<References> {
         source.unsupported(first_error(tree.root_node()), "malformed source syntax");
         return Ok(source.output);
     }
-    source.called = match handler.name {
-        "rust" => rust::called(&source, tree.root_node()),
-        _ => BTreeSet::new(),
-    };
+    let rust = handler.name == "rust";
+    if rust {
+        rust::read_names(&mut source, tree.root_node(), sought);
+    }
     let mut pending = vec![tree.root_node()];
     while let Some(node) = pending.pop() {
         let descend = match handler.name {
@@ -43,7 +43,7 @@ pub fn extract(path: &Path, text: &str) -> Result<References> {
             );
         }
     }
-    let understood = handler.name == "rust" && source.output.issues.is_empty();
+    let understood = rust && source.output.issues.is_empty();
     source.output.declares_only = understood && rust::declares_only(tree.root_node());
     Ok(source.output)
 }

@@ -4,12 +4,18 @@ use crate::structural_lint::architecture::extraction::{Access, PathEnd, RustImpo
 use anyhow::{Result, ensure};
 use std::{collections::HashMap, slice};
 
+pub(super) struct Placed<T> {
+    pub(super) written: T,
+    pub(super) conditional: bool,
+}
+
 // DECISION: D136
 pub(super) struct UseLine<'a> {
     pub(super) import: &'a RustImport,
     pub(super) module: Vec<String>,
     pub(super) brings: Meanings,
     pub(super) index: usize,
+    pub(super) conditional: bool,
 }
 
 impl UseLine<'_> {
@@ -43,9 +49,15 @@ impl UseLine<'_> {
 
     pub(super) fn supposes(&self, kind: Kind) -> bool {
         match (self.import.end, kind) {
-            (PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type, Kind::Container)
+            (
+                PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type | PathEnd::Unwritten,
+                Kind::Container,
+            )
             | (PathEnd::Name, Kind::Value) => true,
-            (PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type, Kind::Value)
+            (
+                PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type | PathEnd::Unwritten,
+                Kind::Value,
+            )
             | (PathEnd::Name, Kind::Container) => false,
         }
     }
@@ -57,7 +69,7 @@ impl UseLine<'_> {
     pub(super) fn carried(&self, found: Found) -> Found {
         let closed = self.import.access.private();
         let within = closed.then(|| self.module.clone()).or(found.within);
-        let conditional = found.conditional || self.import.conditional();
+        let conditional = found.conditional || self.conditional;
         Found {
             within,
             conditional,
@@ -100,7 +112,11 @@ struct Wildcards {
 }
 
 impl<'a> UseLines<'a> {
-    pub(super) fn add(&mut self, module: Vec<String>, import: &'a RustImport) -> Result<()> {
+    pub(super) fn add(&mut self, module: Vec<String>, line: Placed<&'a RustImport>) -> Result<()> {
+        let Placed {
+            written: import,
+            conditional,
+        } = line;
         let index = self.lines.len();
         match import.name.as_str() {
             "_" => return Ok(()),
@@ -123,6 +139,7 @@ impl<'a> UseLines<'a> {
             module,
             brings: Answer::Waiting.into(),
             index,
+            conditional,
         });
         Ok(())
     }

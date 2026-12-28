@@ -74,9 +74,12 @@ impl Rust<'_> {
                     opened.extend(target.iter().flat_map(|target| self.items_of(target)));
                     pending.extend(target);
                 } else {
-                    opened.extend(self.named(&import.path, &module)?);
+                    let named = self.named(&import.path, &module)?;
+                    pending.extend(named.iter().filter(|key| self.inline(key)).cloned());
+                    opened.extend(named);
                 }
             }
+            pending.extend(self.open_modules(&module));
         }
         Ok(opened)
     }
@@ -186,6 +189,26 @@ impl Rust<'_> {
                 imports.filter(move |import| import.access.public() && import.scope == part.inside)
             })
             .collect()
+    }
+
+    fn open_modules(&self, module: &[String]) -> Vec<Vec<String>> {
+        let inside = |key: &[String]| key.split_last().is_some_and(|(_, owner)| owner == module);
+        let open = self
+            .modules
+            .iter()
+            .filter(|(_, module)| module.access.public());
+        let open = open.map(|(key, _)| key);
+        open.filter(|key| inside(key) && self.inline(key))
+            .cloned()
+            .collect()
+    }
+
+    fn inline(&self, key: &[String]) -> bool {
+        let owner = key
+            .split_last()
+            .and_then(|(_, owner)| self.modules.get(owner));
+        let around = owner.zip(self.modules.get(key));
+        around.is_some_and(|(owner, module)| owner.file == module.file)
     }
 
     fn parts<'s>(&'s self, module: &'s [String]) -> Vec<Part<'s>> {

@@ -58,6 +58,7 @@ fn includes_and_local_macros_resolve_to_their_files() {
     let include = Target::RustInclude {
         file: "parts/wire.rs".into(),
         scope: vec!["wire".into()],
+        conditions: Vec::new(),
     };
     let included = resolver.resolve(Path::new("lib.rs"), &include).unwrap();
     assert_eq!(included.files, expected("parts/wire.rs"));
@@ -72,6 +73,7 @@ fn includes_and_local_macros_resolve_to_their_files() {
     let absent = Target::RustInclude {
         file: "absent.rs".into(),
         scope: Vec::new(),
+        conditions: Vec::new(),
     };
     let resolver = Rust::new(Path::new("lib.rs"), &missing, &external, &BTreeMap::new()).unwrap();
     assert!(resolver.resolve(Path::new("lib.rs"), &absent).is_err());

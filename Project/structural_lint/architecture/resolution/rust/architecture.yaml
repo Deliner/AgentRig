@@ -3,12 +3,13 @@ files:
   mod.rs: Offer the Rust resolver
   resolver.rs: The resolver with its declared modules, crate ownership, resolution context and reference dispatch
   module_tree.rs: Declared module tree construction, module file selection and project-relative path normalization
-  use_aliases.rs: Scoped path lookup component by component, external and prelude names, and the file an answer counts on
-  name_bindings.rs: What a name means in one module, by visibility, `use` lines and what a macro or `*` may bring
+  use_aliases.rs: Scoped path lookup component by component, external and prelude names, names that a `*` brings in a block or from outside, and the file an answer counts on
+  name_bindings.rs: What a name means in one module, by visibility, `use` and `extern crate` lines and what a macro or `*` may bring
   name_query.rs: The question about a Rust name, who asks, from where and for what kind of name
   name_answer.rs: The answer to it, as a module or type and as a function or constant, with the files the name went through and the round of `use` lines in which rustc knows it
   use_lines.rs: The table of `use` lines, named and `*`, with what each line brings
   use_following.rs: Rounds that find once what each `use` line brings, before any name is looked up
+  entered_names.rs: Whether a path of the crate goes through the name that a use line brings
   entry_openings.rs: What the pub use lines of each entry open and the pub items beside it they leave out
   macro_origins.rs: Known macro and derive origins and embedded resource dependencies
 directories:

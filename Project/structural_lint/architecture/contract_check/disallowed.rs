@@ -3,7 +3,7 @@ use crate::structural_lint::architecture::extraction::PropagatedCall;
 use crate::structural_lint::rule_identities::Disallowed;
 use anyhow::Result;
 use globset::GlobSet;
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 // DECISION: D105
 pub(super) struct Policy<'a> {
@@ -17,6 +17,18 @@ impl<'a> Policy<'a> {
             .map(|entry| Ok((entry, crate::settings_model::paths::globs(&entry.allow)?)))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self { entries })
+    }
+
+    pub fn last_names(entries: &[Disallowed]) -> BTreeSet<String> {
+        let names = entries
+            .iter()
+            .filter_map(|entry| entry.path.rsplit("::").next());
+        names.map(str::to_owned).collect()
+    }
+
+    pub fn names(&self, external: &str) -> bool {
+        let path = external.trim_start_matches("::");
+        self.entries.iter().any(|(entry, _)| entry.path == path)
     }
 
     pub fn check(&self, file: &Path, line: usize, external: &str) -> Option<Issue> {

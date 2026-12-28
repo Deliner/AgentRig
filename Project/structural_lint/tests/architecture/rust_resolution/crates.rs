@@ -1,5 +1,5 @@
-use super::namesakes::{outgoing_of, used_outside};
-use crate::structural_lint::tests::architecture::{Consumer, rust};
+use super::namesakes::{outgoing, outgoing_of, used_outside};
+use crate::structural_lint::tests::architecture::{Consumer, declared, rust};
 use serde_json::json;
 use std::fs;
 
@@ -186,4 +186,114 @@ fn a_crate_is_told_from_a_module_or_a_function_of_its_name() {
     ] {
         assert_eq!(outgoing_of(library, app, &directories), used, "{app}");
     }
+}
+
+#[test]
+fn a_crate_is_known_by_the_name_its_root_gives_it() {
+    let library = "extern crate self as own;\npub mod app;\npub mod parser;\n";
+    let parser = [("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n")];
+    for app in [
+        "pub fn run() -> u8 { own::parser::run() }\n",
+        "pub fn run() -> u8 { ::own::parser::run() }\n",
+        "pub fn run() -> u8 { crate::own::parser::run() }\n",
+        "pub use own::parser::run;\n",
+        "pub fn run() -> u8 { assert!(own::parser::run() > 0); 1 }\n",
+    ] {
+        let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+        assert_eq!(outgoing_of(library, app, &parser), used, "{app}");
+    }
+    let app = "extern crate self as own;\npub fn run() -> u8 { own::parser::run() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:2 uses src/parser/mod.rs"]});
+    let library = "pub mod app;\npub mod parser;\n";
+    assert_eq!(outgoing_of(library, app, &parser), used, "{app}");
+}
+
+#[test]
+fn a_line_that_names_a_crate_gives_its_module_the_name() {
+    let value = "string::String::new().len()";
+    let parser = [("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n")];
+    for (named, path) in [
+        ("extern crate alloc;", "crate::alloc"),
+        ("extern crate alloc as heap;", "crate::heap"),
+        ("extern crate alloc as heap;", "heap"),
+        ("extern crate alloc as heap;", "::heap"),
+        ("pub extern crate std as heap;", "crate::heap"),
+        (
+            "#[cfg(unix)] extern crate alloc as heap; #[cfg(windows)] extern crate std as heap;",
+            "crate::heap",
+        ),
+        (
+            "#[cfg(unix)] extern crate alloc as heap; #[cfg(windows)] use std as heap;",
+            "crate::heap",
+        ),
+    ] {
+        let library = format!("{named}\npub mod app;\npub mod parser;\n");
+        let app = format!("pub fn run() -> usize {{ {path}::{value} }}\n");
+        assert_eq!(outgoing_of(&library, &app, &parser), json!({}), "{named}");
+    }
+}
+
+#[test]
+fn a_module_of_a_local_crate_is_no_standard_macro_of_its_name() {
+    for (opened, used) in [
+        (
+            "pub mod format { pub fn value() -> usize { 1 } }",
+            "format::value()",
+        ),
+        (
+            "pub extern crate alloc;",
+            "alloc::string::String::new().len()",
+        ),
+    ] {
+        let name = used.split("::").next().unwrap();
+        let consumer = peer(&format!(
+            "use peer::{name};\npub fn run() -> usize {{ {used} }}\n\
+             pub fn beside() -> String {{ format!(\"\") }}\n\
+             pub mod inner {{ use super::*; pub fn text() -> String {{ format!(\"{{}}\", run()) }} }}\n"
+        ));
+        consumer.external("rust: [std, alloc, peer]");
+        consumer.target(&format!("{opened}\n"));
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        consumer.passes();
+    }
+}
+
+#[test]
+fn a_macro_of_a_local_crate_stays_unanalyzed_under_a_standard_name() {
+    for source in [
+        "use peer::format;\npub fn run() { format!(); }\n",
+        "use peer::format;\npub mod inner { use super::*; pub fn run() { format!(); } }\n",
+    ] {
+        let consumer = peer(source);
+        consumer.write("src/lib.rs", "#![no_std]\npub mod a;\n");
+        consumer.target(
+            "#![no_std]\npub mod format {}\n#[macro_export] macro_rules! format { () => { () } }\n",
+        );
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        consumer.rejects("local crate macro expansion is not analyzed: peer::format");
+    }
+}
+
+#[test]
+fn a_crate_and_a_module_of_one_name_behind_two_wildcards_are_disputed() {
+    let parser = "mod words { use super::reader::*; pub use super::lexer::*; }\n\
+        mod reader { pub extern crate std as token; }\nmod lexer;\n\
+        pub mod facade { pub use super::words::*; pub use super::third::*; }\n\
+        mod third { pub extern crate core as token; }\n";
+    let lexer = "pub mod token { pub mod mem { pub fn size_of<T>() -> usize { 2 } } }\n";
+    let directory = [
+        ("src/parser/mod.rs", parser),
+        ("src/parser/lexer.rs", lexer),
+    ];
+    let app = "pub fn run() -> usize { crate::parser::facade::token::mem::size_of::<u8>() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_crate_outside_the_configured_ones_stays_unknown_under_another_name() {
+    let source = "extern crate core as heap;\npub fn run() -> u8 { heap::mem::take(&mut 1) }\n";
+    declared("[std]", source).rejects("unresolved Rust name a::heap");
 }

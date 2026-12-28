@@ -1,10 +1,13 @@
 use super::name_answer::{Answer, Found, Located, Meaning, Meanings};
-use super::name_query::{Asker, Binding, Kind, Query, Viewer, Wanted, key};
+use super::name_bindings::crate_place;
+use super::name_query::{Around, Asker, Binding, Kind, Query, Viewer, Wanted, key};
 use super::resolver::Rust;
-use crate::structural_lint::architecture::extraction::{PathEnd, WrittenIn, prelude_origin};
+use crate::structural_lint::architecture::extraction::{
+    BareName, Namespace, PathEnd, WrittenIn, prelude_origin,
+};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result};
-use std::{collections::BTreeSet, iter::Peekable, mem, ops::ControlFlow, str::Split};
+use std::{collections::BTreeSet, iter::Peekable, mem, ops::ControlFlow, path::Path, str::Split};
 
 #[derive(Clone, Copy)]
 enum Among {
@@ -16,6 +19,7 @@ enum Among {
 struct Route<'p> {
     module: Vec<String>,
     round: usize,
+    conditional: bool,
     among: Among,
     names: Peekable<Split<'p, &'static str>>,
 }
@@ -30,6 +34,7 @@ impl<'p> Route<'p> {
         let mut route = Self {
             module: scope.to_vec(),
             round: 0,
+            conditional: false,
             among: Among::Scope,
             names: written.split("::").peekable(),
         };
@@ -84,7 +89,12 @@ impl Rust<'_> {
     ) -> Result<Resolved> {
         let asked = |viewer| {
             let meanings = self.meanings(scope, wanted.path, &Query::settled(viewer));
-            meanings.sought(wanted.end)
+            let entered = meanings.twofold() && self.enters_an_import(wanted, scope);
+            let end = match (wanted.end, entered) {
+                (PathEnd::Unwritten, true) => PathEnd::TypeFirst,
+                (end, _) => end,
+            };
+            meanings.sought(end)
         };
         let own = asked(Viewer::Module(scope.to_vec()));
         let answer = match written_in {
@@ -92,6 +102,62 @@ impl Rust<'_> {
             WrittenIn::MacroRule => own.or(asked(Viewer::Anywhere)),
         };
         self.result(self.asked_by(answer.found()?, self.file_of(scope)?))
+    }
+
+    pub(super) fn brought_in_a_block(&self, path: &str, around: Around<'_>) -> Option<String> {
+        let Around { scope, wildcards } = around;
+        let first = path.split("::").next();
+        let name = first.filter(|name| !matches!(*name, "" | "super"))?;
+        let query = Query::settled(Viewer::Module(scope.to_vec()));
+        let meaning = |path: &str| self.meanings(scope, path, &query).container;
+        let mut brought = wildcards.iter().filter(|wildcard| {
+            let named = format!("{wildcard}::{name}");
+            meaning(wildcard).module() && meaning(&named).answer.inside_the_crate()
+        });
+        let wildcard = brought.next()?;
+        Some(format!("{wildcard}::{path}"))
+    }
+
+    // DECISION: D105
+    pub fn outside_names(&self, source: &Path, bare: &BareName) -> BTreeSet<String> {
+        let bases = self.bases(source).into_iter();
+        let names =
+            bases.flat_map(|base| self.outside(&[base, bare.scope.as_slice()].concat(), bare));
+        names.collect()
+    }
+
+    // DECISION: D105
+    fn outside(&self, scope: &[String], bare: &BareName) -> BTreeSet<String> {
+        let name = &bare.name;
+        let query = Query::settled(Viewer::Module(scope.to_vec()));
+        let mut outside = BTreeSet::new();
+        for wildcard in &bare.wildcards {
+            let opened = self.meanings(scope, wildcard, &query);
+            match opened.sought(PathEnd::Module).external() {
+                Some(origin) => {
+                    outside.insert(format!("{origin}::{name}"));
+                }
+                None => {
+                    let named = self.meanings(scope, &format!("{wildcard}::{name}"), &query);
+                    let given = named.sought(PathEnd::Name).inside_the_crate();
+                    if given {
+                        return outside;
+                    }
+                }
+            }
+        }
+        let binding = Binding {
+            module: scope,
+            name,
+            key: &key(scope, name),
+            kind: match bare.namespace {
+                Namespace::Types => Kind::Container,
+                Namespace::Values => Kind::Value,
+            },
+            round: 0,
+        };
+        outside.extend(self.brought_from_outside(binding, &query));
+        outside
     }
 
     pub(super) fn located(
@@ -143,7 +209,15 @@ impl Rust<'_> {
             Stop::Name { route, name } => (route, name),
         };
         let key = &key(&route.module, name);
-        let named = |kind| self.component(route.binding(name, key, kind), route.among, query);
+        let named = |kind| {
+            let binding = route.binding(name, key, kind);
+            let Meaning { answer, guess } = self.component(binding, route.among, query);
+            let answer = answer.map(|found| Found {
+                conditional: found.conditional || route.conditional,
+                ..found
+            });
+            Meaning { answer, guess }
+        };
         Meanings {
             missing: missing(&route.module, name),
             container: named(Kind::Container),
@@ -175,6 +249,7 @@ impl Rust<'_> {
                 Located::Module(inner) => {
                     route.module.clone_from(inner);
                     route.round = found.round;
+                    route.conditional |= found.conditional;
                     continue;
                 }
                 Located::Item(_) => found,
@@ -247,13 +322,13 @@ impl Rust<'_> {
 
     fn crate_named(&self, binding: Binding<'_>) -> Option<Found> {
         let Binding { name, kind, .. } = binding;
-        let declared = kind.takes_modules() && self.external.contains(name);
-        let own = self.own.contains(name);
-        let place = match own {
-            true => Located::Module(Vec::new()),
-            false => Located::External(name.to_owned()),
+        let declared = self.external.contains(name);
+        let place = match (declared, self.own.contains(name)) {
+            (true, true) => crate_place("self"),
+            (true, false) => crate_place(name),
+            (false, _) => crate_place(&self.crates.get(&key(&[], name))?.written.path),
         };
-        declared.then(|| Found::at(place))
+        kind.takes_modules().then(|| Found::at(place))
     }
 
     pub(super) fn module_result(&self, module: &[String]) -> Result<Resolved> {

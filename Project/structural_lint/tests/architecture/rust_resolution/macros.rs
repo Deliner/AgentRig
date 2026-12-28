@@ -64,6 +64,7 @@ fn macros_of_unknown_provenance_are_incomplete() {
         "pub fn run() { generate!(crate::b::value()); }",
         "pub fn run() { use custom::assert; assert!(true); }",
         "pub fn run() { assert!({ use custom::assert; assert!(true); true }); }",
+        "use anyhow::*;\npub fn run() { use custom::*; made!(true); }",
     ] {
         declared("[std, anyhow, serde_json, custom]", source).fails(INCOMPLETE);
     }
@@ -201,5 +202,21 @@ fn a_macro_is_told_from_another_item_of_its_name() {
     ] {
         let directory = [("src/parser/mod.rs", "pub const LIMIT: usize = 1;\n")];
         assert_eq!(outgoing(app, &directory), json!({}), "{app}");
+    }
+}
+
+#[test]
+fn a_standard_macro_is_known_beside_what_a_block_brings() {
+    for source in [
+        "pub enum Kind { One, Two }\n\
+         pub fn run(kind: Kind) { use Kind::*; match kind { One => println!(\"1\"), Two => {} } }\n",
+        "pub fn size() -> u8 { 1 }\n\
+         pub mod inner { pub fn run() { use super::*; assert_eq!(size(), 1); } }\n",
+        "pub fn run() { use std::env; let path = env!(\"PATH\"); let _ = (path, env::args()); }\n",
+        "pub fn run() -> Vec<u8> { use std::vec; vec![1] }\n",
+    ] {
+        let consumer = declared("[std]", source);
+        consumer.compiles("src/lib.rs", &[]);
+        consumer.passes();
     }
 }

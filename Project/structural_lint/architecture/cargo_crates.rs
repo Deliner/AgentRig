@@ -58,7 +58,10 @@ pub fn cargo_modules(
     let mut sources = BTreeMap::new();
     for path in files.iter().filter(rust) {
         let text = fs::read_to_string(root.join(path))?;
-        sources.insert(path.clone(), extraction::extract(path, &text)?);
+        sources.insert(
+            path.clone(),
+            extraction::extract(path, &text, &BTreeSet::new())?,
+        );
     }
     let layout = manifest_layout(root, &manifest.to_string_lossy())?;
     let mut modules = Modules::new();

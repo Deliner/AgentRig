@@ -329,3 +329,23 @@ fn a_wildcard_may_bring_a_name_of_the_prelude() {
     let found = outgoing(app, &[("src/parser/mod.rs", own)]);
     assert_eq!(found, json!({ "src/parser": expected }));
 }
+
+#[test]
+fn a_variant_that_a_wildcard_takes_from_an_enum_counts_on_its_entry() {
+    let kind = "pub enum Kind { Word(u8), Number }\n";
+    let here = format!("{kind}pub use Kind::*;\n");
+    let beside = format!("{here}struct Word {{ size: u8 }}\n");
+    let below = "mod kind;\npub use kind::Kind::{self, *};\n".to_owned();
+    let file = [("src/parser/kind.rs", kind)];
+    let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+    for (entry, files) in [(here, &[][..]), (beside, &[]), (below, &file)] {
+        let directory = [&[("src/parser/mod.rs", entry.as_str())], files].concat();
+        for app in [
+            "pub fn run() -> crate::parser::Kind {\ncrate::parser::Word(1) }\n",
+            "use crate::parser::{Kind, Word};\npub fn run() -> crate::parser::Kind { Word(1) }\n",
+        ] {
+            let used = json!({ "src/parser": used });
+            assert_eq!(outgoing(app, &directory), used, "{entry}{app}");
+        }
+    }
+}

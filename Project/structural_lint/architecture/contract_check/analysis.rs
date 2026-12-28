@@ -2,7 +2,7 @@ use super::scope::Scope;
 use crate::settings_model::paths::globs;
 use crate::structural_lint::architecture::{
     contract_rules::{Dependency, Issue, Relation, Rooted},
-    extraction::{self, PathEnd, Reference, References, Target},
+    extraction::{self, BareName, PathEnd, Reference, References, Target},
     resolution::{
         python::Python,
         resolved::Resolved,
@@ -19,10 +19,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn extract(root: &Path, files: &BTreeSet<PathBuf>) -> Result<BTreeMap<PathBuf, References>> {
-    let files: Vec<&PathBuf> = files.iter().collect();
+pub(super) struct Wanted {
+    pub files: BTreeSet<PathBuf>,
+    pub names: BTreeSet<String>,
+}
+
+fn extract(root: &Path, wanted: &Wanted) -> Result<BTreeMap<PathBuf, References>> {
+    let files: Vec<&PathBuf> = wanted.files.iter().collect();
     let parsed = in_parallel(&files, |path| {
-        read(Rooted { root, path }).unwrap_or_else(|error| References {
+        read(Rooted { root, path }, &wanted.names).unwrap_or_else(|error| References {
             issues: vec![incomplete(path, None, error)],
             ..References::default()
         })
@@ -37,18 +42,23 @@ pub(super) struct Parsed<'s> {
 }
 
 impl<'s> Parsed<'s> {
-    pub fn new(root: &Path, files: &BTreeSet<PathBuf>, scope: &'s Scope) -> Result<Self> {
+    pub fn new(
+        root: &Path,
+        files: &BTreeSet<PathBuf>,
+        scope: &'s Scope,
+        names: BTreeSet<String>,
+    ) -> Result<Self> {
         let rust_files: BTreeSet<&PathBuf> = files
             .iter()
             .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
             .collect();
-        let wanted: BTreeSet<PathBuf> = rust_files
+        let files: BTreeSet<PathBuf> = rust_files
             .iter()
             .copied()
             .chain(&scope.files)
             .cloned()
             .collect();
-        let (rust, others) = extract(root, &wanted)?
+        let (rust, others) = extract(root, &Wanted { files, names })?
             .into_iter()
             .partition(|(path, _)| rust_files.contains(path));
         Ok(Self {
@@ -71,13 +81,13 @@ impl<'s> Parsed<'s> {
     }
 }
 
-fn read(located: Rooted<'_>) -> Result<References> {
+fn read(located: Rooted<'_>, names: &BTreeSet<String>) -> Result<References> {
     let file = fs::canonicalize(located.absolute())?;
     ensure!(
         file.starts_with(located.root),
         "source escapes project root"
     );
-    extraction::extract(located.path, &fs::read_to_string(file)?)
+    extraction::extract(located.path, &fs::read_to_string(file)?, names)
 }
 
 fn incomplete(path: &Path, line: Option<usize>, error: anyhow::Error) -> Issue {
@@ -288,12 +298,25 @@ impl<'a> Resolvers<'a> {
             }
         }
         violations.extend(self.disallowed.methods(path, &references.propagated_calls));
+        let bare = references.bare_names.iter();
+        violations.extend(bare.flat_map(|bare| self.behind_a_wildcard(path, bare)));
         Dependencies {
             edges,
             incomplete: gaps,
             violations,
             used,
         }
+    }
+
+    // DECISION: D105
+    fn behind_a_wildcard(&self, path: &Path, bare: &BareName) -> Vec<Issue> {
+        let owners = self.rust.iter();
+        let owners = owners.filter(|resolver| resolver.contains_source(path));
+        let names = owners.flat_map(|resolver| resolver.outside_names(path, bare));
+        let banned = names.filter(|name| self.disallowed.names(name));
+        banned
+            .filter_map(|name| self.disallowed.check(path, bare.line, &name))
+            .collect()
     }
 
     // DECISION: D136

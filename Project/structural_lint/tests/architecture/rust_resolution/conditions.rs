@@ -159,6 +159,32 @@ fn a_closed_module_without_a_condition_hides_the_open_one_beside_it() {
 }
 
 #[test]
+fn a_condition_on_an_item_of_a_closed_file_is_no_condition_of_the_file() {
+    let library = "pub mod app; pub mod parser; pub mod words;\n";
+    let given = "pub mod token { pub fn size() -> u8 { 1 } }\n";
+    let entry = "mod lexer; mod token;\npub use self::lexer::*;\n\
+        pub fn other() -> u8 { token::size() }\n";
+    let app = "use crate::parser::*;\nuse crate::words::*;\n\
+        pub fn run() -> u8 { token::size() + other() }\n";
+    let words = [2, 3].map(|line| format!("src/app/mod.rs:{line} uses src/words/mod.rs"));
+    let expected = json!({
+        "src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"],
+        "src/words": words,
+    });
+    for item in ["#[cfg(test)] fn near() {}", "mod near { #![cfg(test)] }"] {
+        let token = format!("{item}\npub fn size() -> u8 {{ 0 }}\n");
+        let directories = [
+            ("src/parser/mod.rs", entry),
+            ("src/parser/lexer.rs", given),
+            ("src/parser/token.rs", token.as_str()),
+            ("src/words/mod.rs", given),
+        ];
+        let found = outgoing_of(library, app, &directories);
+        assert_eq!(found, expected, "{item}");
+    }
+}
+
+#[test]
 fn a_type_under_one_condition_is_open_beside_a_closed_module_under_the_other() {
     let app = "pub fn run() -> u8 { crate::parser::token::size() }\n";
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
@@ -182,4 +208,101 @@ fn a_function_open_under_one_condition_and_closed_under_the_other_is_open() {
     let app = "pub fn run() -> u8 { crate::parser::parse() + crate::parser::load() }\n";
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
     assert_eq!(outgoing(app, &[("src/parser/mod.rs", entry)]), used);
+}
+
+#[test]
+fn a_condition_may_end_with_a_comma_and_hold_a_comment() {
+    for condition in [
+        "any(\n    unix,\n    windows,\n)",
+        "any(unix, windows),",
+        "any(unix, /* the rest */ windows)",
+        "any(\n    unix, // the first\n    all(windows, not(test,),),\n)",
+    ] {
+        let near = format!("#[cfg({condition})]\npub fn near() -> u8 {{ crate::parser::run() }}\n");
+        let line = near.lines().count();
+        let used = json!({"src/parser": [format!("src/app/mod.rs:{line} uses src/parser/mod.rs")]});
+        let parser = [("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n")];
+        assert_eq!(outgoing(&near, &parser), used, "{near}");
+    }
+}
+
+const SLOW: &str = "#[cfg(not(feature = \"fast\"))]";
+const FAST: &str = "#[cfg(feature = \"fast\")]";
+const OPEN_NAMES: &str = "pub fn token() -> u8 { 1 }\npub mod token { pub fn run() -> u8 { 1 } }\n";
+const CLOSED_NAMES: &str = "fn token() -> u8 { 2 }\nmod token { pub fn run() -> u8 { 2 } }\n";
+
+fn counted_on_the_open_names(near: &str, file: (&str, &str)) {
+    let app = "pub fn run() -> u8 { crate::parser::token() + \ncrate::parser::token::run() }\n";
+    let used = json!({"src/parser": [
+        "src/app/mod.rs:1 uses src/parser/mod.rs",
+        "src/app/mod.rs:2 uses src/parser/lexer.rs",
+    ]});
+    let entry = format!("{near}\nmod lexer;\npub use lexer::*;\n");
+    let directory = [
+        ("src/parser/mod.rs", entry.as_str()),
+        ("src/parser/lexer.rs", OPEN_NAMES),
+        ("src/parser/reader.rs", OPEN_NAMES),
+        ("src/parser/slow.rs", ""),
+        ("src/parser/deep.rs", CLOSED_NAMES),
+        file,
+    ];
+    let named = |(path, _): &(&str, &str)| match path.rsplit_once('/') {
+        Some((_, "part.rs")) => entry.contains("part.rs"),
+        Some((_, "reader.rs")) => entry.contains("mod reader"),
+        Some((_, "deep.rs")) => entry.starts_with(FAST) && entry.contains("part.rs"),
+        Some((_, "slow.rs")) => entry.contains("mod slow;"),
+        _ => true,
+    };
+    let directory = Vec::from_iter(directory.into_iter().filter(named));
+    assert_eq!(outgoing(app, &directory), used, "{entry}");
+}
+
+#[test]
+fn a_condition_on_the_way_to_a_closed_name_is_a_condition_of_the_name() {
+    let part = ("src/parser/part.rs", "include!(\"deep.rs\");\n");
+    let taken = ("src/parser/part.rs", "use reader::*;\n");
+    let included = format!("{FAST} include!(\"part.rs\");");
+    let renamed = format!("{SLOW} mod slow;\n{SLOW} use slow as fast;");
+    let inner = "mod fast { pub mod inner { pub fn token() -> u8 { 2 } } }";
+    let renamed_inner =
+        format!("{SLOW} mod slow {{ pub mod inner {{}} }}\n{SLOW} use slow as fast;");
+    for (near, file) in [
+        (format!("mod reader;\n{included}"), taken),
+        (included, part),
+        (
+            format!("{FAST} mod fast;\n{renamed}\nuse fast::*;"),
+            ("src/parser/fast.rs", OPEN_NAMES),
+        ),
+        (
+            format!("{FAST} {inner}\n{renamed_inner}\nuse fast::inner::*;"),
+            part,
+        ),
+    ] {
+        counted_on_the_open_names(&near, file);
+    }
+}
+
+#[test]
+fn a_condition_on_the_module_that_holds_both_names_is_no_condition_between_them() {
+    let library = "#[cfg(unix)]\npub mod parser;\n#[cfg(unix)]\npub mod app;\n";
+    let app = "pub fn run() -> u8 { crate::parser::facade::token::run() }\n";
+    let token = |size: u8| format!("pub mod token {{ pub fn run() -> u8 {{ {size} }} }}\n");
+    let [lexer, reader, third] = [1, 2, 3].map(token);
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/third.rs"]});
+    for around in ["super", "crate::parser"] {
+        let facade = format!("pub use {around}::words::*;\npub use {around}::third::*;\n");
+        let words = format!("use {around}::reader::*;\npub use {around}::lexer::*;\n");
+        let directories = [
+            (
+                "src/parser/mod.rs",
+                "pub mod facade;\nmod words;\nmod lexer;\nmod reader;\nmod third;\n",
+            ),
+            ("src/parser/facade.rs", facade.as_str()),
+            ("src/parser/words.rs", words.as_str()),
+            ("src/parser/lexer.rs", lexer.as_str()),
+            ("src/parser/reader.rs", reader.as_str()),
+            ("src/parser/third.rs", third.as_str()),
+        ];
+        assert_eq!(outgoing_of(library, app, &directories), used, "{around}");
+    }
 }

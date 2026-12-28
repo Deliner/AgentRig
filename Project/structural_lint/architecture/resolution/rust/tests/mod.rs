@@ -18,7 +18,7 @@ fn sources(files: &[(&str, &str)]) -> BTreeMap<PathBuf, References> {
         .map(|(path, text)| {
             (
                 PathBuf::from(path),
-                extraction::extract(Path::new(path), text).unwrap(),
+                extraction::extract(Path::new(path), text, &BTreeSet::new()).unwrap(),
             )
         })
         .collect()
@@ -29,6 +29,7 @@ fn path(value: &str) -> Target {
         path: value.into(),
         end: PathEnd::Name,
         scope: Vec::new(),
+        wildcards: Vec::new(),
         written_in: WrittenIn::Module,
     }
 }

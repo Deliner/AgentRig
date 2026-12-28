@@ -1,12 +1,13 @@
 use super::conditions::conditions;
 use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, scope};
-use super::prelude;
+use super::prelude::{self, LocalPath};
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
     PathEnd, Reference, RustImport, Source, Target, WrittenIn,
 };
 use crate::structural_lint::source_reading;
 use grammar_names::{Syntax, node};
+use std::iter::successors;
 use tree_sitter::Node;
 
 pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
@@ -16,12 +17,17 @@ pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
             end,
             scope,
             written_in,
-        } => Target::RustPath {
-            path: prelude::path(source, node, prelude::generic_path(source, node, path)),
-            end,
-            scope,
-            written_in,
-        },
+            ..
+        } => {
+            let LocalPath { path, wildcards } = prelude::local_path(source, node, path);
+            Target::RustPath {
+                path: prelude::path(source, node, path),
+                end,
+                scope,
+                wildcards,
+                written_in,
+            }
+        }
         target @ (Target::RustMacro(_)
         | Target::RustDerive { .. }
         | Target::RustModule { .. }
@@ -44,7 +50,14 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
         return;
     };
     let name = leaf_name(&leaf, &path);
-    let end = leaf_end(source, node, &name);
+    let mut owners = successors(Some(node), Node::parent);
+    let declaration = owners.find(|owner| owner.node_name() == node!(rust "use_declaration"));
+    let declaration = declaration.unwrap_or(node);
+    let access = visibility::access(declaration);
+    let end = match (leaf_end(source, node, &name), access.private()) {
+        (PathEnd::Unwritten, false) => PathEnd::TypeFirst,
+        (end, _) => end,
+    };
     path_use(
         source,
         node,
@@ -53,14 +66,6 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
             end,
         },
     );
-    let mut declaration = node;
-    while let Some(parent) = declaration.parent() {
-        let use_item = declaration.node_name() == node!(rust "use_declaration");
-        if use_item {
-            break;
-        }
-        declaration = parent;
-    }
     let module_binding = module_item(declaration);
     if module_binding {
         source.output.rust_imports.push(RustImport {
@@ -68,7 +73,7 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
             path,
             end,
             scope: scope(source, node),
-            access: visibility::access(declaration),
+            access,
             conditions: conditions(source, declaration),
             test: visibility::test_code(source, declaration),
         });
@@ -104,6 +109,7 @@ fn path_use(source: &mut Source<'_>, node: Node<'_>, written: WrittenPath) {
         path,
         end,
         scope,
+        wildcards: Vec::new(),
         written_in,
     };
     record(source, node, target);

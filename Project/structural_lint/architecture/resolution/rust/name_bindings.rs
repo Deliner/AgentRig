@@ -1,7 +1,7 @@
 use super::name_answer::{Answer, Found, Located, Meaning};
 use super::name_query::{Binding, Kind, Query, Viewer, key};
 use super::resolver::Rust;
-use super::use_lines::UseLine;
+use super::use_lines::{Placed, UseLine};
 use crate::structural_lint::architecture::extraction::{RustItem, prelude_origin};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -10,18 +10,37 @@ use std::{
 
 const DISPUTES_FOLLOWED: usize = 2;
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Visit {
+    module: Vec<String>,
+    asking: Option<Vec<String>>,
+    viewer: Viewer,
+    round: usize,
+}
+
 // DECISION: D136
 #[derive(Default)]
 struct Reached {
-    disputed: Vec<Vec<String>>,
-    visited: HashMap<(Vec<String>, Viewer, usize), Answer>,
+    disputed: Vec<Disputed>,
+    visited: HashMap<Visit, Answer>,
     guesses: Guesses,
     asking: Option<Vec<String>>,
 }
 
+#[derive(Clone)]
+struct Disputed {
+    module: Vec<String>,
+    gives: Option<Found>,
+}
+
 impl Reached {
     fn past(&self, module: &[String]) -> Self {
-        let disputed = [&self.disputed[..], &[module.to_vec()]].concat();
+        self.supposing(module, None)
+    }
+
+    fn supposing(&self, module: &[String], gives: Option<Found>) -> Self {
+        let module = module.to_vec();
+        let disputed = [&self.disputed[..], &[Disputed { module, gives }]].concat();
         Self {
             disputed,
             ..Self::default()
@@ -33,7 +52,22 @@ impl Reached {
 struct Guesses {
     imported: Option<Found>,
     generated: Option<Located>,
+    variant: Option<Located>,
     external: BTreeSet<String>,
+}
+
+impl Guesses {
+    fn suppose(&mut self, opened: Located, name: &str) {
+        match opened {
+            Located::External(origin) => {
+                self.external.insert(format!("{origin}::{name}"));
+            }
+            Located::Item(_) => {
+                self.variant.get_or_insert(opened);
+            }
+            Located::Module(_) => {}
+        }
+    }
 }
 
 pub(super) enum Further {
@@ -46,19 +80,36 @@ pub(super) enum Further {
 impl Rust<'_> {
     pub(super) fn meaning(&self, binding: Binding<'_>, query: &Query) -> Meaning {
         let mut reached = Reached::default();
-        let answer = match self.declared(binding, query) {
-            ControlFlow::Break(answer) => answer,
-            ControlFlow::Continue(further) => self
-                .looked_further(further, binding, query, &mut reached)
-                .map(|found| found.behind(binding.module)),
-        };
+        let answer = self.known(binding, query, &mut reached);
         let own = self.import_guess(binding, query);
         let guess = own.or(self.guess(binding, reached.guesses));
         Meaning { answer, guess }
     }
 
+    fn known(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
+        match self.declared(binding, query) {
+            ControlFlow::Break(answer) => answer,
+            ControlFlow::Continue(further) => self
+                .looked_further(further, binding, query, reached)
+                .map(|found| found.behind(binding.module)),
+        }
+    }
+
+    pub(super) fn brought_from_outside(
+        &self,
+        binding: Binding<'_>,
+        query: &Query,
+    ) -> BTreeSet<String> {
+        let mut reached = Reached::default();
+        match self.known(binding, query, &mut reached) {
+            Answer::Absent => reached.guesses.external,
+            Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) => BTreeSet::new(),
+        }
+    }
+
     pub(super) fn repeated_names(&self) -> HashSet<String> {
         let declared = self.modules.keys().chain(self.items.keys());
+        let declared = declared.chain(self.crates.keys());
         let names = declared
             .chain(self.uses.names())
             .filter_map(|key| key.last());
@@ -71,9 +122,10 @@ impl Rust<'_> {
         binding: Binding<'_>,
         query: &Query,
     ) -> ControlFlow<Answer, Further> {
-        let module = self.own_module(binding);
+        let module = self.own_module(binding, query);
         let item = self.own_item(binding, query);
-        for own in module.into_iter().chain(item) {
+        let named = self.own_name_of_a_crate(binding);
+        for own in module.into_iter().chain(item).chain(named) {
             let conditional = own.conditional;
             match (query.seen(own), conditional) {
                 (None, true) => {}
@@ -83,33 +135,51 @@ impl Rust<'_> {
         self.imported(binding, query)
     }
 
-    fn own_module(&self, binding: Binding<'_>) -> Option<Found> {
+    fn own_module(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
         let Binding { module, key, .. } = binding;
         let submodule = self.modules.get(key);
         let submodule = submodule.filter(|_| binding.kind.takes_modules())?;
-        let within = submodule.private.then(|| module.to_vec());
+        let within = submodule.access.private().then(|| module.to_vec());
         let place = Located::Module(key.to_vec());
         let found = Found::declared(place, within).after(binding.round);
-        let conditional = !submodule.conditions.is_empty();
+        let conditional = !(submodule.conditions.is_empty() || query.inside(key));
         Some(Found {
             conditional,
             ..found
         })
     }
 
+    fn own_name_of_a_crate(&self, binding: Binding<'_>) -> Option<Found> {
+        let named = self.crates.get(binding.key)?;
+        let within = named
+            .written
+            .access
+            .private()
+            .then(|| binding.module.to_vec());
+        let place = binding
+            .kind
+            .takes_modules()
+            .then(|| crate_place(&named.written.path))?;
+        let found = Found::declared(place, within).after(binding.round);
+        Some(Found {
+            conditional: named.conditional,
+            ..found
+        })
+    }
+
     fn own_item(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
         let Binding { module, kind, .. } = binding;
-        let items = self.items.get(binding.key)?.iter().copied();
-        let items: Vec<_> = items.filter(|item| kind.takes(item)).collect();
+        let items = self.items.get(binding.key)?.iter();
+        let items: Vec<_> = items.filter(|item| kind.takes(item.written)).collect();
         let absent = items.is_empty() || self.replaced(binding, &items, query);
         if absent {
             return None;
         }
-        let closed = items.iter().all(|item| item.access.private());
+        let closed = items.iter().all(|item| item.written.access.private());
         let within = closed.then(|| module.to_vec());
         let place = Located::Item(module.to_vec());
         let found = Found::declared(place, within).after(binding.round);
-        let conditional = items.iter().all(|item| !item.conditions.is_empty());
+        let conditional = items.iter().all(|item| item.conditional);
         Some(Found {
             conditional,
             ..found
@@ -117,9 +187,12 @@ impl Rust<'_> {
     }
 
     // DECISION: D136
-    fn replaced(&self, binding: Binding<'_>, items: &[&RustItem], query: &Query) -> bool {
+    fn replaced(&self, binding: Binding<'_>, items: &[&Placed<&RustItem>], query: &Query) -> bool {
         let line = self.uses.named(binding.key);
-        let apart = line.is_some_and(|line| items.iter().all(|item| line.import.excludes(item)));
+        let apart = line.is_some_and(|line| {
+            let mut items = items.iter();
+            items.all(|item| line.import.excludes(item.written))
+        });
         apart && self.imported(binding, query).is_break()
     }
 
@@ -129,7 +202,7 @@ impl Rust<'_> {
             return ControlFlow::Continue(Further::Any(Answer::Absent));
         };
         let visible = query.sees(module, line.import.access);
-        let absent = !visible && line.import.conditional();
+        let absent = !visible && line.conditional;
         if absent {
             return ControlFlow::Continue(Further::Any(Answer::Absent));
         }
@@ -245,29 +318,32 @@ impl Rust<'_> {
             Answer::Found(source) => source,
             doubt @ (Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => return doubt,
         };
-        match source.place {
-            Located::Module(module) => {
-                let module = module.as_slice();
-                let key = &key(module, binding.name);
-                let round = source.round.max(binding.round);
-                let inner = Binding {
-                    module,
-                    key,
-                    round,
-                    ..binding
-                };
-                let outer = reached.asking.replace(binding.module.to_vec());
-                let entered = self.entered(inner, &query.through(binding.module), reached);
-                reached.asking = outer;
-                entered.map(|found| line.carried(found))
+        let module = match &source.place {
+            Located::Module(module) => module,
+            Located::External(_) | Located::Item(_) => {
+                reached.guesses.suppose(source.place, binding.name);
+                return Answer::Absent;
             }
-            Located::External(source) => {
-                let external = format!("{source}::{}", binding.name);
-                reached.guesses.external.insert(external);
-                Answer::Absent
+        };
+        let key = &key(module, binding.name);
+        let round = source.round.max(binding.round);
+        let inner = Binding {
+            module,
+            key,
+            round,
+            ..binding
+        };
+        let outer = reached.asking.replace(binding.module.to_vec());
+        let entered = self.entered(inner, &query.through(binding.module), reached);
+        reached.asking = outer;
+        entered.map(|found| {
+            let found = line.carried(found);
+            let conditional = found.conditional || source.conditional;
+            Found {
+                conditional,
+                ..found
             }
-            Located::Item(_) => Answer::Absent,
-        }
+        })
     }
 
     // DECISION: D136
@@ -280,16 +356,20 @@ impl Rust<'_> {
     ) -> Answer {
         let Binding { module, .. } = binding;
         let inside = query.from(module);
-        let lines = self.uses.wildcards(module);
-        let mut rivals =
-            lines.map(|line| self.led_to(line, binding, &inside, &mut reached.past(module)));
-        let hidden = rivals.any(|led| match led {
-            Answer::Found(rival) => {
-                let other = rival.place != found.place;
-                let steady = !rival.conditional;
-                other && steady && query.seen(rival).is_none()
+        let mut lines = self.uses.wildcards(module);
+        let hidden = lines.any(|line| {
+            let led = |mut reached| self.led_to(line, binding, &inside, &mut reached);
+            match led(reached.past(module)) {
+                Answer::Found(rival) => {
+                    let round = rival.round;
+                    let other = rival.place != found.place;
+                    let steady = !rival.conditional;
+                    let unseen = other && steady && query.seen(rival).is_none();
+                    let returned = || led(reached.supposing(module, Some(found.clone())));
+                    unseen && !returned().brings_before(&found.place, round)
+                }
+                Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
             }
-            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
         });
         match hidden {
             true => self.confirmed(binding, query, found, reached),
@@ -362,11 +442,17 @@ impl Rust<'_> {
     // DECISION: D136
     fn entered(&self, binding: Binding<'_>, query: &Query, reached: &mut Reached) -> Answer {
         let Binding { module, round, .. } = binding;
-        let disputed = reached.disputed.iter().any(|disputed| disputed == module);
-        if disputed {
-            return Answer::Absent;
+        let mut disputed = reached.disputed.iter();
+        if let Some(disputed) = disputed.find(|disputed| disputed.module == module) {
+            let gives = disputed.gives.clone().map(|found| found.after(round));
+            return gives.and_then(|found| query.seen(found)).into();
         }
-        let visit = (module.to_vec(), query.viewer.clone(), round);
+        let visit = Visit {
+            module: module.to_vec(),
+            asking: reached.asking.clone(),
+            viewer: query.viewer.clone(),
+            round,
+        };
         if let Some(answer) = reached.visited.get(&visit) {
             return answer.clone();
         }
@@ -406,8 +492,16 @@ impl Rust<'_> {
         let place = here
             .or(guesses.generated)
             .or(origin.map(Located::External))
+            .or(guesses.variant)
             .map(Found::at);
         let found = guesses.imported.or(place)?;
         Some(found.behind(module))
+    }
+}
+
+pub(super) fn crate_place(origin: &str) -> Located {
+    match origin {
+        "self" => Located::Module(Vec::new()),
+        origin => Located::External(origin.to_owned()),
     }
 }

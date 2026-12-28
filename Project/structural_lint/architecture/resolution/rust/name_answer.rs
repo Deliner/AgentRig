@@ -126,6 +126,26 @@ impl Answer {
         }
     }
 
+    pub(super) fn inside_the_crate(&self) -> bool {
+        match self {
+            Self::Found(found) => match found.place {
+                Located::Module(_) | Located::Item(_) => true,
+                Located::External(_) => false,
+            },
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
+        }
+    }
+
+    pub(super) fn external(self) -> Option<String> {
+        match self {
+            Self::Found(found) => match found.place {
+                Located::External(path) => Some(path),
+                Located::Module(_) | Located::Item(_) => None,
+            },
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => None,
+        }
+    }
+
     pub(super) fn open(&self) -> bool {
         match self {
             Self::Found(found) => found.within.is_none(),
@@ -136,6 +156,13 @@ impl Answer {
     pub(super) fn in_round(&self, round: usize) -> bool {
         match self {
             Self::Found(found) => found.round <= round,
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
+        }
+    }
+
+    pub(super) fn brings_before(&self, place: &Located, round: usize) -> bool {
+        match self {
+            Self::Found(found) => found.place == *place && found.round < round,
             Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
         }
     }
@@ -176,11 +203,21 @@ impl Meaning {
         Self { answer, ..self }
     }
 
-    fn module(&self) -> bool {
+    pub(super) fn module(&self) -> bool {
         match &self.answer {
             Answer::Found(found) => match found.place {
                 Located::Module(_) => true,
                 Located::Item(_) | Located::External(_) => false,
+            },
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+        }
+    }
+
+    fn item(&self) -> bool {
+        match &self.answer {
+            Answer::Found(found) => match found.place {
+                Located::Item(_) => true,
+                Located::Module(_) | Located::External(_) => false,
             },
             Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
         }
@@ -233,12 +270,17 @@ impl From<Answer> for Meanings {
 }
 
 impl Meanings {
+    pub(super) fn twofold(&self) -> bool {
+        self.container.module() && self.value.item()
+    }
+
     pub(super) fn sought(self, end: PathEnd) -> Answer {
         let sought = match end {
             PathEnd::Module => self.container,
             PathEnd::TypeFirst => self.container.or(self.value),
             PathEnd::Type if self.container.module() => self.value.or(self.container),
-            PathEnd::Type => self.container.or(self.value),
+            PathEnd::Unwritten if self.value.item() => self.value.or(self.container),
+            PathEnd::Type | PathEnd::Unwritten => self.container.or(self.value),
             PathEnd::Name => self.value.or(self.container),
         };
         sought.or_guessed(self.missing)
@@ -252,7 +294,9 @@ impl Meanings {
         } = self;
         let (container, value) = match end {
             PathEnd::Module => (container.itself(), Answer::Absent.into()),
-            PathEnd::TypeFirst | PathEnd::Type | PathEnd::Name => (container, value),
+            PathEnd::TypeFirst | PathEnd::Type | PathEnd::Name | PathEnd::Unwritten => {
+                (container, value)
+            }
         };
         let either = container.clone().or(value.clone());
         let line = match either.guess {

@@ -110,6 +110,12 @@ impl Kind {
 }
 
 #[derive(Clone, Copy)]
+pub(super) struct Around<'a> {
+    pub(super) scope: &'a [String],
+    pub(super) wildcards: &'a [String],
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct Wanted<'p> {
     pub(super) path: &'p str,
     pub(super) end: PathEnd,

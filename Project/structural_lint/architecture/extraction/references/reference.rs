@@ -7,11 +7,22 @@ pub struct References {
     pub rust_conditions: Vec<String>,
     pub rust_items: Vec<RustItem>,
     pub rust_imports: Vec<RustImport>,
+    pub rust_crates: Vec<RustImport>,
+    pub bare_names: Vec<BareName>,
     pub rust_macros: Vec<RustItem>,
     pub rust_generated: Vec<Vec<String>>,
     pub propagated_calls: Vec<PropagatedCall>,
     pub path_visibilities: Vec<PathVisibility>,
     pub declares_only: bool,
+}
+
+#[derive(Debug)]
+pub struct BareName {
+    pub name: String,
+    pub namespace: Namespace,
+    pub scope: Vec<String>,
+    pub wildcards: Vec<String>,
+    pub line: usize,
 }
 
 #[derive(Debug)]
@@ -26,7 +37,7 @@ pub struct PathVisibility {
     pub line: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Public,
     Limited,
@@ -63,6 +74,7 @@ pub enum PathEnd {
     TypeFirst,
     Type,
     Name,
+    Unwritten,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +143,7 @@ pub enum Target {
         path: String,
         end: PathEnd,
         scope: Vec<String>,
+        wildcards: Vec<String>,
         written_in: WrittenIn,
     },
     RustMacro(RustMacro),
@@ -141,7 +154,7 @@ pub enum Target {
     RustModule {
         path: Vec<String>,
         inline: bool,
-        private: bool,
+        access: Access,
         conditions: Vec<String>,
         file: Option<String>,
     },
@@ -149,6 +162,7 @@ pub enum Target {
     RustInclude {
         file: String,
         scope: Vec<String>,
+        conditions: Vec<String>,
     },
     PythonModule(String),
     PythonFrom {

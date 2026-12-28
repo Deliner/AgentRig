@@ -1,6 +1,8 @@
-use crate::structural_lint::architecture::extraction::references::{CalledName, PathEnd, Source};
+use crate::structural_lint::architecture::extraction::references::{
+    PathEnd, ScopedName, Source, WrittenNames,
+};
 use grammar_names::{Syntax, field, node};
-use std::iter::successors;
+use std::{collections::BTreeSet, iter::successors};
 use tree_sitter::Node;
 
 pub(super) fn compact(path: &str) -> String {
@@ -123,14 +125,17 @@ pub(super) fn opened_scope(node: Node<'_>) -> Option<ScopeKind> {
 pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathEnd {
     let mut owners = successors(leaf.parent(), Node::parent);
     let scope = owners.find(|owner| opened_scope(*owner).is_some());
-    let called = scope.is_some_and(|scope| {
-        let (name, scope) = (name.to_owned(), scope.id());
-        source.called.contains(&CalledName { name, scope })
-    });
-    match called {
+    let written = |names: &BTreeSet<ScopedName>| {
+        let name = name.to_owned();
+        let scoped = scope.map(|scope| scope.id());
+        scoped.is_some_and(|scope| names.contains(&ScopedName { name, scope }))
+    };
+    let WrittenNames { called, otherwise } = &source.written;
+    match written(called) {
         _ if takes_a_module(leaf) => PathEnd::Module,
         true => PathEnd::Name,
-        false => PathEnd::TypeFirst,
+        false if written(otherwise) => PathEnd::TypeFirst,
+        false => PathEnd::Unwritten,
     }
 }
 
@@ -211,7 +216,7 @@ pub(super) fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> St
     path
 }
 
-pub(super) fn local_function(node: Node<'_>) -> bool {
+fn local_function(node: Node<'_>) -> bool {
     node.node_name() == node!(rust "function_item")
         && node
             .parent()

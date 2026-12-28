@@ -21,8 +21,22 @@ fn required(source: &Source<'_>, attribute: Node<'_>) -> Vec<String> {
     let conditions = applied.filter(|attribute| attribute.path == "cfg");
     let arguments = conditions.filter_map(|condition| condition.arguments);
     arguments
-        .map(|arguments| compact(source.text(arguments)))
+        .map(|arguments| predicate_text(source, arguments))
         .collect()
+}
+
+fn predicate_text(source: &Source<'_>, arguments: Node<'_>) -> String {
+    let mut text = String::new();
+    let mut pending = vec![arguments];
+    while let Some(node) = pending.pop() {
+        let children = node.children(&mut node.walk()).collect::<Vec<_>>();
+        match children.is_empty() {
+            _ if node.is_extra() => {}
+            true => text.push_str(source.text(node)),
+            false => pending.extend(children.into_iter().rev()),
+        }
+    }
+    compact(&text).replace(",)", ")")
 }
 
 pub(super) fn of_the_file(source: &mut Source<'_>, attribute: Node<'_>) {
@@ -33,6 +47,11 @@ pub(super) fn of_the_file(source: &mut Source<'_>, attribute: Node<'_>) {
         let written = required(source, attribute);
         source.output.rust_conditions.extend(written);
     }
+}
+
+pub(super) fn analyzed(source: &Source<'_>, condition: &Attribute<'_>) -> bool {
+    let arguments = condition.arguments;
+    arguments.is_some_and(|arguments| supported(&predicate_text(source, arguments)))
 }
 
 pub(super) fn supported(arguments: &str) -> bool {

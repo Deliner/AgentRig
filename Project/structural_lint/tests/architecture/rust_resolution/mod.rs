@@ -4,6 +4,7 @@ mod called_names;
 mod circles;
 mod conditions;
 mod crates;
+mod disputes;
 mod macros;
 mod namesakes;
 mod namespaces;

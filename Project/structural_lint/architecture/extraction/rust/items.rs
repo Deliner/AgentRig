@@ -6,7 +6,7 @@ use super::path_syntax::{compact, module_item, scope, use_leaves};
 use super::recording::{self, import_leaf, record};
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
-    Namespace, RustItem, Source, Target,
+    Namespace, PathEnd, RustImport, RustItem, Source, Target,
 };
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
@@ -14,13 +14,13 @@ use tree_sitter::Node;
 pub fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
     match node.node_name() {
         node!(rust "use_declaration") => {
-            visibility::of_use(source, node);
             imports(source, node);
             return false;
         }
         node!(rust "scoped_identifier") | node!(rust "scoped_type_identifier") => {
             return qualified(source, node);
         }
+        node!(rust "extern_crate_declaration") => named_crate(source, node),
         node!(rust "mod_item") => module(source, node),
         node!(rust "function_item")
         | node!(rust "struct_item")
@@ -53,11 +53,30 @@ pub fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
 }
 
 fn imports(source: &mut Source<'_>, node: Node<'_>) {
+    visibility::of_use(source, node);
     if let Some(argument) = node.field(field!(rust "argument")) {
         for leaf in use_leaves(source, argument, "") {
             import_leaf(source, leaf);
         }
     }
+}
+
+fn named_crate(source: &mut Source<'_>, node: Node<'_>) {
+    let named = |name: Option<Node<'_>>| name.map(|name| compact(source.text(name)));
+    let origin = named(node.field(field!(rust "name")));
+    let Some(origin) = origin.filter(|_| module_item(node)) else {
+        return;
+    };
+    let import = RustImport {
+        name: named(node.field(field!(rust "alias"))).unwrap_or_else(|| origin.clone()),
+        path: origin,
+        end: PathEnd::Module,
+        scope: scope(source, node),
+        access: visibility::access(node),
+        conditions: conditions(source, node),
+        test: visibility::test_code(source, node),
+    };
+    source.output.rust_crates.push(import);
 }
 
 fn qualified(source: &mut Source<'_>, node: Node<'_>) -> bool {
@@ -80,14 +99,13 @@ fn module(source: &mut Source<'_>, node: Node<'_>) {
         let mut path = scope(source, node);
         path.push(compact(source.text(name)));
         let file = attributes::module_path(source, node);
-        let private = visibility::access(node).private();
         record(
             source,
             node,
             Target::RustModule {
                 path,
                 inline: node.field(field!(rust "body")).is_some(),
-                private,
+                access: visibility::access(node),
                 conditions: conditions(source, node),
                 file,
             },
@@ -109,8 +127,9 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
             offered: None,
             namespace,
         };
+        let named = compact(source.text(name)) != "_";
         let declared = RustItem {
-            offered: visibility::offered(source, node),
+            offered: named.then(|| visibility::offered(source, node)).flatten(),
             ..item(namespace(node), visibility::access(node))
         };
         let constructor = calls::constructed(node)

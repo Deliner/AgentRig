@@ -210,6 +210,48 @@ fn an_item_reexported_by_a_file_the_entry_opens_is_open() {
     }
 }
 
+const INSIDE_THE_ENTRY: [&str; 7] = [
+    "pub mod prelude { pub use super::lexer::next_token; }",
+    "pub mod prelude { pub use crate::parser::lexer::*; }",
+    "pub mod prelude { pub mod words { pub use crate::parser::lexer::next_token; } }",
+    "#[cfg(unix)] pub mod prelude { pub use super::lexer::next_token; }",
+    "mod inner { pub mod words { pub use crate::parser::lexer::next_token; } } pub use inner::words;",
+    "mod inner { pub mod words { pub use crate::parser::lexer::next_token; } } pub use inner::*;",
+    "mod inner { pub use super::lexer::next_token; } pub use inner::next_token;",
+];
+const CLOSED_IN_THE_ENTRY: [&str; 4] = [
+    "mod prelude { pub use super::lexer::next_token; }",
+    "pub(crate) mod prelude { pub use super::lexer::next_token; }",
+    "mod prelude { pub mod words { pub use crate::parser::lexer::next_token; } }",
+    "pub mod prelude { pub(crate) use super::lexer::next_token; }",
+];
+
+#[test]
+fn an_item_an_open_module_inside_the_entry_opens_is_open() {
+    for opening in INSIDE_THE_ENTRY {
+        let entry = [CLOSED, opening].concat();
+        assert!(parser(&entry, PUBLIC).is_empty(), "{opening}");
+    }
+    for narrow in CLOSED_IN_THE_ENTRY {
+        let entry = [CLOSED, narrow].concat();
+        let refused = [unopened(1, "next_token")];
+        assert_eq!(parser(&entry, PUBLIC), refused, "{narrow}");
+    }
+    let in_its_own_file = [
+        ("src/lib.rs", LIB),
+        (PARSER, "mod lexer;\npub mod words;\n"),
+        ("src/parser/words.rs", "pub use super::lexer::next_token;\n"),
+        (LEXER, PUBLIC),
+    ];
+    assert_eq!(found(&in_its_own_file), [unopened(1, "next_token")]);
+}
+
+#[test]
+fn a_constant_without_a_name_has_nothing_to_open() {
+    let lexer = ["pub const _: () = ();\n", PUBLIC].concat();
+    assert_eq!(parser(CLOSED, &lexer), [unopened(2, "next_token")]);
+}
+
 #[test]
 fn a_visible_module_does_not_hide_an_opened_item_of_the_same_name() {
     let files = [

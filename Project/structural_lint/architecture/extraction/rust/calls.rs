@@ -1,11 +1,12 @@
 use super::macro_attributes::marked;
-use super::path_syntax::{ScopeKind, compact, imports, opened_scope, opens_generics};
+use super::path_syntax::{ScopeKind, compact, imports, opened_scope, opens_generics, scope};
+use super::prelude;
 use crate::structural_lint::architecture::extraction::references::{
-    CalledName, PropagatedCall, Source,
+    BareName, Namespace, PropagatedCall, ScopedName, Source, WrittenNames,
 };
 use grammar_names::{Syntax, field, node};
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     iter::successors,
     ops::Range,
 };
@@ -104,43 +105,150 @@ struct Place<'t> {
     scope: usize,
 }
 
-pub fn called(source: &Source<'_>, root: Node<'_>) -> BTreeSet<CalledName> {
-    let mut scopes = Scopes::default();
-    let mut called = Vec::new();
-    let mut locals = HashMap::<String, Vec<Range<usize>>>::new();
-    let mut pending = vec![Place {
-        node: root,
-        scope: 0,
-    }];
-    while let Some(Place { node, scope }) = pending.pop() {
-        let scope = scopes.open(source, node, scope);
-        let children = match node.node_name() {
-            node!(rust "attribute_item")
-            | node!(rust "inner_attribute_item")
-            | node!(rust "token_tree") => Vec::new(),
-            _ => Vec::from_iter(node.children(&mut node.walk())),
-        };
-        let names = match node.node_name() {
-            node!(rust "token_tree") => called_in_text(source, node),
-            _ => called_in_code(node, &children),
-        };
-        called.extend(names.into_iter().map(|node| Place { node, scope }));
-        for local in bound(node, &children) {
-            let name = compact(source.text(local));
-            locals.entry(name).or_default().extend(seen(local));
+#[derive(Clone, Copy)]
+enum Way {
+    Called,
+    Otherwise,
+}
+
+struct Word<'t> {
+    node: Node<'t>,
+    scope: usize,
+    way: Way,
+}
+
+#[derive(Default)]
+struct Reading<'t> {
+    scopes: Scopes,
+    words: Vec<Word<'t>>,
+    locals: HashMap<String, Vec<Range<usize>>>,
+    patterns: HashSet<usize>,
+}
+
+impl<'t> Reading<'t> {
+    fn read(&mut self, source: &Source<'_>, root: Node<'t>) {
+        let mut pending = vec![Place {
+            node: root,
+            scope: 0,
+        }];
+        while let Some(Place { node, scope }) = pending.pop() {
+            let scope = self.scopes.open(source, node, scope);
+            let children = match node.node_name() {
+                node!(rust "attribute_item")
+                | node!(rust "inner_attribute_item")
+                | node!(rust "use_declaration")
+                | node!(rust "token_tree") => Vec::new(),
+                _ => Vec::from_iter(node.children(&mut node.walk())),
+            };
+            let place = Place { node, scope };
+            self.words.extend(match node.node_name() {
+                node!(rust "token_tree") => words_in_text(source, &place),
+                _ => words_in_code(&place, &children),
+            });
+            for local in bound(node, &children) {
+                let name = compact(source.text(local));
+                self.locals.entry(name).or_default().extend(seen(local));
+                self.patterns.insert(local.id());
+            }
+            pending.extend(children.into_iter().map(|node| Place { node, scope }));
         }
-        pending.extend(children.into_iter().map(|node| Place { node, scope }));
     }
-    let outer = called.into_iter().filter_map(|Place { node, scope }| {
-        let name = compact(source.text(node));
-        let giving = scopes.giving(scope, &name)?;
-        let places = locals.get(&name).into_iter().flatten();
-        let mut places = places.filter(|place| place.contains(&node.start_byte()));
+
+    fn given(&self, name: &str, word: &Word<'_>) -> Option<usize> {
+        let giving = self.scopes.giving(word.scope, name)?;
+        let mut places = self.local(name, word);
         let local = places.any(|place| !place.contains(&giving.start));
-        let scope = giving.id;
-        (!local).then_some(CalledName { name, scope })
-    });
-    outer.collect()
+        (!local).then_some(giving.id)
+    }
+
+    fn local(&self, name: &str, word: &Word<'_>) -> impl Iterator<Item = &Range<usize>> {
+        let start = word.node.start_byte();
+        let places = self.locals.get(name).into_iter().flatten();
+        places.filter(move |place| place.contains(&start))
+    }
+
+    fn bare(&self, source: &Source<'_>, word: &Word<'_>) -> Option<BareName> {
+        let node = word.node;
+        let name = compact(source.text(node));
+        let bound = self.patterns.contains(&node.id()) || self.local(&name, word).next().is_some();
+        let alone = !bound && word.alone();
+        let wildcards = alone.then(|| prelude::brought(source, node, &name))??;
+        let namespace = match node.node_name() {
+            node!(rust "type_identifier") => Namespace::Types,
+            _ => Namespace::Values,
+        };
+        Some(BareName {
+            name,
+            namespace,
+            scope: scope(source, node),
+            wildcards,
+            line: node.start_position().row + 1,
+        })
+    }
+}
+
+impl Word<'_> {
+    fn alone(&self) -> bool {
+        let owners = successors(Some(self.node), |node| node.parent().filter(generic));
+        let whole = owners.last().unwrap_or(self.node);
+        let holder = whole.parent();
+        let entered = holder.and_then(|holder| holder.field(field!(rust "path"))) == Some(whole);
+        let Some(owner) = self.node.parent() else {
+            return false;
+        };
+        let declared = owner.field(field!(rust "name")) == Some(self.node);
+        !entered && !declared && self.read_as_a_name(owner)
+    }
+
+    fn read_as_a_name(&self, owner: Node<'_>) -> bool {
+        match (owner.node_name(), self.way) {
+            (node!(rust "token_tree"), Way::Called) => true,
+            (
+                node!(rust "token_tree")
+                | node!(rust "token_tree_pattern")
+                | node!(rust "token_repetition_pattern")
+                | node!(rust "macro_invocation")
+                | node!(rust "lifetime")
+                | node!(rust "label"),
+                _,
+            ) => false,
+            _ => true,
+        }
+    }
+}
+
+fn generic(owner: &Node<'_>) -> bool {
+    matches!(
+        owner.node_name(),
+        node!(rust "generic_type") | node!(rust "generic_type_with_turbofish")
+    )
+}
+
+pub fn read_names(source: &mut Source<'_>, root: Node<'_>, sought: &BTreeSet<String>) {
+    let mut reading = Reading::default();
+    reading.read(source, root);
+    let words = reading.words.iter();
+    let words = words.filter(|word| sought.contains(&compact(source.text(word.node))));
+    let bare = Vec::from_iter(words.filter_map(|word| reading.bare(source, word)));
+    source.output.bare_names = bare;
+    source.written = written_names(source, &reading);
+}
+
+fn written_names(source: &Source<'_>, reading: &Reading<'_>) -> WrittenNames {
+    let mut written = WrittenNames::default();
+    for word in &reading.words {
+        let name = source.text(word.node).trim_start_matches("r#");
+        let Some(scope) = reading.given(name, word) else {
+            continue;
+        };
+        let name = name.to_owned();
+        let names = match word.way {
+            Way::Called => &mut written.called,
+            Way::Otherwise => &mut written.otherwise,
+        };
+        names.insert(ScopedName { name, scope });
+    }
+    written
 }
 
 fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
@@ -199,20 +307,37 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
     None
 }
 
-fn called_in_code<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
-    let names = match node.node_name() {
-        node!(rust "call_expression") | node!(rust "generic_function") => {
-            node.field(field!(rust "function")).into_iter().collect()
+fn words_in_code<'t>(place: &Place<'t>, children: &[Node<'t>]) -> Vec<Word<'t>> {
+    let Place { node, scope } = *place;
+    let field = match node.node_name() {
+        node!(rust "scoped_identifier") | node!(rust "scoped_type_identifier") => {
+            node.field(field!(rust "name"))
         }
-        node!(rust "arguments") => children.to_vec(),
-        _ => Vec::new(),
+        node!(rust "call_expression") | node!(rust "generic_function") => {
+            node.field(field!(rust "function"))
+        }
+        _ => None,
     };
-    let names = names.into_iter().filter(|name| identifier(*name));
-    names.collect()
+    let words = children.iter().filter_map(|child| {
+        let named = field == Some(*child);
+        let way = match node.node_name() {
+            _ if !word(*child) => None,
+            node!(rust "scoped_identifier") | node!(rust "scoped_type_identifier") if named => None,
+            node!(rust "call_expression") | node!(rust "generic_function") if named => {
+                Some(Way::Called)
+            }
+            node!(rust "arguments") => Some(Way::Called),
+            _ => Some(Way::Otherwise),
+        };
+        let node = *child;
+        way.map(|way| Word { node, scope, way })
+    });
+    words.collect()
 }
 
-fn called_in_text<'t>(source: &Source<'_>, text: Node<'t>) -> Vec<Node<'t>> {
-    let mut called = Vec::new();
+fn words_in_text<'t>(source: &Source<'_>, place: &Place<'t>) -> Vec<Word<'t>> {
+    let Place { node: text, scope } = *place;
+    let mut words = Vec::new();
     let mut given = BTreeSet::new();
     let mut pending = vec![text];
     while let Some(group) = pending.pop() {
@@ -224,20 +349,29 @@ fn called_in_text<'t>(source: &Source<'_>, text: Node<'t>) -> Vec<Node<'t>> {
         let tokens = children.iter().filter(|token| !token.is_extra());
         let tokens = Vec::from_iter(tokens.copied());
         for window in tokens.array_windows() {
-            let [_, name, _] = window;
-            match standing(window) {
-                Standing::Called => called.push(*name),
+            let node = window[1];
+            let way = match standing(window) {
+                Standing::Called => Some(Way::Called),
                 Standing::Bare => {
-                    given.insert(compact(source.text(*name)));
+                    given.insert(compact(source.text(node)));
+                    Some(Way::Otherwise)
                 }
-                Standing::Elsewhere => {}
-            }
+                Standing::Before => Some(Way::Otherwise),
+                Standing::Elsewhere => None,
+            };
+            words.extend(way.map(|way| Word { node, scope, way }));
         }
         let groups = tokens.into_iter().filter(|token| token.child_count() > 0);
         pending.extend(groups);
     }
-    called.retain(|name| !given.contains(&compact(source.text(*name))));
-    called
+    for word in &mut words {
+        let bare = given.contains(&compact(source.text(word.node)));
+        word.way = match bare {
+            true => Way::Otherwise,
+            false => word.way,
+        };
+    }
+    words
 }
 
 fn without_code(source: &Source<'_>, text: Node<'_>) -> bool {
@@ -251,6 +385,7 @@ fn without_code(source: &Source<'_>, text: Node<'_>) -> bool {
 enum Standing {
     Called,
     Bare,
+    Before,
     Elsewhere,
 }
 
@@ -263,7 +398,7 @@ fn standing([before, name, after]: &[Node<'_>; 3]) -> Standing {
         (node!(rust ".") | node!(rust "::"), _) => Standing::Elsewhere,
         (node!(rust "fn") | node!(rust "struct"), _) => Standing::Bare,
         (_, node!(rust "::")) if generic => Standing::Called,
-        (_, node!(rust "::")) => Standing::Elsewhere,
+        (_, node!(rust "::")) => Standing::Before,
         _ if opened == Some(node!(rust "(")) => Standing::Called,
         _ => Standing::Bare,
     }
@@ -271,6 +406,10 @@ fn standing([before, name, after]: &[Node<'_>; 3]) -> Standing {
 
 fn identifier(node: Node<'_>) -> bool {
     node.node_name() == node!(rust "identifier")
+}
+
+fn word(node: Node<'_>) -> bool {
+    identifier(node) || node.node_name() == node!(rust "type_identifier")
 }
 
 pub(super) fn inspect(source: &mut Source<'_>, call: Node<'_>) {

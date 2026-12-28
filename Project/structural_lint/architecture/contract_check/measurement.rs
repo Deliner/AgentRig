@@ -1,4 +1,5 @@
 use super::analysis;
+use super::disallowed::Policy;
 use super::scope::Scope;
 use super::visibility::visibility_issues;
 use crate::structural_lint::architecture::contract_rules::{self, Dependency, Issue};
@@ -44,7 +45,8 @@ pub(super) fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option
         .architecture
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("architecture rule without settings"))?;
-    let parsed = analysis::Parsed::new(&root, files, &scope)?;
+    let banned = Policy::last_names(&settings.disallowed);
+    let parsed = analysis::Parsed::new(&root, files, &scope, banned)?;
     let (resolvers, issues) = analysis::Resolvers::new(&root, files, parsed.rust(), settings)?;
     let analyzed = dependencies(&resolvers, &parsed.scope())?;
     let declarations = parsed.rust().iter();

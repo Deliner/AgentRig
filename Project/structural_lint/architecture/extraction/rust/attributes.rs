@@ -47,9 +47,7 @@ fn analyze(source: &mut Source<'_>, attribute: &Attribute<'_>) {
 }
 
 fn condition(source: &mut Source<'_>, attribute: &Attribute<'_>) {
-    let unsupported = !attribute
-        .arguments
-        .is_some_and(|args| conditions::supported(&compact(source.text(args))));
+    let unsupported = !conditions::analyzed(source, attribute);
     if unsupported {
         source.unsupported(
             attribute.start,
@@ -147,6 +145,7 @@ fn serialization(source: &mut Source<'_>, attribute: &Attribute<'_>) {
                     path,
                     end: PathEnd::Name,
                     scope: scope(source, attribute.start),
+                    wildcards: Vec::new(),
                     written_in: WrittenIn::Module,
                 },
             ),

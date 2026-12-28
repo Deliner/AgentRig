@@ -5,15 +5,21 @@ use std::{collections::BTreeSet, path::Path};
 use tree_sitter::Node;
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-pub struct CalledName {
+pub struct ScopedName {
     pub name: String,
     pub scope: usize,
+}
+
+#[derive(Default)]
+pub struct WrittenNames {
+    pub called: BTreeSet<ScopedName>,
+    pub otherwise: BTreeSet<ScopedName>,
 }
 
 pub struct Source<'a> {
     pub path: &'a Path,
     pub text: source_reading::Code<'a>,
-    pub called: BTreeSet<CalledName>,
+    pub written: WrittenNames,
     pub output: References,
 }
 

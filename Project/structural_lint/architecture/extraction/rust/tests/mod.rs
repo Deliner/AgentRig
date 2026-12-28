@@ -28,7 +28,6 @@ fn unknown_and_malformed_predicates_are_unsupported() {
         "(feature=\"\")",
         "(feature=\"a b\")",
         "(not(unix,windows))",
-        "(all(unix,))",
         "(target_os=linux)",
         "(target_os=\"Linux\")",
         "(all(unix)",

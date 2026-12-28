@@ -1,8 +1,8 @@
-use super::{PathEnd, Reference, References, Target, WrittenIn, extract};
-use std::path::Path;
+use super::{Access, PathEnd, Reference, References, Target, WrittenIn, extract};
+use std::{collections::BTreeSet, path::Path};
 
 fn parse(path: &str, text: &str) -> References {
-    extract(Path::new(path), text).unwrap()
+    extract(Path::new(path), text, &BTreeSet::new()).unwrap()
 }
 
 fn targets(result: &References) -> Vec<Target> {
@@ -19,6 +19,7 @@ fn rule_path(path: &str) -> Target {
         path: path.into(),
         end: PathEnd::Name,
         scope: Vec::new(),
+        wildcards: Vec::new(),
         written_in: WrittenIn::MacroRule,
     }
 }
@@ -36,6 +37,7 @@ fn ending(path: &str, end: PathEnd) -> Target {
         path: path.into(),
         end,
         scope: Vec::new(),
+        wildcards: Vec::new(),
         written_in: WrittenIn::Module,
     }
 }
@@ -48,7 +50,7 @@ fn rust_use_groups_aliases_wildcards_and_qualified_calls() {
         targets(&result),
         [
             rust_module("crate::domain"),
-            ending("crate::domain::api::Item", PathEnd::TypeFirst),
+            ending("crate::domain::api::Item", PathEnd::Unwritten),
             rust_module("crate::domain::private"),
             rust_path("crate::storage::save"),
         ]
@@ -65,21 +67,22 @@ fn rust_inline_scopes_and_module_declarations_retain_resolution_context() {
             Target::RustModule {
                 path: vec!["app".into()],
                 inline: true,
-                private: true,
+                access: Access::Private,
                 conditions: Vec::new(),
                 file: None,
             },
             Target::RustModule {
                 path: vec!["app".into(), "nested".into()],
                 inline: false,
-                private: false,
+                access: Access::Public,
                 conditions: Vec::new(),
                 file: None,
             },
             Target::RustPath {
                 path: "super::domain::Api".into(),
-                end: PathEnd::TypeFirst,
+                end: PathEnd::Unwritten,
                 scope: vec!["app".into()],
+                wildcards: Vec::new(),
                 written_in: WrittenIn::Module,
             },
         ]
@@ -185,7 +188,7 @@ fn malformed_syntax_never_returns_successful_empty_analysis() {
         assert_eq!(result.issues.len(), 1, "{path}");
         assert!(result.issues[0].message.contains("malformed"));
     }
-    assert!(extract(Path::new("app.go"), "package app").is_err());
+    assert!(extract(Path::new("app.go"), "package app", &BTreeSet::new()).is_err());
 }
 
 // DECISION: D136
@@ -197,6 +200,7 @@ fn rust_expansion_forms_become_includes_macro_paths_and_generated_scopes() {
     let include = Target::RustInclude {
         file: "part.rs".into(),
         scope: Vec::new(),
+        conditions: Vec::new(),
     };
     assert_eq!(found.first(), Some(&include), "{found:?}");
     let in_rule = rule_path("crate::b::value");

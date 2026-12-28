@@ -1,17 +1,20 @@
-use super::name_query::Wanted;
-use super::use_lines::UseLines;
-use crate::structural_lint::architecture::extraction::{References, RustItem, Target};
+use super::name_query::{Around, Wanted};
+use super::use_lines::{Placed, UseLines};
+use crate::structural_lint::architecture::extraction::{
+    Access, References, RustImport, RustItem, Target,
+};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 pub(super) struct Module {
     pub(super) file: PathBuf,
     pub(super) directory: PathBuf,
-    pub(super) private: bool,
+    pub(super) access: Access,
     pub(super) conditions: Vec<String>,
 }
 
@@ -22,9 +25,11 @@ pub struct Rust<'a> {
     pub(super) own: BTreeSet<String>,
     pub(super) modules: HashMap<Vec<String>, Module>,
     pub(super) files: BTreeMap<PathBuf, Vec<String>>,
-    pub(super) items: HashMap<Vec<String>, Vec<&'a RustItem>>,
+    pub(super) items: HashMap<Vec<String>, Vec<Placed<&'a RustItem>>>,
+    pub(super) crates: HashMap<Vec<String>, Placed<&'a RustImport>>,
     pub(super) uses: UseLines<'a>,
     pub(super) repeated: HashSet<String>,
+    pub(super) entered: OnceLock<HashSet<Vec<String>>>,
     // DECISION: D136
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: HashSet<Vec<String>>,
@@ -69,8 +74,10 @@ impl<'a> Rust<'a> {
             modules: HashMap::new(),
             files: BTreeMap::new(),
             items: HashMap::new(),
+            crates: HashMap::new(),
             uses: UseLines::default(),
             repeated: HashSet::new(),
+            entered: OnceLock::new(),
             included: BTreeMap::new(),
             generated: HashSet::new(),
             macros: BTreeMap::new(),
@@ -121,10 +128,18 @@ impl<'a> Rust<'a> {
                 path,
                 end,
                 scope,
+                wildcards,
                 written_in,
             } => {
+                let scope = [base, scope].concat();
+                let around = Around {
+                    scope: &scope,
+                    wildcards,
+                };
+                let brought = self.brought_in_a_block(path, around);
+                let path = brought.as_deref().unwrap_or(path);
                 let wanted = Wanted { path, end: *end };
-                self.path_result(wanted, &[base, scope].concat(), *written_in)
+                self.path_result(wanted, &scope, *written_in)
             }
             Target::RustInclude { file, .. } => self.include_result(source, file),
             Target::PythonModule(_) | Target::PythonFrom { .. } => {

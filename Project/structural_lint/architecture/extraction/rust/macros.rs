@@ -1,7 +1,9 @@
+use super::conditions::conditions;
 use super::macro_attributes::standard_name;
 use super::path_syntax::{
-    compact, module_item, names_import, opens_generics, scope, self_path, string_literal,
+    Import, compact, imports, module_item, opens_generics, scope, self_path, string_literal,
 };
+use super::prelude::standard_macro;
 use super::recording;
 use crate::structural_lint::architecture::extraction::references::{
     Access, Namespace, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
@@ -51,10 +53,14 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
 
 // DECISION: D136
 fn item_position(node: Node<'_>) -> bool {
+    module_item(statement(node))
+}
+
+fn statement(node: Node<'_>) -> Node<'_> {
     let statement = node
         .parent()
         .filter(|parent| parent.node_name() == node!(rust "expression_statement"));
-    module_item(statement.unwrap_or(node))
+    statement.unwrap_or(node)
 }
 
 // DECISION: D136
@@ -64,7 +70,13 @@ fn include(source: &mut Source<'_>, node: Node<'_>) {
         .find(|child| child.node_name() == node!(rust "token_tree"));
     let scope = scope(source, node);
     if let Some(file) = tokens.and_then(|tokens| literal(source, tokens)) {
-        source.record(node, Target::RustInclude { file, scope });
+        let conditions = conditions(source, statement(node));
+        let included = Target::RustInclude {
+            file,
+            scope,
+            conditions,
+        };
+        source.record(node, included);
         return;
     }
     let generated = tokens.is_some_and(|tokens| build_output(source.text(tokens)));
@@ -111,17 +123,30 @@ fn lexical_import(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
     while let Some(block) = parent {
         let lexical = block.node_name() == node!(rust "block");
         if lexical {
-            for child in block.named_children(&mut block.walk()) {
-                let matching_import = child.node_name() == node!(rust "use_declaration")
-                    && names_import(source, child, name);
-                if matching_import {
-                    return true;
-                }
+            let mut cursor = block.walk();
+            let children = block.named_children(&mut cursor);
+            let mut imports = children.flat_map(|child| imports(source, child));
+            let foreign = imports.any(|import| foreign_macro(&import, name));
+            if foreign {
+                return true;
             }
         }
         parent = block.parent();
     }
     false
+}
+
+fn foreign_macro(import: &Import, name: &str) -> bool {
+    let standard = standard_macro(name);
+    let path = import.path.trim_start_matches("::").split_once("::");
+    let itself = match path {
+        Some(("std" | "core" | "alloc", rest)) => standard && rest == name,
+        Some(_) | None => false,
+    };
+    match import.name.as_str() {
+        "*" => !standard,
+        imported => imported == name && !itself,
+    }
 }
 
 fn identifier(node: Node<'_>) -> bool {
@@ -138,14 +163,27 @@ fn path_start(source: &Source<'_>, node: Node<'_>) -> bool {
     identifier(node) || crate_variable
 }
 
+struct Tokens<'t> {
+    nodes: Vec<Node<'t>>,
+    first_less: Option<usize>,
+}
+
+impl<'t> Tokens<'t> {
+    fn of(tree: Node<'t>) -> Self {
+        let mut cursor = tree.walk();
+        let nodes = tree.children(&mut cursor).filter(|node| !node.is_extra());
+        let nodes = Vec::from_iter(nodes);
+        let less = |node: &Node<'_>| node.node_name() == node!(rust "<");
+        let first_less = nodes.iter().position(less);
+        Self { nodes, first_less }
+    }
+}
+
 fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
-    let children: Vec<_> = tree
-        .children(&mut tree.walk())
-        .filter(|node| !node.is_extra())
-        .collect();
+    let tokens = Tokens::of(tree);
     let mut index = 0;
-    while let Some(node) = children.get(index).copied() {
-        super::calls::token(source, &children, index);
+    while let Some(node) = tokens.nodes.get(index).copied() {
+        super::calls::token(source, &tokens.nodes, index);
         let declaration = matches!(node.node_name(), node!(rust "use") | node!(rust "mod"));
         if declaration {
             source.unsupported(
@@ -162,12 +200,14 @@ fn inspect_tokens(source: &mut Source<'_>, tree: Node<'_>) {
         }
         let starts_path = path_start(source, node);
         if starts_path {
-            let path = token_path(source, &children, index);
+            let path = token_path(source, &tokens, index);
             let next = path.next;
-            let macro_call = children
+            let following = tokens.nodes.get(next + 1).copied();
+            let macro_call = tokens
+                .nodes
                 .get(next)
                 .is_some_and(|node| node.node_name() == node!(rust "!"));
-            let arguments = macro_call.then(|| children.get(next + 1).copied().unwrap_or(node));
+            let arguments = macro_call.then(|| following.unwrap_or(node));
             record(source, node, path, arguments);
             index = next;
         } else {
@@ -182,7 +222,8 @@ struct TokenPath {
     next: usize,
 }
 
-fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPath {
+fn token_path(source: &Source<'_>, tokens: &Tokens<'_>, start: usize) -> TokenPath {
+    let nodes = &tokens.nodes;
     let mut path = compact(source.text(nodes[start])).replace("$crate", "crate");
     let from_the_root = rooted(&nodes[..start]);
     if from_the_root {
@@ -199,21 +240,20 @@ fn token_path(source: &Source<'_>, nodes: &[Node<'_>], start: usize) -> TokenPat
         path.push_str(&compact(source.text(pair[1])));
         index += 2;
     }
-    let end = path_end(source, nodes, start..index);
+    let end = path_end(source, tokens, start..index);
     let next = index;
     TokenPath { path, end, next }
 }
 
-fn path_end(source: &Source<'_>, nodes: &[Node<'_>], path: Range<usize>) -> PathEnd {
+fn path_end(source: &Source<'_>, tokens: &Tokens<'_>, path: Range<usize>) -> PathEnd {
+    let Tokens { nodes, first_less } = tokens;
     let (before, after) = (&nodes[..path.start], &nodes[path.end..]);
     let sign = |node: Option<&Node<'_>>| node.map_or("", |node| source.text(*node));
     let next = after.first().copied();
     let called = next
         .and_then(|next| next.child(0))
         .map(|bracket| bracket.node_name());
-    let opened = before
-        .iter()
-        .any(|node| node.node_name() == node!(rust "<"));
+    let opened = first_less.is_some_and(|less| less < path.start);
     match (sign(before.last()), sign(after.first())) {
         (_, "::") => after_colons(after),
         _ if called == Some(node!(rust "(")) => PathEnd::Name,
@@ -301,6 +341,7 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: TokenPath, arguments: O
                 path,
                 end,
                 scope,
+                wildcards: Vec::new(),
                 written_in,
             };
             recording::record(source, node, target);

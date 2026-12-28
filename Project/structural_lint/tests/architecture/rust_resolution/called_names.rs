@@ -244,3 +244,131 @@ fn a_call_is_a_use_of_the_import_that_its_scope_takes_the_name_from() {
         assert_eq!(outgoing(&app, PARSE_TWICE), used, "{app}");
     }
 }
+
+const FROM_BELOW: [(&str, Option<&str>, &str); 9] = [
+    ("use super::*;\npub fn run() -> u8 { parse() }", None, ENTRY),
+    (
+        "\npub fn run() -> u8 { super::parse() }",
+        Some(ENTRY),
+        ENTRY,
+    ),
+    (
+        "\npub fn run() -> u8 { crate::app::parse() }",
+        Some(ENTRY),
+        ENTRY,
+    ),
+    (
+        "\npub fn run() -> u8 { use super::parse; parse() }",
+        Some(ENTRY),
+        ENTRY,
+    ),
+    (
+        "\npub fn run() -> u8 { vec![super::parse()][0] }",
+        Some(ENTRY),
+        ENTRY,
+    ),
+    (
+        "\npub fn run() -> u8 { super::parse::load() }",
+        Some(BODY),
+        BODY,
+    ),
+    (
+        "\npub fn run() -> u8 { crate::app::parse::load() }",
+        Some(BODY),
+        BODY,
+    ),
+    (
+        "\npub fn run() -> u8 { use super::parse; parse::load() }",
+        Some(BODY),
+        BODY,
+    ),
+    (
+        "\npub fn run() -> u8 { vec![super::parse::load()][0] }",
+        Some(BODY),
+        BODY,
+    ),
+];
+
+#[test]
+fn an_import_that_only_a_module_below_uses_counts_as_it_is_used_there() {
+    let line = "use crate::parser::parse;\npub mod page";
+    for (page, inner, outer) in FROM_BELOW {
+        let imported = format!("src/app/mod.rs:1 uses {outer}");
+        let inner = inner.map(|file| format!("src/app/mod.rs:4 uses {file}"));
+        let used = Vec::from_iter([imported.clone()].into_iter().chain(inner));
+        let found = outgoing(&format!("{line} {{\n{page}\n}}\n"), PARSE_TWICE);
+        assert_eq!(found, json!({ "src/parser": used }), "{page}");
+        let own = [PARSE_TWICE, &[("src/app/page.rs", page)]].concat();
+        let below = (outer == BODY).then(|| format!("src/app/page.rs:2 uses {BODY}"));
+        let used = Vec::from_iter([imported].into_iter().chain(below));
+        let found = outgoing(&format!("{line};\n"), &own);
+        assert_eq!(found, json!({ "src/parser": used }), "{page}");
+    }
+}
+
+#[test]
+fn an_import_that_no_one_below_calls_counts_on_the_module() {
+    let modules = "pub use crate::parser::parse;\npub mod page;\n";
+    let page = (
+        "src/app/page.rs",
+        "\npub fn run() -> u8 { super::parse::load() }\n",
+    );
+    let own = [PARSE_TWICE, &[page]].concat();
+    let used = [
+        format!("src/app/mod.rs:1 uses {BODY}"),
+        format!("src/app/page.rs:2 uses {BODY}"),
+    ];
+    assert_eq!(outgoing(modules, &own), json!({ "src/parser": used }));
+    let entry = (ENTRY, "pub mod parse;\npub use std::mem::drop as parse;\n");
+    let own = [entry, PARSE_TWICE[1], page];
+    let modules = modules.replace("pub use", "use");
+    assert_eq!(outgoing(&modules, &own), json!({ "src/parser": used }));
+}
+
+#[test]
+fn a_wildcard_in_a_block_brings_only_what_its_module_has() {
+    let directory = [
+        (
+            "src/parser/mod.rs",
+            "pub mod words;\npub enum Kind { One, Two }\n",
+        ),
+        (
+            "src/parser/words.rs",
+            "pub mod token { pub fn size() -> u8 { 1 } }\n",
+        ),
+    ];
+    let variants = "use crate::parser::{Kind, words::token};\npub fn run(kind: Kind) -> u8 {\n\
+        use Kind::*;\nmatch kind { One => token::size(), Two => 2 } }\n";
+    let words = "src/parser/words.rs";
+    let used = [(1, ENTRY), (1, words), (3, ENTRY), (4, words)];
+    let used = used.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
+    let found = outgoing(variants, &directory);
+    assert_eq!(found, json!({ "src/parser": used }));
+    let above = "pub fn run() -> u8 { 1 }\npub mod inner { pub mod deep {\n\
+        pub fn run() -> u8 { use super::super::*; use super::*; deep::other() + super::super::run() }\n\
+        pub fn other() -> u8 { 1 } } }\n";
+    assert_eq!(outgoing(above, &directory), json!({}));
+}
+
+#[test]
+fn a_function_in_a_block_sees_what_the_block_imports() {
+    let parser = "pub fn run() -> u8 { 1 }\npub mod words { pub fn run() -> u8 { 1 } }\n";
+    let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+    let used = json!({ "src/parser": used });
+    for (import, call) in [
+        (
+            "crate::parser as near",
+            "fn deep() -> u8 {\nnear::run() } deep()",
+        ),
+        (
+            "crate::parser::*",
+            "fn deep() -> u8 {\nwords::run() } deep()",
+        ),
+        ("crate::parser::*", "use words as near;\nnear::run()"),
+        ("crate::parser::run", "\nuse run as near; near()"),
+    ] {
+        let app = format!("pub fn run() -> u8 {{ use {import}; {call} }}\n");
+        let found = outgoing(&app, &[("src/parser/mod.rs", parser)]);
+        assert_eq!(found, used, "{app}");
+    }
+}

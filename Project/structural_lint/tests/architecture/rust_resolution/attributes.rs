@@ -206,14 +206,14 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
     consumer.fails("unresolved Rust name strange;");
 }
 
-const CHECKED: [&str; 2] = [
+const CHECKED: [&str; 3] = [
     "use crate::MODULE;\nmacro_rules! marked { () => { \
      #[tool::checked(MODULE::tree::tree)] pub fn made() {} }; }\n",
     "pub fn made() { use crate::MODULE; \
      tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n",
+    "pub fn made() { use crate::*; \
+     tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n",
 ];
-const UNSEEN: &str = "pub fn made() { use crate::*; \
-     tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n";
 const TOOLS: [&str; 5] = ["arm", "clippy", "diagnostic", "rustdoc", "rustfmt"];
 
 fn with_a_closed_tree(module: &str, caller: String) -> Consumer {
@@ -236,9 +236,6 @@ fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_to
             consumer.external("rust: [std, tool]");
             only_reports(&consumer, "past its entry");
         }
-        let unseen = with_a_closed_tree(module, UNSEEN.replace("MODULE", module));
-        unseen.external("rust: [std, tool]");
-        unseen.fails(&format!("unresolved Rust name cli::{module};"));
     }
 }
 

@@ -1,8 +1,8 @@
 mod recorder;
 mod reference;
 
-pub use recorder::{CalledName, Source};
+pub use recorder::{ScopedName, Source, WrittenNames};
 pub use reference::{
-    Access, Namespace, PathEnd, PathVisibility, PropagatedCall, Reference, References, RustImport,
-    RustItem, RustMacro, Target, WrittenIn,
+    Access, BareName, Namespace, PathEnd, PathVisibility, PropagatedCall, Reference, References,
+    RustImport, RustItem, RustMacro, Target, WrittenIn,
 };
