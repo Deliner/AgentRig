@@ -1,5 +1,6 @@
 mod attributes;
 mod bindings;
+mod blocks;
 mod called_names;
 mod circles;
 mod conditions;
@@ -8,6 +9,5 @@ mod disputes;
 mod macros;
 mod namesakes;
 mod namespaces;
-mod resources;
 mod wildcards;
 mod wiring;

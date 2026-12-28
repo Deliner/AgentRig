@@ -1,7 +1,9 @@
 use super::name_query::key;
 use super::resolver::{Module, Rust};
 use super::use_lines::Placed;
-use crate::structural_lint::architecture::extraction::{Access, Reference, References, Target};
+use crate::structural_lint::architecture::extraction::{
+    Access, Generated, Reference, References, Target,
+};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -81,7 +83,7 @@ impl Rust<'_> {
         while let Some(next) = pending.pop() {
             pending.extend(self.load(&next)?);
         }
-        self.repeated = self.repeated_names();
+        self.taken = self.taken_names();
         self.follow_uses();
         self.validate_expansions()
     }
@@ -126,6 +128,10 @@ impl Rust<'_> {
             let item = next.placed(item, &item.conditions);
             self.items.entry(key).or_default().push(item);
         }
+        for variant in &source.rust_variants {
+            let key = key(&[base.as_slice(), &variant.scope].concat(), &variant.name);
+            self.variants.entry(key).or_default().push(&variant.owner);
+        }
         self.expansions(file, base);
         for import in &source.rust_imports {
             let module = [base.as_slice(), &import.scope].concat();
@@ -143,7 +149,8 @@ impl Rust<'_> {
             if known {
                 let scope = [next.base.as_slice(), &named.scope].concat();
                 let placed = next.placed(named, &named.conditions);
-                self.crates.insert(key(&scope, &named.name), placed);
+                let lines = self.crates.entry(key(&scope, &named.name));
+                lines.or_default().push(placed);
             }
         }
     }
@@ -156,8 +163,11 @@ impl Rust<'_> {
             key.push(item.name.clone());
             self.macros.insert(key, file.into());
         }
-        for scope in &source.rust_generated {
-            self.generated.insert([base, scope].concat());
+        for Generated { scope, names } in &source.rust_generated {
+            let module = [base, scope].concat();
+            self.made
+                .extend(names.iter().map(|name| key(&module, name)));
+            self.generated.insert(module);
         }
     }
 
@@ -201,7 +211,7 @@ impl Rust<'_> {
         Ok(Resolved {
             files: BTreeSet::from([target]),
             initializers: BTreeSet::new(),
-            external: None,
+            external: BTreeSet::new(),
         })
     }
 

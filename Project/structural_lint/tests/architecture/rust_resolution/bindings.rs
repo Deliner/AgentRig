@@ -25,10 +25,6 @@ fn self_binding_uses_its_lexical_owner() {
         consumer.passes();
         consumer.cycles();
     }
-    let nested = owned("{ fn nested() -> i32 { Self::value() } nested() }");
-    for source in [nested.as_str(), "pub fn run() -> i32 { Self::value() }"] {
-        rust(source).fails(INCOMPLETE);
-    }
 }
 
 #[test]
@@ -42,40 +38,37 @@ fn prelude_names_preserve_local_bindings() {
     consumer.compiles("src/lib.rs", &[]);
     consumer.passes();
     consumer.cycles();
-    for shadowed in [
-        "pub fn run<String>() { String::value(); }",
-        "pub fn run() { struct String; String::value(); }",
-        "use unknown::*; pub fn run() { String::value(); }",
-    ] {
-        rust(shadowed).fails(INCOMPLETE);
-    }
+    rust("use unknown::*; pub fn run() { String::value(); }").fails(INCOMPLETE);
 }
 
-#[test]
-fn generic_paths_require_one_explicit_bound() {
-    let generic = |bound: &str| {
-        let consumer = rust(&format!(
-            "fn call<{bound}>() -> i32 {{ D::value() }} \
-             pub fn run() -> i32 {{ call::<crate::b::Value>() }}"
-        ));
-        consumer.target(
-            "pub trait Access { fn value() -> i32 { 7 } } pub struct Value; impl Access for Value {}",
-        );
-        consumer
-    };
-    let bounded = generic("D: crate::b::Access");
-    bounded.compiles("src/lib.rs", &[]);
-    bounded.passes();
-    bounded.cycles();
-    for bound in ["D: crate::b::Access + Send", "D"] {
-        generic(bound).fails(INCOMPLETE);
-    }
-}
+const NAMED_INSIDE: [&str; 10] = [
+    "pub fn run<D: Access>() -> i32 { D::value() }",
+    "pub fn run<D: Access + Send>() -> i32 { D::value() }",
+    "pub fn run<D: 'static + ?Sized + Default + Access>() -> i32 { D::value() }",
+    "pub fn run<D>() -> i32 where D: Access { D::value() }",
+    "pub fn run<D: Send + Iterator<Item = u8> + Default>(mut one: D) -> D { let _ = D::next(&mut one); D::default() }",
+    "pub struct Kept<D>(pub D);\nimpl<D> Kept<D> { pub fn run() -> i32 where D: Access { D::value() } }",
+    "pub fn run() -> i32 { struct Own; impl Own { fn value() -> i32 { 1 } } Own::value() }",
+    "pub fn run() -> i32 { enum Own { One = 1 } Own::One as i32 }",
+    "pub fn run<D: Access>() -> i32 { struct D; impl D { fn value() -> i32 { 1 } } D::value() }",
+    "pub trait Made { type Kept; fn made(self) -> Self::Kept; }\n\
+     impl Made for &Value { type Kept = i32; fn made(self) -> Self::Kept { Value::value() } }",
+];
 
 #[test]
-fn local_item_shadows_generic_bound() {
-    rust("fn call<D: external::Access>() { struct D; D::value(); }")
-        .fails("unresolved Rust name a::D");
+fn a_name_that_a_function_or_its_bounds_declare_is_known() {
+    for source in NAMED_INSIDE {
+        for wildcard in ["", "use crate::b::*;\n"] {
+            let consumer = rust(&format!(
+                "use crate::b::{{Access, Value}};\n{wildcard}{source}\npub fn used() -> i32 {{ Value::value() }}\n"
+            ));
+            consumer.target(
+                "pub trait Access { fn value() -> i32 { 7 } } pub struct Value; impl Access for Value {}",
+            );
+            consumer.compiles("src/lib.rs", &[]);
+            consumer.passes();
+        }
+    }
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use super::namesakes::{outgoing, outgoing_of};
+use crate::structural_lint::tests::architecture::{disallowed::banned, rust};
 use serde_json::{Value, json};
 
 const CLOSED: [&str; 8] = [
@@ -98,6 +99,21 @@ fn a_closed_file_under_its_own_condition_hides_no_open_name() {
         let directories = [&beside(&entry)[..], &[("src/parser/token.rs", token)]].concat();
         let expected = json!({ "src/parser/lexer": [used(1)] });
         assert_eq!(outgoing(app, &directories), expected, "{entry}");
+    }
+}
+
+#[test]
+fn a_function_of_a_foreign_block_under_a_condition_hides_no_open_one() {
+    let app = "pub fn run() -> u8 { crate::parser::parse() }\n";
+    let words = ("src/parser/words.rs", "pub fn parse() -> u8 { 1 }\n");
+    let expected = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    for foreign in [
+        "#[cfg(test)] extern \"C\" { fn parse() -> u8; }",
+        "extern \"C\" { #[cfg(test)] fn parse() -> u8; }",
+    ] {
+        let entry = format!("mod words;\n{foreign}\npub use self::words::*;\n");
+        let directory = [("src/parser/mod.rs", entry.as_str()), words];
+        assert_eq!(outgoing(app, &directory), expected, "{entry}");
     }
 }
 
@@ -304,5 +320,28 @@ fn a_condition_on_the_module_that_holds_both_names_is_no_condition_between_them(
             ("src/parser/third.rs", third.as_str()),
         ];
         assert_eq!(outgoing_of(library, app, &directories), used, "{around}");
+    }
+}
+
+#[test]
+fn an_import_of_a_conditional_include_is_told_from_the_type_of_the_other_branch() {
+    let created = "std::fs::File::create";
+    for (include, item, expected) in [
+        (
+            "#[cfg(windows)]",
+            "#[cfg(not(windows))]",
+            vec![format!("4 {created}")],
+        ),
+        ("#[cfg(windows)]", "", Vec::new()),
+    ] {
+        let consumer = rust(&format!(
+            "{include} include!(\"part.rs\");\n{item} pub struct Own;\n\
+             {item} impl Own {{ pub fn create(_: &str) {{}} }}\n\
+             pub fn run() {{ let _ = Own::create(\"a\"); }}\n"
+        ));
+        consumer.write("src/a/part.rs", "use std::fs::File as Own;\n");
+        consumer.contract("src/a");
+        consumer.compiles("src/lib.rs", &[]);
+        assert_eq!(banned(&consumer, &[created]), expected, "{item}");
     }
 }

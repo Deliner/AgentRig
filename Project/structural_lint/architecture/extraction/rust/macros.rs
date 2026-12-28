@@ -1,12 +1,10 @@
 use super::conditions::conditions;
-use super::macro_attributes::standard_name;
-use super::path_syntax::{
-    Import, compact, imports, module_item, opens_generics, scope, self_path, string_literal,
-};
-use super::prelude::standard_macro;
+use super::macro_text::{introduced, item_names, standard_name, statement, text};
+use super::path_syntax::{compact, module_item, opens_generics, scope, self_path, string_literal};
 use super::recording;
+use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
-    Access, Namespace, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
+    Generated, Namespace, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
 };
 use grammar_names::{Syntax, field, node};
 use std::ops::Range;
@@ -23,12 +21,14 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
         }
         let defines_items = item_position(node);
         if defines_items {
-            source.output.rust_generated.push(scope(source, node));
-        }
-        let local_import = !path.contains("::") && lexical_import(source, node, &path);
-        if local_import {
-            source.unsupported(node, "block-local macro imports require lexical resolution");
-            return;
+            let text = text(node).into_iter();
+            let names = text.flat_map(|text| introduced(source, text));
+            let names = Vec::from_iter(names);
+            let scope = scope(source, node);
+            source
+                .output
+                .rust_generated
+                .push(Generated { scope, names });
         }
         recording::record(
             source,
@@ -36,10 +36,8 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
             Target::RustMacro(RustMacro {
                 path,
                 scope: scope(source, node),
-                literal: node
-                    .named_children(&mut node.walk())
-                    .find(|child| child.node_name() == node!(rust "token_tree"))
-                    .and_then(|tokens| literal(source, tokens)),
+                literal: text(node).and_then(|tokens| literal(source, tokens)),
+                brought: Vec::new(),
             }),
         );
     }
@@ -56,18 +54,9 @@ fn item_position(node: Node<'_>) -> bool {
     module_item(statement(node))
 }
 
-fn statement(node: Node<'_>) -> Node<'_> {
-    let statement = node
-        .parent()
-        .filter(|parent| parent.node_name() == node!(rust "expression_statement"));
-    statement.unwrap_or(node)
-}
-
 // DECISION: D136
 fn include(source: &mut Source<'_>, node: Node<'_>) {
-    let tokens = node
-        .named_children(&mut node.walk())
-        .find(|child| child.node_name() == node!(rust "token_tree"));
+    let tokens = text(node);
     let scope = scope(source, node);
     if let Some(file) = tokens.and_then(|tokens| literal(source, tokens)) {
         let conditions = conditions(source, statement(node));
@@ -81,7 +70,11 @@ fn include(source: &mut Source<'_>, node: Node<'_>) {
     }
     let generated = tokens.is_some_and(|tokens| build_output(source.text(tokens)));
     if generated {
-        source.output.rust_generated.push(scope);
+        let names = Vec::new();
+        source
+            .output
+            .rust_generated
+            .push(Generated { scope, names });
     } else {
         source.unsupported(
             node,
@@ -104,7 +97,7 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
         let item = RustItem {
             name: compact(source.text(name)),
             scope: scope(source, node),
-            access: Access::Private,
+            access: visibility::of_macro(source, node),
             conditions: Vec::new(),
             offered: None,
             namespace: Namespace::Values,
@@ -113,39 +106,10 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
     }
     for rule in node.named_children(&mut node.walk()) {
         if let Some(body) = rule.field(field!(rust "right")) {
+            let names = item_names(source, body);
+            source.output.rust_made.extend(names);
             inspect_tokens(source, body);
         }
-    }
-}
-
-fn lexical_import(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
-    let mut parent = node.parent();
-    while let Some(block) = parent {
-        let lexical = block.node_name() == node!(rust "block");
-        if lexical {
-            let mut cursor = block.walk();
-            let children = block.named_children(&mut cursor);
-            let mut imports = children.flat_map(|child| imports(source, child));
-            let foreign = imports.any(|import| foreign_macro(&import, name));
-            if foreign {
-                return true;
-            }
-        }
-        parent = block.parent();
-    }
-    false
-}
-
-fn foreign_macro(import: &Import, name: &str) -> bool {
-    let standard = standard_macro(name);
-    let path = import.path.trim_start_matches("::").split_once("::");
-    let itself = match path {
-        Some(("std" | "core" | "alloc", rest)) => standard && rest == name,
-        Some(_) | None => false,
-    };
-    match import.name.as_str() {
-        "*" => !standard,
-        imported => imported == name && !itself,
     }
 }
 
@@ -328,6 +292,7 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: TokenPath, arguments: O
                 path,
                 scope,
                 literal: literal(source, arguments),
+                brought: Vec::new(),
             }),
         );
     } else {
@@ -341,7 +306,7 @@ fn record(source: &mut Source<'_>, node: Node<'_>, path: TokenPath, arguments: O
                 path,
                 end,
                 scope,
-                wildcards: Vec::new(),
+                brought: Vec::new(),
                 written_in,
             };
             recording::record(source, node, target);

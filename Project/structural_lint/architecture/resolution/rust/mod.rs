@@ -1,3 +1,4 @@
+mod crate_names;
 mod entered_names;
 mod entry_openings;
 mod macro_origins;

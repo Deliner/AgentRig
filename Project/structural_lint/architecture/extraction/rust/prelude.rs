@@ -1,182 +1,302 @@
-use super::path_syntax::{Prefix, compact, imports, names_import, path_text};
-use crate::structural_lint::architecture::extraction::references::Source;
-use grammar_names::{Syntax, field, node};
+use super::path_syntax::{
+    Import, Prefix, ScopeKind, bounded_types, compact, foreign_items, imports, namespace,
+    opened_scope, path_text, variant_names,
+};
+use crate::structural_lint::architecture::extraction::references::{Brought, Namespace, Source};
+use grammar_names::{Syntax, field};
 use std::iter::successors;
 use tree_sitter::Node;
 
-pub(super) fn path(source: &Source<'_>, node: Node<'_>, path: String) -> String {
-    let name = path.split("::").next().unwrap_or(&path);
-    match origin(&path) {
+const KEYWORDS: [&str; 5] = ["", "crate", "self", "super", "Self"];
+
+pub(super) fn standard(source: &Source<'_>, node: Node<'_>, path: &str) -> String {
+    let name = first(path);
+    match origin(path) {
         Some(origin) if !shadowed(source, node, name) => origin,
-        _ => path,
+        _ => path.to_owned(),
     }
 }
 
 // DECISION: D136
 pub fn origin(path: &str) -> Option<String> {
     let (name, suffix) = path.split_once("::").unwrap_or((path, ""));
-    let origin = match name {
-        "String" => "std::string::String".to_owned(),
-        "Vec" => "std::vec::Vec".to_owned(),
-        "Box" => "std::boxed::Box".to_owned(),
-        "Default" => "std::default::Default".to_owned(),
-        "Option" => "std::option::Option".to_owned(),
-        "Into" => "std::convert::Into".to_owned(),
-        "str" | "bool" | "char" | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8"
-        | "u16" | "u32" | "u64" | "u128" | "usize" | "f32" | "f64" => {
-            format!("core::primitive::{name}")
-        }
-        _ => return None,
-    };
+    let owner = owner(name)?;
     Some(match suffix.is_empty() {
-        true => format!("::{origin}"),
-        false => format!("::{origin}::{suffix}"),
+        true => format!("::{owner}::{name}"),
+        false => format!("::{owner}::{name}::{suffix}"),
     })
 }
 
+fn owner(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "String" | "ToString" => "std::string",
+        "Vec" => "std::vec",
+        "Box" => "std::boxed",
+        "Default" => "std::default",
+        "Option" => "std::option",
+        "Result" => "std::result",
+        "ToOwned" => "std::borrow",
+        "Clone" => "std::clone",
+        "Into" | "From" | "AsRef" | "AsMut" | "TryFrom" | "TryInto" => "std::convert",
+        "Copy" | "Send" | "Sized" | "Sync" | "Unpin" => "std::marker",
+        "Drop" | "Fn" | "FnMut" | "FnOnce" => "std::ops",
+        "PartialEq" | "PartialOrd" | "Eq" | "Ord" => "std::cmp",
+        "Iterator"
+        | "IntoIterator"
+        | "Extend"
+        | "DoubleEndedIterator"
+        | "ExactSizeIterator"
+        | "FromIterator" => "std::iter",
+        "Future" | "IntoFuture" => "std::future",
+        "str" | "bool" | "char" | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8"
+        | "u16" | "u32" | "u64" | "u128" | "usize" | "f32" | "f64" => "core::primitive",
+        _ => return None,
+    })
+}
+
+fn first(path: &str) -> &str {
+    path.split("::").next().unwrap_or(path)
+}
+
 fn shadowed(source: &Source<'_>, node: Node<'_>, name: &str) -> bool {
-    let mut parent = node.parent();
-    while let Some(owner) = parent {
-        let parameters = owner.field(field!(rust "type_parameters"));
-        if let Some(parameters) = parameters {
-            let binding = parameters
-                .named_children(&mut parameters.walk())
-                .any(|item| names(source, item, name));
-            if binding {
-                return true;
-            }
+    for owner in successors(node.parent(), Node::parent) {
+        let level = Level::of(source, owner, name);
+        let declared = level.names_a_type();
+        match opened_scope(owner) {
+            Some(ScopeKind::Module) => return declared || !level.leaves.is_empty(),
+            Some(ScopeKind::Block) | None if declared => return true,
+            Some(ScopeKind::Block) | None => {}
         }
-        let scope = matches!(
-            owner.node_name(),
-            node!(rust "source_file") | node!(rust "declaration_list") | node!(rust "block")
-        );
-        if scope {
-            let binding = owner
-                .named_children(&mut owner.walk())
-                .any(|item| names(source, item, name));
-            if binding {
-                return true;
-            }
-        }
-        let module = owner.node_name() == node!(rust "mod_item");
-        if module {
-            break;
-        }
-        parent = owner.parent();
     }
     false
 }
 
-fn names(source: &Source<'_>, item: Node<'_>, name: &str) -> bool {
-    let imported = item.node_name() == node!(rust "use_declaration");
-    if imported {
-        return names_import(source, item, name);
+// DECISION: D136
+struct Level<'t> {
+    items: Vec<Node<'t>>,
+    leaves: Vec<Import<'t>>,
+}
+
+impl<'t> Level<'t> {
+    fn of(source: &Source<'_>, owner: Node<'t>, name: &str) -> Self {
+        let list = match opened_scope(owner) {
+            Some(_) => Some(owner),
+            None => owner.field(field!(rust "type_parameters")),
+        };
+        let listed = list.map(|list| Vec::from_iter(list.named_children(&mut list.walk())));
+        let listed = listed.unwrap_or_default();
+        let foreign = listed.iter().flat_map(|item| foreign_items(*item));
+        let items = listed.iter().copied().chain(foreign).filter(|item| {
+            let written = item.field(field!(rust "name"));
+            let written = written.filter(|_| namespace(*item).is_some());
+            written.is_some_and(|written| compact(source.text(written)) == name)
+        });
+        let items = Vec::from_iter(items);
+        let imports = listed.iter().flat_map(|item| imports(source, *item));
+        let imports = imports.filter(|leaf| leaf.wildcard() || leaf.name == name);
+        let mut leaves = Vec::from_iter(imports);
+        leaves.sort_by_key(Import::wildcard);
+        Self { items, leaves }
     }
-    item.field(field!(rust "name"))
-        .is_some_and(|binding| compact(source.text(binding)) == name)
-}
 
-pub(super) struct LocalPath {
-    pub(super) path: String,
-    pub(super) wildcards: Vec<String>,
-}
-
-pub(super) fn local_path(source: &Source<'_>, node: Node<'_>, path: String) -> LocalPath {
-    let (name, suffix) = path.split_once("::").unwrap_or((&path, ""));
-    let Bindings { named, brought } = enclosing(source, node, name);
-    let path = match named {
-        Some(Binding::Path(bound)) if suffix.is_empty() => bound,
-        Some(Binding::Path(bound)) => Prefix(&bound).join(suffix),
-        Some(Binding::Opaque) | None => path,
-    };
-    let wildcards = brought;
-    LocalPath { path, wildcards }
-}
-
-pub(super) fn brought(source: &Source<'_>, node: Node<'_>, name: &str) -> Option<Vec<String>> {
-    let Bindings { named, brought } = enclosing(source, node, name);
-    named.is_none().then_some(brought)
-}
-
-fn enclosing(source: &Source<'_>, node: Node<'_>, name: &str) -> Bindings {
-    let mut enclosing = Bindings::default();
-    for owner in successors(node.parent(), Node::parent) {
-        let Bindings { named, brought } = bindings(source, owner, name);
-        enclosing.brought.extend(brought);
-        let last = named.is_some() || owner.node_name() == node!(rust "mod_item");
-        if last {
-            enclosing.named = named;
-            break;
-        }
+    fn names_a_type(&self) -> bool {
+        self.items.iter().any(|item| {
+            let namespace = namespace(*item);
+            namespace.is_some_and(Namespace::holds_types)
+        })
     }
-    enclosing
+
+    fn names_it(&self) -> bool {
+        let imported = self.leaves.iter().any(|leaf| !leaf.wildcard());
+        imported || !self.items.is_empty()
+    }
+}
+
+fn inside_the_module(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    successors(node.parent(), Node::parent).take_while(|owner| match opened_scope(*owner) {
+        Some(ScopeKind::Module) => false,
+        Some(ScopeKind::Block) | None => true,
+    })
 }
 
 // DECISION: D136
-enum Binding {
-    Path(String),
-    Opaque,
+struct Asked<'a, 't> {
+    node: Node<'t>,
+    path: &'a str,
+    passed: &'a [usize],
 }
 
-#[derive(Default)]
-struct Bindings {
-    named: Option<Binding>,
-    brought: Vec<String>,
+struct Nearest<'t> {
+    brought: Vec<Brought>,
+    declared_in: Option<Node<'t>>,
 }
 
-fn bindings(source: &Source<'_>, owner: Node<'_>, name: &str) -> Bindings {
-    let block = owner.node_name() == node!(rust "block");
-    match block {
-        true => in_block(source, owner, name),
-        false => Bindings {
-            named: parameter(source, owner, name),
-            brought: Vec::new(),
-        },
-    }
+// DECISION: D136
+pub(super) fn brought(source: &Source<'_>, node: Node<'_>, path: &str) -> Vec<Brought> {
+    let passed = &[node.id()];
+    nearest_first(source, &Asked { node, path, passed }).brought
 }
 
-fn in_block(source: &Source<'_>, block: Node<'_>, name: &str) -> Bindings {
-    let mut bindings = Bindings::default();
-    for item in block.named_children(&mut block.walk()) {
-        for import in imports(source, item) {
-            match import.name.as_str() {
-                "*" => bindings.brought.push(import.path),
-                imported if imported == name => bindings.named = Some(Binding::Path(import.path)),
-                _ => {}
-            }
-        }
-        let declared = item
-            .field(field!(rust "name"))
-            .is_some_and(|binding| compact(source.text(binding)) == name);
-        if declared {
-            bindings.named = Some(Binding::Opaque);
-        }
-    }
-    bindings
-}
-
-fn parameter(source: &Source<'_>, owner: Node<'_>, name: &str) -> Option<Binding> {
-    let parameters = owner.field(field!(rust "type_parameters"))?;
-    let parameter = parameters
-        .named_children(&mut parameters.walk())
-        .find(|item| {
-            item.field(field!(rust "name"))
-                .is_some_and(|binding| source.text(binding) == name)
-        })?;
-    let bound = single_bound(source, parameter);
-    Some(bound.map_or(Binding::Opaque, Binding::Path))
-}
-
-fn single_bound(source: &Source<'_>, parameter: Node<'_>) -> Option<String> {
-    let bounds = parameter.field(field!(rust "bounds"))?;
-    let names: Vec<_> = bounds
-        .named_children(&mut bounds.walk())
-        .filter(|node| !node.is_extra() && node.node_name() != node!(rust "lifetime"))
-        .collect();
-    let [bound] = names.as_slice() else {
-        return None;
+// DECISION: D136
+pub(super) fn meanings(source: &Source<'_>, node: Node<'_>, path: &str) -> Vec<Vec<Brought>> {
+    let passed = &[node.id()];
+    let asked = Asked { node, path, passed };
+    let nearest = nearest_first(source, &asked);
+    let bounds = match nearest.declared_in {
+        Some(owner) => bounds(source, &asked, owner),
+        None if first(path) == "Self" => Vec::new(),
+        None => return vec![nearest.brought],
     };
-    path_text(source, *bound)
+    let bounds = bounds.iter().map(|bound| through(source, bound, &asked));
+    let mut last = Vec::from_iter(bounds);
+    let unbounded = last.is_empty();
+    if unbounded {
+        last.push(vec![Brought {
+            named: "self".into(),
+            rest: String::new(),
+            certain: true,
+        }]);
+    }
+    let whole = last.into_iter();
+    let whole = whole.map(|last| [nearest.brought.as_slice(), &last].concat());
+    whole.collect()
+}
+
+fn nearest_first<'t>(source: &Source<'_>, asked: &Asked<'_, 't>) -> Nearest<'t> {
+    let mut brought = Vec::new();
+    let name = first(asked.path);
+    let keyword = KEYWORDS.contains(&name);
+    let owners = inside_the_module(asked.node).take_while(|_| !keyword);
+    for owner in owners {
+        let level = Level::of(source, owner, name);
+        let declared = level.names_a_type();
+        if declared {
+            let declared_in = Some(owner);
+            return Nearest {
+                brought,
+                declared_in,
+            };
+        }
+        let leaves = level.leaves.iter();
+        brought.extend(leaves.flat_map(|leaf| through(source, leaf, asked)));
+    }
+    Nearest {
+        brought,
+        declared_in: None,
+    }
+}
+
+fn through(source: &Source<'_>, leaf: &Import<'_>, asked: &Asked<'_, '_>) -> Vec<Brought> {
+    let followed = asked.passed.contains(&leaf.node.id());
+    if followed {
+        return Vec::new();
+    }
+    let passed = &[asked.passed, &[leaf.node.id()]].concat();
+    let inner = Asked {
+        node: leaf.node,
+        path: &leaf.path,
+        passed,
+    };
+    let as_written = leaf.wildcard() && asked.passed.len() > 1;
+    let mut opened = match as_written {
+        true => Vec::new(),
+        false => nearest_first(source, &inner).brought,
+    };
+    opened.push(Brought {
+        named: standard(source, leaf.node, &leaf.path),
+        rest: String::new(),
+        certain: true,
+    });
+    let (name, rest) = asked.path.split_once("::").unwrap_or((asked.path, ""));
+    let itself = !rest.is_empty() && leaf.path.starts_with(&format!("{name}::"));
+    let opened = opened.into_iter().map(|opened| {
+        let path = opened.path();
+        let named = match leaf.wildcard() {
+            true => Prefix(&path).join(name),
+            false => path,
+        };
+        let certain = opened.certain && !leaf.wildcard() && !itself;
+        let rest = rest.to_owned();
+        Brought {
+            named,
+            rest,
+            certain,
+        }
+    });
+    opened.collect()
+}
+
+// DECISION: D105
+pub(super) struct Opened {
+    pub(super) brought: Vec<Brought>,
+    pub(super) bound: bool,
+}
+
+// DECISION: D105
+pub(super) fn opened(source: &Source<'_>, word: Node<'_>, local: Option<usize>) -> Opened {
+    let name = &compact(source.text(word));
+    let asked = Asked {
+        node: word,
+        path: name,
+        passed: &[word.id()],
+    };
+    let mut brought = Vec::new();
+    for owner in inside_the_module(word) {
+        let level = Level::of(source, owner, name);
+        let scope = opened_scope(owner).is_some();
+        let nearer = scope && local.is_some_and(|local| owner.start_byte() < local);
+        let mut wildcards = level.leaves.iter().filter(|leaf| leaf.wildcard());
+        let varies = wildcards.any(|leaf| variant_of_a_block(source, leaf, name));
+        let bound = nearer || varies || level.names_it();
+        if bound {
+            return Opened { brought, bound };
+        }
+        let leaves = level.leaves.iter();
+        brought.extend(leaves.flat_map(|leaf| through(source, leaf, &asked)));
+    }
+    let bound = local.is_some();
+    Opened { brought, bound }
+}
+
+fn variant_of_a_block(source: &Source<'_>, leaf: &Import<'_>, name: &str) -> bool {
+    let mut owners = inside_the_module(leaf.node);
+    let declared = owners.find_map(|owner| {
+        let level = Level::of(source, owner, &leaf.path);
+        level.items.into_iter().next()
+    });
+    let mut variants = declared.into_iter().flat_map(variant_names);
+    variants.any(|variant| compact(source.text(variant)) == name)
+}
+
+fn bounds<'t>(
+    source: &Source<'_>,
+    asked: &Asked<'_, 't>,
+    declared_in: Node<'t>,
+) -> Vec<Import<'t>> {
+    let name = first(asked.path);
+    let mut owners = Vec::new();
+    for owner in inside_the_module(asked.node) {
+        owners.push(owner);
+        let last = owner == declared_in;
+        if last {
+            break;
+        }
+    }
+    let predicates = owners.into_iter().flat_map(bounded_types);
+    let named = predicates.filter(|bounded| compact(source.text(bounded.name)) == name);
+    let bounds = named.flat_map(|bounded| {
+        let list = bounded.bounds;
+        Vec::from_iter(list.named_children(&mut list.walk()))
+    });
+    let paths = bounds.filter_map(|node| {
+        Some(Import {
+            node,
+            name: name.to_owned(),
+            path: path_text(source, node)?,
+            only_module: false,
+        })
+    });
+    paths.collect()
 }
 
 pub fn standard_macro(name: &str) -> bool {

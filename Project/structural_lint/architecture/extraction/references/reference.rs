@@ -1,4 +1,5 @@
 use crate::structural_lint::architecture::contract_rules::{Issue, Relation};
+use std::collections::BTreeSet;
 
 #[derive(Default, Debug)]
 pub struct References {
@@ -6,11 +7,13 @@ pub struct References {
     pub issues: Vec<Issue>,
     pub rust_conditions: Vec<String>,
     pub rust_items: Vec<RustItem>,
+    pub rust_variants: Vec<RustVariant>,
     pub rust_imports: Vec<RustImport>,
     pub rust_crates: Vec<RustImport>,
     pub bare_names: Vec<BareName>,
     pub rust_macros: Vec<RustItem>,
-    pub rust_generated: Vec<Vec<String>>,
+    pub rust_generated: Vec<Generated>,
+    pub rust_made: BTreeSet<String>,
     pub propagated_calls: Vec<PropagatedCall>,
     pub path_visibilities: Vec<PathVisibility>,
     pub declares_only: bool,
@@ -21,8 +24,43 @@ pub struct BareName {
     pub name: String,
     pub namespace: Namespace,
     pub scope: Vec<String>,
-    pub wildcards: Vec<String>,
+    pub brought: Vec<Brought>,
+    pub bound: bool,
     pub line: usize,
+}
+
+// DECISION: D136
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Brought {
+    pub named: String,
+    pub rest: String,
+    pub certain: bool,
+}
+
+impl Brought {
+    pub fn path(&self) -> String {
+        match self.rest.is_empty() {
+            true => self.named.clone(),
+            false => format!("{named}::{rest}", named = self.named, rest = self.rest),
+        }
+    }
+
+    pub fn owner(&self) -> &str {
+        self.named.rsplit_once("::").map_or("", |(owner, _)| owner)
+    }
+}
+
+#[derive(Debug)]
+pub struct Generated {
+    pub scope: Vec<String>,
+    pub names: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct RustVariant {
+    pub scope: Vec<String>,
+    pub owner: String,
+    pub name: String,
 }
 
 #[derive(Debug)]
@@ -127,13 +165,8 @@ pub struct RustImport {
 }
 
 impl RustImport {
-    pub fn conditional(&self) -> bool {
-        !self.conditions.is_empty()
-    }
-
     pub fn excludes(&self, item: &RustItem) -> bool {
-        let conditional = self.conditional() && !item.conditions.is_empty();
-        conditional && !self.test && self.conditions != item.conditions
+        !self.test && self.conditions != item.conditions
     }
 }
 
@@ -143,7 +176,7 @@ pub enum Target {
         path: String,
         end: PathEnd,
         scope: Vec<String>,
-        wildcards: Vec<String>,
+        brought: Vec<Brought>,
         written_in: WrittenIn,
     },
     RustMacro(RustMacro),
@@ -220,6 +253,7 @@ pub struct RustMacro {
     pub path: String,
     pub scope: Vec<String>,
     pub literal: Option<String>,
+    pub brought: Vec<Brought>,
 }
 
 #[derive(Debug, PartialEq, Eq)]

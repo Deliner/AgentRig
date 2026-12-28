@@ -54,6 +54,14 @@ impl Found {
         Self { within, ..self }
     }
 
+    pub(super) fn conditional_like(self, source: &Self) -> Self {
+        let conditional = self.conditional || source.conditional;
+        Self {
+            conditional,
+            ..self
+        }
+    }
+
     pub(super) fn behind(mut self, facade: &[String]) -> Self {
         self.facades.insert(0, facade.to_vec());
         self
@@ -126,24 +134,15 @@ impl Answer {
         }
     }
 
-    pub(super) fn inside_the_crate(&self) -> bool {
+    pub(super) fn known_as(self) -> Option<Found> {
         match self {
-            Self::Found(found) => match found.place {
-                Located::Module(_) | Located::Item(_) => true,
-                Located::External(_) => false,
-            },
-            Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
+            Self::Found(found) => Some(found),
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => None,
         }
     }
 
-    pub(super) fn external(self) -> Option<String> {
-        match self {
-            Self::Found(found) => match found.place {
-                Located::External(path) => Some(path),
-                Located::Module(_) | Located::Item(_) => None,
-            },
-            Self::Waiting | Self::Unresolved(_) | Self::Absent => None,
-        }
+    pub(super) fn place(self) -> Option<Located> {
+        self.known_as().map(|found| found.place)
     }
 
     pub(super) fn open(&self) -> bool {
@@ -208,6 +207,16 @@ impl Meaning {
             Answer::Found(found) => match found.place {
                 Located::Module(_) => true,
                 Located::Item(_) | Located::External(_) => false,
+            },
+            Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
+        }
+    }
+
+    pub(super) fn external(&self) -> bool {
+        match &self.answer {
+            Answer::Found(found) => match found.place {
+                Located::External(_) => true,
+                Located::Module(_) | Located::Item(_) => false,
             },
             Answer::Waiting | Answer::Unresolved(_) | Answer::Absent => false,
         }

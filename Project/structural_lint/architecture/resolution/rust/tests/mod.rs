@@ -29,7 +29,7 @@ fn path(value: &str) -> Target {
         path: value.into(),
         end: PathEnd::Name,
         scope: Vec::new(),
-        wildcards: Vec::new(),
+        brought: Vec::new(),
         written_in: WrittenIn::Module,
     }
 }

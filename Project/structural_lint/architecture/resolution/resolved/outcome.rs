@@ -5,5 +5,5 @@ pub struct Resolved {
     pub files: BTreeSet<PathBuf>,
     // DECISION: D227
     pub initializers: BTreeSet<PathBuf>,
-    pub external: Option<String>,
+    pub external: BTreeSet<String>,
 }

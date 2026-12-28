@@ -1,29 +1,16 @@
-use super::name_query::{Wanted, key};
+use super::name_answer::Located;
+use super::name_query::{Kind, Query, Skipped, Viewer, Wanted, key};
 use super::resolver::Rust;
 use crate::structural_lint::architecture::extraction::{PathEnd, Target};
 use std::collections::HashSet;
 
-struct Written<'p> {
-    path: &'p str,
+struct Written {
+    path: String,
     end: PathEnd,
     module: Vec<String>,
 }
 
-impl<'p> Written<'p> {
-    fn of(target: &'p Target, base: &[String]) -> Option<Self> {
-        let Target::RustPath {
-            path, end, scope, ..
-        } = target
-        else {
-            return None;
-        };
-        Some(Self {
-            path,
-            end: *end,
-            module: [base, scope].concat(),
-        })
-    }
-
+impl Written {
     fn entered(self) -> Vec<Vec<String>> {
         let Self {
             path,
@@ -65,10 +52,65 @@ impl Rust<'_> {
             let bases = self.bases(file);
             for reference in &self.sources[file].items {
                 let bases = bases.iter();
-                let paths = bases.filter_map(|base| Written::of(&reference.target, base));
+                let paths = bases.filter_map(|base| self.written_in(base, &reference.target));
                 entered.extend(paths.flat_map(Written::entered));
             }
         }
+        self.behind_wildcards(entered)
+    }
+
+    fn written_in(&self, base: &[String], target: &Target) -> Option<Written> {
+        let Target::RustPath {
+            path,
+            end,
+            scope,
+            brought,
+            ..
+        } = target
+        else {
+            return None;
+        };
+        let module = [base, scope].concat();
+        Some(Written {
+            path: self.taken_path(path, brought, &module),
+            end: *end,
+            module,
+        })
+    }
+
+    fn behind_wildcards(&self, mut entered: HashSet<Vec<String>>) -> HashSet<Vec<String>> {
+        let mut pending = Vec::from_iter(entered.iter().cloned());
+        while let Some(name) = pending.pop() {
+            let declared = self.modules.contains_key(&name) || self.uses.named(&name).is_some();
+            let behind = if declared {
+                Vec::new()
+            } else {
+                self.behind_a_wildcard(&name)
+            };
+            for brought in behind {
+                let new = entered.insert(brought.clone());
+                pending.extend(new.then_some(brought));
+            }
+        }
         entered
+    }
+
+    fn behind_a_wildcard(&self, name: &[String]) -> Vec<Vec<String>> {
+        let Some((last, module)) = name.split_last() else {
+            return Vec::new();
+        };
+        let query = Query::settled(Viewer::Module(module.to_vec()));
+        let brought = self.uses.wildcards(module).filter_map(|line| {
+            let answer = line.answer(Kind::Container, Skipped::Nothing);
+            let opened = match answer.place()? {
+                Located::Module(opened) => opened,
+                Located::Item(_) | Located::External(_) => return None,
+            };
+            let brought = key(&opened, last);
+            let named = self.uses.named(&brought);
+            let seen = named.is_none_or(|line| query.sees(&opened, line.import.access));
+            seen.then_some(brought)
+        });
+        brought.collect()
     }
 }

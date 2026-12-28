@@ -69,17 +69,17 @@ forms are incomplete-analysis findings at the configured level; this is not a co
 
 - Rust 2018+: modules, literal `#[path]`, imports, aliases, globs and `Self`; paths in macro arguments and
   `macro_rules!` bodies, literal `include!` and resource includes, standard derives, serde callbacks and external
-  attribute macros. A name means what the asking code sees: before `::` or as a type no function, last in another path a
-  function first, in a `use` a module first, unless its scope calls the bare name or passes it to a call; a closed `use`
-  its scope never writes is a module only when a path below goes through it; macro text has to call the name and name
-  nothing else so, where a path is a type only by a sign beside it. A name from `extern crate` counts on no file.
-  Attributes of Rust itself and names after `clippy::`, `diagnostic::` or `rustfmt::` are no references. An attribute in
-  `cfg_attr` counts as without it, but a conditional `path` is incomplete and a test mark there marks no test. `OUT_DIR`
-  includes and macro calls among items leave names in their module unresolved. `#[cfg]` over tests, platforms and
-  features keeps every branch: a closed name under one hides no open one, a `use` precedes a type or value under
-  another, two `use` or modules of one name fail. In macro tokens metavariable paths and one-word attributes are
-  invisible, `#[…]` is an attribute: names after these tools, lints as in `allow(…)` and `arm::…` in `instruction_set`
-  are no references. Unresolved macros, local attribute macros, computed includes and other `#[cfg]` are incomplete.
+  attribute macros. A name means what the asking code sees, the nearest block first, a type parameter its bounds: before
+  `::` or as a type no function, last in another path a function first, in a `use` a module first, unless its scope
+  calls the bare name or passes it to a call; a closed `use` its scope never writes is a module only when a path below
+  goes through it; macro text has to call the name and name nothing else so, where a path is a type only by a sign
+  beside it. The line `extern crate` counts on no file. Attributes of Rust and names after `clippy::`, `diagnostic::` or
+  `rustfmt::` are no references. An attribute in `cfg_attr` counts as without it, but a `path` there is incomplete and a
+  test mark marks no test. `OUT_DIR` includes and macro calls among items leave names of a module unresolved. `#[cfg]`
+  over tests, platforms and features keeps each branch: a closed name there hides no open one, a `use` precedes a type
+  or value under another, two `use` or modules of one name fail. In macro text metavariable paths and one-word
+  attributes are unseen; in `#[…]` names after these tools, lints in `allow(…)` and `arm::…` in `instruction_set` are no
+  references. Unresolved macros, local attribute macros, computed includes and other `#[cfg]` are incomplete.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal runtime
   imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are incomplete. `.pyi`
   is parsed but is not a runtime target.

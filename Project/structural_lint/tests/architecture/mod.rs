@@ -16,6 +16,7 @@ mod cli;
 mod coupling;
 mod dependency_rules;
 mod disallowed;
+mod disallowed_names;
 mod externals;
 mod incomplete;
 mod inventory;

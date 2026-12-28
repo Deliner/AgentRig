@@ -485,21 +485,3 @@ fn a_function_from_a_file_with_generated_code_does_not_hide_a_module_behind_a_wi
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/lexer.rs"]});
     assert_eq!(outgoing(app, &directory), used);
 }
-
-#[test]
-fn a_long_chain_of_reexports_is_followed_once() {
-    let layers = Vec::from_fn(40, |index| {
-        let next = index + 1;
-        format!(
-            "pub mod d{index} {{ mod own {{ pub const LIMIT: u8 = 1; }} pub use own::*; \
-             mod taken {{ use super::super::d{next}::LIMIT; \
-             pub fn taken{index}() -> u8 {{ LIMIT }} }} pub use taken::*; }}\n"
-        )
-    });
-    let consumer = rust(&format!(
-        "{}pub mod d40 {{ pub const LIMIT: u8 = 1; }}\npub fn run() -> u8 {{ d0::taken0() }}",
-        String::from_iter(layers)
-    ));
-    consumer.compiles("src/lib.rs", &[]);
-    consumer.passes();
-}

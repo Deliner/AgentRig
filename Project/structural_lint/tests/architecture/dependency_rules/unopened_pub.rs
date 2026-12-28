@@ -156,6 +156,20 @@ fn every_form_of_pub_use_opens_an_item_and_a_narrower_use_does_not() {
         let entry = [CLOSED, opening].concat();
         assert!(parser(&entry, PUBLIC).is_empty(), "{opening}");
     }
+    let library = format!("extern crate self as own;\n{LIB}");
+    for opening in [
+        "pub use own::parser::lexer::next_token;\n",
+        "pub use crate::own::parser::lexer::next_token;\n",
+        "use own::parser::lexer as inner;\npub use inner::next_token;\n",
+    ] {
+        let entry = [CLOSED, opening].concat();
+        let files = [
+            ("src/lib.rs", library.as_str()),
+            (PARSER, &entry),
+            (LEXER, PUBLIC),
+        ];
+        assert!(found(&files).is_empty(), "{opening}");
+    }
     for narrow in ["pub(super) use", "pub(crate) use", "use"] {
         let entry = format!("mod lexer;\n{narrow} lexer::next_token;\n");
         assert_eq!(parser(&entry, PUBLIC), [unopened(1, "next_token")]);
@@ -237,13 +251,19 @@ fn an_item_an_open_module_inside_the_entry_opens_is_open() {
         let refused = [unopened(1, "next_token")];
         assert_eq!(parser(&entry, PUBLIC), refused, "{narrow}");
     }
-    let in_its_own_file = [
-        ("src/lib.rs", LIB),
-        (PARSER, "mod lexer;\npub mod words;\n"),
-        ("src/parser/words.rs", "pub use super::lexer::next_token;\n"),
-        (LEXER, PUBLIC),
-    ];
-    assert_eq!(found(&in_its_own_file), [unopened(1, "next_token")]);
+    for opening in [
+        "pub mod words;",
+        "mod words;\npub use self::words as opened;",
+    ] {
+        let in_its_own_file = [
+            ("src/lib.rs", LIB),
+            (PARSER, &format!("mod lexer;\n{opening}\n")),
+            ("src/parser/words.rs", "pub use super::lexer::next_token;\n"),
+            (LEXER, PUBLIC),
+        ];
+        let refused = [unopened(1, "next_token")];
+        assert_eq!(found(&in_its_own_file), refused, "{opening}");
+    }
 }
 
 #[test]

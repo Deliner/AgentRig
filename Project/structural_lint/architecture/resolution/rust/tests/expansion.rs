@@ -42,8 +42,8 @@ fn globs_and_generated_names_resolve_to_their_owner() {
         ("Option::Some", "::std::option::Option::Some"),
     ] {
         assert_eq!(
-            resolve("app.rs", name).unwrap().external.as_deref(),
-            Some(origin)
+            resolve("app.rs", name).unwrap().external,
+            BTreeSet::from([origin.to_owned()])
         );
     }
     assert!(resolve("lib.rs", "crate::a::missing").is_err());
@@ -66,6 +66,7 @@ fn includes_and_local_macros_resolve_to_their_files() {
         path: "make".into(),
         scope: Vec::new(),
         literal: None,
+        brought: Vec::new(),
     });
     let defined = resolver.resolve(Path::new("app.rs"), &local).unwrap();
     assert_eq!(defined.files, expected("lib.rs"));

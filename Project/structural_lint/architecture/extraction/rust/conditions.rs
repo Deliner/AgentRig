@@ -4,14 +4,16 @@ use grammar_names::{Syntax, field, node};
 use std::iter::successors;
 use tree_sitter::Node;
 
+pub(super) fn decorations(item: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    successors(item.prev_named_sibling(), Node::prev_named_sibling)
+        .take_while(|node| node.is_extra() || node.node_name() == node!(rust "attribute_item"))
+}
+
 pub(super) fn conditions(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
-    let before = successors(item.prev_named_sibling(), Node::prev_named_sibling);
-    let decorations = before
-        .take_while(|node| node.is_extra() || node.node_name() == node!(rust "attribute_item"));
     let body = item.field(field!(rust "body")).into_iter();
     let within = body.flat_map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
     let within = within.filter(|node| node.node_name() == node!(rust "inner_attribute_item"));
-    let written = decorations.chain(within);
+    let written = decorations(item).chain(within);
     written.flat_map(|node| required(source, node)).collect()
 }
 

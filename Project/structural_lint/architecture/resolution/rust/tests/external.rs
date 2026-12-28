@@ -17,19 +17,19 @@ fn external_crates_do_not_hide_missing_anchored_paths() {
             .files,
         expected("lib.rs")
     );
-    assert!(
+    assert_eq!(
         resolver
             .resolve(Path::new("lib.rs"), &path("::std::fmt"))
             .unwrap()
-            .external
-            .is_some()
+            .external,
+        BTreeSet::from(["std::fmt".into()])
     );
-    assert!(
+    assert_eq!(
         resolver
             .resolve(Path::new("lib.rs"), &path("dep::Item"))
             .unwrap()
-            .external
-            .is_some()
+            .external,
+        BTreeSet::from(["dep::Item".into()])
     );
     assert!(
         resolver
@@ -56,13 +56,13 @@ fn clock_constructors_resolve_to_their_full_std_path() {
             .resolve(Path::new("lib.rs"), &path("Instant::now"))
             .unwrap()
             .external,
-        Some("std::time::Instant::now".into())
+        BTreeSet::from(["std::time::Instant::now".into()])
     );
     assert_eq!(
         resolver
             .resolve(Path::new("lib.rs"), &path("std::time::SystemTime::now"))
             .unwrap()
             .external,
-        Some("std::time::SystemTime::now".into())
+        BTreeSet::from(["std::time::SystemTime::now".into()])
     );
 }

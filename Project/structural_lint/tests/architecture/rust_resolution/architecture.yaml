@@ -3,15 +3,15 @@ files:
   mod.rs: Declare the Rust resolution groups of the directory architecture tests
   attributes.rs: Attributes that name or guard dependencies, string labels and unanalyzed attributes
   bindings.rs: Rust Self, prelude, generic bound, self import and closed import bindings, and modules open within the crate
+  blocks.rs: What the imports and `*` lines of a block give a file, and what the words that end a block do not
   called_names.rs: Which import of a module and a function of one name a file uses, by its calls and by the names it gives again
   circles.rs: Imports that wait for each other, through an entry, in a circle, in a wide directory or named as their crate
   conditions.rs: Names of which each stands under its own condition of the build
-  crates.rs: Local Rust crate edges of compiled consumers and crate settings that cannot hide incomplete analysis
+  crates.rs: Edges and bans across local and renamed crates, and crate settings that cannot hide incomplete analysis
   disputes.rs: Names that two `*` lines bring into one file from different modules
   macros.rs: Macro arguments, names in macro bodies, external macro imports and unknown macro provenance
   namesakes.rs: Items of one name, closed beside open and a module beside a function, against what the compiler takes
   namespaces.rs: A name as a type and as a value, by its place in code and macro text, by closed fields, conditions and imports
-  resources.rs: Embedded resource edges and resource targets that are missing, dynamic, escaping or ignored
   wildcards.rs: What `*` lines bring, beside own modules, through other `*` lines, macros and generated code
-  wiring.rs: Rust module declarations, source includes, explicit module paths and visibility paths
+  wiring.rs: Rust module declarations, source includes, explicit module paths, visibility paths and embedded resources
 directories: {}

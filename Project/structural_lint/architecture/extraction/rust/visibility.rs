@@ -1,4 +1,5 @@
-use super::path_syntax::compact;
+use super::conditions::decorations;
+use super::path_syntax::{Attribute, compact};
 use crate::structural_lint::architecture::extraction::references::{
     Access, PathVisibility, Source,
 };
@@ -60,6 +61,16 @@ pub(super) fn constructor(item: Node<'_>) -> Access {
         }
     }
     access
+}
+
+pub(super) fn of_macro(source: &Source<'_>, definition: Node<'_>) -> Access {
+    let written = decorations(definition).filter_map(|node| Attribute::written(source, node));
+    let mut applied = written.flat_map(|attribute| attribute.applied(source));
+    let exported = applied.any(|attribute| attribute.path == "macro_export");
+    match exported {
+        true => Access::Public,
+        false => Access::Private,
+    }
 }
 
 pub(super) fn offered(source: &Source<'_>, item: Node<'_>) -> Option<usize> {

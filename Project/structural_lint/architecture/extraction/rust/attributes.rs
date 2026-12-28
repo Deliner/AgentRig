@@ -40,6 +40,7 @@ fn analyze(source: &mut Source<'_>, attribute: &Attribute<'_>) {
                 path: path.to_owned(),
                 scope: scope(source, attribute.start),
                 literal: None,
+                brought: Vec::new(),
             };
             record(source, attribute.start, Target::RustMacro(call));
         }
@@ -145,7 +146,7 @@ fn serialization(source: &mut Source<'_>, attribute: &Attribute<'_>) {
                     path,
                     end: PathEnd::Name,
                     scope: scope(source, attribute.start),
-                    wildcards: Vec::new(),
+                    brought: Vec::new(),
                     written_in: WrittenIn::Module,
                 },
             ),

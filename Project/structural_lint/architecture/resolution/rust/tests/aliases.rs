@@ -45,7 +45,7 @@ fn self_super_and_repeated_super_use_the_actual_module_scope() {
         path: "super::super::super::root".into(),
         end: PathEnd::Name,
         scope: vec!["inline".into()],
-        wildcards: Vec::new(),
+        brought: Vec::new(),
         written_in: WrittenIn::Module,
     };
     assert_eq!(

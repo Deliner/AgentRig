@@ -152,7 +152,7 @@ fn unresolved_modules_are_not_assumed_external_and_local_wins() {
     let resolved = resolver
         .resolve(source, &Target::PythonModule("typing".into()))
         .unwrap();
-    assert_eq!(resolved.external.as_deref(), Some("typing"));
+    assert_eq!(resolved.external, BTreeSet::from(["typing".into()]));
     assert!(resolved.files.is_empty());
     assert!(
         resolver
@@ -168,7 +168,7 @@ fn unresolved_modules_are_not_assumed_external_and_local_wins() {
         .resolve(source, &Target::PythonModule("vendor.local".into()))
         .unwrap();
     assert_eq!(local.files, files(&["src/vendor/local.py"]));
-    assert!(local.external.is_none());
+    assert!(local.external.is_empty());
 }
 
 #[test]

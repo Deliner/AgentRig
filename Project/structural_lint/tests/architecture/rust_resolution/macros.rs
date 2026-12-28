@@ -1,5 +1,5 @@
-use super::namesakes::outgoing;
-use crate::structural_lint::tests::architecture::{INCOMPLETE, declared};
+use super::namesakes::{outgoing, outgoing_of, used_outside};
+use crate::structural_lint::tests::architecture::{Consumer, INCOMPLETE, declared};
 use serde_json::json;
 
 const REACHING: [(&str, &str); 7] = [
@@ -53,6 +53,13 @@ fn macros_imported_from_external_crates_stay_external() {
     for source in [
         "use custom::assert; pub fn run() { assert!(true); }",
         "use custom::*; pub fn run() { assert!(true); }",
+        "use custom::made; mod page { use super::*; pub fn run() { made!(true); } }",
+        "use custom::made; mod page { use super::made; pub fn run() { made!(true); } }",
+        "use custom::made; mod page { pub fn run() { use super::*; made!(true); } }",
+        "use custom::{custom, Held}; mod page { use super::*; pub fn run() { custom!(true); } }",
+        "pub fn run() { use custom::*; custom!(true); }",
+        "pub fn run() { use custom::*; println!(\"1\"); }",
+        "pub fn run() { use custom as near; near::made!(true); }",
     ] {
         declared("[std, custom]", source).passes();
     }
@@ -214,9 +221,68 @@ fn a_standard_macro_is_known_beside_what_a_block_brings() {
          pub mod inner { pub fn run() { use super::*; assert_eq!(size(), 1); } }\n",
         "pub fn run() { use std::env; let path = env!(\"PATH\"); let _ = (path, env::args()); }\n",
         "pub fn run() -> Vec<u8> { use std::vec; vec![1] }\n",
+        "pub fn run() { use std::pin::pin; let _ = pin!(async { 1 }); }\n",
+        "use std::io::Write as _;\npub fn run(out: &mut Vec<u8>) {\n\
+         use std::fs::write; let _ = (write!(out, \"1\"), write(\"a\", \"b\")); }\n",
+        "pub fn run() -> String { use std::fmt::format; format!(\"{}\", format(format_args!(\"\"))) }\n",
     ] {
         let consumer = declared("[std]", source);
         consumer.compiles("src/lib.rs", &[]);
         consumer.passes();
     }
+}
+
+const EVENT: &str = "#[macro_export]\nmacro_rules! event { () => { $crate::parser::run() } }\n\
+    pub mod app;\npub mod parser;\n";
+
+#[test]
+fn an_exported_macro_belongs_to_the_root_of_its_crate() {
+    let app = "pub fn run() -> u8 { crate::event!() }\n";
+    let parser = ("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n");
+    let used = json!({"src": ["src/app/mod.rs:1 uses src/lib.rs"]});
+    assert_eq!(outgoing_of(EVENT, app, &[parser]), used);
+    let page = "pub fn run() -> u8 { crate::a::page::event!() }\n";
+    for (root, app, expected) in [
+        (
+            "macro_rules! made { () => { 2 } }\npub use custom::made;",
+            "pub fn run() -> u8 { crate::made!() }\n",
+            json!({}),
+        ),
+        (
+            "pub use custom::*;",
+            app,
+            json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]}),
+        ),
+        (
+            "",
+            &format!("pub mod page {{ pub use custom::event; }}\n{page}"),
+            json!({}),
+        ),
+    ] {
+        let consumer = beside_the_root(root, app, parser);
+        consumer.passes();
+        assert_eq!(used_outside(&consumer, "src/a"), expected, "{app}");
+    }
+    let given = format!("pub mod page {{ pub use crate::event; }}\n{page}");
+    beside_the_root("pub use custom::*;", &given, parser).fails(INCOMPLETE);
+}
+
+fn beside_the_root(root: &str, app: &str, (path, text): (&str, &str)) -> Consumer {
+    let consumer = declared("[std, custom]", app);
+    let library = format!("{root}\n{EVENT}").replace("app", "a");
+    consumer.write("src/lib.rs", &library);
+    consumer.write(path, text);
+    consumer.contract("src");
+    consumer.contract("src/parser");
+    consumer
+}
+
+#[test]
+fn a_crate_that_the_root_opens_gives_its_macros() {
+    let consumer = declared(
+        "[std, custom]",
+        "pub fn run() { crate::custom::made!(true); }\n",
+    );
+    consumer.write("src/lib.rs", "pub use custom;\npub mod a;\npub mod b;\n");
+    consumer.passes();
 }

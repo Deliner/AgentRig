@@ -3,7 +3,7 @@ mod calls;
 mod conditions;
 mod declared_only;
 mod items;
-mod macro_attributes;
+mod macro_text;
 mod macros;
 mod path_syntax;
 mod prelude;

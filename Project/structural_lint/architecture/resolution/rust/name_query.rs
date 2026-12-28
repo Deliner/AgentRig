@@ -1,6 +1,9 @@
-use super::name_answer::Found;
+use super::name_answer::{Answer, Found, Located};
 use crate::structural_lint::architecture::extraction::{Access, PathEnd, RustItem};
-use std::path::Path;
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::Path,
+};
 
 pub(super) enum Asker<'a> {
     File(&'a Path),
@@ -110,12 +113,6 @@ impl Kind {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Around<'a> {
-    pub(super) scope: &'a [String],
-    pub(super) wildcards: &'a [String],
-}
-
-#[derive(Clone, Copy)]
 pub(super) struct Wanted<'p> {
     pub(super) path: &'p str,
     pub(super) end: PathEnd,
@@ -132,4 +129,51 @@ pub(super) struct Binding<'b> {
 
 pub(super) fn key(module: &[String], name: &str) -> Vec<String> {
     [module, &[name.to_owned()]].concat()
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) struct Visit {
+    pub(super) module: Vec<String>,
+    pub(super) asking: Option<Vec<String>>,
+    pub(super) viewer: Viewer,
+    pub(super) round: usize,
+}
+
+// DECISION: D136
+#[derive(Default)]
+pub(super) struct Reached {
+    pub(super) disputed: Vec<Disputed>,
+    pub(super) visited: HashMap<Visit, Answer>,
+    pub(super) guesses: Guesses,
+    pub(super) asking: Option<Vec<String>>,
+}
+
+#[derive(Clone)]
+pub(super) struct Disputed {
+    pub(super) module: Vec<String>,
+    pub(super) gives: Option<Found>,
+}
+
+impl Reached {
+    pub(super) fn past(&self, module: &[String]) -> Self {
+        self.supposing(module, None)
+    }
+
+    pub(super) fn supposing(&self, module: &[String], gives: Option<Found>) -> Self {
+        let module = module.to_vec();
+        let disputed = [&self.disputed[..], &[Disputed { module, gives }]].concat();
+        Self {
+            disputed,
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub(super) struct Guesses {
+    pub(super) imported: Option<Found>,
+    pub(super) generated: Option<Located>,
+    pub(super) variant: Option<Located>,
+    pub(super) external: BTreeSet<String>,
+    pub(super) made: bool,
 }

@@ -1,4 +1,4 @@
-use super::name_query::{Around, Wanted};
+use super::name_query::Wanted;
 use super::use_lines::{Placed, UseLines};
 use crate::structural_lint::architecture::extraction::{
     Access, References, RustImport, RustItem, Target,
@@ -21,18 +21,21 @@ pub(super) struct Module {
 pub struct Rust<'a> {
     pub(super) sources: &'a BTreeMap<PathBuf, References>,
     pub(super) external: BTreeSet<String>,
-    pub(super) local: BTreeSet<String>,
+    pub(super) local: BTreeMap<String, PathBuf>,
     pub(super) own: BTreeSet<String>,
     pub(super) modules: HashMap<Vec<String>, Module>,
     pub(super) files: BTreeMap<PathBuf, Vec<String>>,
     pub(super) items: HashMap<Vec<String>, Vec<Placed<&'a RustItem>>>,
-    pub(super) crates: HashMap<Vec<String>, Placed<&'a RustImport>>,
+    pub(super) variants: HashMap<Vec<String>, Vec<&'a str>>,
+    pub(super) crates: HashMap<Vec<String>, Vec<Placed<&'a RustImport>>>,
     pub(super) uses: UseLines<'a>,
-    pub(super) repeated: HashSet<String>,
+    pub(super) taken: HashMap<String, usize>,
     pub(super) entered: OnceLock<HashSet<Vec<String>>>,
     // DECISION: D136
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: HashSet<Vec<String>>,
+    // DECISION: D105
+    pub(super) made: HashSet<Vec<String>>,
     pub(super) macros: BTreeMap<Vec<String>, PathBuf>,
 }
 
@@ -58,7 +61,7 @@ impl<'a> Rust<'a> {
         );
         let mut resolver = Self::empty(sources);
         resolver.external = external.iter().chain(local.keys()).cloned().collect();
-        resolver.local = local.keys().cloned().collect();
+        resolver.local = local.clone();
         let own = local.iter().filter(|(_, file)| *file == root);
         resolver.own = own.map(|(name, _)| name.clone()).collect();
         resolver.load_tree(root)?;
@@ -69,17 +72,19 @@ impl<'a> Rust<'a> {
         Self {
             sources,
             external: BTreeSet::new(),
-            local: BTreeSet::new(),
+            local: BTreeMap::new(),
             own: BTreeSet::new(),
             modules: HashMap::new(),
             files: BTreeMap::new(),
             items: HashMap::new(),
+            variants: HashMap::new(),
             crates: HashMap::new(),
             uses: UseLines::default(),
-            repeated: HashSet::new(),
+            taken: HashMap::new(),
             entered: OnceLock::new(),
             included: BTreeMap::new(),
             generated: HashSet::new(),
+            made: HashSet::new(),
             macros: BTreeMap::new(),
         }
     }
@@ -103,7 +108,7 @@ impl<'a> Rust<'a> {
         for base in bases {
             let resolved = self.resolve_in(source, base, target)?;
             combined.files.extend(resolved.files);
-            combined.external = combined.external.or(resolved.external);
+            combined.external.extend(resolved.external);
         }
         Ok(combined)
     }
@@ -121,23 +126,18 @@ impl<'a> Rust<'a> {
                 Ok(Resolved {
                     files: BTreeSet::from([module.file.clone()]),
                     initializers: BTreeSet::new(),
-                    external: None,
+                    external: BTreeSet::new(),
                 })
             }
             Target::RustPath {
                 path,
                 end,
                 scope,
-                wildcards,
+                brought,
                 written_in,
             } => {
                 let scope = [base, scope].concat();
-                let around = Around {
-                    scope: &scope,
-                    wildcards,
-                };
-                let brought = self.brought_in_a_block(path, around);
-                let path = brought.as_deref().unwrap_or(path);
+                let path = &self.taken_path(path, brought, &scope);
                 let wanted = Wanted { path, end: *end };
                 self.path_result(wanted, &scope, *written_in)
             }

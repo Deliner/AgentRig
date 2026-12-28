@@ -1,4 +1,5 @@
 use super::namesakes::{outgoing, outgoing_of};
+use crate::structural_lint::tests::architecture::rust;
 use serde_json::json;
 
 const BASE: (&str, &str) = (
@@ -98,17 +99,6 @@ fn a_disputed_name_is_found_among_files_that_all_bring_each_other() {
 }
 
 #[test]
-fn a_disputed_name_is_found_behind_two_modules_that_open_each_other_for_themselves() {
-    let library = "pub mod app; pub mod base; pub mod parser; pub mod words;\n";
-    let parser = "pub mod head { pub use crate::base::*; use super::tail::*; }\n\
-        pub mod tail { pub use crate::base::*; use super::head::*; }\n";
-    let app = "pub fn run() -> u8 { crate::parser::head::tools::run() }\n";
-    let used = json!({"src/base": ["src/app/mod.rs:1 uses src/base/mod.rs"]});
-    let directories = [BASE, WORDS, ("src/parser/mod.rs", parser)];
-    assert_eq!(outgoing_of(library, app, &directories), used);
-}
-
-#[test]
 fn a_name_brought_under_another_name_is_a_rival_too() {
     let directory = [
         (
@@ -190,6 +180,17 @@ fn a_disputed_module_brings_nothing_to_an_import_by_name() {
 }
 
 #[test]
+fn a_disputed_name_that_no_other_way_confirms_stays_unknown() {
+    let consumer = rust(
+        "pub mod parser { pub mod words { pub use super::lexer::*; use super::reader::*; }\n\
+         mod lexer { pub mod token { pub fn run() -> u8 { 1 } } }\n\
+         mod reader { pub mod token { pub fn run() -> u8 { 2 } } } }\n\
+         pub fn run() -> u8 { self::parser::words::token::run() }",
+    );
+    consumer.rejects("unresolved Rust name");
+}
+
+#[test]
 fn a_disputed_name_is_judged_anew_for_each_file_that_asks_for_it() {
     let files = [
         (
@@ -222,5 +223,21 @@ fn a_disputed_name_is_judged_anew_for_each_file_that_asks_for_it() {
     ] {
         let directory = [&files[..], &[("src/parser/facade.rs", facade)]].concat();
         assert_eq!(outgoing(app, &directory), used, "{facade}");
+    }
+}
+
+#[test]
+fn a_function_is_known_beside_a_closed_wildcard_that_brings_a_crate_module_of_its_name() {
+    let library = "pub mod app; pub mod base; pub mod parser; pub mod words;\n";
+    let app = "pub fn run() -> u8 { crate::parser::time() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    let lines = ["pub use crate::base::*;\n", "use crate::words::*;\n"];
+    for parser in [lines.concat(), [lines[1], lines[0]].concat()] {
+        let directories = [
+            ("src/base/mod.rs", "pub fn time() -> u8 { 1 }\n"),
+            ("src/words/mod.rs", "pub use std::time;\n"),
+            ("src/parser/mod.rs", &parser),
+        ];
+        assert_eq!(outgoing_of(library, app, &directories), used, "{parser}");
     }
 }

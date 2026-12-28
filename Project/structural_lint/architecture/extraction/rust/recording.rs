@@ -1,9 +1,9 @@
 use super::conditions::conditions;
-use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, scope};
-use super::prelude::{self, LocalPath};
+use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, read_from, scope};
+use super::prelude;
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
-    PathEnd, Reference, RustImport, Source, Target, WrittenIn,
+    PathEnd, Reference, RustImport, RustMacro, Source, Target, WrittenIn,
 };
 use crate::structural_lint::source_reading;
 use grammar_names::{Syntax, node};
@@ -11,7 +11,7 @@ use std::iter::successors;
 use tree_sitter::Node;
 
 pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
-    let target = match target {
+    let targets = match target {
         Target::RustPath {
             path,
             end,
@@ -19,29 +19,34 @@ pub(super) fn record(source: &mut Source<'_>, node: Node<'_>, target: Target) {
             written_in,
             ..
         } => {
-            let LocalPath { path, wildcards } = prelude::local_path(source, node, path);
-            Target::RustPath {
-                path: prelude::path(source, node, path),
+            let place = read_from(source, node);
+            let meanings = prelude::meanings(source, place, &path).into_iter();
+            let path = prelude::standard(source, place, &path);
+            let targets = meanings.map(|brought| Target::RustPath {
+                path: path.clone(),
                 end,
-                scope,
-                wildcards,
+                scope: scope.clone(),
+                brought,
                 written_in,
-            }
+            });
+            targets.collect()
         }
-        target @ (Target::RustMacro(_)
-        | Target::RustDerive { .. }
+        Target::RustMacro(call) => {
+            let brought = prelude::brought(source, node, &call.path);
+            vec![Target::RustMacro(RustMacro { brought, ..call })]
+        }
+        target @ (Target::RustDerive { .. }
         | Target::RustModule { .. }
         | Target::RustInclude { .. }
         | Target::PythonModule(_)
-        | Target::PythonFrom { .. }) => target,
+        | Target::PythonFrom { .. }) => vec![target],
     };
     // DECISION: D146
     let test = source_reading::in_test_context(node, source.text);
-    source.add(Reference {
-        line: node.start_position().row + 1,
-        target,
-        test,
-    });
+    let line = node.start_position().row + 1;
+    for target in targets {
+        source.add(Reference { line, target, test });
+    }
 }
 
 pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
@@ -109,7 +114,7 @@ fn path_use(source: &mut Source<'_>, node: Node<'_>, written: WrittenPath) {
         path,
         end,
         scope,
-        wildcards: Vec::new(),
+        brought: Vec::new(),
         written_in,
     };
     record(source, node, target);

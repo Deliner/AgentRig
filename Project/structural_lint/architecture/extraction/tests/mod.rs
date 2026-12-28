@@ -1,4 +1,4 @@
-use super::{Access, PathEnd, Reference, References, Target, WrittenIn, extract};
+use super::{Access, Brought, PathEnd, Reference, References, Target, WrittenIn, extract};
 use std::{collections::BTreeSet, path::Path};
 
 fn parse(path: &str, text: &str) -> References {
@@ -19,7 +19,7 @@ fn rule_path(path: &str) -> Target {
         path: path.into(),
         end: PathEnd::Name,
         scope: Vec::new(),
-        wildcards: Vec::new(),
+        brought: Vec::new(),
         written_in: WrittenIn::MacroRule,
     }
 }
@@ -37,7 +37,7 @@ fn ending(path: &str, end: PathEnd) -> Target {
         path: path.into(),
         end,
         scope: Vec::new(),
-        wildcards: Vec::new(),
+        brought: Vec::new(),
         written_in: WrittenIn::Module,
     }
 }
@@ -82,7 +82,7 @@ fn rust_inline_scopes_and_module_declarations_retain_resolution_context() {
                 path: "super::domain::Api".into(),
                 end: PathEnd::Unwritten,
                 scope: vec!["app".into()],
-                wildcards: Vec::new(),
+                brought: Vec::new(),
                 written_in: WrittenIn::Module,
             },
         ]
@@ -191,10 +191,26 @@ fn malformed_syntax_never_returns_successful_empty_analysis() {
     assert!(extract(Path::new("app.go"), "package app", &BTreeSet::new()).is_err());
 }
 
+#[test]
+fn a_path_in_a_block_names_what_the_use_line_of_the_block_brings() {
+    let result = parse("src/lib.rs", "fn f() { use crate::c as d; d::run(); }");
+    let found = targets(&result);
+    let called = found.iter().find_map(|target| match target {
+        Target::RustPath { path, brought, .. } if path == "d::run" => Some(brought.as_slice()),
+        _ => None,
+    });
+    let taken = Brought {
+        named: "crate::c".into(),
+        rest: "run".into(),
+        certain: true,
+    };
+    assert_eq!(called, Some([taken].as_slice()), "{found:?}");
+}
+
 // DECISION: D136
 #[test]
 fn rust_expansion_forms_become_includes_macro_paths_and_generated_scopes() {
-    let source = "include!(\"part.rs\");\nmod out { include!(concat!(env!(\"OUT_DIR\"), \"/gen.rs\")); }\nmacro_rules! make { () => { $crate::b::value(); Self::new() } }\nmake!();\n#[unsafe(no_mangle)] fn f() { use crate::c as d; d::run(); }\n#[custom::attr] fn g() {}";
+    let source = "include!(\"part.rs\");\nmod out { include!(concat!(env!(\"OUT_DIR\"), \"/gen.rs\")); }\nmacro_rules! make { () => { $crate::b::value(); Self::new() } }\nmake!();\n#[unsafe(no_mangle)] fn f() {}\n#[custom::attr] fn g() {}";
     let result = parse("src/lib.rs", source);
     let found = targets(&result);
     let include = Target::RustInclude {
@@ -205,7 +221,6 @@ fn rust_expansion_forms_become_includes_macro_paths_and_generated_scopes() {
     assert_eq!(found.first(), Some(&include), "{found:?}");
     let in_rule = rule_path("crate::b::value");
     assert!(found.contains(&in_rule), "{found:?}");
-    assert!(found.contains(&rust_path("crate::c::run")), "{found:?}");
     assert!(
         found
             .iter()
@@ -228,7 +243,9 @@ fn rust_expansion_forms_become_includes_macro_paths_and_generated_scopes() {
         .map(|item| item.name.as_str())
         .collect();
     assert_eq!(macros, ["make"]);
-    assert_eq!(result.rust_generated, [vec!["out".to_owned()], Vec::new()]);
+    let generated = result.rust_generated.into_iter();
+    let generated = Vec::from_iter(generated.map(|generated| generated.scope));
+    assert_eq!(generated, [vec!["out".to_owned()], Vec::new()]);
 }
 
 #[test]

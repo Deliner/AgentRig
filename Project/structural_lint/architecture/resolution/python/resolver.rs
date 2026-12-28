@@ -59,7 +59,7 @@ impl<'a> Python<'a> {
             return Ok(Resolved {
                 files: BTreeSet::new(),
                 initializers: BTreeSet::new(),
-                external: Some(absolute),
+                external: BTreeSet::from([absolute]),
             });
         }
         self.local(&parts, names)

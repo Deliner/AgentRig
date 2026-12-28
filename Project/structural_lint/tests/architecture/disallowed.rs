@@ -96,6 +96,11 @@ fn a_disallowed_path_is_found_beside_an_import_named_as_its_crate() {
             vec![(2, named("log::Level")), (3, named("log::Level::Info"))],
         ),
         (
+            "[std, log]",
+            "pub fn run() { use log::log;\nlog!(log::Level::Info, \"yes\"); }\n",
+            vec![(2, named("log::Level::Info"))],
+        ),
+        (
             "[std, log, tracing]",
             "use tracing::log;\nuse ::log::Record;\npub fn run(_: Record) { log!(log::Level::Info, \"yes\"); }\n",
             Vec::new(),
@@ -268,89 +273,16 @@ fn a_module_that_a_block_opens_is_no_disallowed_crate() {
     assert_eq!(consumer.located(), found);
 }
 
-const BEHIND_A_WILDCARD: [(&str, &str); 10] = [
-    ("use std::process::*;\npub fn run() -> u32 { id() }", "2 id"),
-    (
-        "use std::process::*;\npub fn run() -> fn() -> u32 { id }",
-        "2 id",
-    ),
-    (
-        "use std::process::*;\npub fn run() -> Vec<u32> { vec![id()] }",
-        "2 id",
-    ),
-    (
-        "use std::process::*;\npub fn run(code: ExitCode) { drop(code) }",
-        "2 ExitCode",
-    ),
-    (
-        "use std::process::*;\npub fn run() -> Option<ExitCode> { None }",
-        "2 ExitCode",
-    ),
-    ("pub fn run() -> u32 {\nuse std::process::*; id() }", "2 id"),
-    (
-        "fn id() -> u8 { 1 }\npub fn run() -> u32 { id(); { use std::process::*; id() } }",
-        "2 id",
-    ),
-    (
-        "mod words { pub use std::process::*; }\nuse words::*;\npub fn run() -> u32 { id() }",
-        "3 id",
-    ),
-    (
-        "use std::process::*;\npub mod inner { use super::*;\npub fn run() -> u32 { id() } }",
-        "3 id",
-    ),
-    (
-        "pub enum Kind { One }\nuse Kind::*;\nuse std::process::*;\n\
-         pub fn run() -> Kind { drop(ExitCode::SUCCESS); One }",
-        "4 ExitCode::SUCCESS",
-    ),
-];
-const TAKEN_ELSEWHERE: [&str; 12] = [
-    "fn id() -> u32 { 1 }\npub fn run() -> u32 { id() }",
-    "pub struct ExitCode;\npub fn run() -> ExitCode { ExitCode }",
-    "pub fn run() -> u32 { let id = 1; id }",
-    "pub fn run(id: u32) -> u32 { id }",
-    "pub fn run() -> u32 { fn id() -> u32 { 1 } id() }",
-    "pub fn run() -> u32 { use crate::b::*; id() }",
-    "pub fn run<ExitCode>(code: ExitCode) -> ExitCode { code }",
-    "pub fn run() -> u32 { (|id| id)(1) }",
-    "pub fn run() -> u32 { match Some(1) { Some(id) => id, None => 2 } }",
-    "macro_rules! id { () => { 1 } }\npub fn run() -> u32 { id!() }",
-    "pub trait Kind { type ExitCode; } impl Kind for u8 { type ExitCode = u8; }",
-    "pub fn run() { 'id: loop { break 'id; } }",
-];
-
-fn banned_in_process(source: &str) -> Vec<(String, Option<usize>, String)> {
-    let consumer = rust(source);
-    consumer.target("pub fn id() -> u32 { 1 }\n");
-    consumer.compiles("src/lib.rs", &[]);
-    let entries = POLICY.trim_start_matches("      disallowed:\n");
-    let function = entries.replace("std::fs", "std::process::id");
-    let kind = entries.replace("std::fs", "std::process::ExitCode");
-    let settings = format!("rust_roots: [src/lib.rs]\n      disallowed:\n{function}{kind}");
-    consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
-    consumer.located()
-}
-
-// DECISION: D105
-#[test]
-fn a_disallowed_name_that_a_wildcard_brings_is_found_where_it_is_used() {
-    for (source, expected) in BEHIND_A_WILDCARD {
-        let found = banned_in_process(&format!("{source}\n")).into_iter();
-        let found = found.map(|(_, line, message)| {
-            let message = message.replace(&format!("` {REASON}"), "");
-            let name = message.replace("`std::process::", "");
-            format!("{} {name}", line.unwrap_or_default())
-        });
-        assert_eq!(Vec::from_iter(found), [expected], "{source}");
-    }
-}
-
-// DECISION: D105
-#[test]
-fn a_name_taken_elsewhere_beside_a_wildcard_is_no_disallowed_one() {
-    for source in TAKEN_ELSEWHERE {
-        let source = format!("use std::process::*;\n{source}\n");
-        assert_eq!(banned_in_process(&source), [], "{source}");
-    }
+pub(super) fn banned(consumer: &Consumer, paths: &[&str]) -> Vec<String> {
+    let entry = POLICY.trim_start_matches("      disallowed:\n");
+    let entries = paths.iter().map(|path| entry.replace("std::fs", path));
+    let entries = String::from_iter(entries);
+    let settings = format!("disallowed:\n{entries}      rust_roots:");
+    consumer.configure("rust_roots:", &settings);
+    let found = consumer.located().into_iter().map(|(_, line, message)| {
+        let message = message.replace(&format!("` {REASON}"), "");
+        let name = message.replace('`', "");
+        format!("{} {name}", line.unwrap_or_default())
+    });
+    Vec::from_iter(found)
 }

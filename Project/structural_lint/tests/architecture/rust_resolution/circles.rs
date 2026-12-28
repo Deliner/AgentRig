@@ -315,3 +315,29 @@ fn a_long_chain_of_wildcards_is_followed_to_its_end() {
     let directory = [("src/parser/mod.rs", parser.as_str())];
     assert_eq!(outgoing(app, &directory), used);
 }
+
+#[test]
+fn an_open_name_does_not_wait_for_a_closed_import_beside_it() {
+    let wildcards = "pub use super::words::*;\npub use super::lexer::*;\n";
+    let made = "use std::fmt::*;\nthread_local! { static SIZE: u8 = 1; }\n";
+    let app = "pub fn run() { let _ = crate::parser::Token::get(); }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    for facade in [wildcards.to_owned(), format!("{made}{wildcards}")] {
+        let files = [
+            (
+                "src/parser/mod.rs",
+                "mod facade;\nmod lexer;\nmod words;\npub use self::facade::Token;\n",
+            ),
+            ("src/parser/facade.rs", facade.as_str()),
+            (
+                "src/parser/words.rs",
+                "use crate::parser::Token;\npub fn made() -> Token { Token::get() }\n",
+            ),
+            (
+                "src/parser/lexer.rs",
+                "pub struct Token;\nimpl Token { pub fn get() -> Self { Self } }\n",
+            ),
+        ];
+        assert_eq!(outgoing(app, &files), used, "{facade}");
+    }
+}

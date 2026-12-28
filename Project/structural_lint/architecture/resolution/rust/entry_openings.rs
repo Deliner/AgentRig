@@ -122,13 +122,23 @@ impl Rust<'_> {
     }
 
     fn imported_module(&self, key: &[String], followed: &Openings) -> Result<Option<Vec<String>>> {
-        match self.uses.named(key) {
-            Some(line) if !followed.contains(key) => {
-                let followed = followed | &Openings::from([key.to_vec()]);
-                self.module_at(&line.import.path, &line.module, &followed)
+        let fresh = !followed.contains(key);
+        let line = fresh.then(|| self.uses.named(key)).flatten();
+        if let Some(line) = line {
+            let followed = followed | &Openings::from([key.to_vec()]);
+            let module = self.module_at(&line.import.path, &line.module, &followed)?;
+            let found = module.is_some();
+            if found {
+                return Ok(module);
             }
-            Some(_) | None => Ok(None),
         }
+        let (name, owner) = key.split_last().context("empty Rust name")?;
+        let wildcard = self.uses.wildcards(owner).next().is_some();
+        let written = line.is_some_and(|line| !line.conditional);
+        let made = !written && self.generated.contains(owner);
+        let unseen = wildcard || made;
+        ensure!(!unseen, "{name} may be a module that `*` or a macro brings");
+        Ok(None)
     }
 
     fn module_at(
@@ -157,19 +167,16 @@ impl Rust<'_> {
         if declared {
             return Ok(Some(key));
         }
+        let itself = self.names_itself(&key) || self.names_itself(&[path.to_owned()]);
+        if itself {
+            return Ok(Some(Vec::new()));
+        }
         let (name, owner) = key.split_last().context("empty Rust name")?;
         let declares_type = self.declares_type(name, owner);
-        if declares_type {
-            return Ok(None);
+        match declares_type {
+            true => Ok(None),
+            false => self.imported_module(&key, followed),
         }
-        let imported = self.imported_module(&key, followed)?;
-        let wildcard = self.uses.wildcards(owner).next().is_some();
-        let unseen = wildcard || self.generated.contains(owner);
-        ensure!(
-            imported.is_some() || !unseen,
-            "{path} may name a module that `*` or a macro brings"
-        );
-        Ok(imported)
     }
 
     fn declares_type(&self, name: &str, module: &[String]) -> bool {
