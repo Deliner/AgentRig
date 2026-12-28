@@ -1,6 +1,7 @@
-use super::conditions::conditions;
-use super::path_syntax::{UseLeaf, leaf_end, leaf_name, leaf_path, module_item, read_from, scope};
 use super::prelude;
+use super::syntax::{
+    UseLeaf, conditions, leaf_end, leaf_name, leaf_path, module_item, read_from, scope,
+};
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
     PathEnd, Reference, RustImport, RustMacro, Source, Target, WrittenIn,
@@ -69,6 +70,7 @@ pub(super) fn import_leaf(source: &mut Source<'_>, leaf: UseLeaf<'_>) {
         WrittenPath {
             path: path.clone(),
             end,
+            written_in: WrittenIn::UseLine,
         },
     );
     let module_binding = module_item(declaration);
@@ -97,19 +99,29 @@ pub(super) fn qualified(source: &mut Source<'_>, node: Node<'_>) {
             _ if generic => PathEnd::Module,
             _ => PathEnd::Name,
         };
-        path_use(source, node, WrittenPath { path, end });
+        let written_in = WrittenIn::Module;
+        let written = WrittenPath {
+            path,
+            end,
+            written_in,
+        };
+        path_use(source, node, written);
     }
 }
 
 struct WrittenPath {
     path: String,
     end: PathEnd,
+    written_in: WrittenIn,
 }
 
 fn path_use(source: &mut Source<'_>, node: Node<'_>, written: WrittenPath) {
-    let WrittenPath { path, end } = written;
+    let WrittenPath {
+        path,
+        end,
+        written_in,
+    } = written;
     let scope = scope(source, node);
-    let written_in = WrittenIn::Module;
     let target = Target::RustPath {
         path,
         end,

@@ -235,9 +235,10 @@ const CLOSED_FIELDS: [&str; 5] = [
     "pub struct token(#[allow(unused)] pub(self) u8);\n",
     "pub struct token(pub u8, /* closed */ #[allow(unused)] u8);\n",
 ];
-const OPEN_FIELDS: [&str; 3] = [
+const OPEN_FIELDS: [&str; 4] = [
     "pub struct token(pub u8);\n",
     "pub struct token(#[allow(unused)] pub u8, /* open */ pub(crate) u8);\n",
+    "pub struct token(pub(/* near */ crate) u8);\n",
     "pub struct token;\n",
 ];
 
@@ -346,6 +347,55 @@ fn a_variant_that_a_wildcard_takes_from_an_enum_counts_on_its_entry() {
         ] {
             let used = json!({ "src/parser": used });
             assert_eq!(outgoing(app, &directory), used, "{entry}{app}");
+        }
+    }
+}
+
+#[test]
+fn a_line_of_a_block_starts_from_the_lines_of_that_block() {
+    let library = "pub mod app;\npub mod parser;\npub mod lexer;\n";
+    let app = "use crate::lexer as near;\nuse near::parse;\npub fn run() -> u8 {\n\
+        use crate::parser as near;\nuse near::parse;\nparse::load() + parse() }\n";
+    let entry = "pub mod parse;\npub use parse::parse;\n";
+    let body = "pub fn parse() -> u8 { 1 }\npub fn load() -> u8 { 2 }\n";
+    let files = [
+        ("src/parser/mod.rs", entry),
+        ("src/parser/parse.rs", body),
+        ("src/lexer/mod.rs", entry),
+        ("src/lexer/parse.rs", body),
+    ];
+    let used = json!({
+        "src/lexer": [
+            "src/app/mod.rs:1 uses src/lexer/mod.rs",
+            "src/app/mod.rs:2 uses src/lexer/mod.rs",
+        ],
+        "src/parser": [
+            "src/app/mod.rs:4 uses src/parser/mod.rs",
+            "src/app/mod.rs:5 uses src/parser/mod.rs",
+            "src/app/mod.rs:6 uses src/parser/parse.rs",
+        ],
+    });
+    assert_eq!(outgoing_of(library, app, &files), used);
+}
+
+#[test]
+fn a_variant_is_known_behind_the_other_name_of_its_enum() {
+    let library = "pub mod app;\npub mod kinds;\npub mod own;\n";
+    let made = "macro_rules! made { ($name:ident, $one:ident) => { pub enum $name { $one } } }\n\
+        made!(Other, Far);\n";
+    let own = ("src/own/mod.rs", "pub use crate::kinds::Other::*;\n");
+    let used = json!({"src/own": ["src/app/mod.rs:1 uses src/own/mod.rs"]});
+    for kinds in [
+        made,
+        "pub enum Kind { Far, Near }\npub use self::Kind as Other;\n",
+        "mod low { pub enum Kind { Far, Near } }\npub use low::Kind as Other;\n",
+    ] {
+        for app in [
+            "pub fn run() { let _ = crate::own::Far; }\n",
+            "use crate::own::Far;\npub fn run() { let _ = Far; }\n",
+        ] {
+            let modules = [own, ("src/kinds/mod.rs", kinds)];
+            assert_eq!(outgoing_of(library, app, &modules), used, "{kinds}{app}");
         }
     }
 }

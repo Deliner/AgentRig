@@ -1,5 +1,6 @@
-purpose: The project files, initialized packages and external module a reference resolves to
+purpose: What a reference resolves to, and which of the places that may give its name count
 files:
   mod.rs: Table of contents of the directory
   outcome.rs: The resolution result that both language resolvers fill
+  readings.rs: Every reading of a written path with what is known of the line that gives it, and the choice between them
 directories: {}

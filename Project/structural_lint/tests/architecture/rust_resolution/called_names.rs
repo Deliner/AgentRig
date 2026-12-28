@@ -184,7 +184,12 @@ struct Taken {
     uses: &'static [(usize, &'static str)],
 }
 
-const TAKEN: [Taken; 11] = [
+const TAKEN: [Taken; 15] = [
+    Taken {
+        outer: "1",
+        inner: "pub fn run(parse: u8) -> u8 { parse + {\nuse crate::parser::parse;\nparse() +\nparse::load() } }",
+        uses: &[(1, ENTRY), (5, ENTRY), (7, BODY)],
+    },
     Taken {
         outer: "1",
         inner: "use super::*;\nuse crate::parser::parse;\npub fn run() -> u8 { parse::load() }",
@@ -238,7 +243,22 @@ const TAKEN: [Taken; 11] = [
     Taken {
         outer: "parse::load() + { use crate::parser::parse::*; parse() }",
         inner: "",
-        uses: &[(1, BODY), (2, BODY)],
+        uses: &[(1, ENTRY), (2, BODY)],
+    },
+    Taken {
+        outer: "parse::load() + { use std::fmt::*; parse() }",
+        inner: "",
+        uses: &[(1, ENTRY), (2, BODY)],
+    },
+    Taken {
+        outer: "1",
+        inner: "pub fn run() -> u8 { use crate::parser::parse; { use std::fmt::*; parse() + parse::load() } }",
+        uses: &[(1, ENTRY), (4, ENTRY), (4, BODY)],
+    },
+    Taken {
+        outer: "1",
+        inner: "pub fn run() -> u8 { use crate::parser::parse;\n{ use std::fmt::*; parse::load() } }",
+        uses: &[(1, ENTRY), (4, BODY), (5, BODY)],
     },
 ];
 
@@ -476,4 +496,13 @@ fn an_import_is_not_entered_by_a_module_that_a_wildcard_hides_it_from() {
     let user = [2, 3].map(|line| format!("src/app/page.rs:{line} uses src/user/mod.rs"));
     let found = outgoing_of(library, app, &own);
     assert_eq!(found, json!({ "src/parser": parser, "src/user": user }));
+}
+
+#[test]
+fn a_function_that_a_macro_makes_in_a_block_leaves_the_import_to_its_paths() {
+    let app = "use crate::parser::parse;\n\
+        macro_rules! made { ($name:ident) => { fn $name() -> u8 { 1 } } }\n\
+        pub fn run() -> u8 { let near = parse::load(); made!(parse); near + parse() }\n";
+    let used = [1, 3].map(|line| format!("src/app/mod.rs:{line} uses {BODY}"));
+    assert_eq!(outgoing(app, PARSE_TWICE), json!({ "src/parser": used }));
 }

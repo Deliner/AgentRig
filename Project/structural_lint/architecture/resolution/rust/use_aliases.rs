@@ -1,11 +1,14 @@
+use super::macro_origins::Caller;
 use super::name_answer::{Answer, Found, Located, Meaning, Meanings};
-use super::name_bindings::Outside;
 use super::name_query::{Asker, Binding, Kind, Query, Skipped, Viewer, Wanted, key};
 use super::resolver::Rust;
 use crate::structural_lint::architecture::extraction::{
-    BareName, Brought, Namespace, PathEnd, WrittenIn, prelude_origin,
+    BareName, BlockNames, Brought, Opening, PathEnd, WrittenIn, both_conditions, in_every_build,
+    name_shared_with_its_crate, prelude_origin,
 };
-use crate::structural_lint::architecture::resolution::resolved::Resolved;
+use crate::structural_lint::architecture::resolution::resolved::{
+    Given, Outside, Reading, Resolved,
+};
 use anyhow::{Context, Result};
 use std::{collections::BTreeSet, iter::Peekable, mem, path::Path, str::Split};
 
@@ -19,7 +22,7 @@ enum Among {
 struct Route<'p> {
     module: Vec<String>,
     round: usize,
-    conditional: bool,
+    conditions: Vec<String>,
     among: Among,
     names: Peekable<Split<'p, &'static str>>,
 }
@@ -34,7 +37,7 @@ impl<'p> Route<'p> {
         let mut route = Self {
             module: scope.to_vec(),
             round: 0,
-            conditional: false,
+            conditions: Vec::new(),
             among: Among::Scope,
             names: written.split("::").peekable(),
         };
@@ -74,17 +77,23 @@ enum Stop<'p> {
     Name { route: Route<'p>, name: &'p str },
 }
 
-enum Standing {
-    Taken,
-    Supposed,
-    Elsewhere,
-}
-
 impl Rust<'_> {
     pub fn exported(&self, path: &str, end: PathEnd) -> Result<Resolved> {
         let query = Query::settled(Viewer::OtherCrate);
         let found = self.meanings(&[], path, &query).sought(end).found()?;
-        self.result(self.asked_by(found, Asker::OtherCrate))
+        self.led_to_a_file(found, Asker::OtherCrate)
+    }
+
+    fn led_to_a_file(&self, found: Found, asker: Asker<'_>) -> Result<Resolved> {
+        let brought = match &found.place {
+            Located::External(origin) if found.opened => self.origins(origin.clone()),
+            Located::External(_) | Located::Module(_) | Located::Item(_) => BTreeSet::new(),
+        };
+        let resolved = self.result(self.asked_by(found, asker))?;
+        Ok(Resolved {
+            brought,
+            ..resolved
+        })
     }
 
     pub(super) fn path_result(
@@ -93,7 +102,10 @@ impl Rust<'_> {
         scope: &[String],
         written_in: WrittenIn,
     ) -> Result<Resolved> {
-        let skipped = self.own_line(wanted.path, scope);
+        let skipped = match written_in {
+            WrittenIn::UseLine => self.own_line(wanted.path, scope),
+            WrittenIn::Module | WrittenIn::MacroRule => Skipped::Nothing,
+        };
         let asked = |viewer| {
             let meanings = self.meanings(scope, wanted.path, &Query { viewer, skipped });
             let entered = meanings.twofold() && self.enters_an_import(wanted.path, scope);
@@ -105,10 +117,10 @@ impl Rust<'_> {
         };
         let own = asked(Viewer::Module(scope.to_vec()));
         let answer = match written_in {
-            WrittenIn::Module => own,
+            WrittenIn::Module | WrittenIn::UseLine => own,
             WrittenIn::MacroRule => own.or(asked(Viewer::Anywhere)),
         };
-        self.result(self.asked_by(answer.found()?, self.file_of(scope)?))
+        self.led_to_a_file(answer.found()?, self.file_of(scope)?)
     }
 
     fn own_line(&self, path: &str, scope: &[String]) -> Skipped {
@@ -119,133 +131,232 @@ impl Rust<'_> {
     }
 
     // DECISION: D136
-    pub(super) fn taken_paths(
+    pub(super) fn readings(
         &self,
         wanted: Wanted<'_>,
         brought: &[Brought],
         scope: &[String],
-    ) -> Vec<String> {
-        let Wanted { path, end } = wanted;
-        let mut supposed = Vec::new();
+    ) -> Vec<Reading> {
+        let mut readings = Vec::new();
+        let mut sure = Vec::new();
         for one in brought {
-            match self.standing(one, end, scope) {
-                Standing::Taken => return vec![one.path()],
-                Standing::Supposed => supposed.push(one.path()),
-                Standing::Elsewhere => {}
+            let opened = self.brought_by(one, wanted, scope);
+            let given = opened.given.sure();
+            sure.extend(given.then(|| opened.conditions.clone()));
+            readings.push(Reading {
+                path: one.path(),
+                opened,
+                level: one.level,
+            });
+            let settled = in_every_build(&sure);
+            if settled {
+                return readings;
             }
         }
-        let nearest = supposed.is_empty();
-        if nearest {
-            return vec![path.to_owned()];
-        }
-        let query = Query::settled(Viewer::Module(scope.to_vec()));
-        let first = path.split("::").next().unwrap_or(path);
-        let prelude = first.is_empty();
-        let Meaning { answer, guess } = self.meanings(scope, first, &query).container;
-        match (answer.known(), prelude || guess.is_some(), supposed.len()) {
-            (false, true, _) => supposed.push(path.to_owned()),
-            (false, false, 1) => {}
-            (true, _, _) | (false, false, _) => supposed = vec![path.to_owned()],
-        }
-        supposed
+        let opened = match brought.is_empty() {
+            true => Outside::surely(Given::Declared),
+            false => self.named_in_the_file(wanted, scope),
+        };
+        readings.push(Reading {
+            path: wanted.path.to_owned(),
+            opened,
+            level: brought.last().map_or(0, |one| one.level + 1),
+        });
+        readings
     }
 
-    fn standing(&self, brought: &Brought, end: PathEnd, scope: &[String]) -> Standing {
+    // DECISION: D136
+    pub(super) fn readings_of_a_line(
+        &self,
+        wanted: Wanted<'_>,
+        brought: &[Brought],
+        scope: &[String],
+    ) -> Vec<Reading> {
+        let mut readings = self.readings(wanted, brought, scope);
+        if let Some(whole) = readings.pop_if(|last| last.path == wanted.path) {
+            readings.extend(self.beside_the_prelude(whole, scope));
+        }
+        readings
+    }
+
+    // DECISION: D136
+    pub(super) fn readings_past_crates(
+        &self,
+        wanted: Wanted<'_>,
+        brought: &[Brought],
+        scope: &[String],
+    ) -> Vec<Reading> {
+        let mut readings = self.readings(wanted, brought, scope);
+        if let Some(whole) = readings.pop_if(|last| last.path == wanted.path) {
+            readings.extend(self.beside_a_crate(&whole, scope));
+            let level = whole.level + 1;
+            readings.extend(self.beside_the_prelude(Reading { level, ..whole }, scope));
+        }
+        readings
+    }
+
+    // DECISION: D136
+    fn brought_by(&self, brought: &Brought, wanted: Wanted<'_>, scope: &[String]) -> Outside {
+        let itself = brought.itself();
+        let query = Query::settled(Viewer::Module(scope.to_vec()));
+        let opened = match (brought.opening, brought.named.as_str()) {
+            (Opening::Named, _) if itself => Outside::surely(Given::Declared),
+            (Opening::Named, _) => self.named_by(brought, wanted, scope),
+            (Opening::Wildcard, named) => self.led_outside(scope, named, wanted.kinds(), &query),
+        };
+        opened.under(&brought.conditions)
+    }
+
+    fn named_by(&self, brought: &Brought, wanted: Wanted<'_>, scope: &[String]) -> Outside {
         let query = Query::settled(Viewer::Module(scope.to_vec()));
         let Meanings {
             container, value, ..
         } = self.meanings(scope, &brought.named, &query);
-        let alone = match end {
-            PathEnd::Module => false,
-            PathEnd::TypeFirst | PathEnd::Type | PathEnd::Name | PathEnd::Unwritten => {
-                brought.rest.is_empty()
+        let continues = wanted.kinds().len() == 1;
+        let named = container.tells();
+        let elsewhere = match value.answer.known() {
+            _ if named => false,
+            true => continues,
+            false => {
+                let owner = self.meanings(scope, brought.owner(), &query);
+                !owner.container.tells()
             }
         };
-        let owner = || self.meanings(scope, brought.owner(), &query).container;
-        match (brought.certain, container.tells(), value.answer.known()) {
-            (true, false, true) if !alone => Standing::Elsewhere,
-            (true, _, _) => Standing::Taken,
-            (false, _, _) if owner().external() => Standing::Supposed,
-            (false, _, _) if !owner().module() => Standing::Elsewhere,
-            (false, _, true) if alone => Standing::Taken,
-            (false, _, _) if container.answer.known() => Standing::Taken,
-            (false, true, _) => Standing::Supposed,
-            (false, false, _) => Standing::Elsewhere,
+        if elsewhere {
+            return Outside::default();
+        }
+        let doubtful = |origin: &String| {
+            let shared = name_shared_with_its_crate(origin.trim_start_matches("::"));
+            continues && shared == Some(wanted.first())
+        };
+        match container.answer.place() {
+            Some(Located::External(origin)) if doubtful(&origin) => {
+                Outside::from_a_crate(self.origins(origin), Opening::Wildcard)
+            }
+            Some(place) => self.given_by_name(place),
+            None => Outside::surely(Given::Imported),
         }
     }
 
-    // DECISION: D105
-    pub fn outside_names(&self, source: &Path, bare: &BareName) -> Vec<BTreeSet<String>> {
-        let bases = self.bases(source).into_iter();
-        let scopes = bases.map(|base| [base, bare.scope.as_slice()].concat());
-        let names = scopes.flat_map(|scope| self.outside(scope, bare));
-        names.collect()
-    }
-
-    // DECISION: D105
-    fn outside(&self, scope: Vec<String>, bare: &BareName) -> Vec<BTreeSet<String>> {
-        let query = Query::settled(Viewer::Module(scope.clone()));
-        let mut origins = Vec::new();
-        let made = self.made_in_its_block(bare);
-        if made {
-            return origins;
-        }
-        for brought in &bare.brought {
-            let Outside {
-                origins: opened,
-                given,
-            } = self.led_outside(&scope, &brought.named, bare, &query);
-            origins.extend(opened);
-            if given {
-                return origins;
+    // DECISION: D136
+    fn given_by_name(&self, place: Located) -> Outside {
+        match place {
+            Located::External(origin) if origin.trim_start_matches("::").contains("::") => {
+                Outside::from_a_crate(self.origins(origin), Opening::Named)
+            }
+            Located::External(_) | Located::Module(_) | Located::Item(_) => {
+                Outside::surely(Given::Imported)
             }
         }
-        let asked = (!bare.bound).then(|| self.given_by(Located::Module(scope), bare, &query));
-        origins.extend(asked.unwrap_or_default().origins);
-        origins
     }
 
-    // DECISION: D105
-    pub fn opens(&self, path: &str, bare: &BareName) -> Outside {
-        let query = Query::settled(Viewer::OtherCrate);
-        self.led_outside(&[], path, bare, &query)
-    }
-
-    // DECISION: D105
-    fn led_outside(&self, scope: &[String], path: &str, bare: &BareName, query: &Query) -> Outside {
-        let owner = path.rsplit_once("::").map_or("", |(owner, _)| owner);
-        let owner = self.meanings(scope, owner, query).sought(PathEnd::Module);
-        match owner.place() {
-            Some(Located::Item(module)) if self.varies(&module, path) => Outside {
-                origins: Vec::new(),
-                given: true,
-            },
-            Some(place) => self.given_by(place, bare, query),
-            None => Outside::default(),
+    fn named_in_the_file(&self, wanted: Wanted<'_>, scope: &[String]) -> Outside {
+        let first = wanted.first();
+        let absolute = first.is_empty();
+        if absolute {
+            return Outside::surely(Given::Imported);
+        }
+        let query = Query::settled(Viewer::Module(scope.to_vec()));
+        let Meanings {
+            container, value, ..
+        } = self.meanings(scope, first, &query);
+        let kinds = wanted.kinds();
+        let meaning = match kinds {
+            [_] => container,
+            _ => container.or(value),
+        };
+        let prelude = meaning.guess.filter(|guess| !guess.opened);
+        let prelude = prelude.map(|_| Outside::surely(Given::Guessed));
+        match meaning.answer.known_as() {
+            Some(found) => self.given_by_name(found.place),
+            None => {
+                let place = Located::Module(scope.to_vec());
+                let given = self.given_by(place, first, kinds, &query);
+                given.or(prelude.unwrap_or_default())
+            }
         }
     }
 
     // DECISION: D105
-    fn given_by(&self, place: Located, bare: &BareName, query: &Query) -> Outside {
-        let name = &bare.name;
+    pub fn outside_names(&self, source: &Path, bare: &BareName) -> Vec<Vec<Vec<Outside>>> {
+        let bases = self.bases(source).into_iter();
+        let levels = bases.map(|base| {
+            let scope = &[base, bare.scope.as_slice()].concat();
+            self.outside(&Caller { source, scope }, bare)
+        });
+        levels.collect()
+    }
+
+    // DECISION: D105
+    fn outside(&self, caller: &Caller<'_>, bare: &BareName) -> Vec<Vec<Outside>> {
+        let scope = caller.scope;
+        let query = Query::settled(Viewer::Module(scope.to_vec()));
+        let mut levels = Vec::new();
+        let made = self.made_in_its_text(caller, bare);
+        if made {
+            return levels;
+        }
+        let kinds = Kind::named_in(bare.namespace);
+        for BlockNames { calls, lines } in &bare.blocks {
+            let made = self.made_beside(caller, calls, bare);
+            if made {
+                return levels;
+            }
+            let lines = lines.iter().map(|line| {
+                let opened = self.led_outside(scope, &line.named, kinds, &query);
+                opened.under(&line.conditions)
+            });
+            levels.push(lines.collect());
+        }
+        let module = Located::Module(scope.to_vec());
+        let last = (!bare.bound).then(|| self.given_by(module, &bare.name, kinds, &query));
+        levels.extend(last.map(|last| vec![last]));
+        levels
+    }
+
+    // DECISION: D105
+    pub fn opens(&self, path: &str, kinds: &[Kind]) -> Outside {
+        self.led_outside(&[], path, kinds, &Query::settled(Viewer::OtherCrate))
+    }
+
+    // DECISION: D105
+    fn led_outside(&self, scope: &[String], path: &str, kinds: &[Kind], query: &Query) -> Outside {
+        let (owner, name) = path.rsplit_once("::").unwrap_or(("", path));
+        let owner = self.meanings(scope, owner, query).sought(PathEnd::Module);
+        let Some(found) = owner.known_as() else {
+            return Outside::default();
+        };
+        let varies = match &found.place {
+            Located::Item(module) => self.varies(module, path),
+            Located::Module(_) | Located::External(_) => false,
+        };
+        match varies {
+            true => Outside::surely(Given::Declared),
+            false => self.given_by(found.place, name, kinds, query),
+        }
+    }
+
+    // DECISION: D105
+    fn given_by(&self, place: Located, name: &str, kinds: &[Kind], query: &Query) -> Outside {
         match place {
-            Located::External(origin) => Outside {
-                origins: vec![self.origins(format!("{origin}::{name}"))],
-                given: false,
-            },
+            Located::External(origin) => {
+                let origins = self.origins(format!("{origin}::{name}"));
+                Outside::from_a_crate(origins, Opening::Wildcard)
+            }
             Located::Item(_) => Outside::default(),
             Located::Module(module) => {
-                let binding = Binding {
-                    module: &module,
-                    name,
-                    key: &key(&module, name),
-                    kind: match bare.namespace {
-                        Namespace::Types => Kind::Container,
-                        Namespace::Values => Kind::Value,
-                    },
-                    round: 0,
-                };
-                self.brought_from_outside(binding, query)
+                let key = &key(&module, name);
+                let given = kinds.iter().map(|kind| {
+                    let binding = Binding {
+                        module: &module,
+                        name,
+                        key,
+                        kind: *kind,
+                        round: 0,
+                    };
+                    self.brought_from_outside(binding, query)
+                });
+                given.reduce(Outside::or).unwrap_or_default()
             }
         }
     }
@@ -287,9 +398,8 @@ impl Rust<'_> {
         match located {
             Located::Module(module) | Located::Item(module) => self.module_result(&module),
             Located::External(path) => Ok(Resolved {
-                files: BTreeSet::new(),
-                initializers: BTreeSet::new(),
                 external: self.origins(path),
+                ..Resolved::default()
             }),
         }
     }
@@ -303,10 +413,7 @@ impl Rust<'_> {
         let named = |kind| {
             let binding = route.binding(name, key, kind);
             let Meaning { answer, guess } = self.component(binding, route.among, query);
-            let answer = answer.map(|found| Found {
-                conditional: found.conditional || route.conditional,
-                ..found
-            });
+            let answer = answer.map(|found| found.under(&route.conditions));
             Meaning { answer, guess }
         };
         Meanings {
@@ -340,7 +447,7 @@ impl Rust<'_> {
                 Located::Module(inner) => {
                     route.module.clone_from(inner);
                     route.round = found.round;
-                    route.conditional |= found.conditional;
+                    route.conditions = both_conditions(route.conditions, &found.conditions);
                     continue;
                 }
                 Located::Item(_) => found,
@@ -372,8 +479,7 @@ impl Rust<'_> {
     // DECISION: D136
     fn hidden(&self, binding: Binding<'_>, among: Among, query: &Query) -> Option<Found> {
         let origin = prelude_origin(binding.name).filter(|_| binding.kind.takes_modules());
-        let standard = origin.map(|origin| Found::at(Located::External(origin)));
-        let found = standard.or_else(|| self.crate_named(binding))?;
+        let found = Found::at(Located::External(origin?));
         let wildcard = match among {
             Among::Scope => self.uses.wildcards(binding.module).next().is_some(),
             Among::Crates | Among::Module => false,
@@ -391,8 +497,7 @@ impl Rust<'_> {
             .context("Rust module is unresolved")?;
         Ok(Resolved {
             files: BTreeSet::from([module.file.clone()]),
-            initializers: BTreeSet::new(),
-            external: BTreeSet::new(),
+            ..Resolved::default()
         })
     }
 }

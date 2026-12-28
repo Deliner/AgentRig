@@ -1,12 +1,11 @@
 use super::attributes;
 use super::calls;
-use super::conditions::conditions;
 use super::macros;
-use super::path_syntax::{
-    NamedCrate, compact, constructed, foreign_items, module_item, named_crate, namespace, scope,
-    use_leaves, variant_names,
-};
 use super::recording::{self, import_leaf, record};
+use super::syntax::{
+    NamedCrate, compact, conditions, constructed, foreign_items, module_item, named_crate,
+    namespace, scope, use_leaves, variant_names,
+};
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
     Namespace, PathEnd, RustImport, RustItem, RustVariant, Source, Target,

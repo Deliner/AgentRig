@@ -6,6 +6,8 @@ pub struct Resolved {
     // DECISION: D227
     pub initializers: BTreeSet<PathBuf>,
     pub external: BTreeSet<String>,
+    // DECISION: D105
+    pub brought: BTreeSet<String>,
 }
 
 impl Resolved {
@@ -13,5 +15,6 @@ impl Resolved {
         self.files.extend(other.files);
         self.initializers.extend(other.initializers);
         self.external.extend(other.external);
+        self.brought.extend(other.brought);
     }
 }

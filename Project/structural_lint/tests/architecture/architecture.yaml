@@ -4,6 +4,7 @@ files:
   cli.rs: Findings of both lint binaries, warning level without mutation, rule discovery, explanation and escaping links
   coupling.rs: Dependents budgets with their edges, lint-edges, test-only uses and file fan-out budgets
   disallowed.rs: Disallowed paths and propagated method calls outside allowed files, and invalid policy entries
+  disallowed_beside_own.rs: Disallowed names beside own ones that a condition, a constant parameter or another scope declares
   disallowed_crates.rs: Disallowed names behind `*` lines of local crates, and what those crates give under such a name
   disallowed_in_macros.rs: Disallowed names beside macros whose text declares or calls a name
   disallowed_names.rs: Disallowed names that a `*` brings, beside what else declares, makes or only takes such a name

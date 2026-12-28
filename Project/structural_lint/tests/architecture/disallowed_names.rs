@@ -237,11 +237,17 @@ fn a_name_that_a_macro_only_takes_stays_disallowed_after_it() {
     }
 }
 
-const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 35] = [
+const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 38] = [
     (
         "std::fs::read",
         "mod near { pub use std::fs::read; }\nuse near::*;\npub fn run() -> bool { read(\"a\").is_ok() }",
         &["1 std::fs::read"],
+    ),
+    (
+        "std::fs::read",
+        "mod near { pub use std::fs::read; }\nuse near::*;\nuse std::fs::*;\n\
+         pub fn run() -> bool { read(\"a\").is_ok() }",
+        &["1 std::fs::read", "4 std::fs::read"],
     ),
     (
         "std::process::id",
@@ -395,6 +401,17 @@ const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 35] = [
         "pub mod near { pub fn File() -> u8 { 1 } }\n\
          pub fn run() -> u8 { use crate::a::near::*; use std::fs::*;\n\
          let found: Option<File> = None;\ndrop(found); File() }",
+        &["3 std::fs::File"],
+    ),
+    (
+        "std::fs::File",
+        "use std::fs::*;\npub fn File() -> u8 { 1 }\npub fn run(_: Option<File>) {}",
+        &["3 std::fs::File"],
+    ),
+    (
+        "std::fs::File",
+        "use std::fs::*;\npub fn run() -> u8 { fn File() -> u8 { 1 }\n\
+         let found: Option<File> = None; drop(found);\nFile() }",
         &["3 std::fs::File"],
     ),
     (

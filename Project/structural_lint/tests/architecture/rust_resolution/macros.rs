@@ -293,6 +293,16 @@ fn a_macro_that_the_root_declares_or_opens_belongs_to_the_root() {
     let page = "pub fn run() -> u8 { crate::a::page::event!() }\n";
     for (root, app, expected) in [
         (
+            "pub use custom::made as other;",
+            "pub fn run() -> u8 { crate::other!() }\n",
+            json!({}),
+        ),
+        (
+            "pub use custom::made as other;",
+            "use crate::other;\npub fn run() -> u8 { other!() }\n",
+            json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]}),
+        ),
+        (
             "macro_rules! made { () => { 2 } }\npub use custom::made;",
             "pub fn run() -> u8 { crate::made!() }\n",
             json!({}),
@@ -316,6 +326,16 @@ fn a_macro_that_the_root_declares_or_opens_belongs_to_the_root() {
     beside_the_root("pub use custom::*;", &given, parser).fails(INCOMPLETE);
 }
 
+#[test]
+fn an_external_macro_is_known_beside_an_own_one_of_its_first_name() {
+    let root = "#[macro_export] macro_rules! made { () => { 2 } }\npub use custom::made as other;";
+    let app = "pub fn run() -> u8 { crate::other!() }\n";
+    let parser = ("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n");
+    let consumer = beside_the_root(root, app, parser);
+    consumer.passes();
+    assert_eq!(used_outside(&consumer, "src/a"), json!({}));
+}
+
 fn beside_the_root(root: &str, app: &str, (path, text): (&str, &str)) -> Consumer {
     let consumer = declared("[std, custom]", app);
     let library = format!("{root}\n{EVENT}").replace("app", "a");
@@ -334,4 +354,30 @@ fn a_crate_that_the_root_opens_gives_its_macros() {
     );
     consumer.write("src/lib.rs", "pub use custom;\npub mod a;\npub mod b;\n");
     consumer.passes();
+}
+
+#[test]
+fn an_exported_macro_belongs_to_its_file_inside_a_module_of_the_root() {
+    let library = "pub mod app;\npub mod tools { pub mod log; }\n\
+        pub fn start() -> u8 { app::run() }\n";
+    let consumer = declared("[std]", "");
+    consumer.write("src/lib.rs", library);
+    consumer.write("src/app/mod.rs", "pub fn run() -> u8 { crate::event!() }\n");
+    let log = "#[macro_export] macro_rules! event { () => { 1 } }\n";
+    consumer.write("src/tools/log/mod.rs", log);
+    consumer.compiles("src/lib.rs", &[]);
+    let used = json!({"src/tools/log": ["src/app/mod.rs:1 uses src/tools/log/mod.rs"]});
+    assert_eq!(used_outside(&consumer, "src/app"), used);
+}
+
+#[test]
+fn a_nearer_macro_is_called_before_an_outer_one_of_its_name() {
+    let library = "macro_rules! made { () => { 1 } }\npub mod app;\npub mod parser;\n";
+    let parser = [("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n")];
+    for app in [
+        "macro_rules! made { () => { 2 } }\npub fn run() -> u8 { made!() }\n",
+        "pub mod low { macro_rules! made { () => { 2 } }\npub fn run() -> u8 { made!() } }\n",
+    ] {
+        assert_eq!(outgoing_of(library, app, &parser), json!({}), "{app}");
+    }
 }

@@ -42,7 +42,7 @@ impl Python<'_> {
         Ok(Resolved {
             files: loaded.files,
             initializers,
-            external: BTreeSet::new(),
+            ..Resolved::default()
         })
     }
 

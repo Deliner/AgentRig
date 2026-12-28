@@ -1,7 +1,9 @@
 use super::name_query::key;
 use super::resolver::{Module, Rust};
 use super::use_lines::Placed;
-use crate::structural_lint::architecture::extraction::{Access, Reference, References, Target};
+use crate::structural_lint::architecture::extraction::{
+    Access, Reference, References, Target, both_conditions,
+};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -65,10 +67,10 @@ impl Pending {
     }
 
     fn placed<T>(&self, written: T, conditions: &[String]) -> Placed<T> {
-        let conditional = !(self.conditions.is_empty() && conditions.is_empty());
+        let conditions = both_conditions(conditions.to_vec(), &self.conditions);
         Placed {
             written,
-            conditional,
+            conditions,
         }
     }
 }
@@ -207,8 +209,7 @@ impl Rust<'_> {
         );
         Ok(Resolved {
             files: BTreeSet::from([target]),
-            initializers: BTreeSet::new(),
-            external: BTreeSet::new(),
+            ..Resolved::default()
         })
     }
 

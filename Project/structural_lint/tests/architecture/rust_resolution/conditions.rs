@@ -345,3 +345,74 @@ fn an_import_of_a_conditional_include_is_told_from_the_type_of_the_other_branch(
         assert_eq!(banned(&consumer, &[created]), expected, "{item}");
     }
 }
+
+const ENTRY: &str = "pub mod far;\npub mod near;\npub mod own;\npub mod made;\n";
+const RUNS: &str =
+    "pub mod tools { pub fn run() -> u8 { 1 } }\npub fn one() -> u8 { 1 }\npub struct Vec;\n";
+const OWN: &str =
+    "#[cfg(unix)] pub mod tools { pub fn run() -> u8 { 2 } }\npub fn run() -> u8 { 3 }\n";
+const MADE: &str = "macro_rules! made { () => { pub fn two() -> u8 { 2 } } }\nmade!();\n";
+const BEHIND_A_CONDITIONAL_NAME: [(&str, &[&str]); 9] = [
+    (
+        "use crate::parser::near::tools as sys;\npub fn run() -> u8 {\n\
+         #[cfg(unix)] use crate::parser::far::tools as sys;\nsys::run() }",
+        &["far", "near"],
+    ),
+    (
+        "use crate::parser::near::tools as sys;\npub fn run() -> u8 {\n\
+         #[cfg(windows)] use crate::parser::far::tools as sys;\nsys::run() }",
+        &["far", "near"],
+    ),
+    (
+        "use crate::parser::near::tools as sys;\npub fn other() -> u8 { sys::run() }\n\
+         pub fn run() -> u8 { #[cfg(unix)] use crate::parser::far::tools as sys;\n\
+         #[cfg(not(unix))] use crate::parser::own as sys;\nsys::run() }",
+        &["far", "own"],
+    ),
+    (
+        "use crate::parser::near::tools;\npub fn run() -> u8 {\n\
+         use crate::parser::own::*;\ntools::run() }",
+        &["near", "own"],
+    ),
+    (
+        "use crate::parser::near::tools;\npub fn run() -> u8 {\n\
+         #[cfg(unix)] use crate::parser::far::*;\ntools::run() }",
+        &["far", "near"],
+    ),
+    (
+        "use crate::parser::near as sys;\npub fn run() -> u8 {\n\
+         #[cfg(windows)] struct sys;\nsys::one() }",
+        &["near"],
+    ),
+    (
+        "pub use crate::parser::made::*;\npub fn run() -> u8 {\n\
+         #[cfg(unix)] use crate::parser::near::tools as sys;\nsys::run() }",
+        &["near"],
+    ),
+    (
+        "pub use crate::parser::made::*;\npub mod inner { use super::*;\npub fn run() -> u8 {\n\
+         #[cfg(unix)] use crate::parser::near::tools as sys;\nsys::run() + two() } }",
+        &["near"],
+    ),
+    (
+        "pub use crate::parser::made::*;\n#[cfg(windows)] use crate::parser::near::Vec;\n\
+         pub fn run() -> usize { let all: std::vec::Vec<u8> = Vec::new(); all.len() }",
+        &["near"],
+    ),
+];
+
+#[test]
+fn a_name_of_the_file_stays_possible_behind_a_conditional_one_of_a_block() {
+    let files = [("far", RUNS), ("near", RUNS), ("own", OWN), ("made", MADE)];
+    let files = files.map(|(name, text)| (format!("src/parser/{name}.rs"), text));
+    let files = files.iter().map(|(path, text)| (path.as_str(), *text));
+    let directory = Vec::from_iter([("src/parser/mod.rs", ENTRY)].into_iter().chain(files));
+    for (app, expected) in BEHIND_A_CONDITIONAL_NAME {
+        let calling = format!("src/app/mod.rs:{} uses ", app.lines().count());
+        let used = outgoing(&format!("{app}\n"), &directory);
+        let used = used["src/parser"].as_array().unwrap().iter();
+        let used = used.filter_map(|edge| edge.as_str()?.strip_prefix(&calling));
+        let expected = expected.iter().map(|name| format!("src/parser/{name}.rs"));
+        assert_eq!(Vec::from_iter(used), Vec::from_iter(expected), "{app}");
+    }
+}

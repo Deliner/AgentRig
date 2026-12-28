@@ -2,33 +2,34 @@
 
 ## Focus
 
-RIG-252 (Plan): a closed name hides no open one. Nineteenth VAC: repair what the eighteenth review proved, together
+RIG-252 (Plan): a closed name hides no open one. Twentieth VAC: repair what the nineteenth review proved, together
 with the rest of the drafts RIG-284, RIG-285, RIG-286, RIG-287. Last card of the set; the other six are merged.
 
 ## Workspace
 
 - Branch: feature/RIG-252-resolve-private-namesakes
-- Revision: 917dad58795092b32f655e75c2e1b8fde3c49412
+- Revision: ad95e1e91223824b0ec60b6e7bb96fb775cbdd52
 - Branch point: 77a3e03f77325d330a95e72a781b309ee8ee9cd6
 
 ## Progress
 
-- A `*` of a crate in a block takes no name that the file gives; both guesses are asked by a ban and an edge.
-- `extern crate X;` in a function names that crate there; a second name of a crate holds only where it is written.
-- A ban follows a name through every crate that may give it, by its kind, and stops where a crate surely gives it.
-- Only a macro that the block calls makes a name there; a word handed to it may be a declaration.
-- An own exported macro counts on the entry of the directory that declares it, no longer on the crate root.
-- A `use` of a block is entered when a path goes through its module; names repeated in one block are followed once.
-- Known limit: a `*` of a block that starts from another `*` or a renamed module of the same block is refused.
-- RIG-287 AC2 asks for the message of RIG-274 AC1; that stays with RIG-274.
+- Every place that may give a name is one reading with its strength (`resolution/resolved/readings.rs`); a ban and an
+  edge ask the same readings, so the order of two `*` and the alphabet no longer decide.
+- A ban on a whole module or enum speaks at the `use` line where a block and the file both only guess the name.
+- A name given in some builds only, in a block or a file, leaves the standard one judged too, also one named as a crate.
+- `use tools::tools;` in a function, `extern crate core as std;` and crate names beside modules mean what rustc takes.
+- A macro makes the names its rules write; long lists in macro text are read once.
+- `extraction/rust` is split into `syntax/`, `standard_library/` and `macro_text/`.
+- Known limits: two `*` of crates in one block or file, `#[cfg]` branches of one name; RIG-287 AC2 waits for RIG-274.
 
 ## Verification
 
-- 297 architecture tests pass on the copy the change grew in; `just lint` on the repository: clean.
-- Every one of 108 breaks of the changed places fails a test or never ends.
-- 517 crates of the local registry: no crash; refusals 397117 before the branch, 308647 at 917dad5, 308683 now. The 38
-  new ones, all in cranelift-codegen, come only from the tolerant trial build.
-- 7500 random crates; where `rustc` judged, the wrong ones come from known limits, mostly from `#[cfg]` branches.
+- 329 architecture tests pass on the copy the change grew in; one row and one test came after, their files pass.
+- 517 crates of the local registry: no crash; refusals 397117 before the branch, 308683 at ad95e1e, 308677 now, none
+  new against ad95e1e.
+- Random crates that rustc accepts: the wrong answers seen come from known limits, mostly `#[cfg]` branches.
+- Unfinished: a run of about 400 breaks of the changed places. So far each unnoticed one changes no crate that
+  compiles or only the words of a refusal, or got a test row; the last rows are not yet run against their breaks.
 
 ## Blockers
 
@@ -36,5 +37,5 @@ None.
 
 ## Next action
 
-Commit, then a new review of the whole branch by four new agents (.tmp/RIG-252/review19/), by the user's word. Clean:
+Commit, then a new review of the whole branch by four new agents (.tmp/RIG-252/review20/), by the user's word. Clean:
 acceptance, archive with the four drafts, pin, merge. A finding: repair it with a test and review again.

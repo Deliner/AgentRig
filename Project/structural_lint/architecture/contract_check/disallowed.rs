@@ -6,6 +6,13 @@ use globset::GlobSet;
 use std::{collections::BTreeSet, path::Path};
 
 // DECISION: D105
+#[derive(Clone, Copy)]
+pub(super) enum Proof {
+    Named,
+    Entered,
+}
+
+// DECISION: D105
 pub(super) struct Policy<'a> {
     entries: Vec<(&'a Disallowed, GlobSet)>,
 }
@@ -26,9 +33,27 @@ impl<'a> Policy<'a> {
         names.map(str::to_owned).collect()
     }
 
-    pub fn names(&self, external: &str) -> bool {
+    pub fn proves(&self, external: &str, proof: Proof) -> bool {
         let path = external.trim_start_matches("::");
-        self.entries.iter().any(|(entry, _)| entry.path == path)
+        let name = path.rsplit("::").next().unwrap_or(path);
+        self.entries.iter().any(|(entry, _)| {
+            let inner = entry.path.strip_prefix(path);
+            match (proof, inner) {
+                (_, None) => false,
+                (Proof::Named, Some(inner)) => inner.is_empty(),
+                (Proof::Entered, Some("")) => name.starts_with(char::is_uppercase),
+                (Proof::Entered, Some(inner)) => inner.starts_with("::"),
+            }
+        })
+    }
+
+    pub fn names_within(&self, external: &str, length: usize) -> bool {
+        let path = external.trim_start_matches("::");
+        let whole = path.split("::").count();
+        self.entries.iter().any(|(entry, _)| {
+            let named = entry.path.split("::").count();
+            names(entry, path) && named + length > whole
+        })
     }
 
     pub fn check(&self, file: &Path, line: usize, external: &str) -> Option<Issue> {

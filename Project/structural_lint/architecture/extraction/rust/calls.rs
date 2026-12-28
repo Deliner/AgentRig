@@ -1,10 +1,10 @@
-use super::macro_text::{Leaves, leaves, marked, may_declare, statement};
-use super::path_syntax::{
-    ScopeKind, compact, constructed, foreign_items, imports, opened_scope, opens_generics, scope,
-};
+use super::macro_text::{FileTexts, Held, MadeHere, TextWord, Way};
 use super::prelude::{self, Opened};
+use super::syntax::{
+    Import, ScopeKind, asked_in, compact, constructed, foreign_items, imports, opened_scope, scope,
+};
 use crate::structural_lint::architecture::extraction::references::{
-    BareName, Namespace, PropagatedCall, ScopedName, Source, WrittenNames,
+    BareName, BlockNames, PropagatedCall, ScopedName, Source, WrittenNames,
 };
 use grammar_names::{Syntax, field, node};
 use std::{
@@ -33,13 +33,7 @@ impl Scopes {
         let Some(kind) = opened_scope(node) else {
             return around;
         };
-        let items = Vec::from_iter(node.named_children(&mut node.walk()));
-        let values = items.iter().flat_map(|item| value_names(source, *item));
-        let mut names = BTreeSet::from_iter(values);
-        let imports = items.iter().flat_map(|item| imports(source, *item));
-        let (wildcards, named): (Vec<_>, Vec<_>) = imports.partition(|import| import.name == "*");
-        let named = named.into_iter().filter(|import| !import.only_module);
-        names.extend(named.map(|import| import.name));
+        let Listed { names, wildcards } = Listed::in_scope(source, node);
         let index = self.opened.len();
         let owner = self.opened.get(around).map(|owner| owner.module);
         let (module, above) = match kind {
@@ -55,8 +49,8 @@ impl Scopes {
         let from_above = wildcards.iter().any(|wildcard| wildcard.path == "super");
         let beyond = match kind {
             _ if from_above => above,
-            ScopeKind::Block if wildcards.is_empty() => Some(around),
-            ScopeKind::Module | ScopeKind::Block => None,
+            ScopeKind::Block => Some(around),
+            ScopeKind::Module => None,
         };
         self.opened.push(Scope {
             id: node.id(),
@@ -69,11 +63,30 @@ impl Scopes {
         index
     }
 
+    // DECISION: D105
     fn giving(&self, scope: usize, name: &str) -> Option<&Scope> {
         let mut scopes = successors(self.opened.get(scope), |scope| {
             self.opened.get(scope.beyond?)
         });
         scopes.find(|scope| scope.names.contains(name))
+    }
+}
+
+struct Listed<'t> {
+    names: BTreeSet<String>,
+    wildcards: Vec<Import<'t>>,
+}
+
+impl<'t> Listed<'t> {
+    fn in_scope(source: &Source<'_>, node: Node<'t>) -> Self {
+        let items = Vec::from_iter(node.named_children(&mut node.walk()));
+        let values = items.iter().flat_map(|item| value_names(source, *item));
+        let mut names = BTreeSet::from_iter(values);
+        let imports = items.iter().flat_map(|item| imports(source, *item));
+        let (wildcards, named): (Vec<_>, Vec<_>) = imports.partition(Import::wildcard);
+        let named = named.into_iter().filter(|import| !import.only_module);
+        names.extend(named.map(|import| import.name));
+        Self { names, wildcards }
     }
 }
 
@@ -93,16 +106,11 @@ struct Place<'t> {
     scope: usize,
 }
 
-#[derive(Clone, Copy)]
-enum Way {
-    Called,
-    Otherwise,
-}
-
 struct Word<'t> {
     node: Node<'t>,
     scope: usize,
     way: Way,
+    text: Option<Held>,
 }
 
 #[derive(Default)]
@@ -119,12 +127,6 @@ impl Ranges {
         let places = self.places.get(name).into_iter().flatten();
         places.filter(move |place| place.contains(&word.start_byte()))
     }
-
-    fn names_around(&self, word: Node<'_>) -> Vec<String> {
-        let names = self.places.keys();
-        let names = names.filter(|name| self.around(name, word).next().is_some());
-        names.cloned().collect()
-    }
 }
 
 #[derive(Default)]
@@ -132,13 +134,12 @@ struct Reading<'t> {
     scopes: Scopes,
     words: Vec<Word<'t>>,
     locals: Ranges,
-    made: Ranges,
-    calls: Ranges,
+    texts: FileTexts,
     patterns: HashSet<usize>,
 }
 
 impl<'t> Reading<'t> {
-    fn read(&mut self, source: &Source<'_>, root: Node<'t>) {
+    fn read(&mut self, source: &Source<'_>, root: Node<'t>, sought: &BTreeSet<String>) {
         let mut pending = vec![Place {
             node: root,
             scope: 0,
@@ -153,102 +154,107 @@ impl<'t> Reading<'t> {
                 _ => Vec::from_iter(node.children(&mut node.walk())),
             };
             let place = Place { node, scope };
-            self.words.extend(match node.node_name() {
-                node!(rust "token_tree") => words_in_text(source, &place),
-                _ => words_in_code(&place, &children),
-            });
+            self.words.extend(words_in_code(&place, &children));
+            self.read_text(source, &place, sought);
             for local in bound(source, node, &children) {
                 let name = compact(source.text(local));
                 self.locals.add(name, seen(local));
                 self.patterns.insert(local.id());
             }
-            self.leave(source, node);
             pending.extend(children.into_iter().map(|node| Place { node, scope }));
+        }
+        for MadeHere { name, seen } in self.texts.values_made() {
+            self.locals.add(name, Some(seen));
         }
     }
 
     // DECISION: D105
-    fn leave(&mut self, source: &Source<'_>, call: Node<'t>) {
-        let Some(Leaves { macros, names }) = leaves(source, call) else {
-            return;
-        };
-        let block = statement(call).parent();
-        let block = block.filter(|block| block.node_name() == node!(rust "block"));
-        let Some(block) = block else {
-            return;
-        };
-        for name in macros {
-            self.calls.add(name, Some(block.byte_range()));
-        }
-        for name in names {
-            self.made.add(name, Some(call.end_byte()..block.end_byte()));
-        }
+    fn read_text(&mut self, source: &Source<'_>, place: &Place<'t>, sought: &BTreeSet<String>) {
+        let Place { node, scope } = *place;
+        let scopes = &self.scopes;
+        let wanted = |name: &str| sought.contains(name) || scopes.giving(scope, name).is_some();
+        let words = self.texts.read(source, node, &wanted).into_iter();
+        self.words
+            .extend(words.map(|TextWord { node, way, held }| Word {
+                node,
+                scope,
+                way,
+                text: Some(held),
+            }));
     }
 
     fn given(&self, name: &str, word: &Word<'_>) -> Option<usize> {
         let giving = self.scopes.giving(word.scope, name)?;
         let mut places = self.locals.around(name, word.node);
-        let local = places.any(|place| !place.contains(&giving.start));
+        let nearer = places.any(|place| !place.contains(&giving.start));
+        let local = nearer && word.names_a_value();
         (!local).then_some(giving.id)
     }
 
     fn bare(&self, source: &Source<'_>, word: &Word<'_>) -> Option<BareName> {
         let node = word.node;
         let name = compact(source.text(node));
-        let alone = !self.patterns.contains(&node.id()) && word.alone(source);
+        let alone = !self.patterns.contains(&node.id()) && word.alone();
         let places = self.locals.around(&name, node);
-        let places = places.chain(self.made.around(&name, node));
-        let local = places.map(|place| place.start).max();
-        let opened = alone.then(|| prelude::opened(source, node, local))?;
-        let known = opened.bound && opened.brought.is_empty();
-        let Opened { brought, bound } = (!known).then_some(opened)?;
-        let namespace = match node.node_name() {
-            node!(rust "type_identifier") => Namespace::Types,
-            _ => Namespace::Values,
-        };
+        let latest = places.map(|place| place.start).max();
+        let local = latest.and_then(|start| identifier(node).then_some(start));
+        let calls = |owner: Node<'_>| self.texts.listed_in(owner, &name);
+        let opened = alone.then(|| prelude::opened(source, node, local, calls))?;
+        let known = opened.bound && opened.blocks.is_empty();
+        let Opened { blocks, bound } = (!known).then_some(opened)?;
+        let text = word.text.into_iter();
+        let within = text
+            .clone()
+            .flat_map(|held| self.texts.holding(held, &name));
+        let within = Vec::from_iter(within);
+        let in_text = text.flat_map(|held| self.texts.around(held, &name));
+        let blocks: Vec<BlockNames> = in_text.chain(blocks).collect();
         Some(BareName {
             name,
-            namespace,
+            namespace: asked_in(node),
             scope: scope(source, node),
-            brought,
+            at: node.start_byte(),
+            within,
+            blocks,
             bound,
-            calls: self.calls.names_around(node),
             line: node.start_position().row + 1,
         })
     }
 }
 
 impl Word<'_> {
-    fn alone(&self, source: &Source<'_>) -> bool {
-        let owners = successors(Some(self.node), |node| node.parent().filter(generic));
-        let whole = owners.last().unwrap_or(self.node);
-        let holder = whole.parent();
-        let entered = holder.and_then(|holder| holder.field(field!(rust "path"))) == Some(whole);
+    fn alone(&self) -> bool {
         let Some(owner) = self.node.parent() else {
             return false;
         };
         let built = owner.node_name() == node!(rust "struct_expression");
         let declared = !built && owner.field(field!(rust "name")) == Some(self.node);
-        !entered && !declared && self.read_as_a_name(source, owner)
+        let read = match (self.text, self.way) {
+            (Some(_), Way::Called) => true,
+            (Some(_), Way::Otherwise) => false,
+            (None, _) => !matches!(
+                owner.node_name(),
+                node!(rust "token_tree_pattern")
+                    | node!(rust "token_repetition_pattern")
+                    | node!(rust "macro_invocation")
+                    | node!(rust "lifetime")
+                    | node!(rust "label")
+            ),
+        };
+        read && !declared && !self.entered()
     }
 
-    fn read_as_a_name(&self, source: &Source<'_>, owner: Node<'_>) -> bool {
-        match (owner.node_name(), self.way) {
-            (node!(rust "token_tree") | node!(rust "token_repetition"), Way::Called) => {
-                !may_declare(source, self.node)
-            }
-            (
-                node!(rust "token_tree")
-                | node!(rust "token_repetition")
-                | node!(rust "token_tree_pattern")
-                | node!(rust "token_repetition_pattern")
-                | node!(rust "macro_invocation")
-                | node!(rust "lifetime")
-                | node!(rust "label"),
-                _,
-            ) => false,
-            _ => true,
-        }
+    fn entered(&self) -> bool {
+        let owners = successors(Some(self.node), |node| node.parent().filter(generic));
+        let whole = owners.last().unwrap_or(self.node);
+        let path = whole
+            .parent()
+            .and_then(|holder| holder.field(field!(rust "path")));
+        path == Some(whole)
+    }
+
+    fn names_a_value(&self) -> bool {
+        identifier(self.node) && !self.entered()
     }
 }
 
@@ -258,12 +264,13 @@ fn generic(owner: &Node<'_>) -> bool {
 
 pub fn read_names(source: &mut Source<'_>, root: Node<'_>, sought: &BTreeSet<String>) {
     let mut reading = Reading::default();
-    reading.read(source, root);
+    reading.read(source, root, sought);
     let words = reading.words.iter();
     let words = words.filter(|word| sought.contains(&compact(source.text(word.node))));
     let bare = Vec::from_iter(words.filter_map(|word| reading.bare(source, word)));
     source.output.bare_names = bare;
     source.written = written_names(source, &reading);
+    reading.texts.recorded(&mut source.output);
 }
 
 fn written_names(source: &Source<'_>, reading: &Reading<'_>) -> WrittenNames {
@@ -368,77 +375,14 @@ fn words_in_code<'t>(place: &Place<'t>, children: &[Node<'t>]) -> Vec<Word<'t>> 
             _ => Some(Way::Otherwise),
         };
         let node = *child;
-        way.map(|way| Word { node, scope, way })
+        way.map(|way| Word {
+            node,
+            scope,
+            way,
+            text: None,
+        })
     });
     words.collect()
-}
-
-fn words_in_text<'t>(source: &Source<'_>, place: &Place<'t>) -> Vec<Word<'t>> {
-    let Place { node: text, scope } = *place;
-    let mut words = Vec::new();
-    let mut given = BTreeSet::new();
-    let mut pending = vec![text];
-    while let Some(group) = pending.pop() {
-        let skipped = marked(group) || without_code(source, group);
-        if skipped {
-            continue;
-        }
-        let children = Vec::from_iter(group.children(&mut group.walk()));
-        let tokens = children.iter().filter(|token| !token.is_extra());
-        let tokens = Vec::from_iter(tokens.copied());
-        for window in tokens.array_windows() {
-            let node = window[1];
-            let way = match standing(window) {
-                Standing::Called => Some(Way::Called),
-                Standing::Bare => {
-                    given.insert(compact(source.text(node)));
-                    Some(Way::Otherwise)
-                }
-                Standing::Elsewhere => None,
-            };
-            words.extend(way.map(|way| Word { node, scope, way }));
-        }
-        let groups = tokens.into_iter().filter(|token| token.child_count() > 0);
-        pending.extend(groups);
-    }
-    for word in &mut words {
-        let bare = given.contains(&compact(source.text(word.node)));
-        word.way = match bare {
-            true => Way::Otherwise,
-            false => word.way,
-        };
-    }
-    words
-}
-
-fn without_code(source: &Source<'_>, text: Node<'_>) -> bool {
-    let sign = text.prev_sibling();
-    let sign = sign.filter(|sign| sign.node_name() == node!(rust "!"));
-    let owner = sign.and_then(|sign| sign.prev_sibling());
-    let name = owner.and_then(|owner| source.text(owner).rsplit("::").next());
-    matches!(name, Some("cfg" | "stringify"))
-}
-
-enum Standing {
-    Called,
-    Bare,
-    Elsewhere,
-}
-
-fn standing([before, name, after]: &[Node<'_>; 3]) -> Standing {
-    let opened = after.child(0).map(|bracket| bracket.node_name());
-    let generic = after.next_sibling().is_some_and(opens_generics);
-    let word = identifier(*name);
-    match (before.node_name(), after.node_name()) {
-        _ if !word => Standing::Elsewhere,
-        (node!(rust ".") | node!(rust "::"), _)
-        | (node!(rust "(") | node!(rust ","), node!(rust "=")) => Standing::Elsewhere,
-        (node!(rust "fn") | node!(rust "struct"), _) => Standing::Bare,
-        (_, node!(rust "::")) if generic => Standing::Called,
-        (_, node!(rust "::")) => Standing::Elsewhere,
-        _ if opened == Some(node!(rust "(")) => Standing::Called,
-        _ => Standing::Bare,
-    }
 }
 
 fn identifier(node: Node<'_>) -> bool {

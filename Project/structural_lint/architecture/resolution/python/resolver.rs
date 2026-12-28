@@ -57,9 +57,8 @@ impl<'a> Python<'a> {
         let external_only = !local && external && !module.starts_with('.');
         if external_only {
             return Ok(Resolved {
-                files: BTreeSet::new(),
-                initializers: BTreeSet::new(),
                 external: BTreeSet::from([absolute]),
+                ..Resolved::default()
             });
         }
         self.local(&parts, names)

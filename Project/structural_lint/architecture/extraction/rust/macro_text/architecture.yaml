@@ -1,0 +1,11 @@
+purpose: Read the text of a macro in one pass and tell which of its words are called, declared or handed to a macro
+files:
+  mod.rs: Table of contents of the directory
+  pieces.rs: The tokens of one group with its repetitions laid open, and the signs beside each of them
+  stand.rs: How one word of a macro text stands among its neighbours
+  roles.rs: What the tokens of one group list and which names they declare
+  text.rs: The words of a macro text and the macro calls in it with the names each declares or is given
+  file_texts.rs: Every macro text of a file with the calls in it that a block or a module lists, and the values they make there
+  rules.rs: Where the rules of a macro take a variable and where in its file the macro is known
+  standard_names.rs: Which words in the text of a macro name an attribute, a lint or an instruction set, and which macros are standard
+directories: {}

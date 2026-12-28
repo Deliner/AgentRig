@@ -1,5 +1,4 @@
-use super::conditions::decorations;
-use super::path_syntax::{Attribute, compact};
+use super::syntax::{Attribute, compact, decorations};
 use crate::structural_lint::architecture::extraction::references::{
     Access, PathVisibility, Source,
 };

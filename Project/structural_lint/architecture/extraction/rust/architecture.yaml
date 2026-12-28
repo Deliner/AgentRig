@@ -3,15 +3,13 @@ files:
   mod.rs: Table of contents of the directory
   attributes.rs: Dependency-bearing attributes, attribute macros and explicit unsupported attribute findings
   calls.rs: Record bare method calls whose error result is propagated directly, the bare names a file writes and calls, and the structs whose name builds a value
-  conditions.rs: Read the cfg predicates of an item or a whole file without their comments and recognize the test and target-platform ones analyzed as unconditional code
   macros.rs: Supported macro reference extraction and incomplete expansion findings
-  macro_text.rs: Which words in the text of a macro name an attribute, a lint or an instruction set, and which ones declare a name
-  path_syntax.rs: Read Rust paths, attributes, use trees, string literals, bounds, the type of Self and module scope from syntax without recording
-  prelude.rs: Names of the standard prelude and what the blocks around a name bring or declare under it
-  standard_attributes.rs: Names of the attributes that Rust and its tools define
+  prelude.rs: What the blocks around a name bring or declare under it, and whether a name is left to the standard prelude
   recording.rs: Record normalized Rust path references and module-level imports with their test context
   declared_only.rs: Whether a Rust source holds nothing but module declarations without a body
   items.rs: Record the modules, items, imports, second names of crates and qualified paths of a Rust syntax node
   visibility.rs: How open an item, an import or the constructor of a struct is, plain pub outside test code, and each visibility that names a path
 directories:
-  tests: Verify which Rust cfg predicates the extraction analyzes as unconditional code
+  macro_text: Read the text of a macro in one pass and tell which of its words are called, declared or handed to a macro
+  standard_library: Name what the standard library and the tools of Rust define, without reading a syntax tree
+  syntax: Read Rust paths, attributes, use trees, scopes and cfg predicates from syntax without recording

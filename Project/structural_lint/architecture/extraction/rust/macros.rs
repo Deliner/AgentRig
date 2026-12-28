@@ -1,10 +1,11 @@
-use super::conditions::conditions;
-use super::macro_text::{called, introduced, item_names, standard_name, statement, text};
-use super::path_syntax::{compact, module_item, opens_generics, scope, self_path, string_literal};
+use super::macro_text::{standard_name, statement, text};
 use super::recording;
+use super::syntax::{
+    compact, conditions, module_item, opens_generics, scope, self_path, string_literal,
+};
 use super::visibility;
 use crate::structural_lint::architecture::extraction::references::{
-    Generated, MacroBody, Namespace, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
+    Generated, Namespace, PathEnd, RustItem, RustMacro, Source, Target, WrittenIn,
 };
 use grammar_names::{Syntax, field, node};
 use std::ops::Range;
@@ -21,14 +22,8 @@ pub(super) fn inspect(source: &mut Source<'_>, node: Node<'_>) {
         }
         let defines_items = item_position(node);
         if defines_items {
-            let text = text(node);
-            let names = text.map(|text| introduced(source, text));
-            let mut calls = text.map_or_else(Vec::new, |text| called(source, text));
-            calls.extend(path.rsplit("::").next().map(str::to_owned));
             source.output.rust_generated.push(Generated {
                 scope: scope(source, node),
-                names: names.unwrap_or_default(),
-                calls,
             });
         }
         recording::record(
@@ -71,11 +66,7 @@ fn include(source: &mut Source<'_>, node: Node<'_>) {
     }
     let generated = tokens.is_some_and(|tokens| build_output(source.text(tokens)));
     if generated {
-        source.output.rust_generated.push(Generated {
-            scope,
-            names: Vec::new(),
-            calls: Vec::new(),
-        });
+        source.output.rust_generated.push(Generated { scope });
     } else {
         source.unsupported(
             node,
@@ -96,10 +87,9 @@ fn build_output(tokens: &str) -> bool {
 pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
     let name = node.field(field!(rust "name"));
     let name = name.map(|name| compact(source.text(name)));
-    let (mut makes, mut calls) = (Vec::new(), Vec::new());
-    if let Some(name) = &name {
+    if let Some(name) = name {
         let item = RustItem {
-            name: name.clone(),
+            name,
             scope: scope(source, node),
             access: visibility::of_macro(source, node),
             conditions: Vec::new(),
@@ -110,13 +100,9 @@ pub(super) fn definition(source: &mut Source<'_>, node: Node<'_>) {
     }
     for rule in node.named_children(&mut node.walk()) {
         if let Some(body) = rule.field(field!(rust "right")) {
-            makes.extend(item_names(source, body));
-            calls.extend(called(source, body));
             inspect_tokens(source, body);
         }
     }
-    let body = name.map(|name| MacroBody { name, makes, calls });
-    source.output.macro_bodies.extend(body);
 }
 
 fn identifier(node: Node<'_>) -> bool {

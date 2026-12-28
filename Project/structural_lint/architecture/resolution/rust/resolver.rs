@@ -1,9 +1,9 @@
-use super::name_query::Wanted;
+use super::name_query::{Kind, Wanted};
 use super::use_lines::{Placed, UseLines};
 use crate::structural_lint::architecture::extraction::{
-    Access, MacroBody, References, RustImport, RustItem, Target,
+    Access, MacroBody, Made, PathEnd, References, RustImport, RustItem, Target, WrittenIn,
 };
-use crate::structural_lint::architecture::resolution::resolved::Resolved;
+use crate::structural_lint::architecture::resolution::resolved::{Reading, Resolved};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -16,6 +16,16 @@ pub(super) struct Module {
     pub(super) directory: PathBuf,
     pub(super) access: Access,
     pub(super) conditions: Vec<String>,
+}
+
+// DECISION: D136
+pub struct Asked {
+    pub readings: Vec<Reading>,
+    pub kinds: &'static [Kind],
+    pub length: usize,
+    pub scope: Vec<String>,
+    pub end: PathEnd,
+    pub written_in: WrittenIn,
 }
 
 pub struct Rust<'a> {
@@ -35,7 +45,7 @@ pub struct Rust<'a> {
     pub(super) included: BTreeMap<PathBuf, BTreeSet<Vec<String>>>,
     pub(super) generated: HashSet<Vec<String>>,
     // DECISION: D105
-    pub(super) made: HashSet<Vec<String>>,
+    pub(super) made: HashMap<Vec<String>, Vec<Made>>,
     pub(super) bodies: HashMap<&'a str, Vec<&'a MacroBody>>,
     pub(super) macros: BTreeMap<Vec<String>, PathBuf>,
 }
@@ -85,7 +95,7 @@ impl<'a> Rust<'a> {
             entered: OnceLock::new(),
             included: BTreeMap::new(),
             generated: HashSet::new(),
-            made: HashSet::new(),
+            made: HashMap::new(),
             bodies: HashMap::new(),
             macros: BTreeMap::new(),
         }
@@ -100,14 +110,60 @@ impl<'a> Rust<'a> {
     }
 
     // DECISION: D136
-    pub fn resolve(&self, source: &Path, target: &Target) -> Result<Resolved> {
+    pub fn asked(&self, source: &Path, target: &Target) -> Result<Vec<Asked>> {
+        let bases = self.known_bases(source)?.into_iter();
+        let asked = bases.filter_map(|base| self.asked_in(base, target));
+        Ok(asked.collect())
+    }
+
+    fn known_bases(&self, source: &Path) -> Result<Vec<&Vec<String>>> {
         let bases = self.bases(source);
         ensure!(
             !bases.is_empty(),
             "source is not in the declared crate module tree"
         );
+        Ok(bases)
+    }
+
+    fn asked_in(&self, base: &[String], target: &Target) -> Option<Asked> {
+        let Target::RustPath {
+            path,
+            end,
+            scope,
+            brought,
+            written_in,
+        } = target
+        else {
+            return None;
+        };
+        let scope = [base, scope].concat();
+        let wanted = Wanted { path, end: *end };
+        let readings = match written_in {
+            WrittenIn::UseLine => self.readings_of_a_line(wanted, brought, &scope),
+            WrittenIn::Module | WrittenIn::MacroRule => {
+                self.readings_past_crates(wanted, brought, &scope)
+            }
+        };
+        Some(Asked {
+            readings,
+            kinds: wanted.kinds(),
+            length: path.split("::").count(),
+            scope,
+            end: *end,
+            written_in: *written_in,
+        })
+    }
+
+    // DECISION: D136
+    pub fn read(&self, asked: &Asked, path: &str) -> Result<Resolved> {
+        let end = asked.end;
+        self.path_result(Wanted { path, end }, &asked.scope, asked.written_in)
+    }
+
+    // DECISION: D136
+    pub fn resolve(&self, source: &Path, target: &Target) -> Result<Resolved> {
         let mut combined = Resolved::default();
-        for base in bases {
+        for base in self.known_bases(source)? {
             combined.extend(self.resolve_in(source, base, target)?);
         }
         Ok(combined)
@@ -125,29 +181,12 @@ impl<'a> Rust<'a> {
                     .context("module declaration was not resolved")?;
                 Ok(Resolved {
                     files: BTreeSet::from([module.file.clone()]),
-                    initializers: BTreeSet::new(),
-                    external: BTreeSet::new(),
+                    ..Resolved::default()
                 })
             }
-            Target::RustPath {
-                path,
-                end,
-                scope,
-                brought,
-                written_in,
-            } => {
-                let scope = [base, scope].concat();
-                let wanted = Wanted { path, end: *end };
-                let mut combined = Resolved::default();
-                for path in &self.taken_paths(wanted, brought, &scope) {
-                    let wanted = Wanted { path, ..wanted };
-                    combined.extend(self.path_result(wanted, &scope, *written_in)?);
-                }
-                Ok(combined)
-            }
             Target::RustInclude { file, .. } => self.include_result(source, file),
-            Target::PythonModule(_) | Target::PythonFrom { .. } => {
-                bail!("not a Rust module reference")
+            Target::RustPath { .. } | Target::PythonModule(_) | Target::PythonFrom { .. } => {
+                bail!("not a reference to a Rust module, macro or included file")
             }
         }
     }

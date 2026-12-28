@@ -5,13 +5,13 @@ use grammar_names::{Syntax, field, node};
 use std::{collections::BTreeSet, iter::successors};
 use tree_sitter::Node;
 
-pub(super) fn compact(path: &str) -> String {
+pub fn compact(path: &str) -> String {
     path.split_whitespace()
         .collect::<String>()
         .replace("r#", "")
 }
 
-pub(super) fn string_literal(source: &Source<'_>, value: Node<'_>) -> Option<String> {
+pub fn string_literal(source: &Source<'_>, value: Node<'_>) -> Option<String> {
     let string = matches!(
         value.node_name(),
         node!(rust "string_literal") | node!(rust "raw_string_literal")
@@ -26,7 +26,7 @@ pub(super) fn string_literal(source: &Source<'_>, value: Node<'_>) -> Option<Str
     None
 }
 
-pub(super) fn scope(source: &Source<'_>, node: Node<'_>) -> Vec<String> {
+pub fn scope(source: &Source<'_>, node: Node<'_>) -> Vec<String> {
     let mut scope = Vec::new();
     let mut parent = node.parent();
     while let Some(node) = parent {
@@ -41,17 +41,13 @@ pub(super) fn scope(source: &Source<'_>, node: Node<'_>) -> Vec<String> {
     scope
 }
 
-pub(super) struct UseLeaf<'t> {
-    pub(super) node: Node<'t>,
-    pub(super) prefix: String,
-    alias: Option<String>,
+pub struct UseLeaf<'t> {
+    pub node: Node<'t>,
+    pub prefix: String,
+    pub alias: Option<String>,
 }
 
-pub(super) fn use_leaves<'t>(
-    source: &Source<'_>,
-    node: Node<'t>,
-    prefix: &str,
-) -> Vec<UseLeaf<'t>> {
+pub fn use_leaves<'t>(source: &Source<'_>, node: Node<'t>, prefix: &str) -> Vec<UseLeaf<'t>> {
     let comment = node.is_extra();
     if comment {
         return Vec::new();
@@ -92,7 +88,7 @@ fn aliased_leaf<'t>(source: &Source<'_>, clause: Node<'t>, prefix: &str) -> Opti
     })
 }
 
-pub(super) fn leaf_name(leaf: &UseLeaf<'_>, path: &str) -> String {
+pub fn leaf_name(leaf: &UseLeaf<'_>, path: &str) -> String {
     let wildcard = leaf.node.node_name() == node!(rust "use_wildcard");
     leaf.alias.clone().unwrap_or_else(|| match wildcard {
         true => "*".into(),
@@ -100,16 +96,16 @@ pub(super) fn leaf_name(leaf: &UseLeaf<'_>, path: &str) -> String {
     })
 }
 
-pub(super) fn opens_generics(token: Node<'_>) -> bool {
+pub fn opens_generics(token: Node<'_>) -> bool {
     matches!(token.node_name(), node!(rust "<") | node!(rust "<<"))
 }
 
-pub(super) enum ScopeKind {
+pub enum ScopeKind {
     Module,
     Block,
 }
 
-pub(super) fn opened_scope(node: Node<'_>) -> Option<ScopeKind> {
+pub fn opened_scope(node: Node<'_>) -> Option<ScopeKind> {
     let module = || {
         let holder = node.parent()?;
         (holder.node_name() == node!(rust "mod_item")).then_some(ScopeKind::Module)
@@ -122,7 +118,7 @@ pub(super) fn opened_scope(node: Node<'_>) -> Option<ScopeKind> {
     }
 }
 
-pub(super) fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathEnd {
+pub fn leaf_end(source: &Source<'_>, leaf: Node<'_>, name: &str) -> PathEnd {
     let mut owners = successors(leaf.parent(), Node::parent);
     let scope = owners.find(|owner| opened_scope(*owner).is_some());
     let written = |names: &BTreeSet<ScopedName>| {
@@ -146,14 +142,14 @@ fn takes_a_module(leaf: Node<'_>) -> bool {
     )
 }
 
-pub(super) fn foreign_items(block: Node<'_>) -> Vec<Node<'_>> {
+pub fn foreign_items(block: Node<'_>) -> Vec<Node<'_>> {
     let foreign = block.node_name() == node!(rust "foreign_mod_item");
     let body = foreign.then(|| block.field(field!(rust "body"))).flatten();
     let items = body.map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
     items.unwrap_or_default()
 }
 
-pub(super) fn variant_names(item: Node<'_>) -> Vec<Node<'_>> {
+pub fn variant_names(item: Node<'_>) -> Vec<Node<'_>> {
     let sum = item.node_name() == node!(rust "enum_item");
     let body = sum.then(|| item.field(field!(rust "body"))).flatten();
     let parts = body.map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
@@ -162,7 +158,7 @@ pub(super) fn variant_names(item: Node<'_>) -> Vec<Node<'_>> {
     names.collect()
 }
 
-pub(super) fn namespace(item: Node<'_>) -> Option<Namespace> {
+pub fn namespace(item: Node<'_>) -> Option<Namespace> {
     match item.node_name() {
         node!(rust "struct_item")
         | node!(rust "enum_item")
@@ -174,24 +170,35 @@ pub(super) fn namespace(item: Node<'_>) -> Option<Namespace> {
         | node!(rust "type_parameter") => Some(Namespace::Types),
         node!(rust "function_item")
         | node!(rust "function_signature_item")
-        | node!(rust "const_item")
         | node!(rust "static_item") => Some(Namespace::Values),
+        node!(rust "const_item") | node!(rust "const_parameter") => Some(Namespace::Constants),
         _ => None,
     }
 }
 
-pub(super) fn constructed(item: Node<'_>) -> bool {
+// DECISION: D105
+pub fn asked_in(word: Node<'_>) -> Namespace {
+    let holder = word.parent().map(|holder| holder.node_name());
+    let argument = holder == Some(node!(rust "type_arguments"));
+    match word.node_name() {
+        node!(rust "type_identifier") if argument => Namespace::Arguments,
+        node!(rust "type_identifier") => Namespace::Types,
+        _ => Namespace::Values,
+    }
+}
+
+pub fn constructed(item: Node<'_>) -> bool {
     let fields = item.field(field!(rust "body")).map(|body| body.node_name());
     let named_fields = fields == Some(node!(rust "field_declaration_list"));
     item.node_name() == node!(rust "struct_item") && !named_fields
 }
 
-pub(super) struct Bounded<'t> {
-    pub(super) name: Node<'t>,
-    pub(super) bounds: Node<'t>,
+pub struct Bounded<'t> {
+    pub name: Node<'t>,
+    pub bounds: Node<'t>,
 }
 
-pub(super) fn bounded_types(owner: Node<'_>) -> Vec<Bounded<'_>> {
+pub fn bounded_types(owner: Node<'_>) -> Vec<Bounded<'_>> {
     let children = Vec::from_iter(owner.named_children(&mut owner.walk()));
     let lists = children.into_iter().filter(|child| {
         matches!(
@@ -214,25 +221,25 @@ pub(super) fn bounded_types(owner: Node<'_>) -> Vec<Bounded<'_>> {
     bounded.collect()
 }
 
-pub(super) struct Import<'t> {
-    pub(super) node: Node<'t>,
-    pub(super) name: String,
-    pub(super) path: String,
-    pub(super) only_module: bool,
+pub struct Import<'t> {
+    pub node: Node<'t>,
+    pub name: String,
+    pub path: String,
+    pub only_module: bool,
 }
 
 impl Import<'_> {
-    pub(super) fn wildcard(&self) -> bool {
+    pub fn wildcard(&self) -> bool {
         self.name == "*"
     }
 }
 
-pub(super) struct NamedCrate {
-    pub(super) name: String,
-    pub(super) origin: String,
+pub struct NamedCrate {
+    pub name: String,
+    pub origin: String,
 }
 
-pub(super) fn named_crate(source: &Source<'_>, declaration: Node<'_>) -> Option<NamedCrate> {
+pub fn named_crate(source: &Source<'_>, declaration: Node<'_>) -> Option<NamedCrate> {
     let named = |name: Node<'_>| compact(source.text(name));
     let origin = named(declaration.field(field!(rust "name"))?);
     let alias = declaration.field(field!(rust "alias")).map(named);
@@ -242,7 +249,7 @@ pub(super) fn named_crate(source: &Source<'_>, declaration: Node<'_>) -> Option<
     })
 }
 
-pub(super) fn imports<'t>(source: &Source<'_>, item: Node<'t>) -> Vec<Import<'t>> {
+pub fn imports<'t>(source: &Source<'_>, item: Node<'t>) -> Vec<Import<'t>> {
     match item.node_name() {
         node!(rust "use_declaration") => used(source, item),
         node!(rust "extern_crate_declaration") => {
@@ -280,7 +287,7 @@ fn used<'t>(source: &Source<'_>, declaration: Node<'t>) -> Vec<Import<'t>> {
     imports.collect()
 }
 
-pub(super) fn leaf_path(source: &Source<'_>, node: Node<'_>, prefix: &str) -> Option<String> {
+pub fn leaf_path(source: &Source<'_>, node: Node<'_>, prefix: &str) -> Option<String> {
     let value = path_text(source, node)?;
     let grouped_self = matches!(value.as_str(), "self" | "*") && !prefix.is_empty();
     let path = if grouped_self {
@@ -291,7 +298,7 @@ pub(super) fn leaf_path(source: &Source<'_>, node: Node<'_>, prefix: &str) -> Op
     Some(self_path(source, node, path))
 }
 
-pub(super) fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> String {
+pub fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> String {
     let Some(suffix) = path.strip_prefix("Self::") else {
         return path;
     };
@@ -299,7 +306,7 @@ pub(super) fn self_path(source: &Source<'_>, node: Node<'_>, path: String) -> St
     named.map_or_else(|| path.clone(), |name| Prefix(&name).join(suffix))
 }
 
-pub(super) fn read_from<'t>(source: &Source<'_>, node: Node<'t>) -> Node<'t> {
+pub fn read_from<'t>(source: &Source<'_>, node: Node<'t>) -> Node<'t> {
     let written = compact(source.text(node));
     let own = written.split("::").next() == Some("Self");
     own.then(|| self_type(node)).flatten().unwrap_or(node)
@@ -336,7 +343,7 @@ fn local_function(node: Node<'_>) -> bool {
             .is_some_and(|owner| owner.node_name() == node!(rust "block"))
 }
 
-pub(super) fn path_text(source: &Source<'_>, node: Node<'_>) -> Option<String> {
+pub fn path_text(source: &Source<'_>, node: Node<'_>) -> Option<String> {
     match node.node_name() {
         node!(rust "identifier")
         | node!(rust "type_identifier")
@@ -360,10 +367,10 @@ pub(super) fn path_text(source: &Source<'_>, node: Node<'_>) -> Option<String> {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Prefix<'a>(pub(super) &'a str);
+pub struct Prefix<'a>(pub &'a str);
 
 impl Prefix<'_> {
-    pub(super) fn join(self, path: &str) -> String {
+    pub fn join(self, path: &str) -> String {
         let Self(prefix) = self;
         let empty = prefix.is_empty();
         if empty {
@@ -374,7 +381,7 @@ impl Prefix<'_> {
     }
 }
 
-pub(super) fn module_item(node: Node<'_>) -> bool {
+pub fn module_item(node: Node<'_>) -> bool {
     node.parent().is_some_and(|parent| {
         let inline_module = parent.node_name() == node!(rust "declaration_list")
             && parent
@@ -384,15 +391,15 @@ pub(super) fn module_item(node: Node<'_>) -> bool {
     })
 }
 
-pub(super) struct Attribute<'t> {
-    pub(super) start: Node<'t>,
-    pub(super) path: String,
-    pub(super) arguments: Option<Node<'t>>,
-    pub(super) value: Option<Node<'t>>,
+pub struct Attribute<'t> {
+    pub start: Node<'t>,
+    pub path: String,
+    pub arguments: Option<Node<'t>>,
+    pub value: Option<Node<'t>>,
 }
 
 impl<'t> Attribute<'t> {
-    pub(super) fn written(source: &Source<'_>, item: Node<'t>) -> Option<Self> {
+    pub fn written(source: &Source<'_>, item: Node<'t>) -> Option<Self> {
         let attribute = item
             .named_children(&mut item.walk())
             .find(|child| child.node_name() == node!(rust "attribute"))?;
@@ -426,7 +433,7 @@ impl<'t> Attribute<'t> {
         })
     }
 
-    pub(super) fn applied(self, source: &Source<'_>) -> Vec<Self> {
+    pub fn applied(self, source: &Source<'_>) -> Vec<Self> {
         let nested = match self.path.as_str() {
             "cfg_attr" => groups(&self).into_iter().skip(1).collect(),
             "unsafe" => groups(&self),
@@ -447,7 +454,7 @@ fn tokens(parent: Node<'_>) -> Vec<Node<'_>> {
         .collect()
 }
 
-pub(super) fn groups<'t>(attribute: &Attribute<'t>) -> Vec<Vec<Node<'t>>> {
+pub fn groups<'t>(attribute: &Attribute<'t>) -> Vec<Vec<Node<'t>>> {
     let Some(arguments) = attribute.arguments else {
         return Vec::new();
     };

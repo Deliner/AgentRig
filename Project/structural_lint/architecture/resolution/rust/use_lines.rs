@@ -6,7 +6,7 @@ use std::{collections::HashMap, slice};
 
 pub(super) struct Placed<T> {
     pub(super) written: T,
-    pub(super) conditional: bool,
+    pub(super) conditions: Vec<String>,
 }
 
 // DECISION: D136
@@ -15,14 +15,14 @@ pub(super) struct UseLine<'a> {
     pub(super) module: Vec<String>,
     pub(super) brings: Meanings,
     pub(super) index: usize,
-    pub(super) conditional: bool,
+    pub(super) conditions: Vec<String>,
 }
 
 impl UseLine<'_> {
     fn meaning(&self, kind: Kind) -> &Meaning {
         match kind {
             Kind::Container => &self.brings.container,
-            Kind::Value => &self.brings.value,
+            Kind::Value | Kind::Constant => &self.brings.value,
         }
     }
 
@@ -53,10 +53,10 @@ impl UseLine<'_> {
                 PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type | PathEnd::Unwritten,
                 Kind::Container,
             )
-            | (PathEnd::Name, Kind::Value) => true,
+            | (PathEnd::Name, Kind::Value | Kind::Constant) => true,
             (
                 PathEnd::Module | PathEnd::TypeFirst | PathEnd::Type | PathEnd::Unwritten,
-                Kind::Value,
+                Kind::Value | Kind::Constant,
             )
             | (PathEnd::Name, Kind::Container) => false,
         }
@@ -72,12 +72,7 @@ impl UseLine<'_> {
             Access::Limited => found.within.or_else(|| Some(Vec::new())),
             Access::Private => Some(self.module.clone()),
         };
-        let conditional = found.conditional || self.conditional;
-        Found {
-            within,
-            conditional,
-            ..found
-        }
+        Found { within, ..found }.under(&self.conditions)
     }
 
     fn answers(&self) -> [&Answer; 2] {
@@ -118,7 +113,7 @@ impl<'a> UseLines<'a> {
     pub(super) fn add(&mut self, module: Vec<String>, line: Placed<&'a RustImport>) -> Result<()> {
         let Placed {
             written: import,
-            conditional,
+            conditions,
         } = line;
         let index = self.lines.len();
         match import.name.as_str() {
@@ -142,7 +137,7 @@ impl<'a> UseLines<'a> {
             module,
             brings: Answer::Waiting.into(),
             index,
-            conditional,
+            conditions,
         });
         Ok(())
     }

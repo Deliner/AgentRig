@@ -1,4 +1,4 @@
-use super::{expected, path, sources};
+use super::{expected, led, path, sources};
 use crate::structural_lint::architecture::resolution::rust::Rust;
 use crate::tests::write;
 use std::{
@@ -24,15 +24,12 @@ fn compiled_consumer_uses_the_resolved_files() {
     let external = BTreeSet::from(["std".into()]);
     let resolver = Rust::new(Path::new("main.rs"), &sources, &external, &BTreeMap::new()).unwrap();
     assert_eq!(
-        resolver
-            .resolve(Path::new("app.rs"), &path("api::value"))
-            .unwrap()
-            .files,
+        led(&resolver, "app.rs", &path("api::value")).unwrap().files,
         expected("domain.rs")
     );
     for (file, references) in &sources {
         for reference in &references.items {
-            resolver.resolve(file, &reference.target).unwrap();
+            led(&resolver, file.to_str().unwrap(), &reference.target).unwrap();
         }
     }
     compile_and_run(&files);
@@ -92,10 +89,7 @@ fn literal_module_paths_match_compiler_file_and_child_resolution() {
         ("app::other::value", "other.rs"),
     ] {
         assert_eq!(
-            resolver
-                .resolve(Path::new("main.rs"), &path(name))
-                .unwrap()
-                .files,
+            led(&resolver, "main.rs", &path(name)).unwrap().files,
             expected(file)
         );
     }

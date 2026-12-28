@@ -1,12 +1,14 @@
+use super::disallowed::Policy;
+use super::local_crates::Crates;
 use super::scope::Scope;
 use crate::settings_model::paths::globs;
 use crate::structural_lint::architecture::{
     contract_rules::{Dependency, Issue, Relation, Rooted},
-    extraction::{self, BareName, PathEnd, Reference, References, Target},
+    extraction::{self, Reference, References, Target},
     resolution::{
         python::Python,
         resolved::Resolved,
-        rust::{Outside, Rust, Unopened},
+        rust::{Rust, Unopened},
     },
 };
 use crate::structural_lint::rule_identities::{Settings, TEST_CODE};
@@ -98,20 +100,6 @@ fn incomplete(path: &Path, line: Option<usize>, error: anyhow::Error) -> Issue {
     }
 }
 
-// DECISION: D136
-fn led_by_any(
-    linked: impl Iterator<Item = Result<BTreeSet<PathBuf>>>,
-) -> Result<BTreeSet<PathBuf>> {
-    let (led, astray): (Vec<_>, Vec<_>) = linked.partition(Result::is_ok);
-    let refused = led.is_empty();
-    let known = match refused {
-        true => astray,
-        false => led,
-    };
-    let files = known.into_iter().collect::<Result<Vec<_>>>()?;
-    Ok(files.into_iter().flatten().collect())
-}
-
 #[derive(Default)]
 pub(super) struct Externals {
     pub rust: BTreeSet<String>,
@@ -143,9 +131,7 @@ pub(super) struct Resolvers<'a> {
     root: &'a Path,
     files: &'a BTreeSet<PathBuf>,
     python: Python<'a>,
-    rust: Vec<Rust<'a>>,
-    crates: &'a BTreeMap<String, PathBuf>,
-    disallowed: super::disallowed::Policy<'a>,
+    crates: Crates<'a>,
     // DECISION: D146
     test_code: GlobSet,
 }
@@ -175,9 +161,11 @@ impl<'a> Resolvers<'a> {
                 root,
                 files,
                 python: Python::new(&settings.python_root, files, &settings.external.python)?,
-                rust,
-                crates: &settings.rust_crates,
-                disallowed: super::disallowed::Policy::new(&settings.disallowed)?,
+                crates: Crates {
+                    rust,
+                    roots: &settings.rust_crates,
+                    disallowed: Policy::new(&settings.disallowed)?,
+                },
                 test_code: globs(&TEST_CODE.iter().map(|&p| p.into()).collect::<Vec<_>>())?,
             },
             issues,
@@ -185,7 +173,7 @@ impl<'a> Resolvers<'a> {
     }
 
     pub fn unopened(&self) -> Result<Vec<Unopened<'_>>> {
-        let resolvers = Vec::from_iter(&self.rust);
+        let resolvers = Vec::from_iter(&self.crates.rust);
         let unopened = in_parallel(&resolvers, |resolver| resolver.unopened())?;
         Ok(unopened.into_iter().flatten().collect())
     }
@@ -225,6 +213,7 @@ impl<'a> Resolvers<'a> {
 
     fn rust(&self, path: &Path, target: &Target) -> Result<Resolved> {
         let owners: Vec<_> = self
+            .crates
             .rust
             .iter()
             .filter(|resolver| resolver.contains_source(path))
@@ -235,55 +224,18 @@ impl<'a> Resolvers<'a> {
         );
         let mut combined = Resolved::default();
         for resolver in owners {
-            let Resolved {
-                files, external, ..
-            } = resolver.resolve(path, target)?;
-            let own = (!files.is_empty()).then_some(Ok(files));
-            let end = || resolver.asked_end(path, target);
-            let linked = external.iter().map(|origin| self.linked(origin, end));
-            combined
-                .files
-                .extend(led_by_any(own.into_iter().chain(linked))?);
-            combined.external.extend(external);
+            let asked = resolver.asked(path, target)?;
+            let end = resolver.asked_end(&asked, target);
+            let elsewhere = asked.is_empty();
+            if elsewhere {
+                let resolved = resolver.resolve(path, target)?;
+                combined.extend(self.crates.linked(resolved, end)?);
+            }
+            for asked in asked {
+                combined.extend(self.crates.resolved(resolver, asked, end)?);
+            }
         }
         Ok(combined)
-    }
-
-    fn linked(&self, origin: &str, end: impl Fn() -> PathEnd) -> Result<BTreeSet<PathBuf>> {
-        let mut files = BTreeSet::new();
-        let mut visited = BTreeSet::new();
-        let mut pending = vec![origin.to_owned()];
-        while let Some(reference) = pending.pop() {
-            let reference = reference.trim_start_matches("::");
-            let (name, suffix) = reference.split_once("::").unwrap_or((reference, ""));
-            let Some(root) = self.crates.get(name) else {
-                continue;
-            };
-            let entering = visited.is_empty();
-            ensure!(
-                visited.insert(reference.to_owned()),
-                "cyclic local Rust crate reference: {reference}"
-            );
-            let resolver = self
-                .rust
-                .iter()
-                .find(|resolver| resolver.is_root(root))
-                .ok_or_else(|| {
-                    anyhow::anyhow!("local Rust crate root was not analyzed: {}", root.display())
-                })?;
-            let path = match suffix.is_empty() {
-                true => "crate".into(),
-                false => format!("crate::{suffix}"),
-            };
-            let next = resolver.exported(&path, end())?;
-            if entering {
-                let elsewhere = !next.external.is_empty();
-                files.extend(next.files);
-                files.extend(elsewhere.then(|| root.clone()));
-            }
-            pending.extend(next.external);
-        }
-        Ok(files)
     }
 
     pub fn dependencies(
@@ -301,14 +253,18 @@ impl<'a> Resolvers<'a> {
         let mut violations = BTreeSet::new();
         let mut edges = Vec::new();
         let mut used = Externals::default();
+        let disallowed = &self.crates.disallowed;
         for reference in &references.items {
             match self.resolve(path, &reference.target) {
                 Ok(resolved) => {
                     for external in &resolved.external {
                         used.record(&reference.target, external);
-                        // DECISION: D105
-                        violations.extend(self.disallowed.check(path, reference.line, external));
                     }
+                    // DECISION: D105
+                    let outside = resolved.external.union(&resolved.brought);
+                    violations.extend(
+                        outside.filter_map(|name| disallowed.check(path, reference.line, name)),
+                    );
                     edges.extend(self.edges(path, reference, resolved));
                 }
                 Err(error) => {
@@ -316,64 +272,15 @@ impl<'a> Resolvers<'a> {
                 }
             }
         }
-        violations.extend(self.disallowed.methods(path, &references.propagated_calls));
+        violations.extend(disallowed.methods(path, &references.propagated_calls));
         let bare = references.bare_names.iter();
-        violations.extend(bare.flat_map(|bare| self.behind_a_wildcard(path, bare)));
+        violations.extend(bare.flat_map(|bare| self.crates.bans(path, bare)));
         Dependencies {
             edges,
             incomplete: gaps,
             violations,
             used,
         }
-    }
-
-    // DECISION: D105
-    fn behind_a_wildcard(&self, path: &Path, bare: &BareName) -> Vec<Issue> {
-        let owners = self.rust.iter();
-        owners
-            .map(|resolver| resolver.outside_names(path, bare))
-            .flat_map(|names| self.banned(path, bare, names))
-            .collect()
-    }
-
-    // DECISION: D105
-    fn banned(&self, path: &Path, bare: &BareName, mut names: Vec<BTreeSet<String>>) -> Vec<Issue> {
-        names.reverse();
-        let mut seen = BTreeSet::new();
-        while let Some(origins) = names.pop() {
-            let mut banned = origins.iter().filter(|name| self.disallowed.names(name));
-            if let Some(first) = banned.next() {
-                let banned = [first].into_iter().chain(banned);
-                let banned = banned.filter_map(|name| self.disallowed.check(path, bare.line, name));
-                return banned.collect();
-            }
-            let asked = !seen.insert(origins.clone());
-            if asked {
-                continue;
-            }
-            let opened = origins
-                .iter()
-                .map(|name| self.opened_by_a_crate(name, bare));
-            let opened = Vec::from_iter(opened);
-            let given = opened.iter().all(|outside| outside.given);
-            if given {
-                return Vec::new();
-            }
-            let farther = opened.into_iter().flat_map(|outside| outside.origins);
-            names.extend(farther);
-        }
-        Vec::new()
-    }
-
-    // DECISION: D105
-    fn opened_by_a_crate(&self, name: &str, bare: &BareName) -> Outside {
-        let path = name.trim_start_matches("::").split_once("::");
-        let opened = path.and_then(|(owner, rest)| {
-            let root = self.crates.get(owner)?;
-            let resolver = self.rust.iter().find(|resolver| resolver.is_root(root))?;
-            Some(resolver.opens(&format!("crate::{rest}"), bare))
-        });
-        opened.unwrap_or_default()
     }
 
     // DECISION: D136

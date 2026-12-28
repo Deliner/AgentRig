@@ -2,5 +2,8 @@ purpose: Represent extracted dependency references and collect located findings 
 files:
   mod.rs: Offer the reference model and the extraction context
   reference.rs: Collected extraction output and located reference records with their targets, relation and expansion kinds
+  macro_rule.rs: Records of a macro call, of the words it is given and of the places where the rules of a macro take a variable
+  made_names.rs: Which names a macro call declares by the rules of the macros it reaches
+  namespace.rs: What the place of a name takes it as, a type or module, a value, a constant alone or an argument of a type
   recorder.rs: Extraction context that records deduplicated references, incomplete analysis and static literals
 directories: {}

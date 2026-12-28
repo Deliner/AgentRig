@@ -1,4 +1,4 @@
-use super::{expected, path, sources};
+use super::{expected, led, path, sources};
 use crate::structural_lint::architecture::resolution::rust::Rust;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -28,23 +28,12 @@ fn declared_module_tree_handles_both_filenames_and_inline_modules() {
         ("crate::domain", "src/lib.rs"),
     ] {
         assert_eq!(
-            resolver
-                .resolve(Path::new("src/lib.rs"), &path(name))
-                .unwrap()
-                .files,
+            led(&resolver, "src/lib.rs", &path(name)).unwrap().files,
             expected(file)
         );
     }
-    assert!(
-        resolver
-            .resolve(Path::new("src/unreferenced.rs"), &path("crate::app"))
-            .is_err()
-    );
-    assert!(
-        resolver
-            .resolve(Path::new("src/lib.rs"), &path("crate::unreferenced"))
-            .is_err()
-    );
+    assert!(led(&resolver, "src/unreferenced.rs", &path("crate::app")).is_err());
+    assert!(led(&resolver, "src/lib.rs", &path("crate::unreferenced")).is_err());
 }
 
 #[test]

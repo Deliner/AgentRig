@@ -1,12 +1,10 @@
 use super::name_answer::Located;
 use super::name_query::{Kind, Query, Skipped, Viewer, Wanted, key};
-use super::resolver::Rust;
+use super::resolver::{Asked, Rust};
 use super::use_lines::UseLine;
 use crate::structural_lint::architecture::extraction::{Brought, PathEnd, RustMacro, Target};
-use std::{
-    collections::{BTreeSet, HashSet},
-    path::Path,
-};
+use crate::structural_lint::architecture::resolution::resolved::Reading;
+use std::collections::{BTreeSet, HashSet};
 
 struct Written {
     module: Vec<String>,
@@ -32,24 +30,15 @@ fn enters(end: PathEnd) -> bool {
 }
 
 impl Rust<'_> {
-    pub fn asked_end(&self, source: &Path, target: &Target) -> PathEnd {
+    pub fn asked_end(&self, asked: &[Asked], target: &Target) -> PathEnd {
         let entered = match target {
             Target::RustPath {
-                path,
-                end: end @ PathEnd::Unwritten,
-                scope,
-                brought,
+                end: PathEnd::Unwritten,
                 ..
-            } => {
-                let wanted = Wanted { path, end: *end };
-                let mut bases = self.bases(source).into_iter();
-                bases.any(|base| {
-                    let scope = [base, scope.as_slice()].concat();
-                    let taken = self.taken_paths(wanted, brought, &scope);
-                    let mut taken = taken.iter();
-                    taken.any(|path| self.enters_an_import(path, &scope))
-                })
-            }
+            } => asked.iter().any(|asked| {
+                let mut paths = asked.readings.iter().map(|reading| &reading.path);
+                paths.any(|path| self.enters_an_import(path, &asked.scope))
+            }),
             Target::RustPath { .. }
             | Target::RustMacro(_)
             | Target::RustDerive { .. }
@@ -120,8 +109,8 @@ impl Rust<'_> {
         let taken = |path: &str, brought: &[Brought], scope: &[String], end| {
             let module = [base, scope].concat();
             let wanted = Wanted { path, end };
-            let paths = self.taken_paths(wanted, brought, &module).into_iter();
-            let written = paths.map(|path| {
+            let readings = self.readings(wanted, brought, &module).into_iter();
+            let written = readings.map(|Reading { path, .. }| {
                 let mut lines = brought.iter().filter(|line| line.path() == path);
                 let line = lines.find(|line| enters(end) || !line.rest.is_empty());
                 Written {

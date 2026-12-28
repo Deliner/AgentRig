@@ -1,4 +1,4 @@
-use crate::structural_lint::architecture::extraction::PathEnd;
+use crate::structural_lint::architecture::extraction::{PathEnd, both_conditions, in_every_build};
 use anyhow::{Result, bail};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -15,7 +15,8 @@ pub(super) struct Found {
     pub(super) within: Option<Vec<String>>,
     pub(super) own: Option<Vec<String>>,
     pub(super) round: usize,
-    pub(super) conditional: bool,
+    pub(super) conditions: Vec<String>,
+    pub(super) opened: bool,
 }
 
 impl Found {
@@ -26,8 +27,14 @@ impl Found {
             within: None,
             own: None,
             round: 0,
-            conditional: false,
+            conditions: Vec::new(),
+            opened: false,
         }
+    }
+
+    pub(super) fn opened(self) -> Self {
+        let opened = true;
+        Self { opened, ..self }
     }
 
     pub(super) fn declared(place: Located, within: Option<Vec<String>>) -> Self {
@@ -46,7 +53,12 @@ impl Found {
 
     pub(super) fn imported(self) -> Self {
         let round = self.round + 1;
-        Self { round, ..self }
+        let opened = false;
+        Self {
+            round,
+            opened,
+            ..self
+        }
     }
 
     fn itself(self) -> Self {
@@ -54,12 +66,9 @@ impl Found {
         Self { within, ..self }
     }
 
-    pub(super) fn conditional_like(self, source: &Self) -> Self {
-        let conditional = self.conditional || source.conditional;
-        Self {
-            conditional,
-            ..self
-        }
+    pub(super) fn under(self, conditions: &[String]) -> Self {
+        let conditions = both_conditions(self.conditions, conditions);
+        Self { conditions, ..self }
     }
 
     pub(super) fn behind(mut self, facade: &[String]) -> Self {
@@ -134,6 +143,28 @@ impl Answer {
         }
     }
 
+    pub(super) fn conditions(&self) -> Option<&Vec<String>> {
+        match self {
+            Self::Found(found) => Some(&found.conditions),
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => None,
+        }
+    }
+
+    pub(super) fn conditional(&self) -> bool {
+        self.conditions().is_some_and(|written| !written.is_empty())
+    }
+
+    pub(super) fn among(self, written: &[Vec<String>]) -> Self {
+        let always = in_every_build(written);
+        self.map(|found| match always {
+            true => Found {
+                conditions: Vec::new(),
+                ..found
+            },
+            false => found,
+        })
+    }
+
     pub(super) fn known_as(self) -> Option<Found> {
         match self {
             Self::Found(found) => Some(found),
@@ -148,6 +179,16 @@ impl Answer {
     pub(super) fn open(&self) -> bool {
         match self {
             Self::Found(found) => found.within.as_ref().is_none_or(Vec::is_empty),
+            Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
+        }
+    }
+
+    pub(super) fn settles(&self) -> bool {
+        match self {
+            Self::Found(found) => match found.place {
+                Located::Module(_) | Located::Item(_) => found.conditions.is_empty(),
+                Located::External(_) => false,
+            },
             Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
         }
     }

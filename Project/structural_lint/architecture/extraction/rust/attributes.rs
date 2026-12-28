@@ -1,7 +1,6 @@
-use super::conditions;
-use super::path_syntax::{Attribute, compact, groups, scope, string_literal};
 use super::recording::record;
-use super::standard_attributes::standard;
+use super::standard_library::standard;
+use super::syntax::{Attribute, analyzed, compact, groups, of_the_file, scope, string_literal};
 use crate::structural_lint::architecture::extraction::references::{
     PathEnd, RustMacro, Source, Target, WrittenIn,
 };
@@ -9,7 +8,7 @@ use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
 pub(super) fn inspect(source: &mut Source<'_>, item: Node<'_>) {
-    conditions::of_the_file(source, item);
+    of_the_file(source, item);
     let Some(attribute) = Attribute::written(source, item) else {
         return;
     };
@@ -48,7 +47,7 @@ fn analyze(source: &mut Source<'_>, attribute: &Attribute<'_>) {
 }
 
 fn condition(source: &mut Source<'_>, attribute: &Attribute<'_>) {
-    let unsupported = !conditions::analyzed(source, attribute);
+    let unsupported = !analyzed(source, attribute);
     if unsupported {
         source.unsupported(
             attribute.start,

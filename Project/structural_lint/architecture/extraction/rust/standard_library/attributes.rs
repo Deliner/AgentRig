@@ -49,11 +49,11 @@ const NAMES: &[&str] = &[
 ];
 const TOOLS: [&str; 3] = ["clippy::", "diagnostic::", "rustfmt::"];
 
-pub(super) fn standard(path: &str) -> bool {
+pub fn standard(path: &str) -> bool {
     NAMES.contains(&path) || TOOLS.iter().any(|tool| path.starts_with(tool))
 }
 
-pub(super) fn tools_in_brackets(attribute: &str) -> &'static [&'static str] {
+pub fn tools_in_brackets(attribute: &str) -> &'static [&'static str] {
     match attribute {
         "allow" | "deny" | "expect" | "forbid" | "warn" => &["clippy::", "rustdoc::"],
         "instruction_set" => &["arm::"],

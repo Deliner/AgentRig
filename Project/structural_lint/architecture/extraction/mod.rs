@@ -6,8 +6,11 @@ mod source_walk;
 mod tests;
 
 pub use references::{
-    Access, BareName, Brought, MacroBody, Namespace, PathEnd, PropagatedCall, Reference,
-    References, RustImport, RustItem, RustMacro, Target, WrittenIn,
+    Access, BareName, BlockNames, Brought, MacroBody, MacroCall, Made, MadeName, Namespace,
+    Opening, PathEnd, PlacedCall, PropagatedCall, Reference, References, RustImport, RustItem,
+    RustMacro, Target, WrittenIn, both_conditions, made_names,
 };
-pub use rust::{name_shared_with_its_crate, prelude_origin, standard_macro};
+pub use rust::{
+    any_of, in_every_build, name_shared_with_its_crate, prelude_origin, standard_macro,
+};
 pub use source_walk::extract;

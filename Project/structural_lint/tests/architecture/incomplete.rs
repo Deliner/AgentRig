@@ -43,6 +43,34 @@ fn unanalyzed_loaders_and_attributes_cannot_pass() {
     }
 }
 
+const UNKNOWN: [&str; 4] = [
+    "pub mod far { pub use self::low::*;\nmod low { pub mod other {} } }\n\
+     pub fn run() -> Vec<u8> { crate::a::far::Vec::new() }\n",
+    "pub fn run() -> usize { use std::fs::*; use std::collections::*;\nlet _ = read(\"a\");\n\
+     HashMap::<u8, u8>::new().len() }\n",
+    "use crate::b::*;\npub fn run() -> u32 { self::std::process::id() }\n",
+    "pub mod low { pub fn run() -> u32 { super::std::process::id() } }\n",
+];
+
+#[test]
+fn a_rust_name_that_no_place_surely_gives_cannot_pass() {
+    for source in UNKNOWN {
+        rust(source).fails("unresolved Rust name");
+    }
+}
+
+#[test]
+fn an_included_file_expands_macros_as_its_module_does() {
+    for part in [
+        "pub fn run() -> u8 { unknown!() }\n",
+        "#[derive(Unknown)] pub struct Own;\n",
+    ] {
+        let consumer = rust("include!(\"part.rs\");\n");
+        consumer.write("src/a/part.rs", part);
+        consumer.fails("source has no successfully analyzed Rust crate root");
+    }
+}
+
 #[test]
 fn unresolved_python_imports_are_incomplete_at_their_line() {
     for source in ["from missing.api import value\n", "from b.api import\n"] {

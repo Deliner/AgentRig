@@ -1,4 +1,4 @@
-use super::{expected, path, sources};
+use super::{expected, led, path, sources};
 use crate::structural_lint::architecture::extraction::{PathEnd, Target, WrittenIn};
 use crate::structural_lint::architecture::resolution::rust::Rust;
 use std::{
@@ -15,8 +15,7 @@ fn an_external_reexport_still_depends_on_its_local_facade() {
     let external = BTreeSet::from(["dep".into()]);
     let resolver = Rust::new(Path::new("lib.rs"), &sources, &external, &BTreeMap::new()).unwrap();
     assert_eq!(
-        resolver
-            .resolve(Path::new("app.rs"), &path("Public::new"))
+        led(&resolver, "app.rs", &path("Public::new"))
             .unwrap()
             .files,
         expected("lib.rs")
@@ -35,8 +34,7 @@ fn self_super_and_repeated_super_use_the_actual_module_scope() {
     let external = BTreeSet::new();
     let resolver = Rust::new(Path::new("lib.rs"), &sources, &external, &BTreeMap::new()).unwrap();
     assert_eq!(
-        resolver
-            .resolve(Path::new("app/nested.rs"), &path("self::local"))
+        led(&resolver, "app/nested.rs", &path("self::local"))
             .unwrap()
             .files,
         expected("app/nested.rs")
@@ -49,17 +47,10 @@ fn self_super_and_repeated_super_use_the_actual_module_scope() {
         written_in: WrittenIn::Module,
     };
     assert_eq!(
-        resolver
-            .resolve(Path::new("app/nested.rs"), &nested)
-            .unwrap()
-            .files,
+        led(&resolver, "app/nested.rs", &nested).unwrap().files,
         expected("lib.rs")
     );
-    assert!(
-        resolver
-            .resolve(Path::new("lib.rs"), &path("super::root"))
-            .is_err()
-    );
+    assert!(led(&resolver, "lib.rs", &path("super::root")).is_err());
 }
 
 #[test]
@@ -84,10 +75,7 @@ fn grouped_aliases_reach_submodules_and_item_reexports_preserve_facades() {
         ("crate::Public", "lib.rs"),
     ] {
         assert_eq!(
-            resolver
-                .resolve(Path::new("app.rs"), &path(name))
-                .unwrap()
-                .files,
+            led(&resolver, "app.rs", &path(name)).unwrap().files,
             expected(file)
         );
     }
@@ -108,10 +96,7 @@ fn outside_its_parent_a_private_module_name_means_the_item_reexported_under_it()
         ("options/mod.rs", "take::take", "options/take.rs"),
     ] {
         assert_eq!(
-            resolver
-                .resolve(Path::new(source), &path(name))
-                .unwrap()
-                .files,
+            led(&resolver, source, &path(name)).unwrap().files,
             expected(file)
         );
     }
@@ -122,9 +107,7 @@ fn a_name_from_an_unresolved_import_is_reported_as_the_import_writes_it() {
     let sources = sources(&[("lib.rs", "use crate::words::gone as tools; mod words {}")]);
     let external = BTreeSet::new();
     let resolver = Rust::new(Path::new("lib.rs"), &sources, &external, &BTreeMap::new()).unwrap();
-    let error = resolver
-        .resolve(Path::new("lib.rs"), &path("tools::run"))
-        .unwrap_err();
+    let error = led(&resolver, "lib.rs", &path("tools::run")).unwrap_err();
     assert!(
         error
             .to_string()
@@ -138,8 +121,7 @@ fn aliases_cannot_silently_form_a_resolution_cycle() {
     let external = BTreeSet::new();
     let resolver = Rust::new(Path::new("lib.rs"), &sources, &external, &BTreeMap::new()).unwrap();
     assert!(
-        resolver
-            .resolve(Path::new("lib.rs"), &path("A::run"))
+        led(&resolver, "lib.rs", &path("A::run"))
             .unwrap_err()
             .to_string()
             .contains("cyclic")
@@ -155,14 +137,6 @@ fn function_locals_are_not_mistaken_for_module_bindings() {
     assert!(sources[Path::new("lib.rs")].rust_imports.is_empty());
     let external = BTreeSet::from(["std".into()]);
     let resolver = Rust::new(Path::new("lib.rs"), &sources, &external, &BTreeMap::new()).unwrap();
-    assert!(
-        resolver
-            .resolve(Path::new("lib.rs"), &path("name::Read"))
-            .is_err()
-    );
-    assert!(
-        resolver
-            .resolve(Path::new("lib.rs"), &path("Local::new"))
-            .is_err()
-    );
+    assert!(led(&resolver, "lib.rs", &path("name::Read")).is_err());
+    assert!(led(&resolver, "lib.rs", &path("Local::new")).is_err());
 }

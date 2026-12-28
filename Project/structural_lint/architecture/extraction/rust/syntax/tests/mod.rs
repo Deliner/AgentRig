@@ -1,4 +1,4 @@
-use crate::structural_lint::architecture::extraction::rust::conditions::supported;
+use crate::structural_lint::architecture::extraction::rust::syntax::conditions::supported;
 
 #[test]
 fn platform_feature_and_test_predicates_are_supported() {

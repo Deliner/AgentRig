@@ -3,16 +3,24 @@ use super::name_answer::{Answer, Found, Located, Meaning};
 use super::name_query::{Binding, Kind, Query, Viewer, Wanted, key};
 use super::resolver::Rust;
 use crate::structural_lint::architecture::extraction::{
-    BareName, Brought, MacroBody, PathEnd, RustMacro, standard_macro,
+    BareName, Brought, MacroBody, MacroCall, Made, MadeName, Namespace, PathEnd, PlacedCall,
+    RustMacro, made_names, standard_macro,
 };
-use crate::structural_lint::architecture::resolution::resolved::Resolved;
+use crate::structural_lint::architecture::resolution::resolved::{
+    Chosen, Outside, Reading, Resolved,
+};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
 };
 
 const STANDARD: [&str; 3] = ["std", "core", "alloc"];
+
+pub(super) struct Caller<'c> {
+    pub(super) source: &'c Path,
+    pub(super) scope: &'c [String],
+}
 
 impl<'a> Rust<'a> {
     pub(super) fn validate_expansions(&self) -> Result<()> {
@@ -39,9 +47,8 @@ impl<'a> Rust<'a> {
         });
         ensure!(known, "Rust derive expansion is not analyzed: {origin}");
         Ok(Resolved {
-            files: BTreeSet::new(),
-            initializers: BTreeSet::new(),
             external: self.origins(origin),
+            ..Resolved::default()
         })
     }
 
@@ -79,11 +86,11 @@ impl<'a> Rust<'a> {
         };
         Ok(Resolved {
             files,
-            initializers: BTreeSet::new(),
             external: origins
                 .into_iter()
                 .flat_map(|origin| self.origins(origin))
                 .collect(),
+            ..Resolved::default()
         })
     }
 
@@ -93,7 +100,13 @@ impl<'a> Rust<'a> {
         }
         let qualified = call.path.contains("::");
         let called = match qualified {
-            true => self.taken_paths(Wanted::called(&call.path), &call.brought, scope),
+            true => {
+                let wanted = Wanted::called(&call.path);
+                let readings = self.readings(wanted, &call.brought, scope);
+                let Chosen { taken, guessed } = Chosen::among(readings, Outside::presumed);
+                let chosen = taken.into_iter().chain(guessed);
+                chosen.map(|Reading { path, .. }| path).collect()
+            }
             false => vec![call.path.clone()],
         };
         let origins = called.iter().map(|path| self.macro_origin(path, scope));
@@ -103,7 +116,7 @@ impl<'a> Rust<'a> {
     // DECISION: D136
     fn taken_in_a_block(&self, call: &RustMacro, scope: &[String]) -> Result<Option<String>> {
         let RustMacro { path, brought, .. } = call;
-        let sure = brought.iter().filter(|sure| sure.certain);
+        let sure = brought.iter().filter(|sure| !sure.opening.wildcard());
         let sure = Vec::from_iter(sure.map(|sure| format!("::{}", sure.named)));
         let bare = brought.iter().filter(|_| !path.contains("::"));
         for one in bare {
@@ -129,7 +142,7 @@ impl<'a> Rust<'a> {
     fn behind_a_crate(&self, brought: &Brought, scope: &[String]) -> bool {
         let query = Query::settled(Viewer::Module(scope.to_vec()));
         let owner = self.meanings(scope, brought.owner(), &query);
-        !brought.certain && owner.container.external()
+        brought.opening.wildcard() && owner.container.external()
     }
 
     fn foreign_macro(
@@ -195,12 +208,15 @@ impl<'a> Rust<'a> {
             true => others,
             false => own,
         };
-        let files = owners.into_iter().map(|owner| {
+        let entered = |owner: Vec<String>| {
             let shared = owner.iter().zip(scope).take_while(|(one, two)| one == two);
-            let entered = owner.get(..=shared.count()).unwrap_or(&owner);
-            self.modules[entered].file.clone()
-        });
-        files.collect()
+            let shared = shared.count();
+            let file = |depth: usize| &self.modules[&owner[..depth]].file;
+            let mut below = (shared + 1..=owner.len()).map(file);
+            let entered = below.find(|entered| *entered != file(shared));
+            entered.unwrap_or_else(|| file(owner.len())).clone()
+        };
+        owners.into_iter().map(entered).collect()
     }
 
     fn exporting(&self, name: &str) -> impl Iterator<Item = Vec<String>> {
@@ -216,15 +232,18 @@ impl<'a> Rust<'a> {
     }
 
     // DECISION: D105
-    pub(super) fn names_made_by_macros(&self) -> HashSet<Vec<String>> {
-        let mut made = HashSet::new();
-        for file in self.files.keys().chain(self.included.keys()) {
-            for base in self.bases(file) {
-                for text in &self.sources[file].rust_generated {
-                    let module = &[base.as_slice(), &text.scope].concat();
-                    let expanded = expanded(&text.calls, &self.bodies).into_iter();
-                    let names = expanded.flat_map(|body| &body.makes).chain(&text.names);
-                    made.extend(names.map(|name| key(module, name)));
+    pub(super) fn names_made_by_macros(&self) -> HashMap<Vec<String>, Vec<Made>> {
+        let mut made: HashMap<_, Vec<_>> = HashMap::new();
+        for source in self.files.keys().chain(self.included.keys()) {
+            for base in self.bases(source) {
+                for PlacedCall { scope, call } in &self.sources[source].macro_calls {
+                    let scope = &[base.as_slice(), scope].concat();
+                    let names = self.made_by(&Caller { source, scope }, call).into_iter();
+                    for MadeName { name, made: kind } in
+                        names.filter(|one| one.made.leaves_a_block())
+                    {
+                        made.entry(key(scope, &name)).or_default().push(kind);
+                    }
                 }
             }
         }
@@ -232,15 +251,74 @@ impl<'a> Rust<'a> {
     }
 
     // DECISION: D105
-    pub(super) fn made_in_its_block(&self, bare: &BareName) -> bool {
-        let mut expanded = expanded(&bare.calls, &self.bodies).into_iter();
-        expanded.any(|body| body.makes.contains(&bare.name))
+    pub(super) fn makes(&self, key: &[String], namespace: Namespace) -> bool {
+        let mut made = self.made.get(key).into_iter().flatten();
+        made.any(|made| made.gives(namespace))
+    }
+
+    // DECISION: D105
+    pub(super) fn made_in_its_text(&self, caller: &Caller<'_>, bare: &BareName) -> bool {
+        bare.within.iter().any(|call| {
+            let mut made = self.made_by(caller, call).into_iter();
+            made.any(|one| {
+                let handed = one.made.varies() && !call.names.contains(&one);
+                let taken = handed || one.made.gives_inside(bare.namespace);
+                taken && one.called(&bare.name)
+            })
+        })
+    }
+
+    // DECISION: D105
+    pub(super) fn made_beside(
+        &self,
+        caller: &Caller<'_>,
+        calls: &[MacroCall],
+        bare: &BareName,
+    ) -> bool {
+        calls.iter().any(|call| {
+            let earlier = call.at < bare.at;
+            let mut made = self.made_by(caller, call).into_iter();
+            made.any(|one| {
+                let reaches = one.made.everywhere() || earlier;
+                reaches && one.called(&bare.name) && one.made.gives(bare.namespace)
+            })
+        })
+    }
+
+    fn made_by(&self, caller: &Caller<'_>, call: &MacroCall) -> Vec<MadeName> {
+        let here = &self.sources[caller.source].macro_bodies;
+        made_names(call, |path| {
+            let known = MacroBody::known_at(here, path, call.at);
+            match known.is_empty() {
+                true => self.known_elsewhere(caller.scope, path),
+                false => known,
+            }
+        })
+    }
+
+    fn known_elsewhere(&self, scope: &[String], path: &str) -> Vec<&'a MacroBody> {
+        let line = self.uses.named(&key(scope, path));
+        let path = line.map_or(path, |line| line.import.path.as_str());
+        let name = path.rsplit("::").next().unwrap_or(path);
+        let named = self.bodies.get(name).into_iter().flatten().copied();
+        if let Some((owner, _)) = path.split_once("::") {
+            let keyword = matches!(owner, "crate" | "self" | "super");
+            let own = keyword || self.modules.contains_key(&key(scope, owner));
+            return named.filter(|_| own).collect();
+        }
+        let files = self.local_macro(scope, path);
+        let nearest = files
+            .iter()
+            .flat_map(|file| &self.sources[file].macro_bodies);
+        nearest.filter(|body| body.name == name).collect()
     }
 
     pub(super) fn macro_bodies(&self) -> HashMap<&'a str, Vec<&'a MacroBody>> {
         let mut bodies: HashMap<&str, Vec<&MacroBody>> = HashMap::new();
-        for body in self.sources.values().flat_map(|file| &file.macro_bodies) {
-            bodies.entry(&body.name).or_default().push(body);
+        for file in self.files.keys().chain(self.included.keys()) {
+            for body in &self.sources[file].macro_bodies {
+                bodies.entry(&body.name).or_default().push(body);
+            }
         }
         bodies
     }
@@ -310,25 +388,6 @@ impl<'a> Rust<'a> {
             }
         }
     }
-}
-
-// DECISION: D105
-fn expanded<'b>(
-    calls: &'b [String],
-    bodies: &HashMap<&str, Vec<&'b MacroBody>>,
-) -> Vec<&'b MacroBody> {
-    let mut calls = Vec::from_iter(calls.iter().map(String::as_str));
-    let mut expanded = Vec::new();
-    let mut seen = HashSet::new();
-    while let Some(name) = calls.pop() {
-        let fresh = seen.insert(name);
-        let called = bodies.get(name).into_iter().flatten();
-        for body in called.filter(|_| fresh) {
-            expanded.push(*body);
-            calls.extend(body.calls.iter().map(String::as_str));
-        }
-    }
-    expanded
 }
 
 fn takes_a_file(origin: &str) -> bool {

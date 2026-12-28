@@ -16,6 +16,7 @@ mod cli;
 mod coupling;
 mod dependency_rules;
 mod disallowed;
+mod disallowed_beside_own;
 mod disallowed_crates;
 mod disallowed_in_macros;
 mod disallowed_names;

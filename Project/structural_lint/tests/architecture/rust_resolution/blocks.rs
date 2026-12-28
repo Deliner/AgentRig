@@ -279,7 +279,7 @@ const OWN_TO_A_BLOCK: [(&str, &[(usize, &str)]); 15] = [
     ),
     (
         "use crate::parser as words;\npub fn run() -> u8 { #[cfg(unix)] use words::far as words;\n#[cfg(not(unix))] use words::near as words;\nwords::one() }",
-        &[(1, ENTRY), (2, FAR), (3, NEAR), (4, FAR)],
+        &[(1, ENTRY), (2, FAR), (3, NEAR), (4, FAR), (4, NEAR)],
     ),
 ];
 

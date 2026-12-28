@@ -4,17 +4,46 @@ use grammar_names::{Syntax, field, node};
 use std::iter::successors;
 use tree_sitter::Node;
 
-pub(super) fn decorations(item: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    successors(item.prev_named_sibling(), Node::prev_named_sibling)
-        .take_while(|node| node.is_extra() || node.node_name() == node!(rust "attribute_item"))
+fn decorates(node: &Node<'_>) -> bool {
+    node.is_extra() || node.node_name() == node!(rust "attribute_item")
 }
 
-pub(super) fn conditions(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
+pub fn decorations(item: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    successors(item.prev_named_sibling(), Node::prev_named_sibling).take_while(decorates)
+}
+
+pub fn conditions(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
+    let written = decorations(item).chain(opening_attributes(item));
+    written.flat_map(|node| required(source, node)).collect()
+}
+
+pub fn conditions_in_a_list(source: &Source<'_>, list: &[Node<'_>], index: usize) -> Vec<String> {
+    let above = list.iter().take(index).rev().copied().take_while(decorates);
+    let within = list.get(index).copied().into_iter();
+    let written = above.chain(within.flat_map(opening_attributes));
+    written.flat_map(|node| required(source, node)).collect()
+}
+
+fn opening_attributes(item: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     let body = item.field(field!(rust "body")).into_iter();
     let within = body.flat_map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
-    let within = within.filter(|node| node.node_name() == node!(rust "inner_attribute_item"));
-    let written = decorations(item).chain(within);
-    written.flat_map(|node| required(source, node)).collect()
+    within.filter(|node| node.node_name() == node!(rust "inner_attribute_item"))
+}
+
+pub fn in_every_build(written: &[Vec<String>]) -> bool {
+    let mut each = written.iter();
+    each.any(|conditions| match conditions.as_slice() {
+        [] => true,
+        [only] => written.contains(&vec![format!("(not{only})")]),
+        [_, ..] => false,
+    })
+}
+
+pub fn any_of(written: &[Vec<String>]) -> Vec<String> {
+    match in_every_build(written) {
+        true => Vec::new(),
+        false => written.concat(),
+    }
 }
 
 fn required(source: &Source<'_>, attribute: Node<'_>) -> Vec<String> {
@@ -41,7 +70,7 @@ fn predicate_text(source: &Source<'_>, arguments: Node<'_>) -> String {
     compact(&text).replace(",)", ")")
 }
 
-pub(super) fn of_the_file(source: &mut Source<'_>, attribute: Node<'_>) {
+pub fn of_the_file(source: &mut Source<'_>, attribute: Node<'_>) {
     let inner = attribute.node_name() == node!(rust "inner_attribute_item");
     let owner = attribute.parent().map(|owner| owner.node_name());
     let whole = inner && owner == Some(node!(rust "source_file"));
@@ -51,7 +80,7 @@ pub(super) fn of_the_file(source: &mut Source<'_>, attribute: Node<'_>) {
     }
 }
 
-pub(super) fn analyzed(source: &Source<'_>, condition: &Attribute<'_>) -> bool {
+pub fn analyzed(source: &Source<'_>, condition: &Attribute<'_>) -> bool {
     let arguments = condition.arguments;
     arguments.is_some_and(|arguments| supported(&predicate_text(source, arguments)))
 }

@@ -1,3 +1,5 @@
+use super::macro_rule::{MacroBody, MacroCall, PlacedCall};
+use super::namespace::Namespace;
 use crate::structural_lint::architecture::contract_rules::{Issue, Relation};
 
 #[derive(Default, Debug)]
@@ -13,6 +15,7 @@ pub struct References {
     pub rust_macros: Vec<RustItem>,
     pub rust_generated: Vec<Generated>,
     pub macro_bodies: Vec<MacroBody>,
+    pub macro_calls: Vec<PlacedCall>,
     pub propagated_calls: Vec<PropagatedCall>,
     pub path_visibilities: Vec<PathVisibility>,
     pub declares_only: bool,
@@ -23,10 +26,41 @@ pub struct BareName {
     pub name: String,
     pub namespace: Namespace,
     pub scope: Vec<String>,
-    pub brought: Vec<Brought>,
+    pub at: usize,
+    pub within: Vec<MacroCall>,
+    pub blocks: Vec<BlockNames>,
     pub bound: bool,
-    pub calls: Vec<String>,
     pub line: usize,
+}
+
+// DECISION: D105
+#[derive(Debug)]
+pub struct BlockNames {
+    pub calls: Vec<MacroCall>,
+    pub lines: Vec<Brought>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Opening {
+    Named,
+    Wildcard,
+}
+
+impl Opening {
+    pub fn wildcard(self) -> bool {
+        match self {
+            Self::Wildcard => true,
+            Self::Named => false,
+        }
+    }
+}
+
+pub fn both_conditions(mut inner: Vec<String>, outer: &[String]) -> Vec<String> {
+    for condition in outer {
+        let new = !inner.contains(condition);
+        inner.extend(new.then(|| condition.clone()));
+    }
+    inner
 }
 
 // DECISION: D136
@@ -34,7 +68,9 @@ pub struct BareName {
 pub struct Brought {
     pub named: String,
     pub rest: String,
-    pub certain: bool,
+    pub opening: Opening,
+    pub conditions: Vec<String>,
+    pub level: usize,
 }
 
 impl Brought {
@@ -42,8 +78,15 @@ impl Brought {
         Self {
             named: "self".into(),
             rest: String::new(),
-            certain: true,
+            opening: Opening::Named,
+            conditions: Vec::new(),
+            level: 0,
         }
+    }
+
+    pub fn under(self, conditions: &[String]) -> Self {
+        let conditions = both_conditions(self.conditions, conditions);
+        Self { conditions, ..self }
     }
 
     pub fn itself(&self) -> bool {
@@ -65,15 +108,6 @@ impl Brought {
 #[derive(Debug)]
 pub struct Generated {
     pub scope: Vec<String>,
-    pub names: Vec<String>,
-    pub calls: Vec<String>,
-}
-
-#[derive(Debug)]
-pub struct MacroBody {
-    pub name: String,
-    pub makes: Vec<String>,
-    pub calls: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -146,29 +180,8 @@ pub enum PathEnd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WrittenIn {
     Module,
+    UseLine,
     MacroRule,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Namespace {
-    Types,
-    Values,
-}
-
-impl Namespace {
-    pub fn holds_types(self) -> bool {
-        match self {
-            Self::Types => true,
-            Self::Values => false,
-        }
-    }
-
-    pub fn holds_values(self) -> bool {
-        match self {
-            Self::Values => true,
-            Self::Types => false,
-        }
-    }
 }
 
 #[derive(Debug)]

@@ -1,4 +1,4 @@
-use super::{Access, Brought, PathEnd, Reference, References, Target, WrittenIn, extract};
+use super::{Access, Brought, Opening, PathEnd, Reference, References, Target, WrittenIn, extract};
 use std::{collections::BTreeSet, path::Path};
 
 fn parse(path: &str, text: &str) -> References {
@@ -42,6 +42,16 @@ fn ending(path: &str, end: PathEnd) -> Target {
     }
 }
 
+fn use_line(path: &str, end: PathEnd) -> Target {
+    Target::RustPath {
+        path: path.into(),
+        end,
+        scope: Vec::new(),
+        brought: Vec::new(),
+        written_in: WrittenIn::UseLine,
+    }
+}
+
 #[test]
 fn rust_use_groups_aliases_wildcards_and_qualified_calls() {
     let source = "use crate::domain::{self, api::Item as Renamed, private::*};\nfn f() { crate::storage::save(); }";
@@ -49,9 +59,9 @@ fn rust_use_groups_aliases_wildcards_and_qualified_calls() {
     assert_eq!(
         targets(&result),
         [
-            rust_module("crate::domain"),
-            ending("crate::domain::api::Item", PathEnd::Unwritten),
-            rust_module("crate::domain::private"),
+            use_line("crate::domain", PathEnd::Module),
+            use_line("crate::domain::api::Item", PathEnd::Unwritten),
+            use_line("crate::domain::private", PathEnd::Module),
             rust_path("crate::storage::save"),
         ]
     );
@@ -83,7 +93,7 @@ fn rust_inline_scopes_and_module_declarations_retain_resolution_context() {
                 end: PathEnd::Unwritten,
                 scope: vec!["app".into()],
                 brought: Vec::new(),
-                written_in: WrittenIn::Module,
+                written_in: WrittenIn::UseLine,
             },
         ]
     );
@@ -94,7 +104,8 @@ fn rust_comments_raw_identifiers_and_generic_arguments_preserve_paths() {
     let source = "use crate /* note */ :: r#type::{ /* item */ * };\nfn f() { Vec::<crate::model::Item>::new(); }";
     let result = parse("src/lib.rs", source);
     let found = targets(&result);
-    assert!(found.contains(&rust_module("crate::type")), "{found:?}");
+    let line = use_line("crate::type", PathEnd::Module);
+    assert!(found.contains(&line), "{found:?}");
     assert!(
         found.contains(&rust_module("crate::model::Item")),
         "{found:?}"
@@ -202,7 +213,9 @@ fn a_path_in_a_block_names_what_the_use_line_of_the_block_brings() {
     let taken = Brought {
         named: "crate::c".into(),
         rest: "run".into(),
-        certain: true,
+        opening: Opening::Named,
+        conditions: Vec::new(),
+        level: 0,
     };
     assert_eq!(called, Some([taken].as_slice()), "{found:?}");
 }

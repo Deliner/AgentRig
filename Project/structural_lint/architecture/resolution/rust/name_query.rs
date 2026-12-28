@@ -1,5 +1,5 @@
 use super::name_answer::{Answer, Found, Located};
-use crate::structural_lint::architecture::extraction::{Access, PathEnd, RustItem};
+use crate::structural_lint::architecture::extraction::{Access, Namespace, PathEnd, RustItem};
 use std::{
     collections::{BTreeSet, HashMap},
     path::Path,
@@ -95,16 +95,40 @@ impl Query {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Kind {
+pub enum Kind {
     Container,
     Value,
+    Constant,
 }
 
+const CONTAINERS: &[Kind] = &[Kind::Container];
+const VALUES: &[Kind] = &[Kind::Value];
+const EITHER: &[Kind] = &[Kind::Container, Kind::Value];
+const CONSTANTS: &[Kind] = &[Kind::Constant];
+const ARGUMENTS: &[Kind] = &[Kind::Container, Kind::Constant];
+
 impl Kind {
+    pub fn named_in(namespace: Namespace) -> &'static [Self] {
+        match namespace {
+            Namespace::Types => CONTAINERS,
+            Namespace::Values => VALUES,
+            Namespace::Constants => CONSTANTS,
+            Namespace::Arguments => ARGUMENTS,
+        }
+    }
+
     pub(super) fn takes_modules(self) -> bool {
         match self {
             Self::Container => true,
-            Self::Value => false,
+            Self::Value | Self::Constant => false,
+        }
+    }
+
+    pub(super) fn namespace(self) -> Namespace {
+        match self {
+            Self::Container => Namespace::Types,
+            Self::Value => Namespace::Values,
+            Self::Constant => Namespace::Constants,
         }
     }
 
@@ -112,6 +136,7 @@ impl Kind {
         match self {
             Self::Container => item.namespace.holds_types(),
             Self::Value => item.namespace.holds_values(),
+            Self::Constant => item.namespace.holds_constants(),
         }
     }
 }
@@ -126,6 +151,19 @@ impl<'p> Wanted<'p> {
     pub(super) fn called(path: &'p str) -> Self {
         let end = PathEnd::Name;
         Self { path, end }
+    }
+
+    pub(super) fn first(&self) -> &'p str {
+        self.path.split("::").next().unwrap_or(self.path)
+    }
+
+    pub(super) fn kinds(&self) -> &'static [Kind] {
+        let continues = self.path.contains("::");
+        match self.end {
+            PathEnd::Module => CONTAINERS,
+            _ if continues => CONTAINERS,
+            PathEnd::TypeFirst | PathEnd::Type | PathEnd::Name | PathEnd::Unwritten => EITHER,
+        }
     }
 }
 
@@ -157,6 +195,7 @@ pub(super) struct Visit {
     pub(super) asking: Option<Vec<String>>,
     pub(super) viewer: Viewer,
     pub(super) round: usize,
+    pub(super) conditional: bool,
 }
 
 // DECISION: D136
@@ -166,6 +205,7 @@ pub(super) struct Reached {
     pub(super) visited: HashMap<Visit, Answer>,
     pub(super) guesses: Guesses,
     pub(super) asking: Option<Vec<String>>,
+    pub(super) conditional: bool,
 }
 
 #[derive(Clone)]
@@ -175,6 +215,13 @@ pub(super) struct Disputed {
 }
 
 impl Reached {
+    pub(super) fn past_the_crate(&mut self, path: String, conditions: &[String]) {
+        let steady = conditions.is_empty() && !self.conditional;
+        let steady = steady.then(|| path.clone());
+        self.guesses.steady.extend(steady);
+        self.guesses.external.insert(path);
+    }
+
     pub(super) fn past(&self, module: &[String]) -> Self {
         self.supposing(module, None)
     }
@@ -195,5 +242,6 @@ pub(super) struct Guesses {
     pub(super) generated: Option<Located>,
     pub(super) variant: Option<Located>,
     pub(super) external: BTreeSet<String>,
+    pub(super) steady: BTreeSet<String>,
     pub(super) made: bool,
 }

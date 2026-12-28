@@ -1,4 +1,4 @@
-use super::{expected, path, sources};
+use super::{expected, led, path, sources};
 use crate::structural_lint::architecture::extraction::{self, References, Target};
 use crate::structural_lint::architecture::resolution::rust::Rust;
 use std::{
@@ -24,7 +24,7 @@ fn globs_and_generated_names_resolve_to_their_owner() {
     let tree = expansion_tree();
     let external = BTreeSet::from(["std".into(), "dep".into()]);
     let resolver = Rust::new(Path::new("lib.rs"), &tree, &external, &BTreeMap::new()).unwrap();
-    let resolve = |file: &str, name: &str| resolver.resolve(Path::new(file), &path(name));
+    let resolve = |file: &str, name: &str| led(&resolver, file, &path(name));
     for (file, name, owner) in [
         ("app.rs", "root", "lib.rs"),
         ("parts/wire.rs", "crate::root", "lib.rs"),
@@ -60,7 +60,7 @@ fn includes_and_local_macros_resolve_to_their_files() {
         scope: vec!["wire".into()],
         conditions: Vec::new(),
     };
-    let included = resolver.resolve(Path::new("lib.rs"), &include).unwrap();
+    let included = led(&resolver, "lib.rs", &include).unwrap();
     assert_eq!(included.files, expected("parts/wire.rs"));
     let local = Target::RustMacro(extraction::RustMacro {
         path: "make".into(),
@@ -68,7 +68,7 @@ fn includes_and_local_macros_resolve_to_their_files() {
         literal: None,
         brought: Vec::new(),
     });
-    let defined = resolver.resolve(Path::new("app.rs"), &local).unwrap();
+    let defined = led(&resolver, "app.rs", &local).unwrap();
     assert_eq!(defined.files, expected("lib.rs"));
     let missing = sources(&[("lib.rs", "include!(\"absent.rs\");")]);
     let absent = Target::RustInclude {
@@ -77,5 +77,5 @@ fn includes_and_local_macros_resolve_to_their_files() {
         conditions: Vec::new(),
     };
     let resolver = Rust::new(Path::new("lib.rs"), &missing, &external, &BTreeMap::new()).unwrap();
-    assert!(resolver.resolve(Path::new("lib.rs"), &absent).is_err());
+    assert!(led(&resolver, "lib.rs", &absent).is_err());
 }

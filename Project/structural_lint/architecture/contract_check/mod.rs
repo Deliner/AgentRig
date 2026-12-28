@@ -3,6 +3,7 @@ mod architecture_run;
 mod dependency_rules;
 mod diagnostic;
 mod disallowed;
+mod local_crates;
 mod measurement;
 mod scope;
 mod unused_externals;

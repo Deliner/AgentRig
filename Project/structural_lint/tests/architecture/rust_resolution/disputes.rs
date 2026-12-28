@@ -1,6 +1,10 @@
-use super::namesakes::{outgoing, outgoing_of};
+use super::namesakes::{outgoing, outgoing_of, used_outside};
+use crate::structural_lint::tests::architecture::disallowed_crates::{
+    beside_two_crates, compile_with_two_crates,
+};
 use crate::structural_lint::tests::architecture::rust;
 use serde_json::json;
+use std::collections::BTreeSet;
 
 const BASE: (&str, &str) = (
     "src/base/mod.rs",
@@ -240,4 +244,276 @@ fn a_function_is_known_beside_a_closed_wildcard_that_brings_a_crate_module_of_it
         ];
         assert_eq!(outgoing_of(library, app, &directories), used, "{parser}");
     }
+}
+
+struct Beside {
+    library: &'static str,
+    app: &'static str,
+    own: &'static str,
+    peer: &'static str,
+    far: &'static str,
+    used: &'static [(usize, &'static str)],
+}
+
+const OTHER: &str = "pub fn other() -> u8 { 1 }\n";
+const INSIDE: &str = "pub mod tools { pub fn run() -> u8 { 1 } }\n";
+const APART: &str = "pub mod tools;\n";
+const TOOLS: &str = "pub fn run() -> u8 { 2 }\npub fn tools() -> u8 { 3 }\n";
+const FUNCTION: &str = "pub fn tools() -> u8 { 1 }\n";
+const OWN: &str = "src/own/mod.rs";
+const OWN_TOOLS: &str = "src/own/tools.rs";
+const PEER: &str = "src/b/mod.rs";
+const PEER_TOOLS: &str = "src/b/tools.rs";
+const FAR: &str = "src/far/mod.rs";
+
+const BESIDE: Beside = Beside {
+    library: "",
+    app: "",
+    own: OTHER,
+    peer: OTHER,
+    far: OTHER,
+    used: &[],
+};
+
+impl Beside {
+    fn holds(&self) {
+        let Self {
+            library,
+            app,
+            own,
+            peer,
+            far,
+            used,
+        } = self;
+        let consumer = beside_two_crates(app, peer, far);
+        let named = [("far", "use far::"), ("peer", "peer")];
+        let text = [*library, app, peer].concat();
+        let named = named.into_iter().filter(|(_, path)| text.contains(path));
+        let named = Vec::from_iter(named.map(|(name, _)| name)).join(", ");
+        consumer.external(&format!("rust: [std, {named}]"));
+        let modules = "pub mod a;\npub mod own;\n";
+        consumer.write("src/lib.rs", &format!("{library}{modules}"));
+        consumer.write(OWN, own);
+        let entries = [(own, OWN_TOOLS), (peer, PEER_TOOLS)].into_iter();
+        for (_, file) in entries.filter(|(entry, _)| **entry == APART) {
+            consumer.write(file, TOOLS);
+        }
+        for directory in ["src", "src/own", "src/b"] {
+            consumer.contract(directory);
+        }
+        compile_with_two_crates(&consumer);
+        consumer.passes();
+        let found = used_outside(&consumer, "src/a");
+        let found = found.as_object().unwrap().values();
+        let found = found.flat_map(|edges| edges.as_array().unwrap());
+        let found = BTreeSet::from_iter(found.map(|edge| edge.as_str().unwrap().to_owned()));
+        let used = used
+            .iter()
+            .map(|(line, file)| format!("src/a/mod.rs:{line} uses {file}"));
+        assert_eq!(
+            found,
+            BTreeSet::from_iter(used),
+            "{library}{app}{own}{peer}{far}"
+        );
+    }
+}
+
+const NEARER: [Beside; 7] = [
+    Beside {
+        app: "use peer::*;\npub fn run() -> u8 { use far::*;\ntools::run() }\n",
+        peer: APART,
+        far: INSIDE,
+        used: &[(1, PEER), (2, FAR), (3, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use crate::own::*;\npub fn run() -> u8 { use far::*;\ntools::run() }\n",
+        own: APART,
+        far: INSIDE,
+        used: &[(1, OWN), (2, FAR), (3, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use crate::own::tools;\npub fn run() -> u8 { use far::*;\ntools::run() }\n",
+        own: APART,
+        far: INSIDE,
+        used: &[(1, OWN_TOOLS), (2, FAR), (3, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use crate::own as tools;\npub fn run() -> u8 { use far::*;\ntools::run() }\n",
+        far: INSIDE,
+        used: &[(1, OWN), (2, FAR), (3, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "pub fn run() -> u8 { use crate::own::tools; {\nuse far::*;\ntools::run() } }\n",
+        own: APART,
+        far: INSIDE,
+        used: &[(1, OWN_TOOLS), (2, FAR), (3, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "pub struct Held;\npub fn run() -> u8 { use far::*;\nHeld::run() }\n",
+        far: "pub struct Held; impl Held { pub fn run() -> u8 { 1 } }\n",
+        used: &[(2, FAR), (3, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "pub fn run() -> u8 { use far::*;\nuse peer::*;\ntools::run() }\n",
+        far: INSIDE,
+        used: &[(1, FAR), (2, PEER), (3, FAR)],
+        ..BESIDE
+    },
+];
+
+#[test]
+fn a_nearer_wildcard_of_a_local_crate_hides_what_the_code_around_names() {
+    for beside in NEARER {
+        beside.holds();
+    }
+}
+
+const GIVEN_BY_A_CRATE: [Beside; 8] = [
+    Beside {
+        app: "pub fn run() -> u8 { use crate::own::*; {\nuse peer::*;\ntools::run() } }\n",
+        own: "pub(crate) use std::fmt::*;\n",
+        peer: APART,
+        used: &[(1, OWN), (2, PEER), (3, PEER_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use crate::own::*;\npub fn run() -> u8 { use peer::*;\ntools::run() }\n",
+        own: "pub(crate) use std::fmt::*;\n",
+        peer: APART,
+        used: &[(1, OWN), (2, PEER), (3, PEER_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        app: "pub fn run() -> u8 { use crate::own::*; {\nuse peer::*; use far::*;\ntools::run() } }\n",
+        own: "pub(crate) use std::fmt::*;\n",
+        peer: APART,
+        used: &[(1, OWN), (2, PEER), (2, FAR), (3, PEER_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        library: "extern crate far as tools;\n",
+        app: "pub fn run() -> u8 { use peer::*;\ntools::run() }\n",
+        peer: APART,
+        far: TOOLS,
+        used: &[(1, PEER), (2, PEER_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        app: "pub fn run() -> u8 { use super::*; use peer::*;\nfar::run() }\n",
+        peer: "pub mod far { pub fn run() -> u8 { 1 } }\n",
+        far: TOOLS,
+        used: &[(1, "src/lib.rs"), (1, PEER), (2, PEER)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use peer::*;\npub fn run() -> u8 {\nfar::run() }\n",
+        peer: "pub mod far { pub fn run() -> u8 { 1 } }\n",
+        far: TOOLS,
+        used: &[(1, PEER), (3, PEER)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use peer::tools::{self as peer};\npub fn run() -> u8 {\npeer::tools() }\n",
+        peer: APART,
+        used: &[(1, PEER_TOOLS), (3, PEER_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        library: "#[cfg(unix)] extern crate far as imp;\n#[cfg(not(unix))] extern crate peer as imp;\n",
+        app: "pub fn run() -> u8 {\nimp::other() }\n",
+        peer: "pub use far::other;\n",
+        used: &[(2, FAR), (2, PEER)],
+        ..BESIDE
+    },
+];
+
+#[test]
+fn a_module_that_a_local_crate_gives_is_known_beside_other_crates() {
+    for beside in GIVEN_BY_A_CRATE {
+        beside.holds();
+    }
+}
+
+const FUNCTION_OF_A_CRATE: [Beside; 8] = [
+    Beside {
+        app: "pub mod tools { pub fn run() -> u8 { 1 } }\n\
+              pub fn run() -> u8 { use peer::tools;\ntools() + tools::run() }\n",
+        peer: FUNCTION,
+        used: &[(2, PEER)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use crate::own::tools;\npub fn run() -> u8 { use peer::tools;\n\
+              tools() + tools::run() }\n",
+        own: APART,
+        peer: FUNCTION,
+        used: &[(1, OWN_TOOLS), (2, PEER), (3, OWN_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        app: "pub fn run() -> u8 { use peer::tools; use crate::own::*;\n\
+              tools() + tools::run() }\n",
+        own: APART,
+        peer: FUNCTION,
+        used: &[(1, OWN), (1, PEER), (2, OWN_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use crate::own::tools;\npub fn run() -> u8 { #[cfg(unix)] use peer::tools;\n\
+              tools::run() }\n",
+        own: APART,
+        peer: FUNCTION,
+        used: &[(1, OWN_TOOLS), (2, PEER), (3, OWN_TOOLS)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use far::*;\npub fn run() -> usize { use std::collections::*;\n\
+              hash_map::HashMap::<(), ()>::new().len() }\n",
+        far: "pub fn hash_map() -> u8 { 1 }\n",
+        used: &[(1, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use far::*;\npub fn run() -> usize { use std::collections::*;\n\
+              hash_map::HashMap::<(), ()>::new().len() }\n",
+        used: &[(1, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use far::hash_map;\npub fn run() -> usize { use std::collections::*;\n\
+              hash_map::HashMap::<(), ()>::new().len() }\n",
+        far: "pub fn hash_map() -> u8 { 1 }\n",
+        used: &[(1, FAR)],
+        ..BESIDE
+    },
+    Beside {
+        app: "use std::ptr;\npub fn run(near: &u8) -> *const u8 { use peer::*;\n\
+              ptr::addr_of!(*near) }\n",
+        used: &[(2, PEER)],
+        ..BESIDE
+    },
+];
+
+#[test]
+fn a_local_crate_without_the_module_hides_no_other_one_of_the_name() {
+    for beside in FUNCTION_OF_A_CRATE {
+        beside.holds();
+    }
+}
+
+#[test]
+fn a_name_that_a_local_crate_leaves_unknown_is_not_silent_beside_a_standard_wildcard() {
+    let app = "use std::fmt::*;\npub fn run() -> u8 { use peer::*; tools::run() }\n";
+    let peer = "pub use far::*;\npub use far::inner::*;\n";
+    let far = "pub mod tools { pub fn run() -> u8 { 1 } }\npub mod inner { pub fn other() {} }\n";
+    let consumer = beside_two_crates(app, peer, far);
+    consumer.external("rust: [std, peer, far]");
+    compile_with_two_crates(&consumer);
+    consumer.rejects("unresolved Rust name tools");
 }

@@ -2,7 +2,7 @@ use super::namesakes::{outgoing, outgoing_of, used_outside};
 use crate::structural_lint::tests::architecture::disallowed::banned;
 use crate::structural_lint::tests::architecture::{Consumer, declared, rust};
 use serde_json::json;
-use std::fs;
+use std::{collections::BTreeSet, fs};
 
 const ROOTS: &str = "rust_roots: [src/lib.rs, src/b/mod.rs]";
 const PEER: &str = "peer: src/b/mod.rs";
@@ -363,25 +363,37 @@ fn a_crate_outside_the_configured_ones_stays_unknown_under_another_name() {
     declared("[std]", source).rejects("unresolved Rust name a::heap");
 }
 
-#[test]
-fn a_ban_holds_where_the_root_gives_a_crate_the_name_of_another() {
-    let used = "pub fn run(value: [u8; 2]) { std::mem::forget(value) }\n";
-    for named in [
-        "extern crate core as std;",
+const NAMED_AT_THE_ROOT: [(&str, &[&str]); 4] = [
+    ("extern crate core as std;", &["core"]),
+    (
         "#[cfg(unix)] extern crate core as std; #[cfg(windows)] extern crate std;",
+        &["core", "std"],
+    ),
+    (
         "#[cfg(windows)] extern crate core as std; #[cfg(unix)] extern crate std;",
+        &["core", "std"],
+    ),
+    (
         "#[cfg(unix)] extern crate std; #[cfg(windows)] extern crate core as std;",
-    ] {
+        &["core", "std"],
+    ),
+];
+
+#[test]
+fn a_ban_holds_for_each_crate_that_the_root_gives_the_name() {
+    let used = "pub fn run(value: [u8; 2]) { std::mem::forget(value) }\n";
+    for (named, given) in NAMED_AT_THE_ROOT {
         let consumer = declared("[std, core]", used);
         let library = format!("#![no_std]\n{named}\npub mod a;\npub mod b;\n{used}");
         consumer.write("src/lib.rs", &library);
         consumer.compiles("src/lib.rs", &[]);
-        let found = banned(&consumer, &["std::mem::forget"]);
-        assert_eq!(
-            found,
-            ["1 std::mem::forget", "5 std::mem::forget"],
-            "{named}"
-        );
+        let found = banned(&consumer, &["core::mem::forget", "std::mem::forget"]);
+        let held = given.iter().flat_map(|owner| {
+            let lines = [1, 5].into_iter();
+            lines.map(move |line| format!("{line} {owner}::mem::forget"))
+        });
+        let (found, held) = (BTreeSet::from_iter(found), BTreeSet::from_iter(held));
+        assert_eq!(found, held, "{named}");
     }
 }
 
@@ -486,4 +498,21 @@ fn a_module_behind_a_wildcard_is_no_crate_of_its_name() {
     let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
     let found = outgoing_of(library, app, &[("src/parser/mod.rs", TOOLS)]);
     assert_eq!(found, json!({ "src/parser": used }));
+}
+
+#[test]
+fn a_line_of_a_block_over_another_name_of_a_crate_is_entered_in_macro_text() {
+    let consumer = peer(
+        "macro_rules! call { ($one:expr) => { $one } }\npub fn run() -> u8 {\n\
+         use peer as words;\nuse words::parse;\ncall!(parse::load()) }\n",
+    );
+    consumer.target("pub mod parse;\npub fn parse() -> u8 { 1 }\n");
+    consumer.write("src/b/parse.rs", "pub fn load() -> u8 { 1 }\n");
+    consumer.contract("src/b");
+    let used = json!({"src/b": [
+        "src/a/mod.rs:3 uses src/b/mod.rs",
+        "src/a/mod.rs:4 uses src/b/parse.rs",
+        "src/a/mod.rs:5 uses src/b/parse.rs",
+    ]});
+    assert_eq!(used_outside(&consumer, "src/a"), used);
 }

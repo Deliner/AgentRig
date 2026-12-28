@@ -134,7 +134,7 @@ impl Rust<'_> {
         }
         let (name, owner) = key.split_last().context("empty Rust name")?;
         let wildcard = self.uses.wildcards(owner).next().is_some();
-        let written = line.is_some_and(|line| !line.conditional);
+        let written = line.is_some_and(|line| line.conditions.is_empty());
         let made = !written && self.generated.contains(owner);
         let unseen = wildcard || made;
         ensure!(!unseen, "{name} may be a module that `*` or a macro brings");
