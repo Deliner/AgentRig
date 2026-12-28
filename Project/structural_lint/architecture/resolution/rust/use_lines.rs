@@ -67,8 +67,11 @@ impl UseLine<'_> {
     }
 
     pub(super) fn carried(&self, found: Found) -> Found {
-        let closed = self.import.access.private();
-        let within = closed.then(|| self.module.clone()).or(found.within);
+        let within = match self.import.access {
+            Access::Public => found.within,
+            Access::Limited => found.within.or_else(|| Some(Vec::new())),
+            Access::Private => Some(self.module.clone()),
+        };
         let conditional = found.conditional || self.conditional;
         Found {
             within,

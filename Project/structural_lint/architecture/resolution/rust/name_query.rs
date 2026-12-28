@@ -60,7 +60,11 @@ impl Query {
     }
 
     pub(super) fn sees(&self, module: &[String], access: Access) -> bool {
-        self.inside(module) || !access.private()
+        match access {
+            Access::Public => true,
+            Access::Limited => self.inside(&[]),
+            Access::Private => self.inside(module),
+        }
     }
 
     pub(super) fn seen(&self, found: Found) -> Option<Found> {
@@ -118,6 +122,13 @@ pub(super) struct Wanted<'p> {
     pub(super) end: PathEnd,
 }
 
+impl<'p> Wanted<'p> {
+    pub(super) fn called(path: &'p str) -> Self {
+        let end = PathEnd::Name;
+        Self { path, end }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Binding<'b> {
     pub(super) module: &'b [String],
@@ -125,6 +136,15 @@ pub(super) struct Binding<'b> {
     pub(super) key: &'b [String],
     pub(super) kind: Kind,
     pub(super) round: usize,
+}
+
+// DECISION: D136
+pub(super) fn within(module: &[String], access: Access) -> Option<Vec<String>> {
+    match access {
+        Access::Public => None,
+        Access::Limited => Some(Vec::new()),
+        Access::Private => Some(module.to_vec()),
+    }
 }
 
 pub(super) fn key(module: &[String], name: &str) -> Vec<String> {

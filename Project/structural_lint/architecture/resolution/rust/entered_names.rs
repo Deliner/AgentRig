@@ -1,116 +1,180 @@
 use super::name_answer::Located;
 use super::name_query::{Kind, Query, Skipped, Viewer, Wanted, key};
 use super::resolver::Rust;
-use crate::structural_lint::architecture::extraction::{PathEnd, Target};
-use std::collections::HashSet;
+use super::use_lines::UseLine;
+use crate::structural_lint::architecture::extraction::{Brought, PathEnd, RustMacro, Target};
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::Path,
+};
 
 struct Written {
+    module: Vec<String>,
     path: String,
     end: PathEnd,
-    module: Vec<String>,
+    line: Option<String>,
 }
 
 impl Written {
-    fn entered(self) -> Vec<Vec<String>> {
-        let Self {
-            path,
-            end,
-            mut module,
-        } = self;
-        let mut names = Vec::from_iter(path.split("::"));
-        match end {
-            PathEnd::Module | PathEnd::TypeFirst => {}
-            PathEnd::Type | PathEnd::Name | PathEnd::Unwritten => drop(names.pop()),
-        }
-        let mut entered = Vec::new();
-        for name in names {
-            match name {
-                "crate" => module.clear(),
-                "self" => {}
-                "super" => drop(module.pop()),
-                _ => {
-                    module.push(name.to_owned());
-                    entered.push(module.clone());
-                }
-            }
-        }
-        entered
+    fn owners(&self) -> impl Iterator<Item = &str> {
+        let whole = enters(self.end).then_some(self.path.as_str());
+        let inner = self.path.match_indices("::");
+        let inner = inner.filter_map(|(end, _)| self.path.get(..end));
+        inner.chain(whole)
+    }
+}
+
+fn enters(end: PathEnd) -> bool {
+    match end {
+        PathEnd::Module | PathEnd::TypeFirst => true,
+        PathEnd::Type | PathEnd::Name | PathEnd::Unwritten => false,
     }
 }
 
 impl Rust<'_> {
-    pub(super) fn enters_an_import(&self, wanted: Wanted<'_>, scope: &[String]) -> bool {
-        let entered = self.entered.get_or_init(|| self.entered_names());
-        let lines = self.uses.lines.iter().filter(|line| line.module == scope);
-        let mut named = lines.filter(|line| line.import.path == wanted.path);
-        named.any(|line| entered.contains(&key(scope, &line.import.name)))
-    }
-
-    fn entered_names(&self) -> HashSet<Vec<String>> {
-        let mut entered = HashSet::new();
-        for file in self.files.keys().chain(self.included.keys()) {
-            let bases = self.bases(file);
-            for reference in &self.sources[file].items {
-                let bases = bases.iter();
-                let paths = bases.filter_map(|base| self.written_in(base, &reference.target));
-                entered.extend(paths.flat_map(Written::entered));
+    pub fn asked_end(&self, source: &Path, target: &Target) -> PathEnd {
+        let entered = match target {
+            Target::RustPath {
+                path,
+                end: end @ PathEnd::Unwritten,
+                scope,
+                brought,
+                ..
+            } => {
+                let wanted = Wanted { path, end: *end };
+                let mut bases = self.bases(source).into_iter();
+                bases.any(|base| {
+                    let scope = [base, scope.as_slice()].concat();
+                    let taken = self.taken_paths(wanted, brought, &scope);
+                    let mut taken = taken.iter();
+                    taken.any(|path| self.enters_an_import(path, &scope))
+                })
             }
-        }
-        self.behind_wildcards(entered)
-    }
-
-    fn written_in(&self, base: &[String], target: &Target) -> Option<Written> {
-        let Target::RustPath {
-            path,
-            end,
-            scope,
-            brought,
-            ..
-        } = target
-        else {
-            return None;
+            Target::RustPath { .. }
+            | Target::RustMacro(_)
+            | Target::RustDerive { .. }
+            | Target::RustModule { .. }
+            | Target::RustInclude { .. }
+            | Target::PythonModule(_)
+            | Target::PythonFrom { .. } => false,
         };
-        let module = [base, scope].concat();
-        Some(Written {
-            path: self.taken_path(path, brought, &module),
-            end: *end,
-            module,
-        })
+        match entered {
+            true => PathEnd::TypeFirst,
+            false => target.end(),
+        }
     }
 
-    fn behind_wildcards(&self, mut entered: HashSet<Vec<String>>) -> HashSet<Vec<String>> {
-        let mut pending = Vec::from_iter(entered.iter().cloned());
-        while let Some(name) = pending.pop() {
-            let declared = self.modules.contains_key(&name) || self.uses.named(&name).is_some();
-            let behind = if declared {
-                Vec::new()
-            } else {
-                self.behind_a_wildcard(&name)
-            };
-            for brought in behind {
-                let new = entered.insert(brought.clone());
-                pending.extend(new.then_some(brought));
+    pub(super) fn enters_an_import(&self, path: &str, scope: &[String]) -> bool {
+        let entered = self.entered.get_or_init(|| self.entered_imports());
+        entered.contains(&key(scope, path))
+    }
+
+    fn entered_imports(&self) -> HashSet<Vec<String>> {
+        let lines = self.uses.lines.iter().filter(|line| self.doubtful(line));
+        let names = BTreeSet::from_iter(lines.map(|line| line.import.name.as_str()));
+        let mut pending = self.written_paths();
+        let in_blocks = pending.iter().filter_map(|written| {
+            let line = written.line.as_ref()?;
+            Some(key(&written.module, line))
+        });
+        let mut entered = HashSet::from_iter(in_blocks);
+        while let Some(written) = pending.pop() {
+            for line in self.passed(&written, &names) {
+                let new = entered.insert(key(&line.module, &line.import.path));
+                pending.extend(new.then(|| Written {
+                    module: line.module.clone(),
+                    path: line.import.path.clone(),
+                    end: PathEnd::Module,
+                    line: None,
+                }));
             }
         }
         entered
     }
 
-    fn behind_a_wildcard(&self, name: &[String]) -> Vec<Vec<String>> {
-        let Some((last, module)) = name.split_last() else {
-            return Vec::new();
-        };
-        let query = Query::settled(Viewer::Module(module.to_vec()));
-        let brought = self.uses.wildcards(module).filter_map(|line| {
-            let answer = line.answer(Kind::Container, Skipped::Nothing);
-            let opened = match answer.place()? {
-                Located::Module(opened) => opened,
-                Located::Item(_) | Located::External(_) => return None,
-            };
-            let brought = key(&opened, last);
-            let named = self.uses.named(&brought);
-            let seen = named.is_none_or(|line| query.sees(&opened, line.import.access));
-            seen.then_some(brought)
+    fn doubtful(&self, line: &UseLine<'_>) -> bool {
+        let place = line.answer(Kind::Container, Skipped::Nothing).place();
+        let elsewhere = place.is_some_and(|place| match place {
+            Located::External(origin) => {
+                let owner = origin.split("::").next().unwrap_or(&origin);
+                self.local.contains_key(owner)
+            }
+            Located::Module(_) | Located::Item(_) => false,
         });
-        brought.collect()
+        elsewhere || line.brings.twofold()
+    }
+
+    fn written_paths(&self) -> Vec<Written> {
+        let files = self.files.keys().chain(self.included.keys());
+        let written = files.flat_map(|file| {
+            let bases = self.bases(file).into_iter();
+            bases.flat_map(|base| {
+                let references = self.sources[file].items.iter();
+                references.flat_map(|reference| self.paths_of(base, &reference.target))
+            })
+        });
+        written.collect()
+    }
+
+    fn paths_of(&self, base: &[String], target: &Target) -> Vec<Written> {
+        let taken = |path: &str, brought: &[Brought], scope: &[String], end| {
+            let module = [base, scope].concat();
+            let wanted = Wanted { path, end };
+            let paths = self.taken_paths(wanted, brought, &module).into_iter();
+            let written = paths.map(|path| {
+                let mut lines = brought.iter().filter(|line| line.path() == path);
+                let line = lines.find(|line| enters(end) || !line.rest.is_empty());
+                Written {
+                    module: module.clone(),
+                    line: line.map(|line| line.named.clone()),
+                    path,
+                    end,
+                }
+            });
+            written.collect()
+        };
+        match target {
+            Target::RustPath {
+                path,
+                end,
+                scope,
+                brought,
+                ..
+            } => taken(path, brought, scope, *end),
+            Target::RustMacro(RustMacro {
+                path,
+                scope,
+                brought,
+                ..
+            }) => taken(path, brought, scope, PathEnd::Name),
+            Target::RustDerive { path, scope } => taken(path, &[], scope, PathEnd::Name),
+            Target::RustModule { .. }
+            | Target::RustInclude { .. }
+            | Target::PythonModule(_)
+            | Target::PythonFrom { .. } => Vec::new(),
+        }
+    }
+
+    fn passed(&self, written: &Written, names: &BTreeSet<&str>) -> Vec<&UseLine<'_>> {
+        let named = |path: &&str| {
+            path.rsplit("::")
+                .next()
+                .is_some_and(|name| names.contains(name))
+        };
+        let owners = written.owners().filter(named);
+        let lines = owners.filter_map(|path| self.passed_line(path, &written.module));
+        lines.collect()
+    }
+
+    fn passed_line(&self, path: &str, module: &[String]) -> Option<&UseLine<'_>> {
+        let query = Query::settled(Viewer::Module(module.to_vec()));
+        let name = path.rsplit("::").next()?;
+        let answer = self.meanings(module, path, &query).container.answer;
+        let facades = answer.known_as()?.facades;
+        facades.iter().find_map(|facade| {
+            let line = self.uses.named(&key(facade, name))?;
+            let seen = query.sees(facade, line.import.access);
+            seen.then_some(line)
+        })
     }
 }

@@ -1,5 +1,7 @@
-use super::macro_text::{defining_call, introduced, marked, statement};
-use super::path_syntax::{ScopeKind, compact, imports, opened_scope, opens_generics, scope};
+use super::macro_text::{Leaves, leaves, marked, may_declare, statement};
+use super::path_syntax::{
+    ScopeKind, compact, constructed, foreign_items, imports, opened_scope, opens_generics, scope,
+};
 use super::prelude::{self, Opened};
 use crate::structural_lint::architecture::extraction::references::{
     BareName, Namespace, PropagatedCall, ScopedName, Source, WrittenNames,
@@ -76,28 +78,14 @@ impl Scopes {
 }
 
 fn value_names(source: &Source<'_>, item: Node<'_>) -> Vec<String> {
-    let items = match item.node_name() {
-        node!(rust "function_item") | node!(rust "const_item") | node!(rust "static_item") => {
-            vec![item]
-        }
-        node!(rust "struct_item") if constructed(item) => vec![item],
-        node!(rust "foreign_mod_item") => {
-            let body = item.field(field!(rust "body")).into_iter();
-            let items = body.flat_map(|body| Vec::from_iter(body.named_children(&mut body.walk())));
-            items.collect()
-        }
-        _ => Vec::new(),
+    let valued = match item.node_name() {
+        node!(rust "function_item") | node!(rust "const_item") | node!(rust "static_item") => true,
+        _ => constructed(item),
     };
-    let names = items
-        .iter()
-        .filter_map(|item| item.field(field!(rust "name")));
+    let own = valued.then_some(item).into_iter();
+    let items = own.chain(foreign_items(item));
+    let names = items.filter_map(|item| item.field(field!(rust "name")));
     names.map(|name| compact(source.text(name))).collect()
-}
-
-pub(super) fn constructed(item: Node<'_>) -> bool {
-    let fields = item.field(field!(rust "body")).map(|body| body.node_name());
-    let named_fields = fields == Some(node!(rust "field_declaration_list"));
-    item.node_name() == node!(rust "struct_item") && !named_fields
 }
 
 struct Place<'t> {
@@ -118,10 +106,34 @@ struct Word<'t> {
 }
 
 #[derive(Default)]
+struct Ranges {
+    places: HashMap<String, Vec<Range<usize>>>,
+}
+
+impl Ranges {
+    fn add(&mut self, name: String, seen: Option<Range<usize>>) {
+        self.places.entry(name).or_default().extend(seen);
+    }
+
+    fn around(&self, name: &str, word: Node<'_>) -> impl Iterator<Item = &Range<usize>> {
+        let places = self.places.get(name).into_iter().flatten();
+        places.filter(move |place| place.contains(&word.start_byte()))
+    }
+
+    fn names_around(&self, word: Node<'_>) -> Vec<String> {
+        let names = self.places.keys();
+        let names = names.filter(|name| self.around(name, word).next().is_some());
+        names.cloned().collect()
+    }
+}
+
+#[derive(Default)]
 struct Reading<'t> {
     scopes: Scopes,
     words: Vec<Word<'t>>,
-    locals: HashMap<String, Vec<Range<usize>>>,
+    locals: Ranges,
+    made: Ranges,
+    calls: Ranges,
     patterns: HashSet<usize>,
 }
 
@@ -145,36 +157,48 @@ impl<'t> Reading<'t> {
                 node!(rust "token_tree") => words_in_text(source, &place),
                 _ => words_in_code(&place, &children),
             });
-            for local in bound(node, &children) {
+            for local in bound(source, node, &children) {
                 let name = compact(source.text(local));
-                self.locals.entry(name).or_default().extend(seen(local));
+                self.locals.add(name, seen(local));
                 self.patterns.insert(local.id());
             }
-            for Made { name, seen } in left(source, node).into_iter().flatten() {
-                self.locals.entry(name).or_default().push(seen);
-            }
+            self.leave(source, node);
             pending.extend(children.into_iter().map(|node| Place { node, scope }));
+        }
+    }
+
+    // DECISION: D105
+    fn leave(&mut self, source: &Source<'_>, call: Node<'t>) {
+        let Some(Leaves { macros, names }) = leaves(source, call) else {
+            return;
+        };
+        let block = statement(call).parent();
+        let block = block.filter(|block| block.node_name() == node!(rust "block"));
+        let Some(block) = block else {
+            return;
+        };
+        for name in macros {
+            self.calls.add(name, Some(block.byte_range()));
+        }
+        for name in names {
+            self.made.add(name, Some(call.end_byte()..block.end_byte()));
         }
     }
 
     fn given(&self, name: &str, word: &Word<'_>) -> Option<usize> {
         let giving = self.scopes.giving(word.scope, name)?;
-        let mut places = self.local(name, word);
+        let mut places = self.locals.around(name, word.node);
         let local = places.any(|place| !place.contains(&giving.start));
         (!local).then_some(giving.id)
-    }
-
-    fn local(&self, name: &str, word: &Word<'_>) -> impl Iterator<Item = &Range<usize>> {
-        let start = word.node.start_byte();
-        let places = self.locals.get(name).into_iter().flatten();
-        places.filter(move |place| place.contains(&start))
     }
 
     fn bare(&self, source: &Source<'_>, word: &Word<'_>) -> Option<BareName> {
         let node = word.node;
         let name = compact(source.text(node));
-        let alone = !self.patterns.contains(&node.id()) && word.alone();
-        let local = self.local(&name, word).map(|place| place.start).max();
+        let alone = !self.patterns.contains(&node.id()) && word.alone(source);
+        let places = self.locals.around(&name, node);
+        let places = places.chain(self.made.around(&name, node));
+        let local = places.map(|place| place.start).max();
         let opened = alone.then(|| prelude::opened(source, node, local))?;
         let known = opened.bound && opened.brought.is_empty();
         let Opened { brought, bound } = (!known).then_some(opened)?;
@@ -188,13 +212,14 @@ impl<'t> Reading<'t> {
             scope: scope(source, node),
             brought,
             bound,
+            calls: self.calls.names_around(node),
             line: node.start_position().row + 1,
         })
     }
 }
 
 impl Word<'_> {
-    fn alone(&self) -> bool {
+    fn alone(&self, source: &Source<'_>) -> bool {
         let owners = successors(Some(self.node), |node| node.parent().filter(generic));
         let whole = owners.last().unwrap_or(self.node);
         let holder = whole.parent();
@@ -204,12 +229,14 @@ impl Word<'_> {
         };
         let built = owner.node_name() == node!(rust "struct_expression");
         let declared = !built && owner.field(field!(rust "name")) == Some(self.node);
-        !entered && !declared && self.read_as_a_name(owner)
+        !entered && !declared && self.read_as_a_name(source, owner)
     }
 
-    fn read_as_a_name(&self, owner: Node<'_>) -> bool {
+    fn read_as_a_name(&self, source: &Source<'_>, owner: Node<'_>) -> bool {
         match (owner.node_name(), self.way) {
-            (node!(rust "token_tree") | node!(rust "token_repetition"), Way::Called) => true,
+            (node!(rust "token_tree") | node!(rust "token_repetition"), Way::Called) => {
+                !may_declare(source, self.node)
+            }
             (
                 node!(rust "token_tree")
                 | node!(rust "token_repetition")
@@ -256,13 +283,13 @@ fn written_names(source: &Source<'_>, reading: &Reading<'_>) -> WrittenNames {
     written
 }
 
-fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
+fn bound<'t>(source: &Source<'_>, node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
     let mut pending: Vec<_> = match node.node_name() {
         node!(rust "let_declaration")
         | node!(rust "let_condition")
         | node!(rust "parameter")
         | node!(rust "for_expression") => node.field(field!(rust "pattern")).into_iter().collect(),
-        node!(rust "const_parameter") => node.field(field!(rust "name")).into_iter().collect(),
+        node!(rust "const_parameter") => return Vec::from_iter(node.field(field!(rust "name"))),
         node!(rust "match_pattern") => children.first().copied().into_iter().collect(),
         node!(rust "closure_parameters") => children.to_vec(),
         _ => Vec::new(),
@@ -273,13 +300,17 @@ fn bound<'t>(node: Node<'t>, children: &[Node<'t>]) -> Vec<Node<'t>> {
             pattern.node_name(),
             node!(rust "identifier") | node!(rust "shorthand_field_identifier")
         );
-        if name {
+        let constant = source.text(pattern).starts_with(char::is_uppercase);
+        let fresh = name && !constant;
+        if fresh {
             names.push(pattern);
         }
         let constructor = pattern.field(field!(rust "type"));
         let parts = Vec::from_iter(pattern.children(&mut pattern.walk()));
         match pattern.node_name() {
-            node!(rust "scoped_identifier") | node!(rust "scoped_type_identifier") => {}
+            node!(rust "scoped_identifier")
+            | node!(rust "scoped_type_identifier")
+            | node!(rust "range_pattern") => {}
             _ => pending.extend(parts.into_iter().filter(|part| Some(*part) != constructor)),
         }
     }
@@ -312,24 +343,6 @@ fn seen(local: Node<'_>) -> Option<Range<usize>> {
         }
     }
     None
-}
-
-struct Made {
-    name: String,
-    seen: Range<usize>,
-}
-
-fn left(source: &Source<'_>, call: Node<'_>) -> Option<Vec<Made>> {
-    let text = defining_call(source, call)?;
-    let block = statement(call).parent()?;
-    let within = block.node_name() == node!(rust "block");
-    let names = within.then(|| introduced(source, text))?.into_iter();
-    let seen = call.end_byte()..block.end_byte();
-    let made = names.map(|name| Made {
-        name,
-        seen: seen.clone(),
-    });
-    Some(made.collect())
 }
 
 fn words_in_code<'t>(place: &Place<'t>, children: &[Node<'t>]) -> Vec<Word<'t>> {

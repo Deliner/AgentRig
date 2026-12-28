@@ -1,9 +1,7 @@
 use super::name_query::key;
 use super::resolver::{Module, Rust};
 use super::use_lines::Placed;
-use crate::structural_lint::architecture::extraction::{
-    Access, Generated, Reference, References, Target,
-};
+use crate::structural_lint::architecture::extraction::{Access, Reference, References, Target};
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -85,6 +83,8 @@ impl Rust<'_> {
         }
         self.taken = self.taken_names();
         self.follow_uses();
+        self.bodies = self.macro_bodies();
+        self.made = self.names_made_by_macros();
         self.validate_expansions()
     }
 
@@ -163,12 +163,9 @@ impl Rust<'_> {
             key.push(item.name.clone());
             self.macros.insert(key, file.into());
         }
-        for Generated { scope, names } in &source.rust_generated {
-            let module = [base, scope].concat();
-            self.made
-                .extend(names.iter().map(|name| key(&module, name)));
-            self.generated.insert(module);
-        }
+        let generated = source.rust_generated.iter();
+        self.generated
+            .extend(generated.map(|text| [base, &text.scope].concat()));
     }
 
     // DECISION: D136

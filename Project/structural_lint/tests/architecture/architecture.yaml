@@ -4,6 +4,8 @@ files:
   cli.rs: Findings of both lint binaries, warning level without mutation, rule discovery, explanation and escaping links
   coupling.rs: Dependents budgets with their edges, lint-edges, test-only uses and file fan-out budgets
   disallowed.rs: Disallowed paths and propagated method calls outside allowed files, and invalid policy entries
+  disallowed_crates.rs: Disallowed names behind `*` lines of local crates, and what those crates give under such a name
+  disallowed_in_macros.rs: Disallowed names beside macros whose text declares or calls a name
   disallowed_names.rs: Disallowed names that a `*` brings, beside what else declares, makes or only takes such a name
   externals.rs: Declared external dependencies that the selected sources never name
   incomplete.rs: Unresolved imports, unanalyzed loaders and attributes, and incomplete analysis beside declared externals

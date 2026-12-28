@@ -1,7 +1,7 @@
 use super::name_query::Wanted;
 use super::use_lines::{Placed, UseLines};
 use crate::structural_lint::architecture::extraction::{
-    Access, References, RustImport, RustItem, Target,
+    Access, MacroBody, References, RustImport, RustItem, Target,
 };
 use crate::structural_lint::architecture::resolution::resolved::Resolved;
 use anyhow::{Context, Result, bail, ensure};
@@ -36,6 +36,7 @@ pub struct Rust<'a> {
     pub(super) generated: HashSet<Vec<String>>,
     // DECISION: D105
     pub(super) made: HashSet<Vec<String>>,
+    pub(super) bodies: HashMap<&'a str, Vec<&'a MacroBody>>,
     pub(super) macros: BTreeMap<Vec<String>, PathBuf>,
 }
 
@@ -85,6 +86,7 @@ impl<'a> Rust<'a> {
             included: BTreeMap::new(),
             generated: HashSet::new(),
             made: HashSet::new(),
+            bodies: HashMap::new(),
             macros: BTreeMap::new(),
         }
     }
@@ -106,9 +108,7 @@ impl<'a> Rust<'a> {
         );
         let mut combined = Resolved::default();
         for base in bases {
-            let resolved = self.resolve_in(source, base, target)?;
-            combined.files.extend(resolved.files);
-            combined.external.extend(resolved.external);
+            combined.extend(self.resolve_in(source, base, target)?);
         }
         Ok(combined)
     }
@@ -137,9 +137,13 @@ impl<'a> Rust<'a> {
                 written_in,
             } => {
                 let scope = [base, scope].concat();
-                let path = &self.taken_path(path, brought, &scope);
                 let wanted = Wanted { path, end: *end };
-                self.path_result(wanted, &scope, *written_in)
+                let mut combined = Resolved::default();
+                for path in &self.taken_paths(wanted, brought, &scope) {
+                    let wanted = Wanted { path, ..wanted };
+                    combined.extend(self.path_result(wanted, &scope, *written_in)?);
+                }
+                Ok(combined)
             }
             Target::RustInclude { file, .. } => self.include_result(source, file),
             Target::PythonModule(_) | Target::PythonFrom { .. } => {

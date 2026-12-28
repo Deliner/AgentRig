@@ -1,10 +1,10 @@
 use super::name_answer::{Answer, Found, Located, Meaning};
-use super::name_query::{Binding, Guesses, Kind, Query, Reached, Visit, key};
+use super::name_query::{Binding, Guesses, Kind, Query, Reached, Visit, key, within};
 use super::resolver::Rust;
 use super::use_lines::{Placed, UseLine};
-use crate::structural_lint::architecture::extraction::{References, RustItem, prelude_origin};
+use crate::structural_lint::architecture::extraction::{Access, RustItem, prelude_origin};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     ops::ControlFlow,
 };
 
@@ -12,9 +12,9 @@ const DISPUTES_FOLLOWED: usize = 2;
 
 // DECISION: D105
 #[derive(Default)]
-pub(super) struct Outside {
-    pub(super) origins: Vec<String>,
-    pub(super) given: bool,
+pub struct Outside {
+    pub origins: Vec<BTreeSet<String>>,
+    pub given: bool,
 }
 
 pub(super) enum Further {
@@ -50,20 +50,15 @@ impl Rust<'_> {
             Answer::Found(_) | Answer::Waiting | Answer::Unresolved(_) => false,
         };
         let Guesses { external, made, .. } = reached.guesses;
-        let given = made || self.makes(binding) || !absent;
+        let given = made || self.made.contains(binding.key) || !absent;
         let origins = match given {
             true => Vec::new(),
-            false => Vec::from_iter(external),
+            false => external
+                .into_iter()
+                .map(|path| self.origins(path))
+                .collect(),
         };
         Outside { origins, given }
-    }
-
-    // DECISION: D105
-    fn makes(&self, binding: Binding<'_>) -> bool {
-        let written = |file: &References| file.rust_made.contains(binding.name);
-        let generated = self.generated.contains(binding.module);
-        let made = generated && self.sources.values().any(written);
-        made || self.made.contains(binding.key)
     }
 
     pub(super) fn taken_names(&self) -> HashMap<String, usize> {
@@ -102,7 +97,7 @@ impl Rust<'_> {
         let Binding { module, key, .. } = binding;
         let submodule = self.modules.get(key);
         let submodule = submodule.filter(|_| binding.kind.takes_modules())?;
-        let within = submodule.access.private().then(|| module.to_vec());
+        let within = within(module, submodule.access);
         let place = Located::Module(key.to_vec());
         let found = Found::declared(place, within).after(binding.round);
         let conditional = !(submodule.conditions.is_empty() || query.inside(key));
@@ -120,8 +115,8 @@ impl Rust<'_> {
         if absent {
             return None;
         }
-        let closed = items.iter().all(|item| item.written.access.private());
-        let within = closed.then(|| module.to_vec());
+        let access = items.iter().map(|item| item.written.access);
+        let within = within(module, access.fold(Access::Private, Access::widened));
         let place = Located::Item(module.to_vec());
         let found = Found::declared(place, within).after(binding.round);
         let conditional = items.iter().all(|item| item.conditional);
@@ -319,7 +314,10 @@ impl Rust<'_> {
         let owner = names.next().unwrap_or_default();
         let owners = self.variants.get(&key(module, name));
         let renamed = !self.items.contains_key(&key(module, owner));
-        owners.is_some_and(|owners| renamed || owners.contains(&owner))
+        let made = self
+            .made
+            .contains(&key(module, &format!("{owner}::{name}")));
+        made || owners.is_some_and(|owners| renamed || owners.contains(&owner))
     }
 
     // DECISION: D136
@@ -448,7 +446,7 @@ impl Rust<'_> {
         let generated = self.generated.contains(module);
         let place = generated.then(|| Located::Item(module.to_vec()));
         reached.guesses.generated = reached.guesses.generated.take().or(place);
-        reached.guesses.made |= self.makes(binding);
+        reached.guesses.made |= self.made.contains(binding.key);
         let answer = match self.declared(binding, query) {
             ControlFlow::Break(answer) => answer,
             ControlFlow::Continue(Further::Unseen(_)) => Answer::Absent,

@@ -290,6 +290,16 @@ fn an_import_named_as_its_crate_is_no_cycle() {
 }
 
 #[test]
+fn an_import_named_as_the_module_it_goes_through_is_no_cycle() {
+    let parser = "pub mod tools { pub mod inner { pub fn run() -> u8 { 1 } } }\n";
+    let app =
+        "use crate::parser::*;\nuse tools::inner as tools;\npub fn run() -> u8 { tools::run() }\n";
+    let used = [1, 2, 3].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+    let found = outgoing(app, &[("src/parser/mod.rs", parser)]);
+    assert_eq!(found, json!({ "src/parser": used }));
+}
+
+#[test]
 fn a_name_that_no_file_has_is_sought_once_among_files_that_all_bring_each_other() {
     let count = 14;
     let modules = String::from_iter((0..count).map(|own| {

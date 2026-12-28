@@ -7,3 +7,11 @@ pub struct Resolved {
     pub initializers: BTreeSet<PathBuf>,
     pub external: BTreeSet<String>,
 }
+
+impl Resolved {
+    pub fn extend(&mut self, other: Self) {
+        self.files.extend(other.files);
+        self.initializers.extend(other.initializers);
+        self.external.extend(other.external);
+    }
+}

@@ -147,7 +147,7 @@ impl Answer {
 
     pub(super) fn open(&self) -> bool {
         match self {
-            Self::Found(found) => found.within.is_none(),
+            Self::Found(found) => found.within.as_ref().is_none_or(Vec::is_empty),
             Self::Waiting | Self::Unresolved(_) | Self::Absent => false,
         }
     }

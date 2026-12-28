@@ -1,5 +1,4 @@
 use crate::structural_lint::architecture::contract_rules::{Issue, Relation};
-use std::collections::BTreeSet;
 
 #[derive(Default, Debug)]
 pub struct References {
@@ -13,7 +12,7 @@ pub struct References {
     pub bare_names: Vec<BareName>,
     pub rust_macros: Vec<RustItem>,
     pub rust_generated: Vec<Generated>,
-    pub rust_made: BTreeSet<String>,
+    pub macro_bodies: Vec<MacroBody>,
     pub propagated_calls: Vec<PropagatedCall>,
     pub path_visibilities: Vec<PathVisibility>,
     pub declares_only: bool,
@@ -26,11 +25,12 @@ pub struct BareName {
     pub scope: Vec<String>,
     pub brought: Vec<Brought>,
     pub bound: bool,
+    pub calls: Vec<String>,
     pub line: usize,
 }
 
 // DECISION: D136
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Brought {
     pub named: String,
     pub rest: String,
@@ -38,6 +38,18 @@ pub struct Brought {
 }
 
 impl Brought {
+    pub fn own() -> Self {
+        Self {
+            named: "self".into(),
+            rest: String::new(),
+            certain: true,
+        }
+    }
+
+    pub fn itself(&self) -> bool {
+        self.named == "self"
+    }
+
     pub fn path(&self) -> String {
         match self.rest.is_empty() {
             true => self.named.clone(),
@@ -54,6 +66,14 @@ impl Brought {
 pub struct Generated {
     pub scope: Vec<String>,
     pub names: Vec<String>,
+    pub calls: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct MacroBody {
+    pub name: String,
+    pub makes: Vec<String>,
+    pub calls: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -88,6 +108,14 @@ impl Access {
             (Self::Private, _) | (_, Self::Private) => Self::Private,
             (Self::Limited, _) | (_, Self::Limited) => Self::Limited,
             (Self::Public, Self::Public) => Self::Public,
+        }
+    }
+
+    pub fn widened(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Public, _) | (_, Self::Public) => Self::Public,
+            (Self::Limited, _) | (_, Self::Limited) => Self::Limited,
+            (Self::Private, Self::Private) => Self::Private,
         }
     }
 

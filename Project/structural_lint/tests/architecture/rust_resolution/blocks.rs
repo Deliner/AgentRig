@@ -1,6 +1,7 @@
 use super::called_names::{BODY, ENTRY, PARSE_TWICE};
-use super::namesakes::outgoing;
-use serde_json::json;
+use super::crates::peer;
+use super::namesakes::{outgoing, used_outside};
+use serde_json::{Value, json};
 
 const OPENED_INSIDE: [&str; 7] = [
     "let parse = 1; let one = { use crate::parser::parse; parse() }; one + parse",
@@ -155,7 +156,15 @@ fn a_block_that_ends_with_a_word_does_not_give_that_name() {
 
 const FAR: &str = "src/parser/far.rs";
 const NEAR: &str = "src/parser/near.rs";
-const UNDER_A_WILDCARD: [(&str, &[(usize, &str)]); 11] = [
+const UNDER_A_WILDCARD: [(&str, &[(usize, &str)]); 13] = [
+    (
+        "use crate::parser::Ask;\npub struct Kept<D>(pub D);\nimpl<D> Kept<D> { pub fn run() -> u8 where D: Ask {\nD::ask() } }",
+        &[(1, ENTRY), (4, ENTRY)],
+    ),
+    (
+        "pub fn run<D: crate::parser::Ask>(_: D) -> u8 { fn deep<D: Default>() -> D {\nD::default() } deep::<u8>() }",
+        &[(1, ENTRY)],
+    ),
     (
         "use crate::parser::far;\npub fn run() -> u8 { use crate::parser::send as far;\nfar::one() + far() }",
         &[(1, FAR), (2, ENTRY), (3, FAR)],
@@ -211,17 +220,196 @@ const UNDER_A_WILDCARD: [(&str, &[(usize, &str)]); 11] = [
     ),
 ];
 
+const OWN_TO_A_BLOCK: [(&str, &[(usize, &str)]); 15] = [
+    (
+        "pub fn run() -> u8 { #[cfg(windows)] { unsafe extern \"C\" { type Near; fn new() -> Near; } Near::open(); } 1 }",
+        &[],
+    ),
+    (
+        "use crate::parser::far as words;\npub fn run() -> u8 { enum Kind { One } use Kind::*; drop(One);\nwords::one() }",
+        &[(1, FAR), (3, FAR)],
+    ),
+    (
+        "pub fn run() -> bool { enum Kind { One } use Kind as Near; matches!(Near::One, Near::One) }",
+        &[],
+    ),
+    (
+        "pub fn run() -> u8 { enum Kind { One } use Kind as Near; match Near::One { Near::One => 1 } }",
+        &[],
+    ),
+    (
+        "pub fn run() -> u8 { enum Kind { One, Two } use Kind::{self as Near, *}; match One { Near::One => 1, Two => 2 } }",
+        &[],
+    ),
+    (
+        "pub fn run() -> u8 { trait Near { const N: u8 = 1; } impl Near for u8 {} fn deep<T: Near>(_: T) -> u8 { T::N } deep(1u8) }",
+        &[],
+    ),
+    (
+        "pub fn run() -> u8 { trait Near { const N: u8 = 1; } impl Near for u8 {} fn deep<T>(_: T) -> u8 where T: Near { T::N } deep(1u8) }",
+        &[],
+    ),
+    (
+        "pub fn run() -> u8 { trait Near { const N: u8 = 1; } impl Near for u8 {} struct Of<T>(T); impl<T: Near> Of<T> { fn size(&self) -> u8 { T::N } } Of(1u8).size() }",
+        &[],
+    ),
+    (
+        "pub fn run() { trait Near { const N: u8 = 1; } impl Near for u8 {} fn deep<T: Near>(_: T) { assert_eq!(T::N, 1); } deep(1u8) }",
+        &[],
+    ),
+    (
+        "use crate::parser::Ask;\npub fn run<T: Ask>() -> u8 { T::ask() }\npub fn near() -> u8 { trait Ask { const N: u8 = 1; } impl Ask for u8 {} fn deep<T: Ask>(_: T) -> u8 {\nT::N } deep(1u8) }",
+        &[(1, ENTRY), (2, ENTRY)],
+    ),
+    (
+        "use crate::parser::far as Kind;\npub fn run() -> u8 { Kind::one() }\npub fn near() -> u8 { enum Kind { One } use Kind as Near;\nmatch Near::One { Near::One => 1 } }",
+        &[(1, FAR), (2, FAR)],
+    ),
+    (
+        "use crate::parser::far as Kind;\npub fn run() -> u8 { Kind::one() }\npub fn near() -> u8 { enum Kind { One } use Kind::*;\nmatch One { One => 1 } }",
+        &[(1, FAR), (2, FAR)],
+    ),
+    (
+        "pub fn run() -> u8 { use crate::parser::*;\nuse far::*;\ntools::run() }",
+        &[(1, ENTRY), (2, FAR), (3, FAR)],
+    ),
+    (
+        "pub fn run() -> u8 { use words::one as words;\nuse crate::parser::far as words;\nwords() }",
+        &[(1, FAR), (2, FAR)],
+    ),
+    (
+        "use crate::parser as words;\npub fn run() -> u8 { #[cfg(unix)] use words::far as words;\n#[cfg(not(unix))] use words::near as words;\nwords::one() }",
+        &[(1, ENTRY), (2, FAR), (3, NEAR), (4, FAR)],
+    ),
+];
+
 #[test]
 fn a_name_is_sought_under_the_wildcards_of_the_place_that_writes_it() {
     let entry = "pub mod far;\npub mod near;\npub fn send() -> u8 { 1 }\npub struct Held;\n\
         impl Held { pub fn check() -> u8 { 2 } }\npub trait Ask { fn ask() -> u8 { 2 } }\n";
     let tools = "pub mod tools { pub fn run() -> u8 { 1 } }\npub fn one() -> u8 { 1 }\n";
-    for (app, uses) in UNDER_A_WILDCARD {
-        let used = uses.iter();
-        let used = used.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
-        let used = json!({ "src/parser": Vec::from_iter(used) });
-        let directory = [(ENTRY, entry), (FAR, tools), (NEAR, tools)];
-        assert_eq!(outgoing(&format!("{app}\n"), &directory), used, "{app}");
+    let directory = [(ENTRY, entry), (FAR, tools), (NEAR, tools)];
+    for (app, uses) in UNDER_A_WILDCARD.into_iter().chain(OWN_TO_A_BLOCK) {
+        assert_eq!(outgoing(&format!("{app}\n"), &directory), on(uses), "{app}");
+    }
+}
+
+fn on(uses: &[(usize, &str)]) -> Value {
+    let used = uses.iter();
+    let used = used.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
+    match uses {
+        [] => json!({}),
+        _ => json!({ "src/parser": Vec::from_iter(used) }),
+    }
+}
+
+const THROUGH_A_LINE_OF_A_BLOCK: [(&str, &[(usize, &str)]); 10] = [
+    (
+        "pub fn run() -> u8 { use crate::parser::parse;\nuse parse as other;\nother() }",
+        &[(1, ENTRY), (2, ENTRY)],
+    ),
+    (
+        "pub fn run() -> u8 { use crate::parser::parse;\nvec![parse::load()][0] }",
+        &[(1, BODY), (2, BODY)],
+    ),
+    (
+        "pub fn run() -> u8 { use crate::parser::parse;\nuse parse::load;\nload() }",
+        &[(1, BODY), (2, BODY)],
+    ),
+    (
+        "pub fn run() -> u8 { use crate::parser::parse;\nuse parse::*;\nload() }",
+        &[(1, BODY), (2, BODY)],
+    ),
+    (
+        "pub fn run() -> u8 { use crate::parser::parse;\nuse parse as other;\nvec![other::load()][0] }",
+        &[(1, BODY), (2, BODY), (3, BODY)],
+    ),
+    (
+        "pub fn run() -> u8 { use crate::parser::parse; {\nuse crate::parser::size as parse;\nparse() + parse::load() } }",
+        &[(1, BODY), (2, ENTRY), (3, BODY)],
+    ),
+    (
+        "pub fn run() -> u8 { let one = { use crate::parser::parse; parse() };\nlet two = { use crate::parser::parse;\nvec![parse::load()][0] }; one + two }",
+        &[(1, ENTRY), (2, BODY), (3, BODY)],
+    ),
+    (
+        "use crate::parser::parse;\npub fn run() -> u8 { use crate::parser::size as parse;\nlet one = { use parse::*; load() }; one + parse() }",
+        &[(1, BODY), (2, ENTRY), (3, BODY)],
+    ),
+    (
+        "use crate::parser::parse;\npub fn run() -> u8 { use crate::parser::size as parse;\nuse parse::*; load() + parse() }",
+        &[(1, BODY), (2, ENTRY), (3, BODY)],
+    ),
+    (
+        "use crate::parser::parse;\npub fn run() -> u8 { use crate::parser::parse;\nparse() }",
+        &[(1, ENTRY), (2, ENTRY)],
+    ),
+];
+
+#[test]
+fn an_import_of_a_block_is_a_module_where_a_path_goes_through_it() {
+    let entry = "pub mod parse;\npub use parse::parse;\npub fn size() -> u8 { 1 }\n";
+    let directory = [(ENTRY, entry), PARSE_TWICE[1]];
+    for (app, uses) in THROUGH_A_LINE_OF_A_BLOCK {
+        assert_eq!(outgoing(&format!("{app}\n"), &directory), on(uses), "{app}");
+    }
+}
+
+#[test]
+fn a_name_that_a_block_gives_again_is_followed_once() {
+    let nested = "{ use parse::parse; ".repeat(40);
+    let closed = "} ".repeat(40);
+    let nested =
+        format!("use crate::parser::parse;\npub fn run() -> u8 {{ {nested}parse() {closed}}}\n");
+    assert_eq!(outgoing(&nested, PARSE_TWICE), on(&[(1, BODY), (2, BODY)]));
+    let twice = (1..40).map(|number| {
+        let line = format!("use n{near} as n{number};", near = number - 1);
+        format!("#[cfg(unix)] {line} #[cfg(not(unix))] {line}")
+    });
+    let twice = String::from_iter(twice);
+    let chain =
+        format!("pub fn run() -> u8 {{ use crate::parser as n0; {twice}\nn39::parse() }}\n");
+    assert_eq!(outgoing(&chain, PARSE_TWICE), on(&[(1, ENTRY), (2, ENTRY)]));
+    let modules = (0..40).map(|number| format!("pub mod m{number} {{}} "));
+    let wildcards = (0..40).map(|number| format!("use m{number}::*; "));
+    let [modules, wildcards] = [String::from_iter(modules), String::from_iter(wildcards)];
+    let beside = format!(
+        "{modules}\npub fn run() -> u8 {{ {wildcards} use crate::parser::*;\nparse::load() }}\n"
+    );
+    assert_eq!(outgoing(&beside, PARSE_TWICE), on(&[(2, ENTRY), (3, BODY)]));
+}
+
+const BESIDE_A_BLOCK: [(&str, &[&str]); 3] = [
+    (
+        "use std::collections::*;\npub fn run() -> usize { use peer::*; HashMap::<u8, u8>::new().len() }\n",
+        &["2 uses src/b/mod.rs"],
+    ),
+    (
+        "macro_rules! made { ($name:ident) => { pub struct $name; impl $name { pub fn run() {} } } }\n\
+         made!(Other);\npub fn run() { use peer::*; Other::run() }\n",
+        &["3 uses src/b/mod.rs"],
+    ),
+    (
+        "pub mod words { pub use peer::*; }\nuse words::*;\n\
+         pub fn run() -> u8 { use std::fmt::*; deep::run() }\n",
+        &["1 uses src/b/mod.rs", "3 uses src/b/deep.rs"],
+    ),
+];
+
+#[test]
+fn a_wildcard_of_a_crate_in_a_block_leaves_the_names_of_the_file() {
+    for (source, uses) in BESIDE_A_BLOCK {
+        let consumer = peer(source);
+        consumer.external("rust: [std, peer]");
+        consumer.target("pub mod deep;\n");
+        consumer.write("src/b/deep.rs", "pub fn run() -> u8 { 1 }\n");
+        consumer.contract("src/b");
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        consumer.passes();
+        let used = Vec::from_iter(uses.iter().map(|used| format!("src/a/mod.rs:{used}")));
+        let found = used_outside(&consumer, "src/a");
+        assert_eq!(found, json!({ "src/b": used }), "{source}");
     }
 }
 
@@ -242,7 +430,7 @@ fn a_block_with_many_wildcards_is_read_in_one_pass() {
         "time",
     ];
     let wildcards = modules.map(|name| format!("use std::{name}::*; "));
-    let wildcards = String::from_iter(wildcards);
+    let wildcards = String::from_iter(wildcards).repeat(2);
     let app = format!("pub fn run() -> u8 {{ {wildcards}use crate::parser::*;\ntools::run() }}\n");
     let parser = "pub mod tools { pub fn run() -> u8 { 1 } }\n";
     let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses {ENTRY}"));

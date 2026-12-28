@@ -171,15 +171,19 @@ pub(super) fn namespace(item: Node<'_>) -> Option<Namespace> {
         | node!(rust "associated_type")
         | node!(rust "trait_item")
         | node!(rust "mod_item")
-        | node!(rust "type_parameter")
-        | node!(rust "extern_crate_declaration") => Some(Namespace::Types),
+        | node!(rust "type_parameter") => Some(Namespace::Types),
         node!(rust "function_item")
         | node!(rust "function_signature_item")
         | node!(rust "const_item")
-        | node!(rust "const_parameter")
         | node!(rust "static_item") => Some(Namespace::Values),
         _ => None,
     }
+}
+
+pub(super) fn constructed(item: Node<'_>) -> bool {
+    let fields = item.field(field!(rust "body")).map(|body| body.node_name());
+    let named_fields = fields == Some(node!(rust "field_declaration_list"));
+    item.node_name() == node!(rust "struct_item") && !named_fields
 }
 
 pub(super) struct Bounded<'t> {
@@ -223,12 +227,44 @@ impl Import<'_> {
     }
 }
 
+pub(super) struct NamedCrate {
+    pub(super) name: String,
+    pub(super) origin: String,
+}
+
+pub(super) fn named_crate(source: &Source<'_>, declaration: Node<'_>) -> Option<NamedCrate> {
+    let named = |name: Node<'_>| compact(source.text(name));
+    let origin = named(declaration.field(field!(rust "name"))?);
+    let alias = declaration.field(field!(rust "alias")).map(named);
+    Some(NamedCrate {
+        name: alias.unwrap_or_else(|| origin.clone()),
+        origin,
+    })
+}
+
 pub(super) fn imports<'t>(source: &Source<'_>, item: Node<'t>) -> Vec<Import<'t>> {
-    let declaration = item.node_name() == node!(rust "use_declaration");
-    let argument = declaration.then(|| item.field(field!(rust "argument")));
-    let leaves = argument
-        .flatten()
-        .map(|argument| use_leaves(source, argument, ""));
+    match item.node_name() {
+        node!(rust "use_declaration") => used(source, item),
+        node!(rust "extern_crate_declaration") => {
+            let named = named_crate(source, item).into_iter();
+            let imports = named.map(|NamedCrate { name, origin }| Import {
+                node: item,
+                name,
+                path: match origin.as_str() {
+                    "self" => "crate".into(),
+                    _ => format!("::{origin}"),
+                },
+                only_module: true,
+            });
+            imports.collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn used<'t>(source: &Source<'_>, declaration: Node<'t>) -> Vec<Import<'t>> {
+    let argument = declaration.field(field!(rust "argument"));
+    let leaves = argument.map(|argument| use_leaves(source, argument, ""));
     let imports = leaves.into_iter().flatten().filter_map(|leaf| {
         let path = leaf_path(source, leaf.node, &leaf.prefix)?;
         let name = leaf_name(&leaf, &path);

@@ -266,6 +266,29 @@ fn an_item_an_open_module_inside_the_entry_opens_is_open() {
     }
 }
 
+const BESIDE_A_CRATE: [&str; 9] = [
+    "mod std { pub use super::lexer::*; }\npub use ::std as other;\n",
+    "pub use ::std::io;\n",
+    "pub use ::std::io as other;\n",
+    "pub use ::std::io::*;\n",
+    "pub use std::io;\npub use self::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\npub use std::io;\npub use self::io::Read;\n",
+    "#[cfg(unix)] pub use std::io;\n#[cfg(unix)] pub use self::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\npub use std::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\nuse lexer as words;\npub use words::next_token as other;\n",
+];
+
+#[test]
+fn a_crate_that_the_entry_opens_opens_no_item_of_its_files() {
+    let lexer = [PUBLIC, "pub fn unseen() {}\n"].concat();
+    let opened = |beside: &str| parser(&[OPENING, beside].concat(), &lexer);
+    for beside in BESIDE_A_CRATE {
+        assert_eq!(opened(beside), [unopened(2, "unseen")], "{beside}");
+    }
+    let doubtful = "thread_local! { static LEVEL: u8 = const { 1 }; }\n#[cfg(unix)] pub use std::io;\n#[cfg(unix)] pub use self::io::Read;\n";
+    assert!(opened(doubtful).is_empty());
+}
+
 #[test]
 fn a_constant_without_a_name_has_nothing_to_open() {
     let lexer = ["pub const _: () = ();\n", PUBLIC].concat();

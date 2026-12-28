@@ -1,4 +1,5 @@
-use super::namesakes::{outgoing, outgoing_of};
+use super::namesakes::{outgoing, outgoing_of, used_outside};
+use crate::structural_lint::tests::architecture::declared;
 use serde_json::json;
 
 pub(super) const PARSE_TWICE: &[(&str, &str)] = &[
@@ -128,7 +129,13 @@ const LOCAL_NAMES: [&str; 25] = [
     "{ fn held<const parse: u8>() -> u8 { show(parse) } held::<1>() + parse::load() }",
 ];
 
-const CALLED_BESIDE: [&str; 15] = [
+const CALLED_BESIDE: [&str; 21] = [
+    "{ noted!(parse); parse() }",
+    "{ noted!({ parse: 1 }); parse() }",
+    "{ noted!(size, parse); parse() }",
+    "{ noted!(parse => 1); parse() }",
+    "{ noted!(map(parse)); parse() }",
+    "{ noted!(\"{}\", parse); parse() }",
     "{ let parse = parse(); show(parse) }",
     "if let Some(parse) = Some(parse()) { show(parse) } else { 0 }",
     "{ for parse in [parse()] { show(parse); } 1 }",
@@ -150,7 +157,8 @@ const CALLED_BESIDE: [&str; 15] = [
 fn a_name_given_again_inside_a_function_is_no_use_of_the_imported_one() {
     let imported = |used: &str| {
         let app = format!(
-            "use crate::parser::parse;\npub fn run() -> u8 {{ {used} }}\n\
+            "use crate::parser::parse;\n\
+             macro_rules! noted {{ ($($text:tt)*) => {{ }} }} pub fn run() -> u8 {{ {used} }}\n\
              fn show(value: u8) -> u8 {{ value }}\nfn apply(taken: fn(u8, u8, u8) -> u8) -> u8 {{ taken(1, 2, 3) }}\n\
              struct Held {{ parse: u8 }}\nimpl Held {{ const parse: u8 = 1; }}\n\
              pub struct Kept<const SIZE: u8>;\nimpl<const parse: u8> Kept<{{ parse }}> {{ pub fn value() -> u8 {{ show(parse) }} }}\n\
@@ -248,7 +256,7 @@ fn a_call_is_a_use_of_the_import_that_its_scope_takes_the_name_from() {
     }
 }
 
-const FROM_BELOW: [(&str, Option<&str>, &str); 16] = [
+const FROM_BELOW: [(&str, Option<&str>, &str); 18] = [
     (
         "use super::*; pub mod deep {\nuse super::*; pub fn run() -> u8 { parse::load() } }",
         Some(BODY),
@@ -277,6 +285,16 @@ const FROM_BELOW: [(&str, Option<&str>, &str); 16] = [
     ),
     (
         "\npub fn run() -> u8 { super::parse::load() }",
+        Some(BODY),
+        BODY,
+    ),
+    (
+        "use crate::app as near;\npub fn run() -> u8 { near::parse::load() }",
+        Some(BODY),
+        BODY,
+    ),
+    (
+        "\nuse super::parse; pub mod deep { pub fn run() -> u8 { super::parse::load() } }",
         Some(BODY),
         BODY,
     ),
@@ -388,4 +406,74 @@ fn an_import_is_entered_by_paths_of_its_own_module_alone() {
     let own = [PARSE_TWICE, &[("src/user/mod.rs", user)]].concat();
     let found = outgoing_of(&library, "use crate::parser::parse;\n", &own);
     assert_eq!(found, json!({ "src/parser": used }));
+}
+
+#[test]
+fn an_import_is_entered_where_a_path_leads_to_it() {
+    let named = "extern crate self as own;\npub mod app;\npub mod parser;\n";
+    let page = |body: &str| format!("use crate::parser::parse;\npub mod page {{\n{body}\n}}\n");
+    let app = page("pub fn run() -> u8 { own::app::parse::load() }");
+    let used = [1, 3].map(|line| format!("src/app/mod.rs:{line} uses {BODY}"));
+    let found = outgoing_of(named, &app, PARSE_TWICE);
+    assert_eq!(found, json!({ "src/parser": used }));
+    let made = "pub fn parse() -> u8 { 1 }\npub(crate) use std::format as made;\n";
+    let app = page("pub fn run() -> String { super::parse::made!(\"\") }");
+    let found = outgoing(&app, &[PARSE_TWICE[0], (BODY, made)]);
+    assert_eq!(found, json!({ "src/parser": [used[0]] }));
+}
+
+#[test]
+fn an_import_is_entered_by_an_open_one_that_takes_its_name() {
+    let app = "use crate::parser::parse;\npub mod page { pub(super) use super::parse as near; }\n";
+    let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses {BODY}"));
+    assert_eq!(outgoing(app, PARSE_TWICE), json!({ "src/parser": used }));
+}
+
+#[test]
+fn an_import_is_entered_by_a_derive_that_leads_to_it() {
+    let app = "use crate::b::parse;\n\
+        pub mod page { #[derive(super::parse::Deserialize)] pub struct Held; }\n";
+    let consumer = declared("[std, serde]", app);
+    consumer.target(PARSE_TWICE[0].1);
+    let body = "pub use serde::Deserialize;\npub fn parse() -> u8 { 1 }\n";
+    consumer.write("src/b/parse.rs", body);
+    consumer.contract("src/b");
+    consumer.passes();
+    let used = json!({ "src/b": ["src/a/mod.rs:1 uses src/b/parse.rs"] });
+    assert_eq!(used_outside(&consumer, "src/a"), used);
+}
+
+#[test]
+fn a_closed_import_is_not_entered_by_a_path_that_goes_past_it() {
+    let library = "pub mod app;\npub mod parser;\npub mod words;\n";
+    let app = "pub mod facade;\npub fn run() -> u8 { facade::parse::load() }\n";
+    let facade = "#[cfg(windows)] use crate::parser::parse;\npub use crate::words::*;\n";
+    let words = "pub mod parse { pub fn load() -> u8 { 5 } }\n";
+    let modules = [("src/app/facade.rs", facade), ("src/words/mod.rs", words)];
+    let own = [PARSE_TWICE, &modules].concat();
+    let parser = [format!("src/app/facade.rs:1 uses {ENTRY}")];
+    let words =
+        ["facade.rs", "mod.rs"].map(|file| format!("src/app/{file}:2 uses src/words/mod.rs"));
+    let found = outgoing_of(library, app, &own);
+    assert_eq!(found, json!({ "src/parser": parser, "src/words": words }));
+}
+
+#[test]
+fn an_import_is_not_entered_by_a_module_that_a_wildcard_hides_it_from() {
+    let library = "pub mod app;\npub mod parser;\npub mod user;\n";
+    let app = "use crate::parser::parse;\npub mod near;\npub mod page;\n";
+    let near = "use super::*;\npub fn one() -> u8 { parse() }\n";
+    let page = "use super::near::*;\nuse crate::user::*;\n\
+        pub fn run() -> u8 { parse::load() + one() }\n";
+    let user = "pub mod parse { pub fn load() -> u8 { 5 } }\n";
+    let modules = [
+        ("src/user/mod.rs", user),
+        ("src/app/near.rs", near),
+        ("src/app/page.rs", page),
+    ];
+    let own = [PARSE_TWICE, &modules].concat();
+    let parser = [format!("src/app/mod.rs:1 uses {ENTRY}")];
+    let user = [2, 3].map(|line| format!("src/app/page.rs:{line} uses src/user/mod.rs"));
+    let found = outgoing_of(library, app, &own);
+    assert_eq!(found, json!({ "src/parser": parser, "src/user": user }));
 }

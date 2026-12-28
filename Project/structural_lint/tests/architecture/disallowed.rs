@@ -75,6 +75,24 @@ fn disallowed_paths_flag_references_outside_allowed_files() {
 
 // DECISION: D105
 #[test]
+fn an_allowed_name_is_not_taken_for_one_behind_a_farther_wildcard() {
+    let consumer = rust(
+        "use std::ptr::*;\npub fn run() -> bool { use std::fs::*; read(\"a\").is_ok() }\n\
+         pub fn none() -> *const u8 { null() }\n",
+    );
+    consumer.compiles("src/lib.rs", &[]);
+    let near = POLICY
+        .replace("std::fs", "std::fs::read")
+        .replace("src/b", "src/a");
+    let far = POLICY.trim_start_matches("      disallowed:\n");
+    let far = far.replace("std::fs", "std::ptr::read");
+    let roots = "rust_roots: [src/lib.rs]\n";
+    consumer.configure(roots, &format!("{roots}{near}{far}"));
+    consumer.passes();
+}
+
+// DECISION: D105
+#[test]
 fn a_disallowed_path_is_found_beside_an_import_named_as_its_crate() {
     let banned = POLICY.replace("std::fs", "log::Level");
     let settings = format!("rust_roots: [src/lib.rs]\n{banned}");

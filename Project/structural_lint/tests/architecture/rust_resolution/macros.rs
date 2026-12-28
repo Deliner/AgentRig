@@ -58,6 +58,7 @@ fn macros_imported_from_external_crates_stay_external() {
         "use custom::made; mod page { pub fn run() { use super::*; made!(true); } }",
         "use custom::{custom, Held}; mod page { use super::*; pub fn run() { custom!(true); } }",
         "pub fn run() { use custom::*; custom!(true); }",
+        "pub fn run() { use custom::{made, other}; use std::fmt::*; made!(true); }",
         "pub fn run() { use custom::*; println!(\"1\"); }",
         "pub fn run() { use custom as near; near::made!(true); }",
     ] {
@@ -219,6 +220,10 @@ fn a_standard_macro_is_known_beside_what_a_block_brings() {
          pub fn run(kind: Kind) { use Kind::*; match kind { One => println!(\"1\"), Two => {} } }\n",
         "pub fn size() -> u8 { 1 }\n\
          pub mod inner { pub fn run() { use super::*; assert_eq!(size(), 1); } }\n",
+        "pub struct Held { pub size: u8 }\n\
+         pub fn run() -> usize { use std::mem::offset_of; use std::fmt::*; let _: Option<Error> = None; offset_of!(Held, size) }\n",
+        "use std::fmt::*;\npub struct Held { pub size: Option<Error> }\n\
+         pub mod inner { pub fn run() -> usize { use super::*; use std::mem::offset_of; offset_of!(Held, size) } }\n",
         "pub fn run() { use std::env; let path = env!(\"PATH\"); let _ = (path, env::args()); }\n",
         "pub fn run() -> Vec<u8> { use std::vec; vec![1] }\n",
         "pub fn run() { use std::pin::pin; let _ = pin!(async { 1 }); }\n",
@@ -236,7 +241,51 @@ const EVENT: &str = "#[macro_export]\nmacro_rules! event { () => { $crate::parse
     pub mod app;\npub mod parser;\n";
 
 #[test]
-fn an_exported_macro_belongs_to_the_root_of_its_crate() {
+fn an_exported_macro_belongs_to_the_directory_that_declares_it() {
+    let app = "pub fn run() -> u8 { crate::event!() }\n";
+    let library = "pub mod app;\npub mod parser;\npub fn start() -> u8 { app::run() }\n";
+    let declared = "#[macro_export] macro_rules! event { () => { $crate::parser::run() } }\n\
+        pub fn run() -> u8 { 1 }\n";
+    let near = [("src/parser/mod.rs", declared)];
+    let far = [
+        ("src/parser/mod.rs", "pub mod log;\npub use log::run;\n"),
+        ("src/parser/log.rs", declared),
+    ];
+    for directory in [&near[..], &far] {
+        let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+        assert_eq!(outgoing_of(library, app, directory), used);
+    }
+}
+
+const EXPORTED: &str = "#[macro_export] macro_rules! event { () => { 1 } }\n\
+    pub fn run() -> u8 { crate::event!() }\n";
+
+#[test]
+fn an_exported_macro_that_platforms_declare_apart_is_the_own_one_of_each() {
+    let app = "pub fn run() -> u8 { crate::event!() }\n";
+    let parser = [("src/parser/mod.rs", EXPORTED)];
+    let library = "#[cfg(unix)] pub mod app;\n#[cfg(not(unix))] pub mod parser;\n";
+    assert_eq!(outgoing_of(library, EXPORTED, &parser), json!({}));
+    let nested = format!("pub mod inner {{ {app} }}\n{EXPORTED}");
+    assert_eq!(outgoing_of(library, &nested, &parser), json!({}));
+    let both = [parser[0], ("src/lexer/mod.rs", EXPORTED)];
+    let library = "pub mod app;\n#[cfg(unix)] pub mod parser;\n#[cfg(not(unix))] pub mod lexer;\n";
+    let used = json!({
+        "src/lexer": ["src/app/mod.rs:1 uses src/lexer/mod.rs"],
+        "src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"],
+    });
+    assert_eq!(outgoing_of(library, app, &both), used);
+    let root = "#[cfg(unix)] #[macro_export] macro_rules! event { () => { 1 } }\n\
+        pub mod app;\n#[cfg(not(unix))] pub mod parser;\n";
+    let used = json!({
+        "src": ["src/app/mod.rs:1 uses src/lib.rs"],
+        "src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"],
+    });
+    assert_eq!(outgoing_of(root, app, &parser), used);
+}
+
+#[test]
+fn a_macro_that_the_root_declares_or_opens_belongs_to_the_root() {
     let app = "pub fn run() -> u8 { crate::event!() }\n";
     let parser = ("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n");
     let used = json!({"src": ["src/app/mod.rs:1 uses src/lib.rs"]});

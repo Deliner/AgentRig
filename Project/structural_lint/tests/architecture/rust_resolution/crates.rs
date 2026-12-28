@@ -7,7 +7,14 @@ use std::fs;
 const ROOTS: &str = "rust_roots: [src/lib.rs, src/b/mod.rs]";
 const PEER: &str = "peer: src/b/mod.rs";
 
-const HIDDEN: [(fn(&Consumer), &str); 7] = [
+const HIDDEN: [(fn(&Consumer), &str); 8] = [
+    (
+        |consumer| {
+            consumer.write("src/lib.rs", "extern crate peer as own;\npub mod a;\n");
+            consumer.source("pub fn run() { own::Missing::call(); }");
+        },
+        "unresolved Rust name Missing",
+    ),
     (
         |consumer| fs::remove_file(consumer.root.join("src/b/mod.rs")).unwrap(),
         "crate root is missing",
@@ -45,7 +52,7 @@ const HIDDEN: [(fn(&Consumer), &str); 7] = [
     ),
 ];
 
-fn peer(source: &str) -> Consumer {
+pub(super) fn peer(source: &str) -> Consumer {
     let consumer = rust(source);
     let crates = format!("{ROOTS}\n      rust_crates:\n        {PEER}");
     consumer.configure("rust_roots: [src/lib.rs]", &crates);
@@ -141,6 +148,38 @@ fn a_call_into_a_local_crate_takes_the_open_module_beside_a_closed_one_of_its_na
 }
 
 #[test]
+fn a_file_of_a_local_crate_is_known_by_every_name_that_leads_to_it() {
+    let entry = "pub mod parse;\npub use parse::parse;\npub fn load() -> u8 { 2 }\n";
+    let parse = "pub const fn load() -> u8 { 1 }\npub fn parse() -> u8 { 1 }\n";
+    for (source, lines) in [
+        (
+            "use peer::parse as peer;\npub const ONE: [u8; peer::load() as usize] = [1];\n",
+            [1, 2],
+        ),
+        (
+            "use peer::parse;\npub mod page {\npub fn run() -> u8 { super::parse::load() }\n}\n",
+            [1, 3],
+        ),
+        (
+            "pub fn run() -> u8 { extern crate peer;\npeer::parse::load() }\n\
+             pub fn deep() -> u8 { extern crate peer as own;\nown::parse::load() }\n",
+            [2, 4],
+        ),
+    ] {
+        let consumer = peer(source);
+        consumer.target(entry);
+        consumer.write("src/b/parse.rs", parse);
+        consumer.contract("src/b");
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        consumer.passes();
+        let used = lines.map(|line| format!("src/a/mod.rs:{line} uses src/b/parse.rs"));
+        let found = used_outside(&consumer, "src/a");
+        assert_eq!(found, json!({ "src/b": used }), "{source}");
+    }
+}
+
+#[test]
 fn a_local_crate_shows_no_module_that_its_own_closed_import_hides() {
     let consumer = peer("pub use peer::time;\npub fn run() -> bool { self::time() }\n");
     consumer.target(
@@ -203,10 +242,14 @@ fn a_crate_is_known_by_the_name_its_root_gives_it() {
         let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
         assert_eq!(outgoing_of(library, app, &parser), used, "{app}");
     }
-    let app = "extern crate self as own;\npub fn run() -> u8 { own::parser::run() }\n";
     let used = json!({"src/parser": ["src/app/mod.rs:2 uses src/parser/mod.rs"]});
     let library = "pub mod app;\npub mod parser;\n";
-    assert_eq!(outgoing_of(library, app, &parser), used, "{app}");
+    for app in [
+        "extern crate self as own;\npub fn run() -> u8 { own::parser::run() }\n",
+        "pub fn run() -> u8 { extern crate self as own;\nown::parser::run() }\n",
+    ] {
+        assert_eq!(outgoing_of(library, app, &parser), used, "{app}");
+    }
 }
 
 #[test]
@@ -343,48 +386,72 @@ fn a_ban_holds_where_the_root_gives_a_crate_the_name_of_another() {
 }
 
 #[test]
+fn a_ban_holds_behind_a_wildcard_of_a_crate_under_another_name() {
+    for (named, path) in [
+        ("extern crate core as std;", "std"),
+        ("extern crate core as own;", "own"),
+        (
+            "pub mod words { pub extern crate core as own; }",
+            "crate::words::own",
+        ),
+    ] {
+        let source =
+            format!("use {path}::mem::*;\npub fn run(value: [u8; 2]) {{ forget(value) }}\n");
+        let consumer = declared("[std, core]", &source);
+        let library = format!("#![no_std]\n{named}\npub mod a;\npub mod b;\n");
+        consumer.write("src/lib.rs", &library);
+        consumer.compiles("src/lib.rs", &[]);
+        let found = banned(&consumer, &["core::mem::forget"]);
+        assert_eq!(found, ["2 core::mem::forget"], "{library}");
+    }
+}
+
+#[test]
+fn a_crate_name_given_in_one_module_is_known_there_alone() {
+    let source = "pub fn near(value: [u8; 2]) { std::mem::forget(value) }\n\
+        pub fn far(value: [u8; 2]) { crate::words::std::mem::forget(value) }\n";
+    for (path, line) in [("std::mem::forget", 1), ("core::mem::forget", 2)] {
+        let consumer = declared("[std, core]", source);
+        let library = "pub mod a;\npub mod b;\npub mod words { pub extern crate core as std; }\n";
+        consumer.write("src/lib.rs", library);
+        consumer.compiles("src/lib.rs", &[]);
+        assert_eq!(banned(&consumer, &[path]), [format!("{line} {path}")]);
+    }
+}
+
+#[test]
 fn a_ban_holds_for_each_crate_that_a_condition_gives_one_name() {
-    let source = "pub fn run(value: [u8; 2]) { imp::mem::forget(value) }\n";
+    let by_path = "\npub fn run(value: [u8; 2]) { imp::mem::forget(value) }\n";
+    let by_wildcard = "use imp::mem::*;\npub fn run(value: [u8; 2]) { forget(value) }\n";
     let near = "#[cfg(unix)] extern crate core as imp;";
     let far = "#[cfg(not(unix))] extern crate std as imp;";
-    for lines in [[near, far], [far, near]] {
-        for banned_path in ["core::mem::forget", "std::mem::forget"] {
-            let consumer = declared("[std, core]", source);
-            let library = format!("{}\npub mod a;\npub mod b;\n", lines.join("\n"));
-            consumer.write("src/lib.rs", &library);
-            consumer.compiles("src/lib.rs", &[]);
-            let found = banned(&consumer, &[banned_path]);
-            assert_eq!(found, [format!("1 {banned_path}")], "{library}");
+    for source in [by_path, by_wildcard] {
+        for lines in [[near, far], [far, near]] {
+            for banned_path in ["core::mem::forget", "std::mem::forget"] {
+                let consumer = declared("[std, core]", source);
+                let library = format!("{}\npub mod a;\npub mod b;\n", lines.join("\n"));
+                consumer.write("src/lib.rs", &library);
+                consumer.compiles("src/lib.rs", &[]);
+                let found = banned(&consumer, &[banned_path]);
+                assert_eq!(found, [format!("2 {banned_path}")], "{library}");
+            }
         }
     }
 }
 
 #[test]
-fn a_ban_knows_what_a_wildcard_of_a_local_crate_brings() {
-    let inside = "use std::process::*;\npub fn run() -> u32 { use peer::*; id() }\n";
-    let above = "use peer::*;\npub fn run() -> u32 { id() }\n";
-    for (source, opened, expected) in [
-        (inside, "pub fn id() -> u32 { 7 }\n", Vec::new()),
-        (above, "pub fn id() -> u32 { 7 }\n", Vec::new()),
-        (
-            inside,
-            "pub fn value() -> u32 { 7 }\n",
-            vec!["2 std::process::id"],
-        ),
-        (
-            above,
-            "pub use std::process::*;\n",
-            vec!["2 std::process::id"],
-        ),
-    ] {
-        let consumer = peer(source);
-        consumer.external("rust: [std, peer]");
-        consumer.target(opened);
-        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
-        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
-        let found = banned(&consumer, &["std::process::id"]);
-        assert_eq!(found, expected, "{source}{opened}");
-    }
+fn a_crate_name_is_told_from_one_that_begins_like_it() {
+    let source = "\npub fn run(value: [u8; 2]) { own_affinity::mem::forget(value) }\n";
+    let consumer = declared("[std, core]", source);
+    let library = "extern crate core as own;\n#[cfg(unix)] extern crate std as own_affinity;\n\
+        #[cfg(not(unix))] extern crate core as own_affinity;\npub mod a;\npub mod b;\n";
+    consumer.write("src/lib.rs", library);
+    consumer.compiles("src/lib.rs", &[]);
+    let banned = banned(
+        &consumer,
+        &["core_affinity::mem::forget", "std::mem::forget"],
+    );
+    assert_eq!(banned, ["2 std::mem::forget"]);
 }
 
 const TOOLS: &str = "pub mod tools { pub fn run() -> u8 { 1 } }\n";

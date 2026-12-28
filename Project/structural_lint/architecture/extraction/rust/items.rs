@@ -3,7 +3,8 @@ use super::calls;
 use super::conditions::conditions;
 use super::macros;
 use super::path_syntax::{
-    compact, foreign_items, module_item, namespace, scope, use_leaves, variant_names,
+    NamedCrate, compact, constructed, foreign_items, module_item, named_crate, namespace, scope,
+    use_leaves, variant_names,
 };
 use super::recording::{self, import_leaf, record};
 use super::visibility;
@@ -22,7 +23,7 @@ pub fn inspect(source: &mut Source<'_>, node: Node<'_>) -> bool {
         node!(rust "scoped_identifier") | node!(rust "scoped_type_identifier") => {
             return qualified(source, node);
         }
-        node!(rust "extern_crate_declaration") => named_crate(source, node),
+        node!(rust "extern_crate_declaration") => external_crate(source, node),
         node!(rust "mod_item") => module(source, node),
         node!(rust "function_item")
         | node!(rust "struct_item")
@@ -62,14 +63,13 @@ fn imports(source: &mut Source<'_>, node: Node<'_>) {
     }
 }
 
-fn named_crate(source: &mut Source<'_>, node: Node<'_>) {
-    let named = |name: Option<Node<'_>>| name.map(|name| compact(source.text(name)));
-    let origin = named(node.field(field!(rust "name")));
-    let Some(origin) = origin.filter(|_| module_item(node)) else {
+fn external_crate(source: &mut Source<'_>, node: Node<'_>) {
+    let named = named_crate(source, node);
+    let Some(NamedCrate { name, origin }) = named.filter(|_| module_item(node)) else {
         return;
     };
     let import = RustImport {
-        name: named(node.field(field!(rust "alias"))).unwrap_or_else(|| origin.clone()),
+        name,
         path: origin,
         end: PathEnd::Module,
         scope: scope(source, node),
@@ -133,8 +133,8 @@ fn item(source: &mut Source<'_>, node: Node<'_>) {
             offered: named.then(|| visibility::offered(source, node)).flatten(),
             ..item(namespace, visibility::access(node))
         };
-        let constructor = calls::constructed(node)
-            .then(|| item(Namespace::Values, visibility::constructor(node)));
+        let constructor =
+            constructed(node).then(|| item(Namespace::Values, visibility::constructor(node)));
         let items = [declared].into_iter().chain(constructor);
         let items = Vec::from_iter(items);
         source.output.rust_items.extend(items);

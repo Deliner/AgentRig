@@ -14,4 +14,5 @@ mod use_following;
 mod use_lines;
 
 pub use entry_openings::Unopened;
+pub use name_bindings::Outside;
 pub use resolver::Rust;

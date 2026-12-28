@@ -1,7 +1,16 @@
 use super::disallowed::banned;
 use super::rust;
 
-const BEHIND_A_WILDCARD: [(&str, &str); 18] = [
+const BEHIND_A_WILDCARD: [(&str, &str); 20] = [
+    (
+        "use std::process::*;\npub fn run() { use std::fmt::*; drop(ExitCode::SUCCESS) }",
+        "2 ExitCode::SUCCESS",
+    ),
+    (
+        "use std::process::*;\npub mod inner { use super::*;\n\
+         pub fn run() { use std::fmt::*; drop(ExitCode::SUCCESS) } }",
+        "3 ExitCode::SUCCESS",
+    ),
     (
         "pub fn run() -> u32 { use std::process::*; {\nuse std::fs::*; id() } }",
         "2 id",
@@ -228,7 +237,107 @@ fn a_name_that_a_macro_only_takes_stays_disallowed_after_it() {
     }
 }
 
-const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 13] = [
+const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 35] = [
+    (
+        "std::fs::read",
+        "mod near { pub use std::fs::read; }\nuse near::*;\npub fn run() -> bool { read(\"a\").is_ok() }",
+        &["1 std::fs::read"],
+    ),
+    (
+        "std::process::id",
+        "use std::process::*;\npub fn run() { struct id { size: u8 } drop(id { size: 1 }.size);\nassert!(id() > 0); }",
+        &["3 std::process::id"],
+    ),
+    (
+        "std::collections::HashMap",
+        "use std::collections::*;\npub fn run() -> u8 { struct HashMap<T> { one: T } impl HashMap<u8> { fn new() -> Self { Self { one: 1 } } }\nvec![HashMap::<u8>::new().one][0] }",
+        &[],
+    ),
+    (
+        "std::vec::Vec::new",
+        "pub fn run() -> usize { use std::fmt::*; let _: Option<Error> = None;\nVec::<u8>::new().len() }",
+        &["2 std::vec::Vec::new"],
+    ),
+    (
+        "std::collections::HashMap",
+        "use std::collections::*;\npub fn run() -> usize { use std::fmt::*; let _: Option<Error> = None;\nHashMap::<u8, u8>::new().len() }",
+        &["3 std::collections::HashMap::new"],
+    ),
+    (
+        "std::process::id",
+        "pub fn run() -> u32 { extern crate std;\nuse std::process::id; id() }",
+        &["2 std::process::id"],
+    ),
+    (
+        "std::string::String::new",
+        "pub fn run() -> u8 { struct String; impl String { fn new() -> u8 { 1 } } use String as Own;\nOwn::new() }",
+        &[],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub fn run(size: u8) -> u8 { match size { MAX => 1, _ => 2 } }",
+        &["2 std::u8::MAX"],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub fn run(size: u8) -> u8 { match size { 1..=MAX => 1, _ => 2 } }",
+        &["2 std::u8::MAX"],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub fn run(size: Option<u8>) -> u8 { if let Some(MAX) = size { 1 } else { 2 } }",
+        &["2 std::u8::MAX"],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub const MAX: u8 = 3;\npub fn run(size: u8) -> u8 { match size { MAX => MIN, _ => 2 } }",
+        &[],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub fn run(size: u8) -> u8 { const MAX: u8 = 3; match size { MAX => MIN, _ => 2 } }",
+        &[],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub fn run<const MAX: u8>() -> u8 { MIN + MAX }",
+        &[],
+    ),
+    (
+        "std::process::id",
+        "use std::process::*;\npub fn run(size: u32) -> u32 { match size { id @ 1..=5 => id, _ => 2 } }",
+        &[],
+    ),
+    (
+        "std::process::id",
+        "use std::process::*;\npub fn run() -> u32 { struct id { size: u8 } drop(id { size: 1 }.size);\nid() }",
+        &["3 std::process::id"],
+    ),
+    (
+        "std::process::id",
+        "pub fn run() -> u32 { extern crate std;\nstd::process::id() }",
+        &["2 std::process::id"],
+    ),
+    (
+        "std::process::id",
+        "pub fn run() -> u32 { extern crate std as own;\nown::process::id() }",
+        &["2 std::process::id"],
+    ),
+    (
+        "std::process::id",
+        "use std::process as std;\npub fn run() -> u32 { std::id() }",
+        &["2 std::process::id"],
+    ),
+    (
+        "std::process::id",
+        "use std::*;\npub fn run() -> u32 { use std::fmt::*; process::id() }",
+        &["2 std::process::id"],
+    ),
+    (
+        "std::ptr::addr_of",
+        "use std::*;\npub fn run(near: &u8) -> *const u8 { use std::fmt::*; ptr::addr_of!(*near) }",
+        &["2 std::ptr::addr_of"],
+    ),
     (
         "std::io::Write::flush",
         "pub fn run<W>() where W: std::io::Write + Default {\nlet _ = W::flush(&mut W::default()); }",
@@ -303,6 +412,16 @@ const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 13] = [
             "2 std::ptr::addr_of",
             "3 std::ptr::addr_of",
         ],
+    ),
+    (
+        "std::fs::File",
+        "use std::fs::*;\npub fn run() -> u8 { struct File(u8);\nFile(1).0 }",
+        &[],
+    ),
+    (
+        "std::fs::read",
+        "use std::fs::*;\npub fn run() -> bool { enum Kind { One } use Kind::*;\ndrop(One); read(\"a\").is_ok() }",
+        &["3 std::fs::read"],
     ),
 ];
 

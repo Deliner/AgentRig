@@ -1,8 +1,10 @@
 use super::name_answer::{Answer, Found, Located};
-use super::name_query::{Binding, Kind, Query, key};
+use super::name_query::{Binding, Kind, Query, key, within};
 use super::resolver::Rust;
 use super::use_lines::Placed;
-use crate::structural_lint::architecture::extraction::RustImport;
+use crate::structural_lint::architecture::extraction::{
+    Access, RustImport, name_shared_with_its_crate,
+};
 use std::{collections::BTreeSet, ops::ControlFlow};
 
 impl Rust<'_> {
@@ -18,11 +20,12 @@ impl Rust<'_> {
 
     // DECISION: D105
     pub(super) fn crate_in_scope(&self, binding: Binding<'_>, query: &Query) -> Option<Found> {
-        let own_item = format!("{}::", binding.name);
         let shadowed = match self.declared(binding, query) {
             ControlFlow::Continue(_) => self.opened_instead(binding, query),
             ControlFlow::Break(Answer::Found(found)) => match found.place {
-                Located::External(origin) => !origin.starts_with(&own_item),
+                Located::External(origin) => {
+                    name_shared_with_its_crate(&origin) != Some(binding.name)
+                }
                 Located::Module(_) | Located::Item(_) => true,
             },
             ControlFlow::Break(Answer::Waiting | Answer::Unresolved(_) | Answer::Absent) => true,
@@ -44,7 +47,10 @@ impl Rust<'_> {
         let place = match (declared, self.own.contains(name)) {
             (true, true) => Located::Module(Vec::new()),
             (true, false) => Located::External(name.to_owned()),
-            (false, _) => self.crate_behind(name, self.crates.get(&key(&[], name))?),
+            (false, _) => {
+                let key = key(&[], name);
+                self.crate_behind(&key, self.crates.get(&key)?)
+            }
         };
         kind.takes_modules().then(|| Found::at(place))
     }
@@ -52,9 +58,10 @@ impl Rust<'_> {
     pub(super) fn own_name_of_a_crate(&self, binding: Binding<'_>) -> Option<Found> {
         let lines = self.crates.get(binding.key)?;
         let takes = binding.kind.takes_modules();
-        let place = takes.then(|| self.crate_behind(binding.name, lines))?;
-        let closed = lines.iter().all(|line| line.written.access.private());
-        let within = closed.then(|| binding.module.to_vec());
+        let place = takes.then(|| self.crate_behind(binding.key, lines))?;
+        let access = lines.iter().map(|line| line.written.access);
+        let access = access.fold(Access::Private, Access::widened);
+        let within = within(binding.module, access);
         let found = Found::declared(place, within).after(binding.round);
         let conditional = lines.iter().all(|line| line.conditional);
         Some(Found {
@@ -63,12 +70,15 @@ impl Rust<'_> {
         })
     }
 
-    fn crate_behind(&self, name: &str, lines: &[Placed<&RustImport>]) -> Located {
+    fn crate_behind(&self, key: &[String], lines: &[Placed<&RustImport>]) -> Located {
+        let name = key.join("::");
         let itself = lines.iter().any(|line| line.written.path == "self");
         match lines {
             _ if itself => Located::Module(Vec::new()),
-            [line] if !self.external.contains(name) => Located::External(line.written.path.clone()),
-            _ => Located::External(name.to_owned()),
+            [line] if !self.external.contains(&name) => {
+                Located::External(line.written.path.clone())
+            }
+            _ => Located::External(name),
         }
     }
 
@@ -80,17 +90,19 @@ impl Rust<'_> {
     // DECISION: D105
     pub(super) fn origins(&self, path: String) -> BTreeSet<String> {
         let written = path.trim_start_matches("::");
+        let renamed = self.crates.iter().filter_map(|(key, lines)| {
+            let rest = written.strip_prefix(&key.join("::"))?;
+            let whole = rest.is_empty() || rest.starts_with("::");
+            whole.then(|| {
+                lines
+                    .iter()
+                    .map(move |line| format!("{}{rest}", line.written.path))
+            })
+        });
+        let mut origins = BTreeSet::from_iter(renamed.flatten());
         let name = written.split("::").next().unwrap_or(written);
-        let named = self.crates.iter().filter(|(key, _)| {
-            let last = key.last();
-            last.is_some_and(|last| last == name)
-        });
-        let renamed = named.flat_map(|(_, lines)| lines).map(|line| {
-            let origin = &line.written.path;
-            written.replacen(name, origin, 1)
-        });
-        let mut origins = BTreeSet::from_iter(renamed);
-        origins.insert(path);
+        let itself = origins.is_empty() || self.external.contains(name);
+        origins.extend(itself.then_some(path));
         origins
     }
 }
