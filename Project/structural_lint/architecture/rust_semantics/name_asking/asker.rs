@@ -319,14 +319,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             question.space = *space;
             heard.extend(self.answers(&question));
         }
-        for Bound { owner, path } in question.bounds(self.db) {
-            heard.extend(self.answers(&Question {
-                resolver: &owner.resolver(self.db),
-                path,
-                hygiene: HygieneId::ROOT,
-                ..question
-            }));
-        }
+        heard.extend(self.answers_by_bounds(&question));
         let in_code = written.line.is_none() && only_types(written.spaces);
         let may_be_a_value = in_code && heard.iter().all(Heard::is_missing);
         if may_be_a_value {
@@ -338,6 +331,36 @@ impl<'d, 'a> Asker<'d, 'a> {
             heard.retain(|heard| !heard.is_a_guess());
         }
         Hearing(heard)
+    }
+
+    fn answers_by_bounds(&mut self, question: &Question<'_, '_>) -> Vec<Heard> {
+        let below = question.path.segments().len().saturating_sub(1);
+        let mut heard = Vec::new();
+        for mut bound in question.bounds(self.db) {
+            let taker = bound.taken_by.take();
+            let taker = taker.map(|taker| self.answers_of(question, *taker));
+            let mut takers = taker.into_iter().flatten();
+            let taken = takers.find(|heard| !heard.is_missing());
+            let mut given = self.answers_of(question, bound);
+            for Heard { answer, .. } in &mut given {
+                let bound = answer.outside_length().saturating_sub(below);
+                answer.named = answer.named.max(bound);
+                if let Some(taken) = &taken {
+                    answer.take_at(taken.answer.found);
+                }
+            }
+            heard.extend(given);
+        }
+        heard
+    }
+
+    fn answers_of(&mut self, question: &Question<'_, '_>, bound: Bound) -> Vec<Heard> {
+        self.answers(&Question {
+            resolver: &bound.owner.resolver(self.db),
+            path: bound.path,
+            hygiene: HygieneId::ROOT,
+            ..*question
+        })
     }
 
     fn answers(&mut self, question: &Question<'_, '_>) -> Vec<Heard> {
@@ -442,15 +465,25 @@ impl<'d, 'a> Asker<'d, 'a> {
                 line: written.line,
                 last_writers: &[],
             },
+            &mut self.module_lines,
         );
         let call = self.sources.call_place(written.file).unwrap_or(place);
         match first {
             FirstName::Local => None,
             FirstName::InScope => Some(call),
+            FirstName::ByALine(line) if self.is_of_the_body(&line, place) => Some(place),
+            FirstName::ByALine(_) => Some(call),
             FirstName::OfACrate => Some(place),
             FirstName::Unseen if heard.answer.lines.is_empty() => Some(place),
             FirstName::Unseen => Some(call),
         }
+    }
+
+    fn is_of_the_body(&self, line: &ImportLine, body: Place<'a>) -> bool {
+        let LinePlace { file, range } = line.place();
+        let expanded = file.macro_file().is_some() && line.begins_with_a_crate();
+        let line = expanded.then(|| self.place(file, range)).flatten();
+        line.is_some_and(|line| line.file == body.file)
     }
 }
 

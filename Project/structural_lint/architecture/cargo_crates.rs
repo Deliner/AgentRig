@@ -13,6 +13,7 @@ use std::{
 #[derive(Default)]
 pub struct CargoModules {
     pub files: BTreeMap<PathBuf, Vec<Vec<String>>>,
+    pub packages: BTreeSet<PathBuf>,
     pub gaps: Vec<String>,
 }
 
@@ -21,6 +22,7 @@ pub struct Layout {
     pub roots: Vec<String>,
     pub crates: BTreeMap<String, String>,
     pub externals: BTreeSet<String>,
+    pub packages: BTreeSet<PathBuf>,
 }
 
 impl Layout {
@@ -30,6 +32,7 @@ impl Layout {
             roots: vec![format!("{source}/src/lib.rs")],
             crates: BTreeMap::new(),
             externals: BTreeSet::new(),
+            packages: BTreeSet::new(),
         }
     }
 }
@@ -55,9 +58,7 @@ pub fn cargo_modules(
     let Some(manifest) = manifest(root, argv, cwd)? else {
         return Ok(CargoModules::default());
     };
-    let directory = manifest.parent().unwrap_or(Path::new(""));
-    let beside = files.iter().filter(|path| path.starts_with(directory));
-    let sources = rust_texts(root, beside)?;
+    let sources = rust_texts(root, files)?;
     let layout = manifest_layout(root, &manifest.to_string_lossy())?;
     let roots = layout.roots.iter().map(PathBuf::from);
     let roots = Vec::from_iter(roots.filter(|root| sources.contains_key(root)));
@@ -77,16 +78,14 @@ pub fn cargo_modules(
         files: files
             .map(|(file, paths)| (file.to_path_buf(), Vec::from_iter(paths)))
             .collect(),
+        packages: layout.packages,
         gaps: gaps.into_iter().map(located).collect(),
     })
 }
 
-fn rust_texts<'f>(
-    root: &Path,
-    files: impl Iterator<Item = &'f PathBuf>,
-) -> Result<BTreeMap<PathBuf, String>> {
+fn rust_texts(root: &Path, files: &[PathBuf]) -> Result<BTreeMap<PathBuf, String>> {
     let is_rust = |path: &PathBuf| path.extension().is_some_and(|extension| extension == "rs");
-    let files = files.filter(|path| is_rust(path));
+    let files = files.iter().filter(|path| is_rust(path));
     let texts = files.map(|path| Ok((path.clone(), fs::read_to_string(root.join(path))?)));
     texts.collect()
 }
@@ -150,6 +149,7 @@ fn manifest_layout(root: &Path, manifest: &str) -> Result<Layout> {
         roots: Vec::new(),
         crates: BTreeMap::new(),
         externals: BTreeSet::new(),
+        packages: BTreeSet::new(),
     };
     let workspace = PackageDirectory { root, directory };
     workspace.add(&parsed, &mut layout)?;
@@ -169,6 +169,7 @@ impl PackageDirectory<'_> {
         let Some(package) = &manifest.package else {
             return Ok(());
         };
+        layout.packages.insert(self.directory.to_path_buf());
         let library = self.library(manifest);
         if let Some(path) = &library {
             layout

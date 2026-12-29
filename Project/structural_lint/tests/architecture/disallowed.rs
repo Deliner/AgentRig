@@ -75,6 +75,21 @@ fn disallowed_paths_flag_references_outside_allowed_files() {
 
 // DECISION: D105
 #[test]
+fn a_python_module_named_as_a_rust_crate_is_disallowed_as_any_other() {
+    for module in ["alloc", "core", "json", "std"] {
+        let consumer = Consumer::new(Language::Python);
+        consumer.source(&format!("import {module}\nfrom {module} import thing\n"));
+        consumer.external(&format!("python: [{module}]"));
+        let policy = POLICY.replace("std::fs", module);
+        let roots = "rust_roots: []\n";
+        consumer.configure(roots, &format!("{roots}{policy}"));
+        let lines = consumer.located().into_iter().map(|(_, line, _)| line);
+        assert_eq!(Vec::from_iter(lines), [Some(1), Some(2)], "{module}");
+    }
+}
+
+// DECISION: D105
+#[test]
 fn an_allowed_name_is_not_taken_for_one_behind_a_farther_wildcard() {
     let consumer = rust(
         "use std::ptr::*;\npub fn run() -> bool { use std::fs::*; read(\"a\").is_ok() }\n\

@@ -7,6 +7,7 @@ use syntax::{
 };
 
 const ITEMS: [&str; 6] = ["enum", "mod", "struct", "trait", "type", "union"];
+const HOLDING: [&str; 6] = ["enum", "fn", "impl", "mod", "struct", "trait"];
 
 struct Shift {
     read: TextSize,
@@ -37,9 +38,33 @@ impl TextLine {
 
 pub fn text_lines(group: &SyntaxNode) -> Vec<TextLine> {
     let mut lines = lines_in(group);
-    let inner = group.children().filter(|inner| !is_a_module(inner));
-    lines.extend(inner.flat_map(|inner| text_lines(&inner)));
+    lines.extend(open_groups(group).flat_map(|inner| text_lines(&inner)));
     lines
+}
+
+pub fn open_items(group: &SyntaxNode) -> HashSet<String> {
+    let mut names = items_in(group);
+    names.extend(open_groups(group).flat_map(|inner| open_items(&inner)));
+    names
+}
+
+fn open_groups(group: &SyntaxNode) -> impl Iterator<Item = SyntaxNode> {
+    group.children().filter(|inner| !belongs_to_an_item(inner))
+}
+
+fn belongs_to_an_item(group: &SyntaxNode) -> bool {
+    let before = group.siblings_with_tokens(Direction::Prev).skip(1);
+    let mut head = before.take_while(|part| !ends_an_item(part));
+    head.any(|part| {
+        let word = part.as_token();
+        word.is_some_and(|word| HOLDING.contains(&word.text()))
+    })
+}
+
+fn ends_an_item(part: &SyntaxElement) -> bool {
+    let body = part.as_node().and_then(SyntaxNode::first_token);
+    let body = body.is_some_and(|open| open.kind() == SyntaxKind::L_CURLY);
+    body || part.kind() == SyntaxKind::SEMICOLON
 }
 
 pub fn lines_in(group: &SyntaxNode) -> Vec<TextLine> {
@@ -62,7 +87,7 @@ pub fn own_names_in(group: &SyntaxNode) -> HashSet<String> {
     names
 }
 
-fn items_in(group: &SyntaxNode) -> HashSet<String> {
+pub fn items_in(group: &SyntaxNode) -> HashSet<String> {
     let parts = parts(group);
     let pairs = parts.iter().zip(parts.iter().skip(1));
     let names = pairs.filter_map(|(word, name)| {

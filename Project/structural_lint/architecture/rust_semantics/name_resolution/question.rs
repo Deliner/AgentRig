@@ -1,6 +1,6 @@
 use super::{
     import_line::LinePlace,
-    type_bounds::{Bound, bounds},
+    type_bounds::{Bound, ItemOf, givers},
     unseen_names::scopes,
 };
 use hir_def::{
@@ -69,26 +69,20 @@ impl Question<'_, '_> {
     }
 
     pub(super) fn names_a_primitive(&self) -> bool {
-        let below = is_plain(&self.path) && !is_one_word(&self.path);
         let first = self.path.segments().first();
         let primitive = first.is_some_and(|name| BuiltinType::by_name(name).is_some());
-        below && primitive && self.line.is_none()
+        let whole = is_one_word(&self.path);
+        primitive && is_plain(&self.path) && whole == self.line.is_some()
     }
 
     pub fn bounds(&self, db: &RootDatabase) -> Vec<Bound> {
-        let names = self.path.segments().split_first();
-        let below = names.filter(|(_, rest)| !rest.is_empty() && self.names_local(db));
-        let Some((parameter, rest)) = below else {
+        let names = self.path.segments();
+        let below = self.names_local(db).then_some(names);
+        let Some([parameter, item, ..]) = below else {
             return Vec::new();
         };
-        let owners = self.resolver.all_generic_params();
-        let bounds = owners.flat_map(|(_, owner)| bounds(db, owner, parameter));
-        let bounds = bounds.map(|Bound { owner, path }| {
-            let names = path.segments().iter().chain(rest).cloned();
-            let path = ModPath::from_segments(path.kind, names);
-            Bound { owner, path }
-        });
-        bounds.collect()
+        let bounds = givers(db, self.resolver, ItemOf { parameter, item }).into_iter();
+        bounds.map(|bound| bound.below(&names[1..])).collect()
     }
 
     fn first(&self) -> Path {

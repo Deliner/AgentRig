@@ -16,6 +16,7 @@ mod doctor;
 mod recipes;
 mod runtime;
 mod rustflags;
+mod test_forms;
 mod toolchain;
 mod visibility;
 

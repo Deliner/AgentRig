@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use hir_def::per_ns::Namespace;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Named {
@@ -11,9 +12,19 @@ enum Named {
 pub(super) struct NameTree {
     names: BTreeMap<String, NameTree>,
     named: Named,
+    rivals: HashSet<Namespace>,
 }
 
 impl NameTree {
+    pub fn yield_to_a_rival(&mut self, path: &[String], spaces: &[Namespace]) {
+        let named = path.iter().fold(self, |tree, name| tree.inner(name));
+        named.rivals.extend(spaces);
+    }
+
+    pub fn may_be_in(&self, space: Namespace) -> bool {
+        !self.rivals.contains(&space)
+    }
+
     pub fn add<'n>(&mut self, path: impl IntoIterator<Item = &'n str>) {
         path.into_iter().fold(self, |tree, name| tree.inner(name));
     }

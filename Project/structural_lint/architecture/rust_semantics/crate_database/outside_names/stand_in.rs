@@ -1,5 +1,6 @@
 use super::{name_tree::NameTree, spelling::Spelling};
 use crate::structural_lint::architecture::rust_semantics::meaning::EDITION;
+use hir_def::per_ns::Namespace;
 use std::collections::BTreeSet;
 use syntax::{
     AstNode, SourceFile,
@@ -24,6 +25,14 @@ enum Made {
 }
 
 impl Made {
+    fn space(self) -> Namespace {
+        match self {
+            Self::Module => Namespace::Types,
+            Self::Constant | Self::Function => Namespace::Values,
+            Self::Macro => Namespace::Macros,
+        }
+    }
+
     fn is_macro(self) -> bool {
         match self {
             Self::Module | Self::Constant | Self::Function => false,
@@ -64,6 +73,18 @@ pub(super) fn other(names: &NameTree, crates: &BTreeSet<&str>) -> String {
 pub fn only_named(definition: &ast::MacroDef) -> bool {
     let text = definition.syntax().text().to_string();
     text.ends_with(NAMED_ONLY)
+}
+
+fn is_known(declared: &BTreeSet<Declared>, name: &str) -> bool {
+    let holds = |made| {
+        let name = name.to_owned();
+        declared.contains(&Declared { made, name })
+    };
+    let only_a_macro = match Spelling::of(name) {
+        Spelling::Lower => holds(Made::Macro),
+        Spelling::Camel | Spelling::Upper => false,
+    };
+    only_a_macro || holds(Made::Module)
 }
 
 fn declares(item: &ast::Item) -> Option<Declared> {
@@ -156,11 +177,7 @@ impl Maker<'_> {
 
     fn text(&self, names: &NameTree, declared: &BTreeSet<Declared>) -> String {
         let made = names.names().flat_map(|(name, inner)| {
-            let known = declared.contains(&Declared {
-                made: Made::Module,
-                name: name.clone(),
-            });
-            let kinds = match known {
+            let kinds = match is_known(declared, name) {
                 true => &[],
                 false => self.kinds(name, inner),
             };
@@ -168,7 +185,7 @@ impl Maker<'_> {
             let fresh = kinds.filter(move |made| {
                 let made = **made;
                 let name = name.clone();
-                !declared.contains(&Declared { made, name })
+                inner.may_be_in(made.space()) && !declared.contains(&Declared { made, name })
             });
             fresh.map(move |made| self.item(*made, name, inner))
         });

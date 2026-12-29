@@ -3,7 +3,7 @@ use crate::structural_lint::architecture::{CargoModules, cargo_modules};
 use crate::structural_lint::languages::rust_tests;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub(super) const EVERYTHING: &str = "::";
@@ -59,6 +59,7 @@ pub(super) struct CargoTests<'a> {
     files: &'a [PathBuf],
     modules: BTreeMap<PathBuf, Vec<Vec<String>>>,
     tests: BTreeMap<PathBuf, Vec<Test>>,
+    packages: BTreeSet<PathBuf>,
     gaps: Vec<String>,
 }
 
@@ -67,6 +68,7 @@ impl<'a> CargoTests<'a> {
     pub fn collect(root: &'a Path, files: &'a [PathBuf], command: &Command) -> Result<Self> {
         let CargoModules {
             files: modules,
+            packages,
             gaps,
         } = cargo_modules(root, files, &command.argv, &command.cwd)?;
         let mut tests = BTreeMap::new();
@@ -89,6 +91,7 @@ impl<'a> CargoTests<'a> {
             files,
             modules,
             tests,
+            packages,
             gaps,
         })
     }
@@ -109,8 +112,10 @@ impl<'a> CargoTests<'a> {
     fn is_in_a_crate_apart(&self, path: &Path) -> bool {
         let mut around = path.ancestors().skip(1);
         let package = around.find(|folder| self.root.join(folder).join("Cargo.toml").is_file());
-        let inside = package.and_then(|package| path.strip_prefix(package).ok());
-        inside.is_some_and(|inside| CRATES_APART.iter().any(|folder| inside.starts_with(folder)))
+        package.is_some_and(|package| {
+            let mut apart = CRATES_APART.iter().map(|folder| package.join(folder));
+            !self.packages.contains(package) || apart.any(|folder| path.starts_with(folder))
+        })
     }
 
     pub fn unselected(&self, path: &Path, targets: &[&String]) -> Vec<&str> {

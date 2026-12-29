@@ -15,10 +15,16 @@ pub(super) struct Step {
 }
 
 impl Step {
-    fn repeats(&self, earlier: &Self) -> bool {
+    fn repeats(&self, earlier: &Self, since: &[Self]) -> bool {
         let meets = self.returns_to(earlier) || self.rivals(earlier);
         let same_name = self.name == earlier.name && self.rest.ends_with(&earlier.rest);
-        meets && same_name
+        let kept = since.iter().all(|step| step.keeps(&earlier.rest));
+        let endless = kept || self.rest == earlier.rest;
+        meets && same_name && endless
+    }
+
+    fn keeps(&self, rest: &[Name]) -> bool {
+        self.rest.len() >= rest.len()
     }
 
     fn returns_to(&self, earlier: &Self) -> bool {
@@ -62,7 +68,8 @@ impl Steps {
     }
 
     fn returned(&self, step: &Step) -> Option<Partial> {
-        let waits_for = self.open.iter().position(|open| step.repeats(open))?;
+        let mut earlier = self.open.iter().enumerate();
+        let (waits_for, _) = earlier.find(|(at, open)| step.repeats(open, &self.open[at + 1..]))?;
         Some(Partial {
             answer: Answer::missing(),
             waits_for,

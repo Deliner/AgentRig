@@ -1,9 +1,13 @@
 use cfg::{CfgAtom, CfgExpr, CfgOptions};
 use intern::sym;
-use syntax::{AstNode, ast};
+use syntax::{AstNode, SyntaxNode, ast};
 
 const TESTING: [&str; 3] = ["bench", "test", "test_case"];
 const PATH: &str = "path";
+
+pub fn attributes_of(node: &SyntaxNode) -> Vec<ast::Attr> {
+    node.children().filter_map(ast::Attr::cast).collect()
+}
 
 pub fn applied_attributes(
     build: &CfgOptions,
@@ -29,6 +33,20 @@ pub fn applied_attributes(
     }
     applied.reverse();
     applied
+}
+
+pub fn applies(applied: &[ast::Meta], names: &[&str]) -> bool {
+    applied.iter().any(|meta| {
+        let path = match meta {
+            ast::Meta::PathMeta(meta) => meta.path(),
+            ast::Meta::TokenTreeMeta(meta) => meta.path(),
+            ast::Meta::CfgAttrMeta(_)
+            | ast::Meta::CfgMeta(_)
+            | ast::Meta::KeyValueMeta(_)
+            | ast::Meta::UnsafeMeta(_) => None,
+        };
+        path.is_some_and(|path| names.iter().any(|name| path.syntax().text() == *name))
+    })
 }
 
 pub fn is_built(build: &CfgOptions, applied: &[ast::Meta]) -> bool {

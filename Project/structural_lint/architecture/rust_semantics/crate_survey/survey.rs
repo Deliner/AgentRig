@@ -1,5 +1,7 @@
 use super::{
-    build_conditions::{Conditions, Given, RecalledConditions, Site, is_understood, opposite},
+    build_conditions::{
+        Call, Condition, Conditions, Given, RecalledConditions, Site, Standing, is_understood,
+    },
     opening::{Opening, opening},
     select_arms::select_arms,
     shared_files::shared_files,
@@ -7,8 +9,8 @@ use super::{
 };
 use crate::structural_lint::architecture::rust_semantics::{
     crate_database::{AskedFile, CrateCopy, Sources},
-    meaning::{Link, Noted, Place},
-    syntax_reading::{MacroWords, applied_attributes, condition_of, names_a_file},
+    meaning::{Link, Noted, Place, folder, normal},
+    syntax_reading::{MacroWords, applied_attributes, attributes_of, condition_of, names_a_file},
 };
 use base_db::{Crate, EditionedFileId, all_crates};
 use cfg::{CfgExpr, CfgOptions};
@@ -24,11 +26,11 @@ use ide_db::RootDatabase;
 use std::{
     collections::{BTreeSet, HashSet},
     iter::successors,
-    slice::from_ref,
+    path::Path,
 };
 use syntax::{
     AstNode, SyntaxNode,
-    ast::{self, HasAttrs, HasName},
+    ast::{self, HasName},
     match_ast,
 };
 
@@ -41,6 +43,7 @@ struct Survey<'d, 'a> {
     known: &'d Conditions<'a>,
     given: Given,
     calls: BTreeSet<Place<'a>>,
+    standing: Standing,
     recalled: RecalledConditions,
     notes: SurveyNotes<'a>,
 }
@@ -58,6 +61,7 @@ pub(super) fn survey<'a>(
         known,
         given: Given::default(),
         calls: BTreeSet::new(),
+        standing: Standing::default(),
         recalled: RecalledConditions::default(),
         notes: SurveyNotes::default(),
     };
@@ -108,6 +112,7 @@ impl<'a> Survey<'_, 'a> {
             let fresh = seen.insert((file, given.clone()));
             if fresh {
                 self.given = given;
+                self.standing = Standing::of(&self.semantics, self.build, module);
                 let tree = self.semantics.parse(file);
                 self.visit(file.into(), tree.syntax());
             }
@@ -142,9 +147,12 @@ impl<'a> Survey<'_, 'a> {
             return;
         };
         let given = self.given_at(line);
-        let applied = applied_attributes(self.build, self.semantics.parse(file).attrs());
+        let applied = applied_attributes(
+            self.build,
+            attributes_of(self.semantics.parse(file).syntax()).into_iter(),
+        );
         for condition in applied.iter().filter_map(condition_of) {
-            let given = given.with(from_ref(&condition));
+            let given = given.with(&Condition::read(condition));
             let site = Site::outside_a_call(place);
             self.notes.conditions.read(site, given);
         }
@@ -156,7 +164,7 @@ impl<'a> Survey<'_, 'a> {
         let Some(given) = self.recalled.of(written) else {
             return;
         };
-        let given = given.with(from_ref(condition));
+        let given = given.with(&Condition::read(condition.clone()));
         let node = line.to_ptr(db).to_node(&line.file_id.parse_or_expand(db));
         let module = ast::Module::cast(node);
         let elsewhere = module.filter(|module| module.item_list().is_none());
@@ -214,16 +222,43 @@ impl<'a> Survey<'_, 'a> {
         };
         if let Some(name) = name {
             let name = name.text().to_string();
-            self.notes.conditions.define(name, self.given.clone());
+            let attributes = attributes_of(definition.syntax()).into_iter();
+            let reach = self
+                .standing
+                .reach(&applied_attributes(self.build, attributes));
+            let given = self.given.clone();
+            self.notes.conditions.define(name, reach, given);
         }
     }
 
-    fn past_the_switched_off(&mut self, call: &ast::MacroCall) {
-        let name = call.path().and_then(|path| path.segment()?.name_ref());
-        if let Some(name) = name {
-            let others = self.known.past_the_switched_off(name.text(), self.build);
-            self.given = self.given.and(&others);
+    fn taken(&mut self, line: &ast::Use) {
+        let trees = line.syntax().descendants().filter_map(ast::UseTree::cast);
+        let names = trees.filter_map(|tree| tree.path()?.segment()?.name_ref());
+        for name in names {
+            self.notes.conditions.take(name.text().to_string());
         }
+    }
+
+    fn among_definitions(&mut self, file: HirFileId, call: &ast::MacroCall) {
+        let name = call.path().and_then(|path| path.segment()?.name_ref());
+        let Some(name) = name else {
+            return;
+        };
+        let place = self.sources.place(file, name.syntax().text_range());
+        let calls = self.calls.clone();
+        if let Some(site) = place.map(|place| Site { place, calls }) {
+            let call = Call {
+                site,
+                name: name.text(),
+                standing: &self.standing,
+            };
+            let conditions = &mut self.notes.conditions;
+            conditions.ask_for_each_definition(self.known, call, &self.given);
+        }
+        let others = self
+            .known
+            .past_the_switched_off(name.text(), &self.standing, self.build);
+        self.given = self.given.and(&others);
     }
 
     fn inside(&mut self, file: HirFileId, node: &SyntaxNode) {
@@ -233,11 +268,13 @@ impl<'a> Survey<'_, 'a> {
     }
 
     fn visit(&mut self, file: HirFileId, node: &SyntaxNode) {
-        let Some(owner) = ast::AnyHasAttrs::cast(node.clone()) else {
+        let attributes = attributes_of(node);
+        let plain = attributes.is_empty();
+        if plain {
             return self.go_into(file, node);
-        };
+        }
         let before = self.given.clone();
-        let mut metas = owner.attrs().filter_map(|attribute| attribute.meta());
+        let mut metas = attributes.iter().filter_map(ast::Attr::meta);
         let built = metas.all(|meta| self.is_built(file, &meta));
         if built {
             self.go_into(file, node);
@@ -280,13 +317,14 @@ impl<'a> Survey<'_, 'a> {
     }
 
     fn holds(&mut self, written: InFile<&SyntaxNode>, condition: CfgExpr) -> bool {
-        let holds = self.build.check(&condition) != Some(false);
         let place = self
             .sources
             .place(written.file_id, written.value.text_range());
         let understood = is_understood(written.value, &condition);
-        let inside = self.given.with(from_ref(&condition));
-        let outside = self.given.with(&[opposite(condition)]);
+        let condition = Condition::read(condition);
+        let holds = condition.holds_in(self.build);
+        let inside = self.given.with(&condition);
+        let outside = self.given.with(&condition.opposite());
         self.given = match holds {
             true => inside.clone(),
             false => outside.clone(),
@@ -322,11 +360,22 @@ impl<'a> Survey<'_, 'a> {
                 ast::Module(module) => {
                     self.remember(file, node);
                     self.in_a_body(file, &module);
-                    self.inside(file, node);
+                    self.in_a_module(file, &module);
                 },
+                ast::Use(line) => self.taken(&line),
                 _ => self.inside(file, node),
             }
         }
+    }
+
+    fn in_a_module(&mut self, file: HirFileId, module: &ast::Module) {
+        let around = self.standing.clone();
+        if let Some(name) = module.name() {
+            let written = [module.syntax().clone()];
+            self.standing = around.inside(&name, self.build, &written);
+        }
+        self.inside(file, module.syntax());
+        self.standing = around;
     }
 
     fn in_a_body(&mut self, file: HirFileId, line: &ast::Module) {
@@ -350,10 +399,10 @@ impl<'a> Survey<'_, 'a> {
         };
         let tokens = InFile::new(file, tokens.syntax());
         let before = (self.given.clone(), self.calls.clone());
+        self.among_definitions(file, call);
         match opening(&self.semantics, call) {
             Opening::Source(call) => self.source(tokens, call),
             Opening::Expanded { call: id, tree } => {
-                self.past_the_switched_off(call);
                 self.chosen_by(tokens, id);
                 let range = tokens.value.text_range();
                 self.calls.extend(self.sources.place(tokens.file_id, range));
@@ -402,16 +451,37 @@ impl<'a> Survey<'_, 'a> {
         let place = self
             .sources
             .place(tokens.file_id, tokens.value.text_range());
-        match (read, MacroWords::of(tokens.value).literal()) {
+        let words = MacroWords::of(tokens.value);
+        let text = match (read, words.literal()) {
             (Some(target), _) => {
                 let declared = place.map(|place| Link { place, target });
                 self.notes.declared.extend(declared);
                 let file = HirFileId::from(call);
                 self.inside(file, &self.semantics.parse_or_expand(file));
+                return;
             }
-            (None, Some(written)) => self.ask(tokens.file_id, written),
-            (None, None) => {}
-        }
+            (None, Some(written)) => {
+                let text = place.map(|place| absent_source(place.file, &written));
+                self.ask(tokens.file_id, written);
+                text.unwrap_or_default()
+            }
+            (None, None) if words.build_output() => return,
+            (None, None) => {
+                "Rust source include needs a literal path or OUT_DIR build output".to_owned()
+            }
+        };
+        let missing = place.map(|place| Noted { place, text });
+        self.notes.missing.extend(missing);
+    }
+}
+
+fn absent_source(asker: &Path, written: &str) -> String {
+    let path = normal(&folder(asker).join(written));
+    let itself = path == asker;
+    let path = path.display();
+    match itself {
+        true => format!("Rust source includes itself: {path}"),
+        false => format!("included Rust source is absent from source inventory: {path}"),
     }
 }
 

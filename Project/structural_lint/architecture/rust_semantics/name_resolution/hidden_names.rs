@@ -1,6 +1,7 @@
 use super::outside_path::{is_language, is_outside};
 use crate::structural_lint::architecture::rust_semantics::{
-    crate_database::only_named, syntax_reading::MacroWords,
+    crate_database::only_named,
+    syntax_reading::{MacroWords, items_in, open_items},
 };
 use hir_def::{ModuleId, per_ns::Namespace};
 use hir_expand::{
@@ -35,6 +36,8 @@ enum Makes {
 
 pub(super) struct MadeNames {
     makes: Makes,
+    closing: HashSet<String>,
+    items: HashSet<String>,
     declared: HashSet<String>,
     listed: HashSet<String>,
     values: HashSet<String>,
@@ -52,6 +55,8 @@ impl MadeNames {
         };
         let mut made = Self {
             makes,
+            closing: HashSet::new(),
+            items: HashSet::new(),
             declared: HashSet::new(),
             listed: HashSet::new(),
             values: HashSet::new(),
@@ -67,6 +72,8 @@ impl MadeNames {
                     false => &mut made.listed,
                 };
                 taking.extend(listed.map(str::to_owned));
+                made.closing.extend(items_in(&text.value));
+                made.items.extend(open_items(&text.value));
                 let declared = words.declared().into_iter();
                 made.declared.extend(declared.map(str::to_owned));
                 made.macros.extend(words.macros().map(str::to_owned));
@@ -86,17 +93,25 @@ impl MadeNames {
     pub fn hide(&self, name: &Name, rest: &[Name], space: Namespace) -> bool {
         match rest {
             [] => self.mention(name, space),
-            [_, ..] => self.declared.contains(name.as_str()),
+            [_, ..] => self.items.contains(name.as_str()),
+        }
+    }
+
+    pub fn close(&self, name: &Name, space: Namespace) -> bool {
+        match space {
+            Namespace::Types => self.closing.contains(name.as_str()),
+            Namespace::Values | Namespace::Macros => false,
         }
     }
 
     fn mention(&self, name: &Name, space: Namespace) -> bool {
         let name = name.as_str();
-        let a_value = match space {
-            Namespace::Values => self.values.contains(name),
-            Namespace::Types | Namespace::Macros => false,
+        let declared = match space {
+            Namespace::Types => self.items.contains(name),
+            Namespace::Values => self.values.contains(name) || self.declared.contains(name),
+            Namespace::Macros => self.declared.contains(name),
         };
-        a_value || self.declared.contains(name) || self.listed.contains(name)
+        declared || self.listed.contains(name)
     }
 
     pub fn may_hold(&self, name: &Name, space: Namespace) -> bool {
@@ -117,7 +132,7 @@ fn makes_anything(db: &RootDatabase, module: ModuleId, call: MacroCallId) -> boo
             let makes_items = foreign && !module.is_block_module(db);
             unread || makes_items
         }
-        MacroCallKind::Derive { .. } | MacroCallKind::Attr { .. } => made_up,
+        MacroCallKind::Derive { .. } | MacroCallKind::Attr { .. } => false,
     }
 }
 

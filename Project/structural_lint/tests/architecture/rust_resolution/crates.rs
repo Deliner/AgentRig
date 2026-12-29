@@ -80,6 +80,40 @@ fn local_crate_edges_match_compiled_consumers() {
 }
 
 #[test]
+fn a_crate_that_only_writes_about_macro_crates_is_read_as_any_other() {
+    for words in [
+        "//! Helps to write `#[proc_macro]`.\n",
+        "// not a #[proc_macro_derive(Own)] crate\n",
+        "pub const MARK: &str = \"#[proc_macro_attribute]\";\n",
+    ] {
+        let consumer = peer("pub fn run() -> i32 { peer::value() }\n");
+        consumer.target(&format!("{words}pub fn value() -> i32 {{ 7 }}\n"));
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        let expected = json!({"src/b": ["src/a/mod.rs:1 uses src/b/mod.rs"]});
+        assert_eq!(used_outside(&consumer, "src/a"), expected, "{words}");
+    }
+}
+
+#[test]
+fn a_macro_crate_is_known_by_its_attributes_under_a_condition_too() {
+    for attribute in [
+        "#[proc_macro]",
+        "# [ proc_macro ]",
+        "#[cfg_attr(unix, proc_macro)]",
+    ] {
+        let consumer = peer("peer::made!();\n");
+        consumer.target(&format!(
+            "extern crate proc_macro;\n{attribute}\n\
+             pub fn made(text: proc_macro::TokenStream) -> proc_macro::TokenStream {{ text }}\n"
+        ));
+        consumer.compiles_macros("src/b/mod.rs");
+        consumer.external("rust: [std, proc_macro]");
+        consumer.fails("local crate macro expansion is not analyzed");
+    }
+}
+
+#[test]
 fn a_standard_name_in_a_macro_is_not_sought_in_a_local_crate_opened_by_a_glob() {
     let consumer = peer(
         "use peer::*; macro_rules! body { () => { \

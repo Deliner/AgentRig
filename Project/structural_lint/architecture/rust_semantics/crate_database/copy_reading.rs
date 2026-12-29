@@ -28,10 +28,16 @@ struct Task<'l, 'a> {
     copy: &'l CrateCopy<'a>,
 }
 
-fn number_the_modules_in_one_order(database: &RootDatabase) {
-    for krate in all_crates(database).iter() {
-        crate_def_map(database, *krate);
-    }
+fn number_the_modules_in_one_order(database: &RootDatabase) -> Result<()> {
+    let one_task = [Mutex::new(database.clone())];
+    in_parallel(&one_task, |database| {
+        let database = database.lock();
+        let database: &RootDatabase = &database.unwrap_or_else(PoisonError::into_inner);
+        for krate in all_crates(database).iter() {
+            crate_def_map(database, *krate);
+        }
+    })?;
+    Ok(())
 }
 
 pub fn each_copy<'a, T: Send>(
@@ -39,7 +45,7 @@ pub fn each_copy<'a, T: Send>(
     lines: &LineTable<'a>,
     read: impl Fn(&CrateCopy<'a>, &Sources<'_, 'a>) -> T + Sync,
 ) -> Result<Vec<T>> {
-    number_the_modules_in_one_order(&loaded.database);
+    number_the_modules_in_one_order(&loaded.database)?;
     let tasks = loaded.copies.iter().map(|copy| Task {
         database: Mutex::new(loaded.database.clone()),
         copy,

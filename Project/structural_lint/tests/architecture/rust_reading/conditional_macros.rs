@@ -57,6 +57,41 @@ fn a_condition_at_the_call_is_met_with_each_condition_of_a_later_macro() {
     assert_eq!(found, ["3 std::mem::swap", "3 std::ptr::swap"]);
 }
 
+const PASSING: &str = "macro_rules! put { ($($one:tt)*) => { $($one)* } }\n";
+const DROPPING: &str = "macro_rules! put { ($($one:tt)*) => {} }\n";
+const STARTED: &str = "pub fn run() -> u32 { std::process::id() }";
+
+#[test]
+fn a_call_is_read_with_each_definition_it_may_take() {
+    let [on, off] = ["feature = \"std\"", "not(feature = \"std\")"];
+    let inner = format!("put! {{ #[cfg({off})] {STARTED} }}\n");
+    let plain = format!("put! {{ {STARTED} }}\n");
+    let both = under(on, PASSING) + &under(off, PASSING);
+    let second = under(on, DROPPING) + &under(off, PASSING);
+    let first = under(on, PASSING) + &under(off, DROPPING);
+    let apart = format!("pub mod one {{ {PASSING}put! {{ pub fn far() {{}} }} }}\n");
+    let apart = under(off, &apart) + PASSING;
+    let deep = format!("pub mod deep {{\n{inner}}}\n");
+    for (macros, outer, call) in [
+        (&both, "feature = \"alloc\"", &inner),
+        (&both, "feature = \"alloc\"", &deep),
+        (&apart, "windows", &deep),
+        (&second, "windows", &plain),
+        (&first, "windows", &plain),
+        (
+            &(PASSING.to_owned() + &under(on, DROPPING)),
+            "windows",
+            &plain,
+        ),
+    ] {
+        let source = macros.clone() + &under(outer, call);
+        let line = source.lines().position(|line| line.contains("process"));
+        let expected = format!("{} {ID}", line.unwrap() + 1);
+        let found = banned(&compiled(&[("src/lib.rs", &source)]), &[ID]);
+        assert_eq!(found, [expected], "{source}");
+    }
+}
+
 #[test]
 fn every_line_is_read_before_a_second_way_to_it() {
     let paths = MACHINES.map(|machine| format!("src/switch/{machine}/mod.rs"));
@@ -152,6 +187,11 @@ fn a_file_declared_in_an_unread_macro_is_told_at_its_line() {
     consumer.external("rust: [std, fore]");
     let expected = ("src/lib.rs".to_owned(), Some(2), unread.to_owned());
     assert_eq!(consumer.located(), [expected]);
+}
+
+#[test]
+fn a_module_named_in_the_text_of_an_expression_declares_no_file() {
+    compiled(&[("src/lib.rs", "pub fn run() { fore::json!(mod part;); }\n")]).passes();
 }
 
 #[test]

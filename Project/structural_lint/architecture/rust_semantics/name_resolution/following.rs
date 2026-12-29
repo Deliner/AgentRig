@@ -145,7 +145,7 @@ impl<'l, 'd> Following<'l, 'd> {
         };
         let nearer = match seen.line.as_ref().filter(|line| line.is_wildcard()) {
             Some(line) => self.up_to(stand, line.module()),
-            None if self.is_of_a_prelude(stand, &seen) => scopes(db, stand.start()),
+            None if stand.names_a_prelude(db, seen.definition) => scopes(db, stand.start()),
             None => Vec::new(),
         };
         if let Some(hiding) = self.hiding(stand, nearer) {
@@ -156,20 +156,20 @@ impl<'l, 'd> Following<'l, 'd> {
             definition, line, ..
         } = seen;
         Next::Done(match (line, open, definition) {
-            (Some(line), true, _) => self.through(stand, &line),
+            (Some(line), true, _) => {
+                let given = self.through(stand, &line);
+                let names_itself = given.is_missing() && stand.is_of_the_line(&line);
+                match names_itself && stand.names_a_prelude(db, definition) {
+                    true => self.item(stand, definition),
+                    false => given,
+                }
+            }
             (Some(line), false, _) => self.past(stand, &line),
+            (None, false, _) if stand.declares(db, definition) => Answer::missing(),
             (None, false, _) => self.missing(stand),
             (None, true, ModuleDefId::ModuleId(inner)) => return Next::Into(inner),
             (None, true, _) => self.item(stand, definition),
         })
-    }
-
-    fn is_of_a_prelude(&self, stand: Stand<'_, '_>, seen: &SeenName) -> bool {
-        let db = self.db;
-        let own = stand.question.resolver.krate();
-        let declaring = seen.definition.module(db);
-        let elsewhere = declaring.is_some_and(|module| module.krate(db) != own);
-        elsewhere && seen.line.is_none() && stand.module.is_none()
     }
 
     fn item(&self, stand: Stand<'_, '_>, definition: ModuleDefId) -> Answer {

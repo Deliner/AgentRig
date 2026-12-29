@@ -1,7 +1,7 @@
 use super::{
-    attribute_words::{ItemMacro, is_standard},
+    attribute_words::{DERIVES, ItemMacro, is_standard},
     macro_text::TokenPath,
-    serde_keys::{SerdeKey, serde_keys},
+    serde_keys::{SerdeKey, SerdeName, serde_keys},
     walk::Walk,
 };
 use crate::structural_lint::architecture::rust_semantics::name_asking::{
@@ -13,8 +13,6 @@ use hir_expand::mod_path::ModPath;
 use syntax::{AstNode, SyntaxNode, ast};
 
 const APPLIED: [Namespace; 1] = [Namespace::Macros];
-
-const DERIVES: [&str; 2] = ["derive", "derive_const"];
 
 struct Applied {
     path: ast::Path,
@@ -68,7 +66,7 @@ impl Walk<'_, '_> {
             (_, tokens) => {
                 self.applied(owner, &applied.path);
                 if let Some(tokens) = tokens {
-                    self.text(file, tokens);
+                    self.text_of_an_attribute(file, tokens);
                 }
             }
         }
@@ -133,11 +131,15 @@ impl Walk<'_, '_> {
     fn serde(&mut self, file: HirFileId, tokens: &SyntaxNode) {
         for key in serde_keys(tokens) {
             match key {
-                SerdeKey::Names { path, range } => {
+                SerdeKey::Names(SerdeName {
+                    path,
+                    range,
+                    spaces,
+                }) => {
                     if let Some(path) = self.read_path(file, &path, range) {
                         let written = Written {
                             range,
-                            spaces: &[Namespace::Values],
+                            spaces,
                             ..named(file, tokens, path)
                         };
                         self.asker.tell(&written, WhenMissing::Report);

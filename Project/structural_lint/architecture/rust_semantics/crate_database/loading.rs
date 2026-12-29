@@ -4,7 +4,10 @@ use super::{
     outside_crates::outside_crates,
     outside_names::WrittenNames,
 };
-use crate::structural_lint::architecture::rust_semantics::meaning::{EDITION, Project};
+use crate::structural_lint::architecture::rust_semantics::{
+    meaning::{EDITION, Project},
+    syntax_reading::{applied_attributes, applies, attributes_of},
+};
 use anyhow::{Context as _, Result};
 use base_db::{CrateBuilderId, CrateOrigin, FileSet, TargetKind, VfsPath};
 use cfg::CfgOptions;
@@ -14,9 +17,10 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::Path,
 };
+use syntax::{AstNode, SourceFile, SyntaxNode, ast};
 
 const UNNAMED: &str = "unnamed_root";
-const PROC_MACRO: &str = "#[proc_macro";
+const MAKING_MACROS: [&str; 3] = ["proc_macro", "proc_macro_attribute", "proc_macro_derive"];
 
 pub struct CrateCopy<'a> {
     pub home: &'a Path,
@@ -36,6 +40,7 @@ struct Root<'l, 'a> {
     reached: BTreeSet<&'a Path>,
     named: Vec<&'l NamedFile<'a>>,
     needs: Vec<Need<'a>>,
+    functions: Vec<SyntaxNode>,
 }
 
 struct Need<'a> {
@@ -128,13 +133,24 @@ impl<'l, 'a> Root<'l, 'a> {
             another && reached.iter().any(|file| known.names.mentions(file, name))
         });
         let needs = Vec::from_iter(others.map(|(name, root)| Need { name, root }));
+        let written = SourceFile::parse(&project.texts[file], EDITION).syntax_node();
+        let marked =
+            |item: &SyntaxNode| ast::Fn::can_cast(item.kind()) && !attributes_of(item).is_empty();
         Self {
             file,
             name: name(project, file),
             reached,
             named: known.files.of(file).collect(),
             needs,
+            functions: written.children().filter(marked).collect(),
         }
+    }
+
+    fn makes_macros(&self, build: &CfgOptions) -> bool {
+        self.functions.iter().any(|function| {
+            let attributes = attributes_of(function).into_iter();
+            applies(&applied_attributes(build, attributes), &MAKING_MACROS)
+        })
     }
 }
 
@@ -226,7 +242,7 @@ impl<'a> Loading<'_, 'a> {
                 name: None,
             },
             target: TargetKind::Lib {
-                is_proc_macro: self.project.texts[root.file].contains(PROC_MACRO),
+                is_proc_macro: root.makes_macros(cfg),
             },
         });
         for library in self.outside {

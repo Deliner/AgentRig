@@ -304,10 +304,7 @@ pub mod arch {
 #[macro_export] macro_rules! r#try { ($value:expr $(,)?) => { $value }; }
 #[macro_export] macro_rules! unimplemented { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
 #[macro_export] macro_rules! unreachable { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
-#[macro_export] macro_rules! vec {
-    ($value:expr; $count:expr) => { [$value; $count] };
-    ($($value:expr),* $(,)?) => { [$($value),*] };
-}
+#[macro_export] macro_rules! vec { ($($text:tt)*) => { [$($text)*] }; }
 #[macro_export] macro_rules! write {
     ($to:expr, $($told:tt)*) => { ($to, $crate::format_args!($($told)*)) };
 }

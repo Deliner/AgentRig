@@ -1,5 +1,5 @@
 use super::{
-    attribute_words::own_words,
+    attribute_words::{DERIVES, own_words},
     code_paths::reported,
     macro_calls::EMBEDDING,
     text_scopes::{InText, TextMeaning, TextScopes},
@@ -18,6 +18,7 @@ use syntax::{AstNode, Direction, NodeOrToken, SourceFile, SyntaxKind, SyntaxNode
 
 const CALLED: [Namespace; 1] = [Namespace::Macros];
 const LEADS: [Namespace; 1] = [Namespace::Types];
+const PLAIN: [Namespace; 2] = [Namespace::Values, Namespace::Types];
 const ANY: [Namespace; 3] = [Namespace::Values, Namespace::Types, Namespace::Macros];
 
 struct Text<'t> {
@@ -35,6 +36,19 @@ pub(super) struct TokenPath {
 
 impl Walk<'_, '_> {
     pub fn text(&mut self, file: HirFileId, tree: &SyntaxNode) {
+        self.given(file, tree, in_a_call);
+    }
+
+    pub fn text_of_an_attribute(&mut self, file: HirFileId, tree: &SyntaxNode) {
+        self.given(file, tree, in_an_attribute);
+    }
+
+    fn given(
+        &mut self,
+        file: HirFileId,
+        tree: &SyntaxNode,
+        missing: fn(&TokenPath) -> WhenMissing,
+    ) {
         self.embedded(file, tree);
         for group in called_groups(tree, &["include"]) {
             if let Some(place) = self.asker.place(file, group.text_range()) {
@@ -44,10 +58,7 @@ impl Walk<'_, '_> {
         }
         let scopes = self.text_scopes(file, tree);
         for found in self.token_paths(file, tree) {
-            let missing = match found.spaces {
-                [Namespace::Macros] => WhenMissing::Report,
-                _ => reported(&found.path),
-            };
+            let missing = missing(&found);
             let text = Text {
                 file,
                 node: tree,
@@ -169,6 +180,7 @@ impl Walk<'_, '_> {
             let spaces: &[Namespace] = match (words.called(path.end), words.leads(path.end)) {
                 (true, _) => &CALLED,
                 (false, true) => &LEADS,
+                (false, false) if is_a_plain_word(&path) => &PLAIN,
                 (false, false) => &ANY,
             };
             self.token_path(file, &path, spaces)
@@ -202,6 +214,36 @@ impl Walk<'_, '_> {
         let itself = path.segments().is_empty();
         (!itself).then_some(path)
     }
+}
+
+fn in_a_call(found: &TokenPath) -> WhenMissing {
+    match found.spaces {
+        [Namespace::Macros] => WhenMissing::Report,
+        _ => reported(&found.path),
+    }
+}
+
+fn in_an_attribute(found: &TokenPath) -> WhenMissing {
+    match found.path.kind {
+        PathKind::Plain => WhenMissing::StaySilent,
+        PathKind::Super(_) | PathKind::Crate | PathKind::Abs | PathKind::DollarCrate(_) => {
+            WhenMissing::Report
+        }
+    }
+}
+
+fn is_a_plain_word(path: &WrittenPath) -> bool {
+    match path.words.as_slice() {
+        [only] => !only.parent().is_some_and(|group| is_derived(&group)),
+        _ => false,
+    }
+}
+
+fn is_derived(group: &SyntaxNode) -> bool {
+    let before = group.siblings_with_tokens(Direction::Prev).skip(1);
+    let mut before = before.filter(|part| !part.kind().is_trivia());
+    let name = before.next().and_then(NodeOrToken::into_token);
+    name.is_some_and(|name| DERIVES.contains(&name.text()))
 }
 
 fn called_groups(tree: &SyntaxNode, names: &[&str]) -> Vec<SyntaxNode> {

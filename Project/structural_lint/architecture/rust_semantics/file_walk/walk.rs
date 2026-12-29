@@ -3,7 +3,7 @@ use crate::structural_lint::architecture::rust_semantics::{
     crate_database::{CrateCopy, Sources},
     name_asking::{Asker, Records},
     opened_names::openings,
-    syntax_reading::{applied_attributes, is_built},
+    syntax_reading::{applied_attributes, attributes_of, is_built},
 };
 use base_db::{EditionedFileId, all_crates};
 use cfg::CfgOptions;
@@ -11,11 +11,7 @@ use hir::{HirFileId, InFile};
 use hir_def::nameres::crate_def_map;
 use ide_db::RootDatabase;
 use std::collections::HashSet;
-use syntax::{
-    AstNode, SyntaxNode,
-    ast::{self, HasAttrs},
-    match_ast,
-};
+use syntax::{AstNode, SyntaxNode, ast, match_ast};
 
 pub(super) struct Walk<'d, 'a> {
     pub db: &'d RootDatabase,
@@ -62,10 +58,7 @@ impl Walk<'_, '_> {
     }
 
     pub fn visit(&mut self, file: HirFileId, node: &SyntaxNode) {
-        let Some(owner) = ast::AnyHasAttrs::cast(node.clone()) else {
-            return self.go_into(file, node);
-        };
-        let metas = applied_attributes(self.cfg, owner.attrs());
+        let metas = applied_attributes(self.cfg, attributes_of(node).into_iter());
         let left_out = !is_built(self.cfg, &metas);
         if left_out {
             return;

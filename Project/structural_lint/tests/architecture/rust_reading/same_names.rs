@@ -266,6 +266,72 @@ fn a_macro_body_that_names_its_own_crate_counts_at_the_body() {
 }
 
 #[test]
+fn a_name_that_a_macro_body_imports_from_its_crate_counts_at_the_body() {
+    let own = [
+        "{ use $crate::parts::Kind; Kind::new() }",
+        "{ use $crate::parts; parts::Kind::new() }",
+        "{ use crate::parts::Kind; Kind::new() }",
+    ];
+    for body in own {
+        let made = format!("#[macro_export]\nmacro_rules! go {{ () => {{ {body} }} }}\n");
+        let files = [
+            (
+                "src/lib.rs",
+                "pub mod made;\npub mod app;\npub mod parts;\n",
+            ),
+            ("src/made/mod.rs", &made),
+            ("src/app/mod.rs", "pub fn run() { crate::go!(); }\n"),
+            (
+                "src/parts/mod.rs",
+                "pub struct Kind; impl Kind { pub fn new() {} }\n",
+            ),
+        ];
+        let expected = json!({"src/made": ["src/app/mod.rs:1 uses src/made/mod.rs"]});
+        assert_eq!(used(&files, "src/app"), expected, "{body}");
+    }
+}
+
+#[test]
+fn a_facade_that_opens_a_function_hands_on_no_closed_module_of_its_name() {
+    let parser = "mod parse; pub use parse::parse; pub mod prelude { pub use super::parse; }\n";
+    let files = [
+        (
+            "src/lib.rs",
+            "pub mod parser; pub mod facade; pub mod app;\n",
+        ),
+        ("src/parser/mod.rs", parser),
+        (
+            "src/parser/parse.rs",
+            "pub fn parse() {} pub(super) fn inner() {}\n",
+        ),
+        ("src/facade/mod.rs", "pub use crate::parser::prelude::*;\n"),
+        ("src/app/mod.rs", "pub use crate::facade::parse;\n"),
+    ];
+    let expected = json!({"src/facade": ["src/app/mod.rs:1 uses src/facade/mod.rs"]});
+    assert_eq!(used(&files, "src/app"), expected);
+}
+
+#[test]
+fn a_closed_module_hides_the_one_that_a_wildcard_beside_it_opens() {
+    let files = [
+        ("src/lib.rs", "pub mod parser; pub mod app;\n"),
+        (
+            "src/parser/mod.rs",
+            "mod parse; pub use self::words::*; mod words; mod low;\n",
+        ),
+        ("src/parser/parse.rs", "pub(super) fn inner() {}\n"),
+        ("src/parser/words.rs", "pub use super::low::parse;\n"),
+        (
+            "src/parser/low/mod.rs",
+            "pub fn parse() {} pub mod parse { pub fn deep() {} }\n",
+        ),
+        ("src/app/mod.rs", "pub use crate::parser::parse;\n"),
+    ];
+    let expected = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    assert_eq!(used(&files, "src/app"), expected);
+}
+
+#[test]
 fn a_facade_before_generated_code_answers_for_the_names_it_opens() {
     let library = "pub mod made;\npub mod app;\npub mod inst;\n";
     let app = "use crate::inst::*;\npub fn run() { let _ = Op::And; }\n";
@@ -294,6 +360,84 @@ fn a_facade_before_generated_code_answers_for_the_names_it_opens() {
     }
 }
 
+const LOST: &str = "pub fn run() { Lost::new(); }\n";
+
+#[test]
+fn a_foreign_derive_or_attribute_hides_no_missing_name() {
+    for item in [
+        "#[derive(serde::Serialize)] pub struct Near;",
+        "#[custom::own] pub struct Near;",
+        "#[derive(custom::Own)] pub struct Near;",
+    ] {
+        let source = format!("{item}\n{LOST}");
+        let consumer = written(&[("src/lib.rs", &source)]);
+        consumer.external("rust: [std, custom, serde]");
+        consumer.fails("unresolved Rust name Lost::new");
+    }
+}
+
+#[test]
+fn a_foreign_attribute_may_give_its_words_a_meaning_of_their_own() {
+    let marked = |words: &str| {
+        let source = format!("#[custom::mark({words})]\npub fn run() {{}}\n");
+        let consumer = written(&[("src/lib.rs", &source)]);
+        consumer.external("rust: [std, custom]");
+        consumer
+    };
+    marked("one, case::two(3), make!(4)").passes();
+    marked("with = crate::lost::go").fails("unresolved Rust name crate::lost::go");
+    marked("with = self::lost::go").fails("unresolved Rust name self::lost::go");
+}
+
+#[test]
+fn a_crate_outside_the_list_is_told_though_its_derive_is_imported() {
+    let source = "use serde::{Deserialize, Serialize};\n\
+                  #[derive(Serialize, Deserialize)] pub struct Near;\n";
+    let consumer = written(&[("src/lib.rs", source)]);
+    consumer.external("rust: [std]");
+    consumer.fails("unresolved Rust name serde");
+}
+
+#[test]
+fn an_own_item_is_told_from_the_derive_of_its_name() {
+    let library = "pub mod app;\npub mod error;\n";
+    let error = "use custom::Error;\n#[derive(Error)]\npub enum Number { Bad }\n\
+                 pub enum Error { Bad }\n";
+    let app = "use crate::error::Error;\npub fn run() {\nlet _ = Error::Bad;\n}\n";
+    let consumer = written(&[
+        ("src/lib.rs", library),
+        ("src/error/mod.rs", error),
+        ("src/app/mod.rs", app),
+    ]);
+    consumer.external("rust: [std, custom]");
+    let expected = json!({"src/error": [
+        "src/app/mod.rs:1 uses src/error/mod.rs",
+        "src/app/mod.rs:3 uses src/error/mod.rs",
+    ]});
+    assert_eq!(used_outside(&consumer, "src/app"), expected);
+    let derive = "Rust derive expansion is not analyzed: custom::Error";
+    let told = consumer.located();
+    let told = told
+        .iter()
+        .map(|(file, line, message)| (file.as_str(), *line, message));
+    let told =
+        Vec::from_iter(told.map(|(file, line, message)| (file, line, message.contains(derive))));
+    assert_eq!(told, [("src/error/mod.rs", Some(2), true)]);
+}
+
+#[test]
+fn a_name_of_the_language_is_known_in_an_import_of_itself() {
+    for source in [
+        "pub use {Clone, Some, Vec, drop};\npub fn run() { drop(Vec::from([Some(1)])) }\n",
+        "use i32;\npub fn run() -> i32 { 1 }\n",
+        "use {str, u8};\npub fn run(_: &str) -> u8 { u8::MAX }\n",
+    ] {
+        library(source).passes();
+    }
+    let consumer = written(&[("src/lib.rs", "use lost;\n")]);
+    consumer.fails("unresolved Rust name lost");
+}
+
 #[test]
 fn a_foreign_macro_explains_attributes_of_its_own_item_only() {
     let item = "#[frob]\npub struct Near;\n#[frob]\npub fn run() {}\n";
@@ -313,4 +457,53 @@ fn a_foreign_macro_explains_attributes_of_its_own_item_only() {
         let lines = found.iter().filter_map(|(_, line, _)| *line);
         assert_eq!(Vec::from_iter(lines), expected, "{found:?}");
     }
+}
+
+#[test]
+fn an_item_of_a_parent_trait_counts_where_the_caller_takes_the_child() {
+    let entry = "mod base;\nmod near;\npub use near::Near;\npub struct Own;\n\
+                 impl base::Base for Own { type Item = u8; }\n";
+    let near = "use super::base::Base;\npub trait Near: Base { fn go(item: Self::Item); }\n";
+    for app in [
+        "use crate::parser::Near;\npub fn run<T: Near>(_: T::Item) {}\n",
+        "use crate::parser::Near;\npub trait Mine: Near { fn run(item: Self::Item); }\n",
+        "use crate::parser::Near;\nimpl Near for crate::parser::Own { fn go(_: Self::Item) {} }\n",
+        "use crate::parser::Near; pub trait Mine: Near {}\npub fn run<T: Mine>(_: T::Item) {}\n",
+    ] {
+        let files = [
+            ("src/lib.rs", "pub mod app;\npub mod parser;\n"),
+            ("src/parser/mod.rs", entry),
+            ("src/parser/base.rs", "pub trait Base { type Item; }\n"),
+            ("src/parser/near.rs", near),
+            ("src/app/mod.rs", app),
+        ];
+        let lines = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+        assert_eq!(
+            used(&files, "src/app"),
+            json!({ "src/parser": lines }),
+            "{app}"
+        );
+    }
+}
+
+#[test]
+fn an_item_beside_a_closed_outside_wildcard_is_taken_through_the_entry() {
+    let far =
+        "#[cfg(windows)]\npub mod far { use fore::format::*; pub fn run() { Kind::made(); } }\n";
+    let near = "pub use super::low::*;\nuse fore::format::*;\npub fn run() { go(); }\n";
+    let files = [
+        (
+            "src/lib.rs",
+            &*format!("pub mod app;\npub mod parser;\n{far}"),
+        ),
+        (
+            "src/parser/mod.rs",
+            "mod low;\nmod near;\npub use near::*;\n",
+        ),
+        ("src/parser/near.rs", near),
+        ("src/parser/low.rs", "#[derive(Debug)]\npub struct Kind;\n"),
+        ("src/app/mod.rs", "pub fn run(_: crate::parser::Kind) {}\n"),
+    ];
+    let expected = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    assert_eq!(used(&files, "src/app"), expected);
 }

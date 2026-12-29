@@ -1,4 +1,4 @@
-use super::conditions::Given;
+use super::condition_parts::Given;
 use hir::InFile;
 use std::{collections::HashMap, mem::take};
 use syntax::TextRange;

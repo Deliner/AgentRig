@@ -3,7 +3,7 @@ use super::{
     question::Question,
 };
 use hir_def::{
-    ModuleDefId, ModuleId,
+    HasModule, ModuleDefId, ModuleId,
     item_scope::ImportOrExternCrate,
     per_ns::{Item, Namespace},
     resolver::{HasResolver, Resolver},
@@ -87,6 +87,23 @@ impl Stand<'_, '_> {
             visibility: item.vis,
         })
     }
+
+    pub fn names_a_prelude(&self, db: &RootDatabase, definition: ModuleDefId) -> bool {
+        let own = self.question.resolver.krate();
+        let declaring = definition.module(db);
+        let elsewhere = declaring.is_some_and(|module| module.krate(db) != own);
+        elsewhere && self.module.is_none()
+    }
+
+    pub fn declares(&self, db: &RootDatabase, definition: ModuleDefId) -> bool {
+        let own = self
+            .module
+            .filter(|module| !is_outside(db, module.krate(db)));
+        own.is_some_and(|module| {
+            let mut declared = module.def_map(db)[module].scope.declarations();
+            declared.any(|item| item == definition)
+        })
+    }
 }
 
 pub(super) fn named(
@@ -114,11 +131,16 @@ pub(super) fn named(
 pub enum FirstName {
     Local,
     InScope,
+    ByALine(Rc<ImportLine>),
     OfACrate,
     Unseen,
 }
 
-pub fn first_name(db: &RootDatabase, question: &Question<'_, '_>) -> FirstName {
+pub fn first_name(
+    db: &RootDatabase,
+    question: &Question<'_, '_>,
+    lines: &mut ModuleLines,
+) -> FirstName {
     let path = &question.path;
     match path.kind {
         PathKind::Super(_) => return FirstName::InScope,
@@ -135,6 +157,10 @@ pub fn first_name(db: &RootDatabase, question: &Question<'_, '_>) -> FirstName {
     let Some(item) = named(db, question.resolver, &first, space) else {
         return FirstName::Unseen;
     };
+    let line = item.import.and_then(|import| lines.bringing(db, import));
+    if let Some(line) = line {
+        return FirstName::ByALine(line);
+    }
     let by_a_line = match item.import {
         Some(ImportOrExternCrate::Glob(_) | ImportOrExternCrate::Import(_)) => true,
         Some(ImportOrExternCrate::ExternCrate(_)) | None => false,

@@ -1,18 +1,18 @@
 use super::{
-    choices::{Assigned, Choice, State},
-    condition_parts::atoms,
-    condition_search::{Met, met},
+    choices::{Assigned, Choice, Fit, State},
+    condition_parts::{Condition, Given},
+    condition_search::{Met, meet},
     conditions::Conditions,
 };
 use crate::structural_lint::architecture::rust_semantics::meaning::Place;
 use cfg::{CfgAtom, CfgExpr, CfgOptions};
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeSet, HashMap},
 };
 
 const MOST_BUILDS: usize = 16;
-const USUAL: [Setting; 4] = [
+const USUAL: [Setting; 6] = [
     Setting {
         key: "target_arch",
         values: &["x86_64", "aarch64", "wasm32"],
@@ -27,7 +27,17 @@ const USUAL: [Setting; 4] = [
     },
     Setting {
         key: "target_os",
-        values: &["linux", "windows", "macos", "unknown", "none"],
+        values: &[
+            "linux", "windows", "macos", "unknown", "none", "ios", "wasi", "espidf",
+        ],
+    },
+    Setting {
+        key: "target_env",
+        values: &["gnu"],
+    },
+    Setting {
+        key: "target_vendor",
+        values: &["apple"],
     },
 ];
 const WITHOUT_A_FAMILY: [&str; 5] = ["none", "wasi", "unknown", "uefi", "hermit"];
@@ -35,6 +45,31 @@ const WITHOUT_A_FAMILY: [&str; 5] = ["none", "wasi", "unknown", "uefi", "hermit"
 struct Setting {
     key: &'static str,
     values: &'static [&'static str],
+}
+
+struct Held<'c> {
+    builds: usize,
+    conditions: HashMap<&'c Condition, Vec<bool>>,
+}
+
+impl<'c> Held<'c> {
+    fn of(conditions: &'c Conditions<'_>, builds: &[CfgOptions]) -> Self {
+        let held = conditions.all().into_iter().map(|condition| {
+            let builds = builds.iter().map(|build| condition.holds_in(build));
+            (condition, builds.collect())
+        });
+        Self {
+            builds: builds.len(),
+            conditions: held.collect(),
+        }
+    }
+
+    fn meet(&self, given: &Given) -> bool {
+        let conditions = given.conditions().iter();
+        let held = conditions.filter_map(|condition| self.conditions.get(condition));
+        let held = Vec::from_iter(held);
+        (0..self.builds).any(|build| held.iter().all(|held| held[build]))
+    }
 }
 
 pub fn chosen_builds(conditions: &Conditions<'_>) -> Vec<CfgOptions> {
@@ -50,82 +85,89 @@ pub fn chosen_builds(conditions: &Conditions<'_>) -> Vec<CfgOptions> {
 }
 
 pub fn unread<'a>(conditions: &Conditions<'a>, builds: &[CfgOptions]) -> BTreeSet<Place<'a>> {
+    let held = Held::of(conditions, builds);
     let wanted = conditions.wanted.iter();
     let wanted = wanted.filter(|(line, _)| !conditions.read.contains(line));
     let always_in = conditions.left_out.iter();
-    let always_in = always_in.filter(|(_, ways)| !ways.values().any(|way| is_met(way, builds)));
+    let always_in = always_in.filter(|(_, ways)| !ways.iter().any(|way| held.meet(way)));
     let unread = wanted.chain(always_in);
-    let unread = unread.filter(|(_, ways)| ways.values().any(may_be_met));
+    let unread = unread.filter(|(_, ways)| ways.iter().any(may_be_met));
     unread.map(|(line, _)| line.site.place).collect()
 }
 
-fn is_met(condition: &CfgExpr, builds: &[CfgOptions]) -> bool {
-    let mut builds = builds.iter();
-    builds.any(|build| build.check(condition) != Some(false))
-}
-
-fn may_be_met(condition: &CfgExpr) -> bool {
-    match met(condition, &Choice::default()) {
-        Met::By(_) | Met::Unknown => true,
+fn may_be_met(given: &Given) -> bool {
+    match meet(given, &mut Choice::default()) {
+        Met::Together | Met::Unknown => true,
         Met::Never => false,
     }
 }
 
-fn open<'c>(conditions: &'c Conditions<'_>, chosen: &[CfgOptions]) -> Vec<&'c CfgExpr> {
-    let mut needed = BTreeMap::new();
-    let mut others = BTreeMap::new();
+fn open<'c>(conditions: &'c Conditions<'_>, chosen: &[CfgOptions]) -> Vec<&'c Given> {
+    let held = Held::of(conditions, chosen);
+    let mut needed = BTreeSet::new();
+    let mut others = BTreeSet::new();
     let lines = conditions
         .wanted
         .values()
         .chain(conditions.left_out.values());
     for ways in lines {
-        let open = ways.iter().filter(|(_, way)| !is_met(way, chosen));
+        let open = ways.iter().filter(|way| !held.meet(way));
         let open = Vec::from_iter(open);
         others.extend(open.iter().copied());
         let unread = open.len() == ways.len();
         if unread {
-            let open = open.into_iter().filter(|(_, way)| may_be_met(way));
-            needed.extend(open.min_by_key(|(_, way)| (forks(way), atoms(way).len())));
+            let open = open.into_iter().filter(|way| may_be_met(way));
+            needed.extend(open.min_by_key(|way| (forks(way), names(way))));
         }
     }
     let lines = [needed, others].into_iter();
     lines.flat_map(hardest_first).collect()
 }
 
-fn hardest_first<'c>(ways: BTreeMap<&'c String, &'c CfgExpr>) -> Vec<&'c CfgExpr> {
-    let mut ways = Vec::from_iter(ways.into_values());
-    ways.sort_by_cached_key(|way| (forks(way), Reverse(atoms(way).len())));
+fn hardest_first(ways: BTreeSet<&Given>) -> Vec<&Given> {
+    let mut ways = Vec::from_iter(ways);
+    ways.sort_by_cached_key(|way| (forks(way), Reverse(names(way))));
     ways
 }
 
-fn covering(open: Vec<&CfgExpr>, most: usize) -> Vec<Choice> {
+fn covering(open: Vec<&Given>, most: usize) -> Vec<Choice> {
     let mut made: Vec<Choice> = Vec::new();
-    for condition in open {
-        let joined = made
-            .iter_mut()
-            .find_map(|build| match met(condition, build) {
-                Met::By(whole) => Some((build, whole)),
-                Met::Never | Met::Unknown => None,
-            });
-        if let Some((build, whole)) = joined {
-            *build = whole;
-            continue;
-        }
-        let room = made.len() < most;
-        match met(condition, &Choice::default()) {
-            Met::By(build) if room => made.push(build),
-            Met::By(_) | Met::Never | Met::Unknown => {}
+    for given in open {
+        let joined = made.iter_mut().any(|build| joins(given, build));
+        let room = !joined && made.len() < most;
+        let mut fresh = Choice::default();
+        let fits = room && joins(given, &mut fresh);
+        if fits {
+            made.push(fresh);
         }
     }
     made
 }
 
-fn forks(condition: &CfgExpr) -> usize {
+fn joins(given: &Given, build: &mut Choice) -> bool {
+    match meet(given, build) {
+        Met::Together => true,
+        Met::Never | Met::Unknown => false,
+    }
+}
+
+fn names(given: &Given) -> usize {
+    let conditions = given.conditions().iter();
+    conditions.map(|condition| condition.atoms().len()).sum()
+}
+
+fn forks(given: &Given) -> usize {
+    let conditions = given.conditions().iter();
+    let conditions = conditions.map(Condition::expression);
+    conditions.map(forks_in).sum()
+}
+
+fn forks_in(condition: &CfgExpr) -> usize {
     match condition {
         CfgExpr::Invalid | CfgExpr::Atom(_) => 0,
-        CfgExpr::Not(inner) => forks(inner),
-        CfgExpr::All(parts) => parts.iter().map(forks).sum(),
-        CfgExpr::Any(parts) => 1 + parts.iter().map(forks).sum::<usize>(),
+        CfgExpr::Not(inner) => forks_in(inner),
+        CfgExpr::All(parts) => parts.iter().map(forks_in).sum(),
+        CfgExpr::Any(parts) => 1 + parts.iter().map(forks_in).sum::<usize>(),
     }
 }
 
@@ -135,8 +177,10 @@ fn filled(choice: &Choice, atoms: &BTreeSet<CfgAtom>) -> CfgOptions {
         let missing = choice.value(key).is_none();
         if missing {
             let mut values = values.iter().map(|value| Assigned { key, value }.atom());
-            let fitting = values.find_map(|value| choice.with(&value, State::On));
-            choice = fitting.unwrap_or(choice);
+            values.any(|value| match choice.take(&value, State::On) {
+                Fit::Known | Fit::Fresh(_) => true,
+                Fit::Never => false,
+            });
         }
     }
     let family = match choice.value("target_os") {
@@ -147,7 +191,7 @@ fn filled(choice: &Choice, atoms: &BTreeSet<CfgAtom>) -> CfgOptions {
     let usual = atoms.iter().filter(|atom| is_usual(atom, family));
     let usual = Vec::from_iter(usual);
     for atom in usual {
-        choice = choice.with(atom, State::On).unwrap_or(choice);
+        choice.take(atom, State::On);
     }
     choice.options()
 }

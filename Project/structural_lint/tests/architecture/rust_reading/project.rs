@@ -7,6 +7,7 @@ const FOREIGN: &str = "#[macro_export] macro_rules! json { ($($text:tt)*) => { (
 #[macro_export] macro_rules! same { ($($one:item)*) => { $($one)* } }
 #[macro_export] macro_rules! checked { ($($name:ty),*) => { $(const _: fn($name) = drop;)* } }
 pub mod tools { pub fn go() {} }
+pub mod format { pub fn go() {} }
 #[macro_export] macro_rules! cfg_if {
     (if #[cfg($on:meta)] { $($one:item)* } else { $($two:item)* }) => {
         $(#[cfg($on)] $one)* $(#[cfg(not($on))] $two)*

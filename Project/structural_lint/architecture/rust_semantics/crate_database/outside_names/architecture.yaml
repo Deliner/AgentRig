@@ -4,6 +4,7 @@ files:
   written_names.rs: The names the project writes of each crate it does not own
   local_names.rs: The names a file gives to something else than the crate of that name
   name_tree.rs: The names of a crate, each with the names inside it
+  rival_items.rs: The items a file declares under a name that a line beside them takes from elsewhere
   spelling.rs: How a name is spelled
   stand_in.rs: The text of a crate made of those names, each of the kinds its spelling allows
   standard_library.txt: The names of the standard library whose kind or macro body matters

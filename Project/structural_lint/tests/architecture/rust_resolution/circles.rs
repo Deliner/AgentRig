@@ -304,6 +304,23 @@ fn an_import_named_as_the_module_it_goes_through_is_no_cycle() {
 }
 
 #[test]
+fn a_line_passed_again_by_another_way_to_the_name_is_no_circle() {
+    let lexer = "pub mod words {\n    pub use self::types::Kind;\n    pub mod types {\n        \
+                 pub use crate::parser::words::low::Kind;\n    }\n    mod low {\n        \
+                 pub struct Kind(pub u8);\n    }\n}\n";
+    let app = "pub fn run(kind: crate::parser::words::Kind) -> u8 { kind.0 }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/lexer.rs"]});
+    for opened in ["pub use lexer::words;", "pub use lexer::*;"] {
+        let entry = format!("mod lexer;\n{opened}\n");
+        let directory = [
+            ("src/parser/mod.rs", entry.as_str()),
+            ("src/parser/lexer.rs", lexer),
+        ];
+        assert_eq!(outgoing(app, &directory), used, "{opened}");
+    }
+}
+
+#[test]
 fn a_name_is_sought_once_among_files_that_all_bring_each_other() {
     let count = 14;
     for (outside, called) in [("", "String::new()"), ("pub use std::env::*;", "args()")] {
@@ -345,6 +362,16 @@ fn a_long_chain_of_wildcards_is_followed_to_its_end() {
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
     let directory = [("src/parser/mod.rs", parser.as_str())];
     assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_chain_of_wildcards_that_the_analysis_cannot_follow_is_told() {
+    let links = (0..130).map(|link| {
+        let next = link + 1;
+        format!("pub mod m{link} {{ pub use super::m{next}::*; }}\n")
+    });
+    let source = String::from_iter(links) + "pub mod m130 { pub fn run() {} }\n";
+    rust(&source).rejects("infinite recursion in glob imports");
 }
 
 #[test]

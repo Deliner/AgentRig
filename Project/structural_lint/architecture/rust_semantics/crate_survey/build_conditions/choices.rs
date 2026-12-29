@@ -15,8 +15,69 @@ const SINGLE: [&str; 8] = [
 const FAMILY: &str = "target_family";
 const FAMILIES: [&str; 2] = ["unix", "windows"];
 const UNIX_SYSTEMS: [&str; 5] = ["android", "freebsd", "ios", "linux", "macos"];
+const APPLE_SYSTEMS: &[&str] = &["ios", "macos", "tvos", "visionos", "watchos"];
+const OWN_SYSTEMS: [Bound; 9] = [
+    Bound {
+        key: "target_vendor",
+        values: &["apple"],
+        systems: APPLE_SYSTEMS,
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["gnu"],
+        systems: &["hurd", "linux", "vxworks", "windows"],
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["musl", "ohos"],
+        systems: &["linux"],
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["uclibc"],
+        systems: &["l4re", "linux"],
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["msvc"],
+        systems: &["windows"],
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["newlib"],
+        systems: &["espidf", "horizon", "rtems", "vita"],
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["macabi", "sim"],
+        systems: APPLE_SYSTEMS,
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["p1", "p2", "p3"],
+        systems: &["wasi"],
+    },
+    Bound {
+        key: ENVIRONMENT,
+        values: &["sgx"],
+        systems: &["unknown"],
+    },
+];
+const ENVIRONMENT: &str = "target_env";
 const WASM: &str = "wasm";
 const WASM_SYSTEMS: [&str; 4] = ["none", "unknown", "wasi", "emscripten"];
+
+struct Bound {
+    key: &'static str,
+    values: &'static [&'static str],
+    systems: &'static [&'static str],
+}
+
+pub(super) enum Fit {
+    Known,
+    Fresh(CfgAtom),
+    Never,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum State {
@@ -48,21 +109,29 @@ impl Choice {
         self.values(name).next()
     }
 
-    pub fn with(&self, atom: &CfgAtom, state: State) -> Option<Self> {
+    pub fn take(&mut self, atom: &CfgAtom, state: State) -> Fit {
         let atom = one_spelling(atom);
         let known = match &atom {
             CfgAtom::Flag(flag) if *flag == sym::true_ => Some(State::On),
             CfgAtom::Flag(flag) if *flag == sym::false_ => Some(State::Off),
             CfgAtom::Flag(_) | CfgAtom::KeyValue { .. } => self.0.get(&atom).copied(),
         };
-        let mut whole = self.clone();
-        match known {
-            Some(known) => (known == state).then_some(whole),
-            None => {
-                whole.0.insert(atom, state);
-                whole.is_possible().then_some(whole)
-            }
+        if let Some(known) = known {
+            let same = known == state;
+            return if same { Fit::Known } else { Fit::Never };
         }
+        self.0.insert(atom.clone(), state);
+        let fits = !is_of_the_target(&atom) || self.is_possible();
+        if fits {
+            Fit::Fresh(atom)
+        } else {
+            self.forget(&atom);
+            Fit::Never
+        }
+    }
+
+    pub fn forget(&mut self, atom: &CfgAtom) {
+        self.0.remove(atom);
     }
 
     pub fn options(&self) -> CfgOptions {
@@ -89,8 +158,16 @@ impl Choice {
         let single = SINGLE.iter().all(|name| self.values(name).count() < 2);
         let families = FAMILIES.iter().filter(|name| self.has(name));
         let one_family = families.count() < 2;
-        let fits = self.fits_the_system() && self.fits_wasm();
+        let own_system = OWN_SYSTEMS.iter().all(|bound| self.keeps(bound));
+        let fits = own_system && self.fits_the_system() && self.fits_wasm();
         single && one_family && fits
+    }
+
+    fn keeps(&self, bound: &Bound) -> bool {
+        let mut named = self.values(bound.key);
+        let bound_here = named.any(|value| bound.values.contains(&value));
+        let system = self.value("target_os");
+        !bound_here || system.is_none_or(|system| bound.systems.contains(&system))
     }
 
     fn has(&self, family: &str) -> bool {
@@ -122,6 +199,16 @@ impl Choice {
             (Some(false), true) => false,
             (Some(true), _) | (None, true) => own_system && !self.has("windows"),
             (Some(false) | None, false) => true,
+        }
+    }
+}
+
+fn is_of_the_target(atom: &CfgAtom) -> bool {
+    match atom {
+        CfgAtom::Flag(name) => FAMILIES.contains(&name.as_str()),
+        CfgAtom::KeyValue { key, .. } => {
+            let key = key.as_str();
+            key == FAMILY || SINGLE.contains(&key)
         }
     }
 }

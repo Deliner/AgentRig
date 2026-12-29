@@ -58,6 +58,44 @@ fn attribute_string_labels_are_not_dependencies() {
     consumer.passes();
 }
 
+const KEYS: [&str; 10] = [
+    "pub struct Value { #[serde(skip)] x: i32, #[serde(flatten)] y: u8 }",
+    "pub enum Value { One, #[serde(other)] Other }",
+    "pub struct Value<'a> { #[serde(borrow)] x: &'a str }",
+    "#[serde(crate = \"serde\", transparent)] pub struct Value { x: i32 }",
+    "#[serde(deny_unknown_fields, rename_all = \"camelCase\")] pub struct Value { x: i32 }",
+    "#[serde(tag = \"kind\", content = \"body\")] pub enum Value { One { x: i32 } }",
+    "#[serde(untagged, rename_all_fields = \"camelCase\")] pub enum Value { One(i32) }",
+    "pub struct Value { #[serde(rename(serialize = \"a\", deserialize = \"b\"), alias = \"c\")] x: i32 }",
+    "#[serde(bound(serialize = \"T: Clone\", deserialize = \"T: Copy\"))] pub struct Value<T> { x: T }",
+    "#[serde(bound = \"T: std::fmt::Debug\")] pub struct Value<T> { x: T }",
+];
+
+#[test]
+fn every_word_that_serde_takes_is_known() {
+    for item in KEYS {
+        let source = format!("#[derive(serde::Serialize, serde::Deserialize)] {item}\n");
+        declared("[std, serde]", &source).passes();
+    }
+}
+
+#[test]
+fn a_path_in_a_serde_attribute_is_a_dependency() {
+    for attribute in [
+        "with = \"crate::b\"",
+        "bound(serialize = \"i32: crate::b::Bound\")",
+        "from = \"crate::b::Bound\"",
+    ] {
+        let source = format!(
+            "#[derive(serde::Serialize)]\n#[serde({attribute})] pub struct Value {{ x: i32 }}\n"
+        );
+        let consumer = declared("[std, serde]", &source);
+        consumer.target("pub trait Bound {}\n");
+        let expected = json!({"src/b": ["src/a/mod.rs:2 uses src/b/mod.rs"]});
+        assert_eq!(used_outside(&consumer, "src/a"), expected, "{attribute}");
+    }
+}
+
 #[test]
 fn a_serde_callback_of_the_type_itself_is_no_dependency() {
     let consumer = declared(

@@ -64,6 +64,40 @@ fn a_module_whose_file_depends_on_the_build_is_read_in_every_file() {
 }
 
 #[test]
+fn a_macro_called_under_a_condition_in_a_function_is_read_in_its_builds_only() {
+    let own = "#[cfg(unix)] use std::process as own;\n\
+               #[cfg(not(unix))] mod own { pub fn id() -> u32 { 1 } }\n\
+               macro_rules! same { ($($one:tt)*) => { $($one)* } }\n";
+    for body in [
+        "#[cfg(not(unix))] println!(\"{}\", own::id());",
+        "#[cfg(not(unix))] assert!(own::id() > 1);",
+        "#[cfg(not(unix))] same! { own::id(); }",
+        "let mut one = 1; #[cfg(not(unix))] { one = own::id(); } let _ = one;",
+    ] {
+        let source = format!("{own}pub fn run() {{ {body} }}\n");
+        let none: [String; 0] = [];
+        assert_eq!(banned(&library(&source), &[ID]), none, "{source}");
+    }
+}
+
+#[test]
+fn a_build_pairs_an_environment_with_a_system_that_has_it() {
+    for (system, environment) in [
+        ("target_os = \"linux\"", "target_env = \"musl\""),
+        ("target_os = \"windows\"", "target_env = \"msvc\""),
+        ("target_os = \"wasi\"", "target_env = \"p2\""),
+        ("not(target_os = \"linux\")", "target_env = \"sgx\""),
+        ("target_os = \"ios\"", "target_env = \"macabi\""),
+    ] {
+        library(&format!(
+            "#[cfg({system})] mod own {{ pub fn go() {{}} }}\n\
+             #[cfg({environment})] pub fn run() {{ own::go(); }}\n"
+        ))
+        .passes();
+    }
+}
+
+#[test]
 fn a_build_that_lacks_one_name_keeps_its_other_answers() {
     for [one, two] in [
         ["unix", "windows"],
@@ -208,4 +242,17 @@ fn the_condition_that_asks_the_most_is_given_its_build_first() {
     });
     let source = String::from_iter(systems.into_iter().chain(processors).chain(pairs));
     library(&source).passes();
+}
+
+#[test]
+fn an_attribute_under_a_condition_asks_for_no_build_of_the_item_below_it() {
+    let pairs = SYSTEMS.into_iter().zip(PROCESSORS);
+    let pairs = pairs.chain([("wasi", "wasm32")]);
+    let items = pairs.map(|(system, processor)| {
+        format!(
+            "#[cfg_attr(target_os = \"{system}\", inline)]\n\
+             #[cfg(target_arch = \"{processor}\")] pub fn {system}() {{}}\n"
+        )
+    });
+    library(&String::from_iter(items)).passes();
 }

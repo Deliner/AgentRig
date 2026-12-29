@@ -3,6 +3,7 @@ use hir_expand::inert_attr_macro::find_builtin_attr_idx;
 use intern::Symbol;
 use syntax::{NodeOrToken, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+pub(super) const DERIVES: [&str; 2] = ["derive", "derive_const"];
 const TOOLS: [&str; 6] = [
     "clippy",
     "diagnostic",

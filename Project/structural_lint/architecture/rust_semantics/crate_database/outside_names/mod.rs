@@ -1,5 +1,6 @@
 mod local_names;
 mod name_tree;
+mod rival_items;
 mod spelling;
 mod stand_in;
 mod written_names;

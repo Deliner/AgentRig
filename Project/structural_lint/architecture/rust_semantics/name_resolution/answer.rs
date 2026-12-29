@@ -66,6 +66,13 @@ impl Answer {
         Self::of(Found::Missing, Sure::Supposed)
     }
 
+    pub fn take_at(&mut self, found: Found) {
+        match self.found {
+            Found::Missing => {}
+            Found::InPlace | Found::From(_) | Found::Written(_) => self.found = found,
+        }
+    }
+
     pub fn outside_length(&self) -> usize {
         self.outside.first().map_or(0, Vec::len)
     }

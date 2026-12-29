@@ -1,4 +1,4 @@
-use super::project::compiled;
+use super::project::{compiled, written};
 use crate::structural_lint::tests::architecture::disallowed::banned;
 use crate::structural_lint::tests::architecture::rust_resolution::used_outside;
 use serde_json::{Value, json};
@@ -73,6 +73,113 @@ fn an_own_module_named_as_the_standard_library_adds_no_name_to_it() {
         let expected = json!({"src/core/io": lines(&[1, 4], "src/core/io/mod.rs")});
         assert_eq!(used(&files), expected, "{path}");
     }
+}
+
+#[test]
+fn an_own_module_named_as_the_standard_library_changes_no_answer_of_another_file() {
+    let ask = "use crate::types::Reader;\n\
+               pub fn run() {\nuse std::io::*;\nlet _ = Reader::new(); }\n";
+    for one in [
+        "use crate::*;\npub fn one() { core::io::Reader::new(); }\n",
+        "pub fn one() { fore::same! { use crate::core; } core::io::Reader::new(); }\n",
+    ] {
+        let files = [
+            (
+                "src/lib.rs",
+                "pub mod ask; pub mod core; pub mod one; pub mod types;\n",
+            ),
+            ("src/core/mod.rs", "pub mod io;\n"),
+            ("src/core/io/mod.rs", READER),
+            ("src/types/mod.rs", READER),
+            ("src/one/mod.rs", one),
+            (ASK, ask),
+        ];
+        let expected = json!({"src/types": lines(&[1, 4], "src/types/mod.rs")});
+        assert_eq!(used(&files), expected, "{one}");
+    }
+}
+
+#[test]
+fn a_variable_in_the_text_of_a_foreign_macro_hides_no_module_that_a_wildcard_opens() {
+    let ask = "use crate::hub::*;\n\
+               fore::none! { static ref ONE: u8 = { let config = 1u8; config }; }\n\
+               pub fn run() {\nconfig::save(\nconfig::load()); }\n";
+    let files = [
+        ("src/lib.rs", "pub mod ask; pub mod hub;\n"),
+        ("src/hub/mod.rs", "pub mod config;\n"),
+        ("src/hub/config/mod.rs", CONFIG),
+        (ASK, ask),
+    ];
+    let expected = json!({
+        "src/hub": lines(&[1], "src/hub/mod.rs"),
+        "src/hub/config": lines(&[4, 5], "src/hub/config/mod.rs"),
+    });
+    assert_eq!(used(&files), expected);
+}
+
+#[test]
+fn an_import_in_the_text_of_a_foreign_macro_hides_the_one_around_its_block() {
+    for (around, text) in [
+        ("use crate::far::Reader;", "use crate::types::Reader;"),
+        ("use crate::far::*;", "use crate::types::Reader;"),
+        ("use crate::far::*;", "use crate::types::*;"),
+        ("use crate::far::Reader;", "use crate::types::*;"),
+    ] {
+        let ask =
+            format!("{around}\npub fn run() {{ fore::same! {{ {text} }}\nReader::new(); }}\n");
+        let files = [
+            ("src/lib.rs", "pub mod ask; pub mod far; pub mod types;\n"),
+            ("src/far/mod.rs", READER),
+            ("src/types/mod.rs", READER),
+            (ASK, &ask),
+        ];
+        let expected = json!({
+            "src/far": lines(&[1], "src/far/mod.rs"),
+            "src/types": lines(&[2, 3], "src/types/mod.rs"),
+        });
+        assert_eq!(used(&files), expected, "{ask}");
+    }
+}
+
+const TOOLS: &str = "src/tools/mod.rs";
+
+#[test]
+fn a_module_that_a_wildcard_opens_is_found_past_the_words_of_a_macro() {
+    for (ask, expected) in [
+        (
+            "use crate::*; fore::none!(tools);\npub fn run() {\ntools::go() }\n",
+            json!({"src/tools": lines(&[3], TOOLS)}),
+        ),
+        (
+            "use crate::tools;\nfore::none! { use std::fs as tools; mod near { fn go() {\ntools::go() } } }\n",
+            json!({"src/tools": lines(&[1, 3], TOOLS)}),
+        ),
+        (
+            "use fore::tools;\nuse crate::*;\npub fn run() { tools::go() }\n",
+            json!({}),
+        ),
+    ] {
+        let files = [
+            ("src/lib.rs", "pub mod ask; pub mod tools;\n"),
+            (TOOLS, "pub fn go() {}\n"),
+            (ASK, ask),
+        ];
+        let mut found = used(&files);
+        found.as_object_mut().unwrap().remove("src");
+        assert_eq!(found, expected, "{ask}");
+    }
+}
+
+#[test]
+fn the_text_of_a_call_that_no_arm_takes_keeps_its_paths() {
+    let ask = "macro_rules! only { (one) => {} }\npub fn run() {\nonly!(crate::tools::go()); }\n";
+    let files = [
+        ("src/lib.rs", "pub mod ask; pub mod tools;\n"),
+        (TOOLS, "pub fn go() {}\n"),
+        (ASK, ask),
+    ];
+    let found = used_outside(&written(&files), "src/ask");
+    assert_eq!(found, json!({"src/tools": lines(&[3], TOOLS)}));
 }
 
 #[test]

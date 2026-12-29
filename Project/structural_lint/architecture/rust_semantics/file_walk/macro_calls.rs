@@ -24,7 +24,7 @@ impl<'a> Walk<'_, 'a> {
         };
         let tokens = tokens.syntax();
         match opening(self.asker.semantics(), call) {
-            Opening::Source(id) => self.include(file, tokens, id),
+            Opening::Source(id) => self.include(id),
             Opening::Resource => self.resource(file, tokens),
             Opening::Unread if embeds(call) => self.resource(file, tokens),
             Opening::Unread => self.text(file, tokens),
@@ -99,38 +99,14 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    fn include(&mut self, file: HirFileId, tokens: &SyntaxNode, id: MacroCallId) {
-        let Some(place) = self.asker.place(file, tokens.text_range()) else {
-            return;
-        };
-        let words = MacroWords::of(tokens);
+    fn include(&mut self, id: MacroCallId) {
         let read = id.lookup(self.db).include_file_id(self.db, id);
-        let included = read.and_then(|read| self.asker.file(read));
-        let reason = match (included, words.literal()) {
-            (Some(included), _) => {
-                self.asker.records().meaning.read.insert(included);
-                let file = HirFileId::from(id);
-                let tree = self.asker.semantics().parse_or_expand(file);
-                self.inside(file, &tree);
-                return;
-            }
-            (None, Some(path)) => {
-                let path = normal(&folder(place.file).join(path));
-                let itself = path == place.file;
-                let path = path.display();
-                match itself {
-                    true => format!("Rust source includes itself: {path}"),
-                    false => {
-                        format!("included Rust source is absent from source inventory: {path}")
-                    }
-                }
-            }
-            (None, None) if words.build_output() => return,
-            (None, None) => {
-                "Rust source include needs a literal path or OUT_DIR build output".to_owned()
-            }
-        };
-        self.asker.note(place, reason);
+        if let Some(included) = read.and_then(|read| self.asker.file(read)) {
+            self.asker.records().meaning.read.insert(included);
+            let file = HirFileId::from(id);
+            let tree = self.asker.semantics().parse_or_expand(file);
+            self.inside(file, &tree);
+        }
     }
 
     pub fn resource(&mut self, file: HirFileId, tokens: &SyntaxNode) {

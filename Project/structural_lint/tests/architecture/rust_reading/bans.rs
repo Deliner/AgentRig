@@ -7,7 +7,12 @@ struct Case {
     expected: &'static [&'static str],
 }
 
-const CASES: [Case; 27] = [
+const CASES: [Case; 37] = [
+    Case {
+        ban: "std::f64::consts::PI",
+        source: "use std::f64::consts::*;\npub fn run() -> f64 {\nfore::json!(&raw const PI);\nPI }",
+        expected: &["3 std::f64::consts::PI", "4 std::f64::consts::PI"],
+    },
     Case {
         ban: "std::println",
         source: "#[macro_export] macro_rules! told { () => {\nprintln!(\"a\") } }",
@@ -147,6 +152,51 @@ const CASES: [Case; 27] = [
         source: "#[derive(Clone, PartialEq)] pub struct Near(u8);",
         expected: &[],
     },
+    Case {
+        ban: "std::env",
+        source: "pub fn run() { fore::json!({ env: 1 }); }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::format",
+        source: "use fore::*;\npub fn run() { format::go(); }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::env::var",
+        source: "use std::*;\npub fn run() { let _ = env::var(\"A\"); fore::json!({ let env = 1; }); }",
+        expected: &["2 std::env::var"],
+    },
+    Case {
+        ban: "std::any::Any",
+        source: "pub trait Near: std::any::Any {\ntype Msg; fn go(&self, msg: Self::Msg); }",
+        expected: &["1 std::any::Any"],
+    },
+    Case {
+        ban: "std::clone::Clone",
+        source: "pub trait Near { fn go(); }\npub fn run<T: Near + Clone>() {\nT::go(); }",
+        expected: &["2 std::clone::Clone"],
+    },
+    Case {
+        ban: "std::clone::Clone::clone",
+        source: "pub trait Near { fn go(); }\npub fn run<T: Near + Clone>(near: &T) {\nT::clone(near); }",
+        expected: &["3 std::clone::Clone::clone"],
+    },
+    Case {
+        ban: "std::process::Command::new",
+        source: "pub trait Made { fn made() -> Self; }\nimpl Made for std::process::Command { fn made() -> Self {\nSelf::new(\"ls\") } }",
+        expected: &["3 std::process::Command::new"],
+    },
+    Case {
+        ban: "std::sync::Mutex::new",
+        source: "mod prelude { pub use std::sync::Mutex; }\npub mod ask { use crate::prelude::*; fore::same! { pub struct Mutex; impl Mutex { pub fn new(_: u8) -> Self { Mutex } } }\npub fn run() { Mutex::new(1); } }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::sync::Mutex::new",
+        source: "mod prelude { pub use std::sync::Mutex; }\npub mod ask { use crate::prelude::*; fore::same! { pub mod low { pub struct Mutex; } }\npub fn run() { Mutex::new(1); } }",
+        expected: &["3 std::sync::Mutex::new"],
+    },
 ];
 
 // DECISION: D105
@@ -164,6 +214,16 @@ fn a_ban_speaks_where_the_name_is_written_and_nowhere_else() {
             "{ban}: {source}"
         );
     }
+}
+
+#[test]
+fn a_name_that_one_build_takes_from_an_import_is_none_of_the_prelude_in_another() {
+    let source = "pub mod fake { pub struct Option; pub fn read(_: &str) {} }\n\
+         #[cfg(feature = \"a\")] use crate::fake::{Option, read};\n\
+         pub fn go(_: Option) { self::read(\"a\") }\n";
+    let consumer = written(&[("src/lib.rs", source)]);
+    let none: [String; 0] = [];
+    assert_eq!(banned(&consumer, &["std::option::Option"]), none);
 }
 
 const MACRO: &str = "fore::cfg_if! { if #[cfg(unix)] { macro_rules! made { () => { 1 } } } else { macro_rules! made { () => { 2 } } } }\n";

@@ -112,6 +112,17 @@ impl ImportLine {
         self.place
     }
 
+    pub fn begins_with_a_crate(&self) -> bool {
+        match self.path.kind {
+            PathKind::Crate | PathKind::Abs | PathKind::DollarCrate(_) => true,
+            PathKind::Plain | PathKind::Super(_) => false,
+        }
+    }
+
+    pub fn begins_with(&self, name: &Name) -> bool {
+        self.path.segments().first() == Some(name)
+    }
+
     pub fn is_wildcard(&self) -> bool {
         match self.brings {
             Brings::OneName(_) | Brings::ItsOwn(_) => false,
@@ -163,7 +174,7 @@ impl ImportLine {
         named.is_none()
     }
 
-    fn is_declared_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
+    pub fn is_declared_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
         let resolver = self.module.resolver(db);
         let taken = resolver.resolve_module_path_in_items(db, &self.path).types;
         taken.is_none_or(|item| {

@@ -1,6 +1,7 @@
 use super::{
     local_names::local_names,
     name_tree::NameTree,
+    rival_items::{Rival, rival_items},
     stand_in::{other, standard},
 };
 use crate::structural_lint::architecture::rust_semantics::meaning::{EDITION, Project};
@@ -32,6 +33,7 @@ pub struct WrittenNames {
     standard: NameTree,
     others: BTreeMap<String, NameTree>,
     own_crates: BTreeMap<PathBuf, BTreeSet<String>>,
+    own_modules: BTreeSet<String>,
 }
 
 impl WrittenNames {
@@ -45,13 +47,18 @@ impl WrittenNames {
             standard: NameTree::default(),
             others: others.collect(),
             own_crates: BTreeMap::new(),
+            own_modules: BTreeSet::new(),
         };
-        for (file, text) in project.texts {
-            let tokens = Tokens::of(text);
+        let texts = project.texts.iter();
+        let texts = Vec::from_iter(texts.map(|(file, text)| (file, Tokens::of(text))));
+        for (_, tokens) in &texts {
+            written.own_modules.extend(tokens.modules());
+        }
+        for (file, tokens) in &texts {
             let named = project.crates.keys().filter(|name| tokens.mention(name));
             let named = BTreeSet::from_iter(named.cloned());
-            written.own_crates.insert(file.clone(), named);
-            written.read(&tokens);
+            written.own_crates.insert((*file).clone(), named);
+            written.read(tokens);
         }
         for path in project.named {
             written.add(&Vec::from_iter(path.split("::").map(str::to_owned)));
@@ -107,6 +114,12 @@ impl WrittenNames {
                 tokens.follow(tree, at + 1);
             }
         }
+        for Rival { path, spaces } in &tokens.rivals {
+            let owner = path.first().and_then(|first| owners.get(first));
+            if let Some(tree) = owner.and_then(|owner| self.tree(owner)) {
+                tree.yield_to_a_rival(&path[1..], spaces);
+            }
+        }
     }
 
     fn owners(&self, tokens: &Tokens) -> BTreeMap<String, String> {
@@ -122,6 +135,9 @@ impl WrittenNames {
         let renamed = renamed.filter(|(_, owner)| known.contains(owner.as_str()));
         let own = known.iter().map(|name| (*name).to_owned());
         let all = own.map(|name| (name.clone(), name)).chain(renamed);
+        let may_be_own = tokens.may_take_unseen_names();
+        let own = may_be_own.then_some(&self.own_modules);
+        let all = all.filter(|(name, _)| own.is_none_or(|own| !own.contains(name)));
         all.filter(|(name, _)| !tokens.local.contains(name))
             .collect()
     }
@@ -129,6 +145,11 @@ impl WrittenNames {
 
 pub fn is_language(name: &str) -> bool {
     LANGUAGE.contains(&name)
+}
+
+fn is_in_a_text(token: &SyntaxToken) -> bool {
+    let around = token.parent();
+    around.is_some_and(|around| around.kind() == SyntaxKind::TOKEN_TREE)
 }
 
 enum Begins {
@@ -140,6 +161,7 @@ enum Begins {
 struct Tokens {
     all: Vec<SyntaxToken>,
     local: BTreeSet<String>,
+    rivals: Vec<Rival>,
 }
 
 impl Tokens {
@@ -150,7 +172,25 @@ impl Tokens {
         Self {
             all: tokens.filter(|token| !token.kind().is_trivia()).collect(),
             local: local_names(&file),
+            rivals: rival_items(&file),
         }
+    }
+
+    fn modules(&self) -> impl Iterator<Item = String> {
+        let pairs = self.all.windows(2).filter_map(|pair| match pair {
+            [declares, name] if declares.kind() == SyntaxKind::MOD_KW => Some(name),
+            _ => None,
+        });
+        pairs.map(|name| name.text().to_owned())
+    }
+
+    fn may_take_unseen_names(&self) -> bool {
+        let mut pairs = self.all.windows(2);
+        pairs.any(|pair| match (pair[0].kind(), pair[1].kind()) {
+            (SyntaxKind::COLON2, SyntaxKind::STAR) => true,
+            (SyntaxKind::USE_KW, _) => is_in_a_text(&pair[0]),
+            _ => false,
+        })
     }
 
     fn mention(&self, name: &str) -> bool {

@@ -1,28 +1,11 @@
 use super::{
-    condition_parts::{atoms, opposite},
+    condition_parts::{Condition, Given},
     condition_texts::mentioned,
+    known_macros::{KnownMacros, Standing},
 };
 use crate::structural_lint::architecture::rust_semantics::meaning::{Place, Project};
-use cfg::{CfgAtom, CfgExpr, CfgOptions};
+use cfg::{CfgAtom, CfgOptions};
 use std::collections::{BTreeMap, BTreeSet};
-
-#[derive(Clone, Default, PartialEq, Eq, Hash)]
-pub struct Given(Vec<CfgExpr>);
-
-impl Given {
-    pub fn with(&self, own: &[CfgExpr]) -> Self {
-        let others = self.0.iter().filter(|one| !own.contains(one));
-        Self(others.chain(own).cloned().collect())
-    }
-
-    pub fn and(&self, other: &Self) -> Self {
-        self.with(&other.0)
-    }
-
-    fn whole(self) -> CfgExpr {
-        CfgExpr::All(self.0.into())
-    }
-}
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Site<'a> {
@@ -39,23 +22,28 @@ impl<'a> Site<'a> {
     }
 }
 
+pub struct Call<'c, 'a> {
+    pub site: Site<'a>,
+    pub name: &'c str,
+    pub standing: &'c Standing,
+}
+
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Conditional<'a> {
     pub site: Site<'a>,
-    pub own: String,
+    pub own: Option<Condition>,
 }
 
 impl<'a> Conditional<'a> {
     fn of(site: Site<'a>, given: &Given) -> Self {
-        let own = given.0.last().map(CfgExpr::to_string);
         Self {
             site,
-            own: own.unwrap_or_default(),
+            own: given.conditions().last().cloned(),
         }
     }
 }
 
-type Ways = BTreeMap<String, CfgExpr>;
+pub(super) type Ways = BTreeSet<Given>;
 type Lines<'a> = BTreeMap<Conditional<'a>, Ways>;
 
 #[derive(Default)]
@@ -64,7 +52,7 @@ pub struct Conditions<'a> {
     pub(super) left_out: Lines<'a>,
     pub(super) read: BTreeSet<Conditional<'a>>,
     mentioned: BTreeSet<CfgAtom>,
-    macros: BTreeMap<String, Ways>,
+    macros: KnownMacros,
 }
 
 impl<'a> Conditions<'a> {
@@ -89,19 +77,40 @@ impl<'a> Conditions<'a> {
         add_a_way(&mut self.left_out, site, given);
     }
 
-    pub fn define(&mut self, name: String, given: Given) {
-        let conditional = !given.0.is_empty();
-        if conditional {
-            let condition = given.whole();
-            let ways = self.macros.entry(name).or_default();
-            ways.insert(condition.to_string(), condition);
+    pub fn define(&mut self, name: String, reach: Vec<String>, given: Given) {
+        self.macros.define(name, reach, given);
+    }
+
+    pub fn take(&mut self, name: String) {
+        self.macros.take(name);
+    }
+
+    pub fn ask_for_each_definition(&mut self, known: &Self, call: Call<'_, 'a>, given: &Given) {
+        let Call {
+            site,
+            name,
+            standing,
+        } = call;
+        let conditional = !given.conditions().is_empty();
+        let definitions = known.macros.reaching(name, standing);
+        for definition in definitions.filter(|_| conditional) {
+            self.leave_out(site.clone(), given.and(&definition.when));
+            self.leave_out(site.clone(), given.with(&definition.otherwise));
         }
     }
 
-    pub fn past_the_switched_off(&self, name: &str, build: &CfgOptions) -> Given {
-        let ways = self.macros.get(name).into_iter().flat_map(BTreeMap::values);
-        let off = ways.filter(|way| build.check(way) == Some(false));
-        Given(off.cloned().map(opposite).collect())
+    pub fn past_the_switched_off(
+        &self,
+        name: &str,
+        standing: &Standing,
+        build: &CfgOptions,
+    ) -> Given {
+        let definitions = self.macros.reaching(name, standing);
+        let off = definitions.filter(|definition| {
+            let mut conditions = definition.when.conditions().iter();
+            conditions.any(|condition| !condition.holds_in(build))
+        });
+        Given::all(off.map(|definition| definition.otherwise.clone()))
     }
 
     pub fn add(&mut self, other: &Self) {
@@ -114,15 +123,13 @@ impl<'a> Conditions<'a> {
         } = other;
         for (known, latest) in [(&mut self.wanted, wanted), (&mut self.left_out, left_out)] {
             for (line, ways) in latest {
-                known.entry(line.clone()).or_default().extend(ways.clone());
+                let known = known.entry(line.clone()).or_default();
+                known.extend(ways.iter().cloned());
             }
         }
         self.read.extend(read.iter().cloned());
         self.mentioned.extend(mentioned.iter().cloned());
-        for (name, ways) in macros {
-            let known = self.macros.entry(name.clone()).or_default();
-            known.extend(ways.clone());
-        }
+        self.macros.add(macros);
     }
 
     pub fn learn(&mut self, latest: &Self) -> bool {
@@ -132,15 +139,18 @@ impl<'a> Conditions<'a> {
         self.macros != before
     }
 
-    pub(super) fn atoms(&self) -> BTreeSet<CfgAtom> {
+    pub(super) fn all(&self) -> BTreeSet<&Condition> {
         let lines = self.wanted.values().chain(self.left_out.values());
-        let named = lines.flat_map(BTreeMap::values).flat_map(atoms);
-        named.chain(self.mentioned.iter().cloned()).collect()
+        lines.flatten().flat_map(Given::conditions).collect()
+    }
+
+    pub(super) fn atoms(&self) -> BTreeSet<CfgAtom> {
+        let named = self.all().into_iter().flat_map(Condition::atoms);
+        named.chain(&self.mentioned).cloned().collect()
     }
 }
 
 fn add_a_way<'a>(lines: &mut Lines<'a>, site: Site<'a>, given: Given) {
     let ways = lines.entry(Conditional::of(site, &given)).or_default();
-    let condition = given.whole();
-    ways.insert(condition.to_string(), condition);
+    ways.insert(given);
 }

@@ -19,9 +19,12 @@ pub(super) struct Policy<'a> {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Named<'n> {
-    pub owner: Option<&'n str>,
-    pub path: &'n str,
+pub(super) enum Named<'n> {
+    Python(&'n str),
+    Rust {
+        owner: Option<&'n str>,
+        path: &'n str,
+    },
 }
 
 impl<'a> Policy<'a> {
@@ -80,16 +83,21 @@ impl<'a> Policy<'a> {
 }
 
 fn banned_by(entry: &Disallowed, named: Named<'_>) -> Option<String> {
-    let owner = entry.path.split("::").next()?;
+    let banned = entry.path.as_str();
+    let (named_by, path) = match named {
+        Named::Python(path) => return bans(entry, path).then(|| path.to_owned()),
+        Named::Rust { owner, path } => (owner, path),
+    };
+    let owner = banned.split("::").next()?;
     let language = is_language(owner);
-    let below = named
-        .path
-        .strip_prefix(if language { STANDARD } else { owner })?;
+    let below = path.strip_prefix(if language { STANDARD } else { owner })?;
     let path = format!("{owner}{below}");
-    let rest = path.strip_prefix(&entry.path)?;
-    let under = rest.is_empty() || rest.starts_with("::");
-    let whole_crate = language && owner == entry.path;
-    let named_by_owner = !whole_crate || named.owner == Some(owner);
-    let banned = under && named_by_owner;
-    banned.then_some(path)
+    let whole_crate = language && owner == banned;
+    let named_by_owner = !whole_crate || named_by == Some(owner);
+    (named_by_owner && bans(entry, &path)).then_some(path)
+}
+
+fn bans(entry: &Disallowed, path: &str) -> bool {
+    let rest = path.strip_prefix(entry.path.as_str());
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
 }

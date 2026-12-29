@@ -1,7 +1,7 @@
 use super::{
     answer::Sure,
     import_line::ImportLine,
-    module_lines::ModuleLines,
+    module_lines::{ModuleLines, WrittenLines},
     outside_path::{certainty, is_language, is_outside, module_path, shown},
 };
 use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
@@ -15,6 +15,7 @@ use hir_def::{
     src::HasSource,
 };
 use hir_expand::{
+    MacroCallKind,
     mod_path::{ModPath, PathKind},
     name::Name,
 };
@@ -96,13 +97,16 @@ impl<'l> UnseenNames<'l> {
         }
         let map = module.def_map(db);
         let hidden = usize::from(self.lines.made(db, module).may_hold(&name, space));
+        let lines = self.lines.of(db, module);
         let unknown = map.diagnostics().iter().filter(|told| {
-            let DefDiagnosticKind::UnresolvedMacroCall { path, .. } = &told.kind else {
+            let DefDiagnosticKind::UnresolvedMacroCall {
+                path,
+                ast: MacroCallKind::FnLike { .. },
+            } = &told.kind
+            else {
                 return false;
             };
-            let begins_with_it =
-                path.segments().len() > 1 && path.segments().first() == Some(&name);
-            told.in_module == module && !begins_with_it
+            told.in_module == module && !needs(&lines, path, &name)
         });
         let unknown = match space {
             Namespace::Macros => 0,
@@ -137,6 +141,17 @@ impl<'l> UnseenNames<'l> {
                 self.ask(db, asked, rest);
             }
         }
+    }
+}
+
+fn needs(lines: &WrittenLines, called: &ModPath, name: &Name) -> bool {
+    match called.segments() {
+        [] => false,
+        [only] => {
+            let mut taking = lines.giving(only, Namespace::Macros);
+            taking.any(|line| line.begins_with(name))
+        }
+        [first, _, ..] => first == name,
     }
 }
 

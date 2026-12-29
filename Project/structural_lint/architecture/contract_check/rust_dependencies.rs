@@ -104,7 +104,7 @@ impl RustProject<'_> {
         }
         // DECISION: D105
         let judged = |path| {
-            let named = Named { owner, path };
+            let named = Named::Rust { owner, path };
             self.rules.policy.check(place.file, place.line, named)
         };
         let speaks = judged(&named.named).is_none();
