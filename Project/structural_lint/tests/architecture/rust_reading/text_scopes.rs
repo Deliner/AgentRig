@@ -146,3 +146,40 @@ fn a_wildcard_may_bring_what_the_text_of_a_foreign_macro_declares() {
     ));
     library.passes();
 }
+
+const OF_THE_TEXT: [(&str, &[&str]); 2] = [
+    (
+        "use std::process as near;\nfore::none! { mod near { pub fn id() {} } fn go() { near::id() } }\n\
+         pub fn run() {\nnear::id(); }\n",
+        &["4 std::process::id"],
+    ),
+    (
+        "fore::none! { mod near { mod inner { fn go() { super::own() } } } }\n",
+        &[],
+    ),
+];
+
+#[test]
+fn a_name_in_macro_text_belongs_to_the_module_around_it() {
+    for (source, expected) in OF_THE_TEXT {
+        assert_eq!(banned(&library(source), &[ID]), expected, "{source}");
+    }
+}
+
+#[test]
+fn a_module_in_macro_text_does_not_see_the_imports_around_it() {
+    let thing = "pub struct Thing;\nimpl Thing { pub fn new() {} }\n";
+    let app = "fore::none! { use crate::far::Thing; mod inner { use crate::low::*; fn go() {\n\
+               Thing::new() } } }\n";
+    let consumer = compiled(&[
+        ("src/lib.rs", "pub mod app;\npub mod far;\npub mod low;\n"),
+        ("src/app/mod.rs", app),
+        ("src/far/mod.rs", thing),
+        ("src/low/mod.rs", thing),
+    ]);
+    let expected = json!({
+        "src/far": ["src/app/mod.rs:1 uses src/far/mod.rs"],
+        "src/low": ["src/app/mod.rs:1 uses src/low/mod.rs", "src/app/mod.rs:2 uses src/low/mod.rs"],
+    });
+    assert_eq!(used_outside(&consumer, "src/app"), expected);
+}

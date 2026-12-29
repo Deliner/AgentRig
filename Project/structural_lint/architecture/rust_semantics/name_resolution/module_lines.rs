@@ -5,28 +5,77 @@ use super::{
 use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
     TextLine, applied_attributes, is_built, text_lines,
 };
-use hir_def::{ModuleId, item_scope::ImportOrExternCrate, nameres::ModuleSource};
-use hir_expand::{HirFileId, InFile, Lookup, MacroCallId};
+use base_db::Crate;
+use hir_def::{
+    ModuleId, UseId,
+    item_scope::{GlobId, ImportId, ImportOrExternCrate},
+    nameres::{ModuleSource, crate_def_map},
+    per_ns::Namespace,
+    src::HasChildSource,
+};
+use hir_expand::{HirFileId, InFile, Lookup, MacroCallId, name::Name};
 use ide_db::RootDatabase;
-use std::{collections::HashMap, iter::successors, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    iter::successors,
+    rc::Rc,
+};
 use syntax::{
     AstNode, SyntaxNode, TextSize,
     ast::{self, HasAttrs},
 };
 
+pub(super) struct WrittenLines {
+    all: Vec<ImportLine>,
+    named: HashMap<Name, Vec<usize>>,
+    wildcards: Vec<usize>,
+}
+
+impl WrittenLines {
+    fn new(all: Vec<ImportLine>) -> Self {
+        let mut named: HashMap<Name, Vec<usize>> = HashMap::new();
+        let mut wildcards = Vec::new();
+        for (at, line) in all.iter().enumerate() {
+            match line.own_name() {
+                Some(name) => named.entry(name.clone()).or_default().push(at),
+                None => wildcards.push(at),
+            }
+        }
+        Self {
+            all,
+            named,
+            wildcards,
+        }
+    }
+
+    pub fn wildcards(&self) -> impl Iterator<Item = &ImportLine> {
+        self.wildcards.iter().filter_map(|at| self.all.get(*at))
+    }
+
+    pub fn giving(&self, name: &Name, space: Namespace) -> impl Iterator<Item = &ImportLine> {
+        let named = self.named.get(name).into_iter().flatten();
+        let mut places = Vec::from_iter(named.chain(&self.wildcards).copied());
+        places.sort_unstable();
+        let lines = places.into_iter().filter_map(|at| self.all.get(at));
+        lines.filter(move |line| line.may_give(name, space))
+    }
+}
+
 #[derive(Default)]
 pub struct ModuleLines {
-    lines: HashMap<ModuleId, Rc<[ImportLine]>>,
+    lines: HashMap<ModuleId, Rc<WrittenLines>>,
     made: HashMap<ModuleId, Rc<MadeNames>>,
-    bringing: HashMap<ImportOrExternCrate, Option<Rc<ImportLine>>>,
+    bringing: HashMap<ImportId, Option<Rc<ImportLine>>>,
+    macros: HashMap<Crate, HashSet<String>>,
 }
 
 impl ModuleLines {
-    pub(super) fn of(&mut self, db: &RootDatabase, module: ModuleId) -> Rc<[ImportLine]> {
+    pub(super) fn of(&mut self, db: &RootDatabase, module: ModuleId) -> Rc<WrittenLines> {
         let lines = self.lines.entry(module);
         let lines = lines.or_insert_with(|| {
             let code = written_in(db, module).into_iter();
-            code.chain(in_texts(db, module)).collect()
+            let all = Vec::from_iter(code.chain(in_texts(db, module)));
+            Rc::new(WrittenLines::new(all))
         });
         lines.clone()
     }
@@ -36,9 +85,16 @@ impl ModuleLines {
         db: &RootDatabase,
         import: ImportOrExternCrate,
     ) -> Option<Rc<ImportLine>> {
-        let line = self.bringing.entry(import);
-        line.or_insert_with(|| ImportLine::of(db, import).map(Rc::new))
-            .clone()
+        let import = match import {
+            ImportOrExternCrate::Glob(GlobId { use_, idx }) => ImportId { use_, idx },
+            ImportOrExternCrate::Import(import) => import,
+            ImportOrExternCrate::ExternCrate(_) => return None,
+        };
+        let unread = !self.bringing.contains_key(&import);
+        if unread {
+            self.bringing.extend(each_of(db, import.use_));
+        }
+        self.bringing.get(&import).cloned().flatten()
     }
 
     pub(super) fn made(&mut self, db: &RootDatabase, module: ModuleId) -> Rc<MadeNames> {
@@ -46,6 +102,39 @@ impl ModuleLines {
         made.or_insert_with(|| Rc::new(MadeNames::of(db, module)))
             .clone()
     }
+
+    pub(super) fn text_makes_a_macro(
+        &mut self,
+        db: &RootDatabase,
+        own: Crate,
+        name: &Name,
+    ) -> bool {
+        let unread = !self.macros.contains_key(&own);
+        if unread {
+            let modules = crate_def_map(db, own).modules();
+            let made = modules.map(|(module, _)| self.made(db, module));
+            let made = Vec::from_iter(made);
+            let macros = made.iter().flat_map(|made| made.macros());
+            self.macros.insert(own, macros.cloned().collect());
+        }
+        let macros = self.macros.get(&own);
+        macros.is_some_and(|macros| macros.contains(name.as_str()))
+    }
+}
+
+fn each_of(db: &RootDatabase, line: UseId) -> HashMap<ImportId, Option<Rc<ImportLine>>> {
+    let InFile { file_id, value } = line.child_source(db);
+    let around = Around {
+        module: line.lookup(db).container,
+        file: file_id,
+        origin: Origin::Code,
+        written: &|range| range,
+    };
+    let each = value.iter().map(|(idx, tree)| {
+        let written = ImportLine::written(db, &around, tree);
+        (ImportId { use_: line, idx }, written.map(Rc::new))
+    });
+    each.collect()
 }
 
 fn written_in(db: &RootDatabase, module: ModuleId) -> Vec<ImportLine> {

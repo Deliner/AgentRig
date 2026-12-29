@@ -39,13 +39,15 @@ impl<'l, 'a> Settling<'l, 'a> {
                 files: &self.files,
             };
             let loaded = load(self.project, known, &builds)?;
-            let surveys = each_copy(&loaded, self.lines, survey)?;
+            let surveys = each_copy(&loaded, self.lines, |copy, sources| {
+                survey(copy, sources, &self.conditions)
+            })?;
             let mut fresh = false;
             for (copy, notes) in loaded.copies.iter().zip(&surveys) {
                 fresh |= self.files.learn(self.project, copy.home, &notes.asked);
             }
             let mut notes = SurveyNotes::joined(surveys);
-            self.conditions.read_anew(&notes.conditions);
+            fresh |= self.conditions.learn(&notes.conditions);
             let wanted = chosen_builds(&self.conditions);
             let settled = !fresh && wanted == builds;
             if settled {

@@ -25,11 +25,12 @@ Resolution uses Git's tracked and unignored files, or regular files outside Git,
 
 `architecture` and `extensions` are required. `python_root` defaults to the project root. `rust_roots` lists the crate
 roots (`[]` without Rust); `rust_crates` maps further local crate names to roots also listed there. External names are
-literal module or package prefixes (Rust: `std`, `core` and `alloc` by default); none hides a local path. `disallowed`
-entries (`path`, `reason`, `replacement`, `allow` globs, optional `methods`) flag, outside `allow`, uses of the path or
-a `::` subpath, also under an alias, behind a `*` or in a macro, where a `use` that names the path answers for its
-users, and bare calls of listed methods whose result goes to `?` or `.map_err(Into::into)`, by name. `warning` only
-reports; `error` exits 1, configuration errors 2.
+literal module or package prefixes (Rust: `std`, `core` and `alloc` by default); none hides a local path. These three
+are one library for a banned item, but three crates for the list and for a ban of a whole one, and a prelude name
+belongs to none of them. `disallowed` entries (`path`, `reason`, `replacement`, `allow` globs, optional `methods`) flag,
+outside `allow`, uses of the path or a `::` subpath, also under an alias, behind a `*` or in a macro, where a `use` that
+names the path answers for its users, and bare calls of listed methods whose result goes to `?` or
+`.map_err(Into::into)`, by name. `warning` only reports; `error` exits 1, configuration errors 2.
 
 ## Directory contracts
 
@@ -63,22 +64,22 @@ or a file taken by `include!` are not checked, nor is a directory whose entry ha
 
 ## Analysis limits
 
-No project code runs. Malformed syntax, unresolved references and unsupported forms are incomplete-analysis findings at
-the configured level; this is not a compiler.
+No project code runs. Malformed syntax, unresolved references and unsupported forms are incomplete-analysis findings.
 
-- Rust: rust-analyzer resolves names in this process as edition 2021 and expands `macro_rules!`. A path counts on the
-  file of the module it takes its item from, so a facade that opens the item with `pub use` counts itself, and a macro
-  on the file that writes it. A name in a macro body that the calling file gives counts at the call. A `use` whose name
-  has several meanings counts on those the file uses, else on each; a bare name in code and an `extern crate` line count
-  on none. `#[cfg]` is read in at most 16 builds that together hold and leave out each conditional line, not every
-  combination; a line that needs one more is incomplete, and so is a name that needs a feature its line does not state.
-  Code that `rustc` rejects may pass, such as two modules of one name. Procedural macros are not expanded: an attribute
-  of another crate leaves its item as written, while local ones and derives other than the standard and serde ones are
-  incomplete. Other crates and `std` are known by the names the project writes, so an unknown name behind their `*`,
-  beside code included from `OUT_DIR`, or in a module among whose items a macro of another crate is called, counts on no
-  file. Imports by `*` in a circle and a closed import that hides a name from a `*` may mean another module than for
-  `rustc`; a chain of more than 100 `*` is an error. Several imports that only name each other, which `rustc` rejects,
-  may take very long.
+- Rust: rust-analyzer resolves names as edition 2021 and expands `macro_rules!`. A path counts on the file of the module
+  it takes its item from, so a facade that opens the item with `pub use` counts itself, and a macro on the file that
+  writes it. A name in a macro body that the calling file gives counts at the call. A `use` whose name has several
+  meanings counts on those the file uses, else on each; a bare name in code and an `extern crate` line count on none.
+  `#[cfg]` is read in at most 16 builds that together hold and leave out each conditional line, not every combination; a
+  line that needs one more is incomplete, and so is a name that needs a feature its line does not state. Code that
+  `rustc` rejects may pass (two modules of one name) or take very long (imports that only name each other, an endless
+  macro). Procedural macros are not expanded: an attribute of another crate leaves its item as written, while local ones
+  and derives other than the standard and serde ones are incomplete. Other crates and `std` are known by the names the
+  project writes, so an unknown name behind their `*`, beside code included from `OUT_DIR`, or in a module among whose
+  items a macro of another crate is called, counts on no file. Crates of a project share a feature of one name. Imports
+  by `*` in a circle, a closed import that hides a name from a `*`, an import of a foreign function named as an own
+  module, a macro with several definitions called in a function, and a module file declared by a macro beside `include!`
+  outside `mod.rs` may mean another item than for `rustc`; a chain of more than 101 `*` is an error.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal runtime
   imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are incomplete. `.pyi`
   is parsed but is not a runtime target.

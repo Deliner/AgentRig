@@ -9,15 +9,12 @@ use crate::structural_lint::architecture::rust_semantics::{
     meaning::EDITION,
     name_asking::{Reply, WhenMissing, Written},
     name_resolution::written_context,
-    syntax_reading::{MacroWords, WrittenPath, written_paths},
+    syntax_reading::{MACRO_RULES, MacroWords, WrittenPath, written_paths},
 };
 use hir::{HirFileId, InFile};
 use hir_def::per_ns::Namespace;
 use hir_expand::mod_path::{ModPath, PathKind};
-use syntax::{
-    AstNode, Direction, NodeOrToken, SourceFile, SyntaxKind, SyntaxNode, SyntaxToken, TextRange,
-    ast,
-};
+use syntax::{AstNode, Direction, NodeOrToken, SourceFile, SyntaxKind, SyntaxNode, TextRange, ast};
 
 const CALLED: [Namespace; 1] = [Namespace::Macros];
 const LEADS: [Namespace; 1] = [Namespace::Types];
@@ -140,10 +137,10 @@ impl Walk<'_, '_> {
         self.embedded(file, body);
         let scopes = self.text_scopes(file, body);
         for found in self.token_paths(file, body) {
-            let missing = match (found.path.kind, reported(&found.path)) {
-                (PathKind::Crate | PathKind::DollarCrate(_), _) => WhenMissing::Report,
-                (_, WhenMissing::Report) => WhenMissing::StaySilent,
-                (_, WhenMissing::StaySilent) => continue,
+            let missing = match (found.path.kind, reported(&found.path), found.spaces) {
+                (PathKind::Crate | PathKind::DollarCrate(_), ..) => WhenMissing::Report,
+                (_, WhenMissing::Report, _) | (.., [Namespace::Macros]) => WhenMissing::StaySilent,
+                (_, WhenMissing::StaySilent, _) => continue,
             };
             let text = Text {
                 file,
@@ -164,7 +161,10 @@ impl Walk<'_, '_> {
         });
         let words = MacroWords::from_tokens(words);
         let paths = written_paths(&words).into_iter();
-        let paths = paths.filter(|path| path.words.len() > 1 || !words.assigned(path.end));
+        let paths = paths.filter(|path| match path.words.as_slice() {
+            [only] => !words.assigned(path.end) && only.text() != MACRO_RULES,
+            _ => true,
+        });
         let paths = paths.filter_map(|path| {
             let spaces: &[Namespace] = match (words.called(path.end), words.leads(path.end)) {
                 (true, _) => &CALLED,
@@ -179,16 +179,13 @@ impl Walk<'_, '_> {
     fn token_path(
         &self,
         file: HirFileId,
-        written: &WrittenPath<'_>,
+        written: &WrittenPath,
         spaces: &'static [Namespace],
     ) -> Option<TokenPath> {
-        let WrittenPath {
-            before_list, words, ..
-        } = written;
+        let words = &written.words;
         let first = words.first()?.text_range();
         let range = first.cover(words.last()?.text_range());
-        let text = String::from_iter(words.iter().map(SyntaxToken::text));
-        let path = self.read_path(file, &format!("{before_list}{text}"), range)?;
+        let path = self.read_path(file, &written.text(), range)?;
         Some(TokenPath {
             path,
             group: words.first()?.parent()?,

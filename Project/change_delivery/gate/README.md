@@ -72,7 +72,9 @@ matching it selects: a `test_*.py` or `*_test.py` file outside those target path
 directory, or a Rust function marked `#[test]`, `#[rstest]` or a path ending in `test`, such as `#[tokio::test]`, whose
 full path contains no target and is not the function whose case a target names. So `::` selects no function outside a
 module of a crate root. The full path follows `mod` declarations and `#[path]` from the crate roots of the manifest the
-command names, so `game::tests::` selects the tests of `native::host::game`; a file that no crate root reaches is not
-reported, nor is a test inside a macro call other than `proptest!`. A target that names no module, test or path of the
-project is refused too. Repair by adding the path to a group whose targets exercise it, or by mapping it to `::` or `.`
-when its consumers are unknown. A file that matches no group is not reported, since it already runs the whole command.
+command names, so `game::tests::` selects the tests of `native::host::game`. A file with tests that no crate root
+reaches is refused only when those crates could not be read whole, with the place left unread, unless `::` covers it or
+it lies in `tests/`, `examples/` or `benches/`; a test inside a macro call other than `proptest!` is not reported. A
+target that names no module, test or path of the project is refused too. Repair by adding the path to a group whose
+targets exercise it, or by mapping it to `::` or `.` when its consumers are unknown. A file that matches no group is not
+reported, since it already runs the whole command.

@@ -1,9 +1,9 @@
 use super::walk::Walk;
 use crate::structural_lint::architecture::rust_semantics::{
-    crate_survey::{MOST_EXPANSIONS, Opening, opening},
+    crate_survey::{Opening, opening},
     meaning::{Embedded, folder, normal},
     name_asking::{Arm, Reply, Source, WhenMissing, Written},
-    name_resolution::Sure,
+    name_resolution::{Sure, is_one_word},
     syntax_reading::MacroWords,
 };
 use hir::{HirFileId, InFile};
@@ -23,7 +23,7 @@ impl<'a> Walk<'_, 'a> {
             return;
         };
         let tokens = tokens.syntax();
-        match opening(self.asker.semantics(), call, self.expansions) {
+        match opening(self.asker.semantics(), call) {
             Opening::Source(id) => self.include(file, tokens, id),
             Opening::Resource => self.resource(file, tokens),
             Opening::Unread if embeds(call) => self.resource(file, tokens),
@@ -37,7 +37,7 @@ impl<'a> Walk<'_, 'a> {
                 }
                 let arm = self.arm(call);
                 self.asker.records().called.extend(arm);
-                self.expanded(tree.file_id, &tree.value);
+                self.inside(tree.file_id, &tree.value);
             }
         }
     }
@@ -52,12 +52,6 @@ impl<'a> Walk<'_, 'a> {
         self.asker.arm(rules, usize::try_from(index).ok()?)
     }
 
-    fn expanded(&mut self, file: HirFileId, tree: &SyntaxNode) {
-        self.expansions += 1;
-        self.inside(file, tree);
-        self.expansions -= 1;
-    }
-
     fn macro_name(&mut self, file: HirFileId, path: &ast::Path, id: Option<MacroCallId>) {
         let Some(whole) = self.whole(file, path) else {
             return;
@@ -70,7 +64,20 @@ impl<'a> Walk<'_, 'a> {
             spaces: &[Namespace::Macros],
             line: None,
         };
-        let textual = match id.map(|id| id.lookup(self.db).def.kind) {
+        let by_order = is_one_word(&written.path);
+        let textual = self.textual(&written, id);
+        let reply = match (self.asker.ask(&written), textual) {
+            (Reply::Missing, textual) => textual,
+            (Reply::Found(asked), Reply::Found(textual)) if by_order && !asked.is_empty() => {
+                Reply::Found(textual)
+            }
+            (Reply::Found(asked), _) => Reply::Found(asked),
+        };
+        self.asker.conclude(&written, reply, WhenMissing::Report);
+    }
+
+    fn textual(&self, written: &Written<'_>, id: Option<MacroCallId>) -> Reply<'a> {
+        match id.map(|id| id.lookup(self.db).def.kind) {
             Some(MacroDefKind::Declarative(definition, _)) => {
                 let file = definition
                     .file_id
@@ -89,12 +96,7 @@ impl<'a> Walk<'_, 'a> {
             }
             Some(_) => Reply::Found(Vec::new()),
             None => Reply::Missing,
-        };
-        let reply = match self.asker.ask(&written) {
-            Reply::Missing => textual,
-            Reply::Found(sources) => Reply::Found(sources),
-        };
-        self.asker.conclude(&written, reply, WhenMissing::Report);
+        }
     }
 
     fn include(&mut self, file: HirFileId, tokens: &SyntaxNode, id: MacroCallId) {
@@ -107,12 +109,9 @@ impl<'a> Walk<'_, 'a> {
         let reason = match (included, words.literal()) {
             (Some(included), _) => {
                 self.asker.records().meaning.read.insert(included);
-                let shallow = self.expansions < MOST_EXPANSIONS;
-                if shallow {
-                    let file = HirFileId::from(id);
-                    let tree = self.asker.semantics().parse_or_expand(file);
-                    self.expanded(file, &tree);
-                }
+                let file = HirFileId::from(id);
+                let tree = self.asker.semantics().parse_or_expand(file);
+                self.inside(file, &tree);
                 return;
             }
             (None, Some(path)) => {

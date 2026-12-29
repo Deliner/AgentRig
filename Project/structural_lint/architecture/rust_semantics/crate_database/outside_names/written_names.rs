@@ -1,4 +1,5 @@
 use super::{
+    local_names::local_names,
     name_tree::NameTree,
     stand_in::{other, standard},
 };
@@ -11,8 +12,13 @@ use std::{
 use syntax::{AstNode, NodeOrToken, SourceFile, SyntaxKind, SyntaxToken};
 
 const LANGUAGE: [&str; 3] = ["core", "alloc", "std"];
-const STANDARD: &str = "std";
-const ALWAYS_LINKED: &str = "core";
+pub const STANDARD: &str = "std";
+const NAMING: [SyntaxKind; 4] = [
+    SyntaxKind::IDENT,
+    SyntaxKind::CRATE_KW,
+    SyntaxKind::SELF_KW,
+    SyntaxKind::SUPER_KW,
+];
 const DECLARING: [SyntaxKind; 6] = [
     SyntaxKind::MOD_KW,
     SyntaxKind::FN_KW,
@@ -91,11 +97,11 @@ impl WrittenNames {
 
     fn read(&mut self, tokens: &Tokens) {
         let owners = self.owners(tokens);
-        for (at, token) in tokens.0.iter().enumerate() {
-            let continues = at > 1 && tokens.separated(at - 2);
-            let owner = match continues {
-                true => None,
-                false => owners.get(token.text()),
+        for (at, token) in tokens.all.iter().enumerate() {
+            let owner = match tokens.begins(at) {
+                Begins::Nothing => None,
+                Begins::AGlobalPath => Some(token.text()),
+                Begins::APath => owners.get(token.text()).map(String::as_str),
             };
             if let Some(tree) = owner.and_then(|owner| self.tree(owner)) {
                 tokens.follow(tree, at + 1);
@@ -107,7 +113,7 @@ impl WrittenNames {
         let known = LANGUAGE.into_iter();
         let known = known.chain(self.others.keys().map(String::as_str));
         let known = BTreeSet::from_iter(known);
-        let renamed = tokens.0.windows(3).filter_map(|three| match three {
+        let renamed = tokens.all.windows(3).filter_map(|three| match three {
             [owner, by, name] if by.kind() == SyntaxKind::AS_KW => {
                 Some((name.text().to_owned(), owner.text().to_owned()))
             }
@@ -115,38 +121,40 @@ impl WrittenNames {
         });
         let renamed = renamed.filter(|(_, owner)| known.contains(owner.as_str()));
         let own = known.iter().map(|name| (*name).to_owned());
-        own.map(|name| (name.clone(), name))
-            .chain(renamed)
+        let all = own.map(|name| (name.clone(), name)).chain(renamed);
+        all.filter(|(name, _)| !tokens.local.contains(name))
             .collect()
     }
 }
 
-fn is_language(name: &str) -> bool {
+pub fn is_language(name: &str) -> bool {
     LANGUAGE.contains(&name)
 }
 
-pub fn shown_owner(name: &str) -> &str {
-    let language = is_language(name);
-    if language { STANDARD } else { name }
+enum Begins {
+    Nothing,
+    APath,
+    AGlobalPath,
 }
 
-pub fn linked_owner(name: &str) -> &str {
-    let language = is_language(name);
-    if language { ALWAYS_LINKED } else { name }
+struct Tokens {
+    all: Vec<SyntaxToken>,
+    local: BTreeSet<String>,
 }
-
-struct Tokens(Vec<SyntaxToken>);
 
 impl Tokens {
     fn of(text: &str) -> Self {
         let file = SourceFile::parse(text, EDITION).tree();
         let tokens = file.syntax().descendants_with_tokens();
         let tokens = tokens.filter_map(NodeOrToken::into_token);
-        Self(tokens.filter(|token| !token.kind().is_trivia()).collect())
+        Self {
+            all: tokens.filter(|token| !token.kind().is_trivia()).collect(),
+            local: local_names(&file),
+        }
     }
 
     fn mention(&self, name: &str) -> bool {
-        self.0.iter().enumerate().any(|(at, token)| {
+        self.all.iter().enumerate().any(|(at, token)| {
             let before = at.checked_sub(1).and_then(|before| self.kind(before));
             let declared = before.is_some_and(|before| DECLARING.contains(&before));
             token.text() == name && !declared
@@ -154,12 +162,21 @@ impl Tokens {
     }
 
     fn kind(&self, at: usize) -> Option<SyntaxKind> {
-        self.0.get(at).map(SyntaxToken::kind)
+        self.all.get(at).map(SyntaxToken::kind)
     }
 
-    fn separated(&self, at: usize) -> bool {
-        let named = self.kind(at) == Some(SyntaxKind::IDENT);
-        named && self.after_colons(at + 1) == Some(at + 2)
+    fn begins(&self, at: usize) -> Begins {
+        let colons = [1, 2].into_iter().find_map(|length| {
+            let colons = at.checked_sub(length)?;
+            (self.after_colons(colons) == Some(at)).then_some(colons)
+        });
+        let before =
+            colons.map(|colons| colons.checked_sub(1).and_then(|before| self.kind(before)));
+        match before {
+            None => Begins::APath,
+            Some(Some(before)) if NAMING.contains(&before) => Begins::Nothing,
+            Some(_) => Begins::AGlobalPath,
+        }
     }
 
     fn after_colons(&self, at: usize) -> Option<usize> {
@@ -186,7 +203,7 @@ impl Tokens {
     }
 
     fn name(&self, tree: &mut NameTree, at: usize) -> usize {
-        match self.0.get(at) {
+        match self.all.get(at) {
             Some(name) => self.follow(tree.inner(name.text()), at + 1),
             None => at,
         }

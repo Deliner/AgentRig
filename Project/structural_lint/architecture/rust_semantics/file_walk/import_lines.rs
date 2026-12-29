@@ -1,6 +1,5 @@
 use super::walk::Walk;
 use crate::structural_lint::architecture::rust_semantics::{
-    crate_database::linked_owner,
     meaning::Link,
     name_asking::{Offer, Passed, Reply, SPACES, Source, WhenMissing, Written},
     name_resolution::{LinePlace, names_itself, use_path, written_context},
@@ -9,7 +8,7 @@ use hir::HirFileId;
 use hir_def::per_ns::Namespace;
 use hir_expand::{
     mod_path::{ModPath, PathKind},
-    name::{AsName, Name},
+    name::AsName,
 };
 use syntax::{AstNode, TextRange, ast};
 
@@ -75,13 +74,11 @@ impl<'a> Walk<'_, 'a> {
         let Some(name) = name.filter(|name| name.self_token().is_none()) else {
             return;
         };
-        let owner = name.as_name();
-        let owner = Name::new_root(linked_owner(owner.as_str()));
         let written = Written {
             file,
             node: line.syntax(),
             range: name.syntax().text_range(),
-            path: ModPath::from_segments(PathKind::Abs, [owner]),
+            path: ModPath::from_segments(PathKind::Abs, [name.as_name()]),
             spaces: &[Namespace::Types],
             line: None,
         };

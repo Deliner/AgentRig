@@ -7,6 +7,6 @@ files:
   macro_calls.rs: "Calls of macros: expanded, included, embedding a file or known only by their text"
   macro_text.rs: Paths written in the text of a macro
   text_scopes.rs: "What a name in the text of a macro means by the use lines, items and modules of that text"
-  attribute_words.rs: The words of the text of a macro without the names that attributes of the language give
+  attribute_words.rs: The attributes that the language or a macro on the item explains, and the words of a macro text without them
   attributes.rs: Attributes, their conditions and the derives they name
   serde_keys.rs: The keys of a serde attribute

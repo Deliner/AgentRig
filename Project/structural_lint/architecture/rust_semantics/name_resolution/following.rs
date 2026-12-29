@@ -3,19 +3,20 @@ use super::{
     import_line::LinePlace,
     module_file::{Route, macro_file, module_file},
     module_lines::ModuleLines,
-    outside_path::{certainty, is_outside, module_path, outside_path, own_procedure, shown},
+    outside_path::{
+        certainty, entered_crate, is_outside, module_path, outside_path, own_procedure, shown,
+    },
     question::{Question, Start, is_one_word},
     seen_name::{SeenName, Stand, Wanted},
     steps::Steps,
-    unseen_names::{Asked, Brought, UnseenNames, from_used_crates, scopes},
+    unseen_names::{Asked, Brought, UnseenNames, from_used_crates, is_a_macro_of_a_text, scopes},
 };
+use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
 use base_db::EditionedFileId;
 use hir_def::{HasModule, MacroId, ModuleDefId, ModuleId, per_ns::Namespace};
 use hir_expand::mod_path::PathKind;
 use ide_db::RootDatabase;
 use std::{collections::BTreeSet, iter::once};
-
-const STANDARD: &str = "std";
 
 enum Next {
     Into(ModuleId),
@@ -77,16 +78,20 @@ impl<'l, 'd> Following<'l, 'd> {
     }
 
     fn followed(&mut self, question: &Question<'_, '_>) -> Answer {
-        let db = self.db;
-        let mut module = match question.start(db) {
-            Start::Nowhere => return Answer::missing(),
-            Start::AnyName if question.names_local(db) => {
-                return Answer::of(Found::InPlace, Sure::Own);
+        match question.start(self.db) {
+            Start::Nowhere => Answer::missing(),
+            Start::AnyName if question.names_local(self.db) => {
+                Answer::of(Found::InPlace, Sure::Own)
             }
-            Start::AnyName => None,
-            Start::Module(module) => Some(module),
-        };
+            Start::AnyName => self.along(question, None),
+            Start::Module(module) => self.along(question, Some(module)),
+        }
+    }
+
+    fn along(&mut self, question: &Question<'_, '_>, mut module: Option<ModuleId>) -> Answer {
+        let db = self.db;
         let mut left = None;
+        let mut owner = None;
         let mut names = question.path.segments();
         while let Some((name, rest)) = names.split_first() {
             let space = match rest {
@@ -100,10 +105,14 @@ impl<'l, 'd> Following<'l, 'd> {
                 left,
             });
             match next {
-                Next::Done(answer) => return answer,
+                Next::Done(answer) => {
+                    let owner = owner.or(answer.owner);
+                    return Answer { owner, ..answer };
+                }
                 Next::Into(inner) => {
                     let outside = is_outside(db, inner.krate(db));
                     left = left.or(outside.then_some(rest.len()));
+                    owner = owner.or_else(|| entered_crate(db, inner));
                     module = Some(inner);
                     names = rest;
                 }
@@ -111,7 +120,11 @@ impl<'l, 'd> Following<'l, 'd> {
         }
         module.map_or_else(Answer::missing, |module| {
             let whole = self.whole(question, module);
-            Answer { left, ..whole }
+            Answer {
+                left,
+                owner,
+                ..whole
+            }
         })
     }
 
@@ -130,9 +143,12 @@ impl<'l, 'd> Following<'l, 'd> {
         let Some(seen) = stand.seen(db, self.lines) else {
             return Next::Done(self.missing(stand));
         };
-        let hidden = self.is_of_a_prelude(stand, &seen);
-        let hiding = hidden.then(|| self.hiding(stand)).flatten();
-        if let Some(hiding) = hiding {
+        let nearer = match seen.line.as_ref().filter(|line| line.is_wildcard()) {
+            Some(line) => self.up_to(stand, line.module()),
+            None if self.is_of_a_prelude(stand, &seen) => scopes(db, stand.start()),
+            None => Vec::new(),
+        };
+        if let Some(hiding) = self.hiding(stand, nearer) {
             return Next::Done(hiding);
         }
         let open = seen.is_open_to(db, stand.asking());
@@ -244,12 +260,15 @@ impl<'l, 'd> Following<'l, 'd> {
             ..Answer::of(here, Sure::Supposed)
         };
         let bare = Asked {
-            module: stand.question.resolver.module(),
+            module: stand.module.unwrap_or(stand.question.resolver.module()),
             asking,
             name: name.clone(),
             space,
         };
         let brought = match UnseenNames::brought(self.db, self.lines, asked) {
+            Brought::Nothing if is_a_macro_of_a_text(self.db, self.lines, &bare) => {
+                Brought::ByAMacro
+            }
             Brought::Nothing if stand.module.is_none() => from_used_crates(self.db, &bare),
             brought @ (Brought::Nothing | Brought::ByAMacro | Brought::FromOutside(_)) => brought,
         };
@@ -282,6 +301,7 @@ fn standard(stand: Stand<'_, '_>) -> Option<Answer> {
     let path = once(name).chain(rest).cloned().map(shown);
     named.then(|| Answer {
         left: stand.left(),
+        owner: Some(STANDARD.to_owned()),
         outside: BTreeSet::from([path.collect()]),
         ..Answer::of(Found::InPlace, Sure::Outside)
     })

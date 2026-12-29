@@ -2,17 +2,32 @@ use super::walk::Walk;
 use crate::structural_lint::architecture::rust_semantics::{
     name_asking::{Hearing, Written},
     name_resolution::{ImportLine, LinePlace, is_one_word, lines_of_text},
-    syntax_reading::{is_a_module, items_in, lines_in},
+    syntax_reading::{TextLine, is_a_module, lines_in, own_names_in},
 };
 use hir::{HirFileId, InFile};
 use hir_def::{ModuleId, per_ns::Namespace};
 use hir_expand::mod_path::{ModPath, PathKind};
 use std::collections::{HashMap, HashSet};
-use syntax::{AstNode, SyntaxKind, SyntaxNode, ast};
+use syntax::{AstNode, SyntaxNode, ast};
+
+struct ReadGroup {
+    node: SyntaxNode,
+    lines: Vec<TextLine>,
+    names: HashSet<String>,
+}
+
+impl ReadGroup {
+    fn of(node: SyntaxNode) -> Option<Self> {
+        let lines = lines_in(&node);
+        let names = own_names_in(&node);
+        let empty = lines.is_empty() && names.is_empty();
+        (!empty).then_some(Self { node, lines, names })
+    }
+}
 
 struct TextGroup {
     lines: Vec<ImportLine>,
-    items: HashSet<String>,
+    names: HashSet<String>,
 }
 
 impl TextGroup {
@@ -20,7 +35,7 @@ impl TextGroup {
         let Some(name) = written.path.segments().first() else {
             return false;
         };
-        self.items.contains(name.as_str()) && !is_called(written)
+        self.names.contains(name.as_str()) && !is_called(written)
     }
 
     fn giving<'t>(
@@ -94,6 +109,7 @@ pub(super) struct InText<'t> {
 
 enum Beyond {
     TheCode,
+    TheCodeAroundAModule,
     Nothing,
 }
 
@@ -121,7 +137,10 @@ impl InText<'_> {
                 groups.truncate(module.map_or(groups.len(), |module| module + 1));
                 Start::Text(Groups {
                     nodes: groups,
-                    beyond: Beyond::TheCode,
+                    beyond: match module {
+                        Some(_) => Beyond::TheCodeAroundAModule,
+                        None => Beyond::TheCode,
+                    },
                 })
             }
             PathKind::Super(up) => {
@@ -144,23 +163,21 @@ impl InText<'_> {
 
 impl Walk<'_, '_> {
     pub fn text_scopes(&self, file: HirFileId, tree: &SyntaxNode) -> TextScopes {
-        let mut words = tree.descendants_with_tokens();
-        let has_own_names =
-            words.any(|word| matches!(word.kind(), SyntaxKind::USE_KW | SyntaxKind::MOD_KW));
-        let scope = self.asker.semantics().scope(tree);
-        let Some(scope) = scope.filter(|_| has_own_names) else {
+        let groups = tree.descendants();
+        let groups = groups.filter(|node| ast::TokenTree::can_cast(node.kind()));
+        let groups = Vec::from_iter(groups.filter_map(ReadGroup::of));
+        let has_no_names = groups.is_empty();
+        if has_no_names {
+            return TextScopes::default();
+        }
+        let Some(scope) = self.asker.semantics().scope(tree) else {
             return TextScopes::default();
         };
         let module = ModuleId::from(scope.module());
-        let groups = tree.descendants();
-        let groups = groups.filter(|node| ast::TokenTree::can_cast(node.kind()));
-        let groups = groups.map(|group| {
-            let lines = InFile::new(file, lines_in(&group));
-            let own = TextGroup {
-                lines: lines_of_text(self.db, module, lines),
-                items: items_in(&group),
-            };
-            (group, own)
+        let groups = groups.into_iter().map(|group| {
+            let ReadGroup { node, lines, names } = group;
+            let lines = lines_of_text(self.db, module, InFile::new(file, lines));
+            (node, TextGroup { lines, names })
         });
         TextScopes(groups.collect())
     }
@@ -207,14 +224,20 @@ impl Walk<'_, '_> {
 
     fn beyond(&mut self, written: &Written<'_>, at: &InText<'_>, around: &Groups) -> TextMeaning {
         let in_code = match around.beyond {
-            Beyond::TheCode => TextMeaning::of(self.asker.hear(written)),
+            Beyond::TheCode | Beyond::TheCodeAroundAModule => {
+                TextMeaning::of(self.asker.hear(written))
+            }
             Beyond::Nothing => TextMeaning::Missing,
         };
-        let opened = match in_code.doubt() {
-            Doubt::None => return in_code,
-            Doubt::Guessed | Doubt::Unknown => self.by_wildcard(written, at, around),
+        let opened = match (&around.beyond, in_code.doubt()) {
+            (Beyond::TheCode | Beyond::Nothing, Doubt::None) => return in_code,
+            _ => self.by_wildcard(written, at, around),
         };
-        let best = match opened.doubt() < in_code.doubt() {
+        let nearer = match around.beyond {
+            Beyond::TheCodeAroundAModule => opened.doubt() <= in_code.doubt(),
+            Beyond::TheCode | Beyond::Nothing => opened.doubt() < in_code.doubt(),
+        };
+        let best = match nearer {
             true => opened,
             false => in_code,
         };
@@ -239,15 +262,7 @@ impl Walk<'_, '_> {
             passed: at.passed.iter().copied().chain(places).collect(),
             ..*at
         };
-        match self.through(written, &within, &wildcards) {
-            TextMeaning::Heard(heard) => {
-                let names = written.path.segments().len();
-                let heard = heard.into_iter();
-                let heard = heard.map(|hearing| hearing.behind_a_wildcard(names));
-                TextMeaning::Heard(heard.collect())
-            }
-            other @ (TextMeaning::Missing | TextMeaning::OfTheText) => other,
-        }
+        self.through(written, &within, &wildcards)
     }
 
     fn through(
@@ -274,6 +289,11 @@ impl Walk<'_, '_> {
             match self.in_text(&asked, &at) {
                 TextMeaning::Missing => {}
                 TextMeaning::OfTheText => return TextMeaning::OfTheText,
+                TextMeaning::Heard(more) if line.is_wildcard() => {
+                    let more = more.into_iter();
+                    let names = rest.len() + 1;
+                    heard.extend(more.map(|hearing| hearing.behind(self.db, line, names)));
+                }
                 TextMeaning::Heard(more) => heard.extend(more),
             }
         }

@@ -22,7 +22,8 @@ impl Step {
     }
 
     fn returns_to(&self, earlier: &Self) -> bool {
-        self.line == earlier.line && self.space == earlier.space
+        let same_kind = self.space == earlier.space && self.taken == earlier.taken;
+        self.line == earlier.line && same_kind
     }
 
     fn rivals(&self, earlier: &Self) -> bool {

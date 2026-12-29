@@ -1,12 +1,11 @@
 use super::{
-    attribute_words::is_standard,
+    attribute_words::{ItemMacro, is_standard},
     macro_text::TokenPath,
     serde_keys::{SerdeKey, serde_keys},
     walk::Walk,
 };
-use crate::structural_lint::architecture::rust_semantics::{
-    name_asking::{Reply, WhenMissing, Written},
-    name_resolution::is_one_word,
+use crate::structural_lint::architecture::rust_semantics::name_asking::{
+    Reply, WhenMissing, Written,
 };
 use hir::{HirFileId, InFile};
 use hir_def::per_ns::Namespace;
@@ -15,8 +14,7 @@ use syntax::{AstNode, SyntaxNode, ast};
 
 const APPLIED: [Namespace; 1] = [Namespace::Macros];
 
-const DERIVE: &str = "derive";
-const DERIVES: [&str; 2] = ["std::", "serde::"];
+const DERIVES: [&str; 2] = ["derive", "derive_const"];
 
 struct Applied {
     path: ast::Path,
@@ -42,7 +40,8 @@ impl Applied {
     }
 
     fn derives(&self) -> bool {
-        self.path.syntax().text() == DERIVE
+        let name = self.path.syntax().text();
+        DERIVES.iter().any(|derive| name == *derive)
     }
 }
 
@@ -63,7 +62,7 @@ impl Walk<'_, '_> {
         let name = applied.path.syntax().text().to_string();
         let tokens = applied.tokens.as_ref().map(ast::TokenTree::syntax);
         match (name.as_str(), tokens) {
-            (DERIVE, Some(tokens)) => self.derived(file, tokens),
+            (_, Some(tokens)) if applied.derives() => self.derived(file, tokens),
             ("serde", Some(tokens)) => self.serde(file, tokens),
             _ if is_known(&applied.path) => {}
             (_, tokens) => {
@@ -80,7 +79,11 @@ impl Walk<'_, '_> {
         let Some(whole) = self.whole(file, path) else {
             return;
         };
-        let may_be_a_helper = is_one_word(&whole) && self.derives > 0;
+        let name = whole.as_ident();
+        let may_be_a_helper = name.is_some_and(|name| {
+            let mut item_macros = self.item_macros.iter();
+            item_macros.any(|applied| applied.may_own(name.as_str()))
+        });
         let missing = match may_be_a_helper {
             true => WhenMissing::StaySilent,
             false => WhenMissing::Report,
@@ -91,7 +94,20 @@ impl Walk<'_, '_> {
             range: path.syntax().text_range(),
             ..named(file, around.as_ref().unwrap_or(owner.value), whole)
         };
-        self.asker.tell(&written, missing);
+        self.item_macro(&written, missing);
+    }
+
+    fn item_macro(&mut self, written: &Written<'_>, missing: WhenMissing) -> ItemMacro {
+        let reply = self.asker.ask(written);
+        let applied = ItemMacro {
+            foreign: self.asker.foreign(written),
+        };
+        match &reply {
+            Reply::Found(_) => self.item_macros.push(applied.clone()),
+            Reply::Missing => {}
+        }
+        self.asker.conclude(written, reply, missing);
+        applied
     }
 
     fn derived(&mut self, file: HirFileId, tokens: &SyntaxNode) {
@@ -100,22 +116,15 @@ impl Walk<'_, '_> {
                 range,
                 ..named(file, tokens, path)
             };
-            let reply = self.asker.ask(&written);
-            let elsewhere = match &reply {
-                Reply::Found(sources) => sources.is_empty(),
-                Reply::Missing => false,
-            };
-            self.derives += usize::from(elsewhere);
-            self.unread_derive(&written);
-            self.asker.conclude(&written, reply, WhenMissing::Report);
+            let derive = self.item_macro(&written, WhenMissing::Report);
+            self.unread_derive(&written, &derive);
         }
     }
 
-    fn unread_derive(&mut self, written: &Written<'_>) {
+    fn unread_derive(&mut self, written: &Written<'_>, derive: &ItemMacro) {
         let place = self.asker.place(written.file, written.range);
-        let foreign = self.asker.foreign(written);
-        let unknown = foreign.filter(|path| !DERIVES.iter().any(|known| path.starts_with(known)));
-        if let Some((place, path)) = place.zip(unknown) {
+        let foreign = derive.foreign.as_ref();
+        if let (Some(place), Some(path), false) = (place, foreign, derive.is_read()) {
             let text = format!("Rust derive expansion is not analyzed: {path}");
             self.asker.note(place, text);
         }

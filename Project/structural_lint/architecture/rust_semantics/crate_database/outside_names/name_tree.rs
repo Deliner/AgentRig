@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Named {
@@ -45,6 +45,11 @@ impl NameTree {
 
     pub fn is_a_place(&self) -> bool {
         self.is_opened() || !self.names.is_empty()
+    }
+
+    pub fn without(mut self, names: &BTreeSet<String>) -> Self {
+        self.names.retain(|name, _| !names.contains(name));
+        self
     }
 
     pub fn names(&self) -> impl Iterator<Item = (&String, &Self)> {

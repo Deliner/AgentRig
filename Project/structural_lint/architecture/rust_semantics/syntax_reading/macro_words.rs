@@ -1,3 +1,4 @@
+use std::iter::successors;
 use syntax::{AstToken, Direction, NodeOrToken, SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 const AROUND: [SyntaxKind; 7] = [
@@ -27,7 +28,10 @@ const ENDING: [SyntaxKind; 7] = [
     SyntaxKind::R_ANGLE,
     SyntaxKind::R_BRACK,
 ];
+const MODULE_ELSEWHERE: [SyntaxKind; 3] =
+    [SyntaxKind::MOD_KW, SyntaxKind::IDENT, SyntaxKind::SEMICOLON];
 const BUILD_OUTPUT: &str = "concat!(env!(\"OUT_DIR\"),\"";
+pub const MACRO_RULES: &str = "macro_rules";
 
 pub struct MacroWords(Vec<SyntaxToken>);
 
@@ -49,7 +53,8 @@ impl MacroWords {
             let goes_on = in_an_import && word.kind() != SyntaxKind::SEMICOLON;
             in_an_import = goes_on || word.kind() == SyntaxKind::USE_KW;
             let before = at.checked_sub(1).and_then(|before| self.0.get(before));
-            let declared = before.is_some_and(|before| DECLARING.contains(&before.text()));
+            let declares = before.is_some_and(|before| DECLARING.contains(&before.text()));
+            let declared = declares && !self.points(at - 1);
             let imported = in_an_import && self.ends_an_import(at + 1);
             let gives_a_name = declared || imported;
             if gives_a_name {
@@ -57,6 +62,41 @@ impl MacroWords {
             }
         }
         names
+    }
+
+    fn points(&self, at: usize) -> bool {
+        let word = matches!(
+            self.kind(at),
+            Some(SyntaxKind::MUT_KW | SyntaxKind::CONST_KW)
+        );
+        let before = at.checked_sub(1).and_then(|before| self.0.get(before));
+        let sign = before.is_some_and(|before| {
+            let raw = before.text() == "raw";
+            raw || matches!(
+                before.kind(),
+                SyntaxKind::AMP | SyntaxKind::STAR | SyntaxKind::LIFETIME_IDENT
+            )
+        });
+        word && sign
+    }
+
+    pub fn macros(&self) -> impl Iterator<Item = &str> {
+        let three = self.0.windows(3).filter_map(|three| match three {
+            [maker, bang, name] if bang.kind() == SyntaxKind::BANG => {
+                (maker.text() == MACRO_RULES).then_some(name)
+            }
+            _ => None,
+        });
+        three.map(plain)
+    }
+
+    pub fn modules_elsewhere(&self) -> impl Iterator<Item = &SyntaxToken> {
+        let three = self.0.windows(MODULE_ELSEWHERE.len());
+        let lines = three.filter(|three| {
+            let kinds = three.iter().map(SyntaxToken::kind);
+            kinds.eq(MODULE_ELSEWHERE)
+        });
+        lines.filter_map(|line| line.first())
     }
 
     fn ends_an_import(&self, at: usize) -> bool {
@@ -78,13 +118,32 @@ impl MacroWords {
         self.0.len()
     }
 
-    pub(super) fn path_at(&self, start: usize) -> Option<&[SyntaxToken]> {
+    pub(super) fn path_at(&self, start: usize) -> Option<Vec<usize>> {
         let starts = self.starts(start);
-        let mut last = start;
-        while let Some(next) = self.after_colons(last + 1) {
-            last = next;
-        }
-        starts.then(|| &self.0[start..=last])
+        starts.then(|| successors(Some(start), |name| self.next_name(name + 1)).collect())
+    }
+
+    fn next_name(&self, end: usize) -> Option<usize> {
+        let next = self.behind_colons(end)?;
+        let next = match self.kind(next) {
+            Some(SyntaxKind::L_ANGLE) => self.behind_colons(self.closing(next)? + 1)?,
+            _ => next,
+        };
+        self.names(next).then_some(next)
+    }
+
+    fn closing(&self, open: usize) -> Option<usize> {
+        let group = self.0[open].parent();
+        let mut beside = (open..self.0.len()).filter(|at| self.0[*at].parent() == group);
+        let mut depth = 0;
+        beside.find(|at| {
+            depth += self.angle(*at);
+            depth == 0
+        })
+    }
+
+    pub(super) fn words(&self, places: &[usize]) -> Vec<SyntaxToken> {
+        places.iter().map(|at| self.0[*at].clone()).collect()
     }
 
     pub fn called(&self, end: usize) -> bool {
@@ -148,6 +207,10 @@ impl MacroWords {
         }
     }
 
+    pub(super) fn word(&self, at: usize) -> Option<&str> {
+        self.0.get(at).map(plain)
+    }
+
     pub(super) fn kind(&self, at: usize) -> Option<SyntaxKind> {
         self.0.get(at).map(SyntaxToken::kind)
     }
@@ -194,12 +257,38 @@ impl MacroWords {
             depth += self.angle(*at);
             depth == 0
         });
-        let before = open.map(|open| self.kind(open.checked_sub(1)?));
-        before
-            .is_some_and(|before| !matches!(before, Some(SyntaxKind::IMPL_KW | SyntaxKind::FOR_KW)))
+        let begins_apart = self.begins_apart(close + 1);
+        open.is_some_and(|open| match open.checked_sub(1) {
+            Some(before) => {
+                let compares = begins_apart && self.is_a_spaced_operand(before);
+                !compares && !self.binds(before)
+            }
+            None => true,
+        })
     }
 
-    fn angle(&self, at: usize) -> i32 {
+    fn binds(&self, at: usize) -> bool {
+        matches!(
+            self.kind(at),
+            Some(SyntaxKind::IMPL_KW | SyntaxKind::FOR_KW)
+        )
+    }
+
+    fn is_a_spaced_operand(&self, at: usize) -> bool {
+        let is_operand = self.kind(at).is_some_and(|kind| {
+            let closes = matches!(kind, SyntaxKind::R_PAREN | SyntaxKind::R_BRACK);
+            closes || kind.is_literal() || self.names(at)
+        });
+        is_operand && self.gap(at)
+    }
+
+    fn gap(&self, before: usize) -> bool {
+        let next = self.0.get(before + 1).map(SyntaxToken::text_range);
+        let end = self.0[before].text_range().end();
+        next.is_some_and(|next| next.start() > end)
+    }
+
+    pub(super) fn angle(&self, at: usize) -> i32 {
         let before = at.checked_sub(1).and_then(|before| self.kind(before));
         match (self.kind(at), before) {
             (Some(SyntaxKind::R_ANGLE), Some(SyntaxKind::EQ | SyntaxKind::MINUS)) => 0,
@@ -233,25 +322,16 @@ impl MacroWords {
             word,
             Some(SyntaxKind::CRATE_KW | SyntaxKind::SELF_KW | SyntaxKind::SUPER_KW)
         );
-        let gap = |before: usize| {
-            let next = self.0.get(before + 1).map(SyntaxToken::text_range);
-            let end = self.0[before].text_range().end();
-            next.is_some_and(|next| next.start() > end)
-        };
-        let before = colons.checked_sub(1).is_some_and(gap);
+        let before = colons.checked_sub(1).is_some_and(|before| self.gap(before));
         let last = match self.kind(colons) {
             Some(SyntaxKind::COLON) => colons + 1,
             _ => colons,
         };
-        before && !is_never_alone && !gap(last)
+        before && !is_never_alone && !self.gap(last)
     }
 
     pub(super) fn is_global(&self, start: usize) -> bool {
         self.starts(start) && self.before_colons(start).is_some()
-    }
-
-    fn after_colons(&self, at: usize) -> Option<usize> {
-        self.behind_colons(at).filter(|next| self.names(*next))
     }
 
     fn behind_colons(&self, at: usize) -> Option<usize> {

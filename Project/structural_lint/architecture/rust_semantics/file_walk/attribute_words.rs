@@ -11,9 +11,30 @@ const TOOLS: [&str; 6] = [
     "rustdoc",
     "rustfmt",
 ];
+const KNOWN_MACROS: [&str; 2] = ["std::", "serde::"];
 const INSTRUCTIONS: &str = "arm";
 const OF_RUSTFMT: &str = "rustfmt_skip";
 const GOES_ON: [SyntaxKind; 3] = [SyntaxKind::COLON, SyntaxKind::COLON, SyntaxKind::IDENT];
+
+#[derive(Clone)]
+pub(super) struct ItemMacro {
+    pub foreign: Option<String>,
+}
+
+impl ItemMacro {
+    pub fn is_read(&self) -> bool {
+        let mut known = KNOWN_MACROS.iter();
+        let foreign = self.foreign.as_ref();
+        foreign.is_some_and(|path| known.any(|known| path.starts_with(known)))
+    }
+
+    pub fn may_own(&self, attribute: &str) -> bool {
+        let foreign = self.foreign.as_ref();
+        let gives_a_default = foreign.is_some_and(|path| path.ends_with("::Default"));
+        let of_default = gives_a_default && attribute == "default";
+        of_default || !self.is_read()
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Slot {

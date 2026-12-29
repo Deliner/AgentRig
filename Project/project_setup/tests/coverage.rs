@@ -254,7 +254,45 @@ const PARTED: [(&str, &str); 4] = [
         "mod outer {\n    #[test]\n    fn flows() {}\n}\n",
     ),
 ];
-const RECOGNIZED: [(&[(&str, &str)], Case); 6] = [
+const LAZY: &str = "mod known;\npub fn run() { #[path = \"low.rs\"] mod low; low::go(); }\n";
+const UNREAD: [(&str, &str); 5] = [
+    ("Cargo.toml", MANIFEST),
+    ("src/lib.rs", LAZY),
+    ("src/low.rs", "pub fn go() {}\n#[test]\nfn runs() {}\n"),
+    ("src/known.rs", "#[test]\nfn runs() {}\n"),
+    ("tests/whole.rs", "#[test]\nfn runs() {}\n"),
+];
+const NAMED_BY_A_KEYWORD: [(&str, &str); 3] = [
+    ("Cargo.toml", MANIFEST),
+    ("src/lib.rs", "mod r#type;\n"),
+    ("src/type.rs", "#[test]\nfn runs() {}\n"),
+];
+const RECOGNIZED: [(&[(&str, &str)], Case); 9] = [
+    (
+        &UNREAD,
+        Case {
+            groups: &[(&["**"], &["known::"])],
+            findings: &[(
+                "src/low.rs",
+                "the reading is incomplete at src/lib.rs:2: file of a Rust module",
+            )],
+            ..RUST
+        },
+    ),
+    (
+        &UNREAD,
+        Case {
+            groups: &[(&["**"], &["::"])],
+            ..RUST
+        },
+    ),
+    (
+        &NAMED_BY_A_KEYWORD,
+        Case {
+            groups: &[(&["**"], &["r#type::"])],
+            ..RUST
+        },
+    ),
     (
         &PARTED,
         Case {

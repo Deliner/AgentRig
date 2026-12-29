@@ -6,6 +6,7 @@ directories:
   console: Own console output for the product so every printed line reaches stdout or stderr through this leaf
   content_digest: Compute the SHA-256 digest of content as lowercase hex
   fs_with_context: Own filesystem access for the product with errors naming the action and the path
+  panic_text: Tell what a panic that stopped a thread said
   parallel_map: Apply one function to every item on the available threads and return the results in item order
   program_options: Consume shared command-line options while preserving literal arguments and caller-owned command parsing
   vcs: Provide Git repository observation, queries, hook registration and controlled commands shared by features

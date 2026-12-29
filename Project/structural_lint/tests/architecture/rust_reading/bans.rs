@@ -1,0 +1,229 @@
+use super::project::{compiled, library, written};
+use crate::structural_lint::tests::architecture::disallowed::banned;
+
+struct Case {
+    ban: &'static str,
+    source: &'static str,
+    expected: &'static [&'static str],
+}
+
+const CASES: [Case; 27] = [
+    Case {
+        ban: "std::println",
+        source: "#[macro_export] macro_rules! told { () => {\nprintln!(\"a\") } }",
+        expected: &["2 std::println"],
+    },
+    Case {
+        ban: "std::println",
+        source: "macro_rules! told { ($($a:expr),*) => { $(\nprintln!(\"{}\", $a);)* } }\npub fn run() { told!(); }",
+        expected: &["2 std::println"],
+    },
+    Case {
+        ban: "std::panic",
+        source: "pub fn run(a: bool) { assert!(a); assert!(a, \"{}\", 1); }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::assert",
+        source: "pub fn run(a: bool) { assert!(a); }",
+        expected: &["1 std::assert"],
+    },
+    Case {
+        ban: "std::process::id",
+        source: "pub fn run() { assert!(\nstd::process::id() > 1); }",
+        expected: &["2 std::process::id"],
+    },
+    Case {
+        ban: "std::option::Option",
+        source: "pub fn run() -> bool { option_env!(\"A\").is_some() }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::string",
+        source: "use std::prelude::v1::*;\npub fn run() { String::new(); }",
+        expected: &["2 std::string::String::new"],
+    },
+    Case {
+        ban: "std::string",
+        source: "fore::same! { use std::prelude::v1::*; pub fn run() {\nString::new(); } }",
+        expected: &["2 std::string::String::new"],
+    },
+    Case {
+        ban: "std::string",
+        source: "pub fn run() { std::prelude::v1::String::new(); }",
+        expected: &["1 std::string::String::new"],
+    },
+    Case {
+        ban: "std::string",
+        source: "pub fn run() { std::prelude::rust_2021::String::new(); }",
+        expected: &["1 std::string::String::new"],
+    },
+    Case {
+        ban: "std::io",
+        source: "use std::io::prelude::*;\npub fn run(from: &mut impl Read) { let _ = Read::by_ref(from); }",
+        expected: &["1 std::io::prelude"],
+    },
+    Case {
+        ban: "std::cmp",
+        source: "use std::cmp::Ordering::*;\npub fn run() -> std::cmp::Ordering { Less }",
+        expected: &["1 std::cmp::Ordering", "2 std::cmp::Ordering"],
+    },
+    Case {
+        ban: "std::process::Command",
+        source: "use std::process::*;\npub fn run() { Command::new(\"a\"); fore::json!({ Command: 1 }); }",
+        expected: &["2 std::process::Command::new", "2 std::process::Command"],
+    },
+    Case {
+        ban: "std::process::Command",
+        source: "use std::process::*;\npub fn run() { Command::new(\"a\"); }\npub fn go() {\nCommand::new(\"a\"); fore::json!(a as\n&mut Command, b as *const Command, &'a mut Command); }",
+        expected: &[
+            "2 std::process::Command::new",
+            "4 std::process::Command::new",
+            "5 std::process::Command",
+        ],
+    },
+    Case {
+        ban: "std::process::id",
+        source: "pub fn run() { fore::json!(a < b && c >\n::std::process::id()); }",
+        expected: &["2 std::process::id"],
+    },
+    Case {
+        ban: "std::process::id",
+        source: "pub fn run() { fore::json!(go(a[1] < 2, 3 >\n::std::process::id())); }",
+        expected: &["2 std::process::id"],
+    },
+    Case {
+        ban: "std::process::Command",
+        source: "use std::process::*;\npub fn run() { fore::json!(fn a<Command: Far>() { Command::go() }); }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::process::Command",
+        source: "use std::process::*;\npub fn run() { fore::json!(fn a<Command: Far>() {});\nCommand::new(\"a\"); }",
+        expected: &["3 std::process::Command::new"],
+    },
+    Case {
+        ban: "std::any::Any::is",
+        source: "pub fn run(a: &dyn std::any::Any) -> bool {\n<dyn std::any::Any>::is::<u8>(a) }",
+        expected: &["2 std::any::Any::is"],
+    },
+    Case {
+        ban: "std::any::Any",
+        source: "pub fn run(a: &(dyn core::any::Any + Send)) -> bool {\n<dyn std::any::Any + Send>::is::<u8>(a) }",
+        expected: &["1 std::any::Any", "2 std::any::Any::is"],
+    },
+    Case {
+        ban: "std::marker::Send",
+        source: "pub fn run(a: &(dyn std::any::Any + Send)) -> bool {\n<dyn std::any::Any + Send>::is::<u8>(a) }",
+        expected: &["1 std::marker::Send", "2 std::marker::Send"],
+    },
+    Case {
+        ban: "std::num::NonZero::new_unchecked",
+        source: "pub fn run() { fore::json!(::core::num::NonZero::<u16>::new_unchecked(1)); }",
+        expected: &["1 std::num::NonZero::new_unchecked"],
+    },
+    Case {
+        ban: "std::process::Command",
+        source: "pub fn run() { fore::json!(Vec::<\nstd::process::Command>::new()); }",
+        expected: &["2 std::process::Command"],
+    },
+    Case {
+        ban: "std::vec::Vec::new",
+        source: "pub fn run() { fore::json!(\nVec::<std::process::Command>::new()); }",
+        expected: &["2 std::vec::Vec::new"],
+    },
+    Case {
+        ban: "std::mem::size_of",
+        source: "pub fn run() { fore::json!(std::mem::size_of::<u8>()); }",
+        expected: &["1 std::mem::size_of"],
+    },
+    Case {
+        ban: "std::mem::size_of",
+        source: "pub fn run() { fore::json!(std::mem::{size_of::<u8>, drop}); }",
+        expected: &["1 std::mem::size_of"],
+    },
+    Case {
+        ban: "std::fmt",
+        source: "#[derive(Clone, PartialEq)] pub struct Near(u8);",
+        expected: &[],
+    },
+];
+
+// DECISION: D105
+#[test]
+fn a_ban_speaks_where_the_name_is_written_and_nowhere_else() {
+    for Case {
+        ban,
+        source,
+        expected,
+    } in CASES
+    {
+        assert_eq!(
+            banned(&library(source), &[ban]),
+            *expected,
+            "{ban}: {source}"
+        );
+    }
+}
+
+const MACRO: &str = "fore::cfg_if! { if #[cfg(unix)] { macro_rules! made { () => { 1 } } } else { macro_rules! made { () => { 2 } } } }\n";
+
+#[test]
+fn a_macro_that_a_foreign_text_makes_is_known_below_it() {
+    let calling = ("src/part.rs", "pub fn run() -> u8 { made!() }\n");
+    let above = format!("{MACRO}pub mod part;\n");
+    let beside = "#[macro_use] mod macros;\npub mod part;\n";
+    compiled(&[("src/lib.rs", &above), calling]).passes();
+    compiled(&[("src/lib.rs", beside), ("src/macros.rs", MACRO), calling]).passes();
+    library(&format!("pub fn run() -> u8 {{ {MACRO} made!() }}\n")).passes();
+}
+
+#[test]
+fn a_type_parameter_in_macro_text_is_a_name_of_that_text() {
+    for text in [
+        "fn a<T: Far>() { T::go() }",
+        "fn #name<D>() -> Result<D::Ok, D::Error> { D::go() }",
+        "impl<'a, K: Into<Vec<u8>>, const N: usize, V = u8> Far<K> for Near<V> { fn a() { K::go(); N::go(); V::go() } }",
+        "pub trait Far<T> { fn a() { T::go() } }",
+    ] {
+        library(&format!("pub fn run() {{ fore::json!({text}); }}\n")).passes();
+    }
+    let compared = "pub fn run() { fore::json!(a < T, T::go() > 1); }\n";
+    library(compared).fails("unresolved Rust name T::go");
+}
+
+#[test]
+fn a_word_that_a_macro_is_given_in_a_function_hides_no_missing_name() {
+    let source = "pub fn run() { Lost::new(); fore::json!(Lost); }\n";
+    let consumer = written(&[("src/lib.rs", source)]);
+    consumer.external("rust: [std, fore]");
+    consumer.fails("unresolved Rust name Lost::new");
+}
+
+const OF_THE_LANGUAGE: &str = r#"extern crate alloc;
+pub mod low { pub use std::fs; }
+pub fn run() -> alloc::string::String {
+let _ = crate::low::fs::read("a");
+let _ = core::mem::size_of::<u8>();
+let _ = std::mem::size_of::<u8>();
+let _: Option<Vec<u8>> = None;
+println!(); String::new() }
+"#;
+
+// DECISION: D105
+#[test]
+fn a_ban_of_a_whole_crate_holds_for_the_paths_that_write_its_name() {
+    let banned = |path| {
+        let consumer = library(OF_THE_LANGUAGE);
+        consumer.external("rust: [std, core, alloc]");
+        banned(&consumer, &[path])
+    };
+    assert_eq!(
+        banned("std"),
+        ["2 std::fs", "4 std::fs::read", "6 std::mem::size_of"]
+    );
+    assert_eq!(banned("core"), ["5 core::mem::size_of"]);
+    assert_eq!(banned("alloc"), ["1 alloc", "3 alloc::string::String"]);
+    let both = ["5 core::mem::size_of", "6 core::mem::size_of"];
+    assert_eq!(banned("core::mem"), both);
+}

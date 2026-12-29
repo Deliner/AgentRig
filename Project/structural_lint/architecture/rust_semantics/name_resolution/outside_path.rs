@@ -1,9 +1,16 @@
-use super::answer::Sure;
-use crate::structural_lint::architecture::rust_semantics::crate_database::shown_owner;
+use super::{
+    answer::{Answer, Sure},
+    import_line::ImportLine,
+};
+use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
 use base_db::{Crate, CrateOrigin};
 use hir_def::{FunctionId, HasModule, Lookup, MacroId, ModuleDefId, ModuleId};
-use hir_expand::name::Name;
+use hir_expand::{
+    mod_path::{ModPath, PathKind},
+    name::Name,
+};
 use ide_db::RootDatabase;
+use std::iter::once;
 
 pub(super) fn is_outside(db: &RootDatabase, krate: Crate) -> bool {
     match &krate.data(db).origin {
@@ -18,6 +25,13 @@ pub(super) fn is_language(db: &RootDatabase, krate: Crate) -> bool {
         CrateOrigin::Library { .. } | CrateOrigin::Local { .. } | CrateOrigin::Rustc { .. } => {
             false
         }
+    }
+}
+
+pub fn is_written_by_the_language(db: &RootDatabase, path: &ModPath) -> bool {
+    match path.kind {
+        PathKind::DollarCrate(owner) => is_language(db, owner),
+        PathKind::Plain | PathKind::Super(_) | PathKind::Crate | PathKind::Abs => false,
     }
 }
 
@@ -52,13 +66,25 @@ pub(super) fn module_path(db: &RootDatabase, module: ModuleId) -> Option<Vec<Str
 }
 
 fn whole_path(db: &RootDatabase, module: ModuleId) -> Option<Vec<String>> {
-    let owner = hir::Module::from(module).krate(db);
-    let owner = owner.display_name(db)?.to_string();
-    let owner = [shown_owner(&owner).to_owned()];
-    Some(owner.into_iter().chain(names_to(db, module)).collect())
+    let owner = match is_language(db, module.krate(db)) {
+        true => STANDARD.to_owned(),
+        false => crate_name(db, module)?,
+    };
+    Some(once(owner).chain(names_to(db, module)).collect())
 }
 
-pub fn names_to(db: &RootDatabase, module: ModuleId) -> Vec<String> {
+fn crate_name(db: &RootDatabase, module: ModuleId) -> Option<String> {
+    let owner = hir::Module::from(module).krate(db);
+    Some(owner.display_name(db)?.to_string())
+}
+
+pub(super) fn entered_crate(db: &RootDatabase, module: ModuleId) -> Option<String> {
+    let is_a_root = module.containing_module(db).is_none();
+    let entered = is_a_root && is_outside(db, module.krate(db));
+    entered.then(|| crate_name(db, module)).flatten()
+}
+
+fn names_to(db: &RootDatabase, module: ModuleId) -> Vec<String> {
     let mut around = hir::Module::from(module).path_to_root(db);
     around.reverse();
     let names = around.into_iter().filter_map(|module| module.name(db));
@@ -85,6 +111,16 @@ pub(super) fn outside_path(
     };
     path.extend(own.into_iter().chain(rest.iter().cloned()).map(shown));
     Some(path)
+}
+
+pub fn named_by(db: &RootDatabase, line: &ImportLine, answer: &Answer, behind: usize) -> usize {
+    let opened = line.opened(db);
+    let opened = opened.and_then(|opened| outside_path(db, line.module(), opened, &[]));
+    let (Some(opened), Some(path)) = (opened, answer.outside.first()) else {
+        return answer.outside_length().saturating_sub(behind);
+    };
+    let pairs = opened.iter().zip(path);
+    pairs.take_while(|(opened, named)| opened == named).count()
 }
 
 pub(super) fn own_procedure(db: &RootDatabase, definition: ModuleDefId) -> Option<String> {

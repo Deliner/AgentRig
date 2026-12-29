@@ -7,9 +7,9 @@ use crate::structural_lint::architecture::rust_semantics::{
     crate_database::Sources,
     meaning::{Link, Noted, Outside, Place},
     name_resolution::{
-        Answer, Bound, FirstName, Followed, Following, Found, LinePlace, ModuleLines, Question,
-        Sure, UsedName, Way, asks_the_caller, first_name, is_one_word, module_file,
-        written_context,
+        Answer, Bound, FirstName, Followed, Following, Found, ImportLine, LinePlace, ModuleLines,
+        Question, Sure, UsedName, Way, asks_the_caller, first_name, is_one_word, module_file,
+        named_by, written_context,
     },
 };
 use base_db::EditionedFileId;
@@ -83,6 +83,18 @@ impl Heard {
     fn is_certain(&self) -> bool {
         !self.is_missing() && self.answer.sure < Sure::Likely
     }
+
+    fn is_a_guess(&self) -> bool {
+        match (self.space, self.answer.sure) {
+            (_, Sure::Likely) | (Namespace::Macros, Sure::Outside) => !self.is_missing(),
+            (_, Sure::Own | Sure::Supposed)
+            | (Namespace::Types | Namespace::Values, Sure::Outside) => false,
+        }
+    }
+
+    fn is_told(&self) -> bool {
+        !self.is_missing() && !self.is_a_guess()
+    }
 }
 
 pub struct Hearing(Vec<Heard>);
@@ -96,9 +108,9 @@ impl Hearing {
         self.0.iter().any(Heard::is_certain)
     }
 
-    pub fn behind_a_wildcard(mut self, names: usize) -> Self {
+    pub fn behind(mut self, db: &RootDatabase, wildcard: &ImportLine, names: usize) -> Self {
         for Heard { answer, .. } in &mut self.0 {
-            answer.named = answer.outside_length().saturating_sub(names);
+            answer.named = named_by(db, wildcard, answer, names);
         }
         self
     }
@@ -203,8 +215,9 @@ impl<'d, 'a> Asker<'d, 'a> {
     fn expanded(&mut self, written: &Written<'_>) {
         let line = written.line.map(|line| line.range);
         for range in once(written.range).chain(line) {
-            let tree = written.node.ancestors().last();
-            let first = tree.and_then(|tree| tree.token_at_offset(range.start()).right_biased());
+            let mut around = written.node.ancestors();
+            let around = around.find(|node| node.text_range().contains_range(range));
+            let first = around.and_then(|node| node.token_at_offset(range.start()).right_biased());
             let mut words = successors(first, SyntaxToken::next_token);
             let word = words.find(|word| {
                 let colon = matches!(word.kind(), SyntaxKind::COLON | SyntaxKind::COLON2);
@@ -320,6 +333,10 @@ impl<'d, 'a> Asker<'d, 'a> {
             question.space = Namespace::Values;
             heard.extend(self.answers(&question));
         }
+        let guesses_yield = written.line.is_none() && heard.iter().any(Heard::is_told);
+        if guesses_yield {
+            heard.retain(|heard| !heard.is_a_guess());
+        }
         Hearing(heard)
     }
 
@@ -361,6 +378,7 @@ impl<'d, 'a> Asker<'d, 'a> {
         }
         let outside = answer.outside.into_iter().map(|path| Outside {
             place,
+            owner: answer.owner.clone(),
             text: path.join("::"),
             named: path.get(..answer.named).unwrap_or_default().join("::"),
         });

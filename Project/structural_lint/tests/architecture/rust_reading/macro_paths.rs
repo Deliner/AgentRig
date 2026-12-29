@@ -1,4 +1,4 @@
-use super::project::library;
+use super::project::{library, written};
 use crate::structural_lint::tests::architecture::disallowed::banned;
 
 const BANNED: [&str; 3] = ["std::fmt::Debug", "std::process::id", "std::stringify"];
@@ -44,7 +44,8 @@ const PATHS: [(&str, &str); 10] = [
         "1 std::stringify",
     ),
 ];
-const NO_PATHS: [&str; 5] = [
+const NO_PATHS: [&str; 6] = [
+    "pub fn run() { fore::json!(stringify!(std::process::id())); }",
     "pub fn run() { fore::json!(a.std::process::id()); }",
     "pub fn run() -> &'static str { stringify!(std::process::id()) }",
     "pub mod std { pub mod process { pub fn id() {} } }\npub fn run() { fore::json!(crate ::std::process::id()); }",
@@ -90,6 +91,27 @@ fn a_name_behind_the_arguments_of_a_type_begins_no_path() {
     let source = format!("{own}\npub fn run() {{ {imp} }}\n");
     let found = banned(&library(&source), &BANNED);
     assert_eq!(found, ["2 std::fmt::Debug"]);
+}
+
+#[test]
+fn macro_calls_are_read_as_deep_as_the_compiler_reads_them() {
+    let made = "macro_rules! deep { ($name:ident) => { std::$name::id() };\n\
+                ($name:ident x $($rest:tt)*) => { deep!($name $($rest)*) } }\n";
+    for (first, steps) in [("", 120), ("#![recursion_limit = \"300\"]\n", 250)] {
+        let steps = "x ".repeat(steps);
+        let call = format!("pub fn run() -> u32 {{ deep!(process {steps}) }}\n");
+        let found = banned(&library(&format!("{first}{made}{call}")), &BANNED);
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
+}
+
+#[test]
+fn a_value_macro_without_an_end_does_not_stop_the_reading_of_the_file() {
+    let source = "macro_rules! twice { () => { twice!() + twice!() } }\n\
+                  pub fn run() -> u32 { twice!() }\n\
+                  pub fn late() -> u32 { std::process::id() }\n";
+    let consumer = written(&[("src/lib.rs", source)]);
+    assert_eq!(banned(&consumer, &BANNED), ["3 std::process::id"]);
 }
 
 #[test]

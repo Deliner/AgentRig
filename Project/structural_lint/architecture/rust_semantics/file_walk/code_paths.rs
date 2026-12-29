@@ -1,7 +1,7 @@
 use super::walk::Walk;
 use crate::structural_lint::architecture::rust_semantics::{
     name_asking::{WhenMissing, Written},
-    name_resolution::written_context,
+    name_resolution::{is_written_by_the_language, written_context},
 };
 use hir::HirFileId;
 use hir_def::{ModuleDefId, per_ns::Namespace};
@@ -11,7 +11,7 @@ use hir_expand::{
 };
 use std::iter::successors;
 use syntax::{
-    AstNode, SyntaxKind,
+    AstNode, SyntaxKind, SyntaxNode,
     ast::{self, HasName, PathSegmentKind},
 };
 
@@ -44,20 +44,22 @@ impl Walk<'_, '_> {
         for segment in path.segments() {
             let parts = segment.syntax().children();
             for part in parts.filter(|part| part.kind() != SyntaxKind::NAME_REF) {
-                match ast::TypeAnchor::cast(part.clone()) {
-                    Some(anchor) => self.anchor(file, &anchor, start(path).as_ref()),
+                match ast::TypeAnchor::cast(part.clone()).and_then(|_| start(path)) {
+                    Some(asked) => self.around(file, &part, &asked),
                     None => self.visit(file, &part),
                 }
             }
         }
     }
 
-    fn anchor(&mut self, file: HirFileId, anchor: &ast::TypeAnchor, start: Option<&ast::Path>) {
-        for part in anchor.syntax().children() {
-            let named = ast::PathType::cast(part.clone()).and_then(|part| part.path());
-            match named.filter(|named| Some(named) == start) {
-                Some(asked) => self.arguments(file, &asked),
-                None => self.visit(file, &part),
+    fn around(&mut self, file: HirFileId, node: &SyntaxNode, asked: &ast::Path) {
+        for part in node.children() {
+            let itself = part == *asked.syntax();
+            let holds = asked.syntax().ancestors().any(|around| around == part);
+            match (itself, holds) {
+                (true, _) => self.arguments(file, asked),
+                (false, true) => self.around(file, &part, asked),
+                (false, false) => self.visit(file, &part),
             }
         }
     }
@@ -77,7 +79,8 @@ impl Walk<'_, '_> {
             }
         };
         let itself = whole.segments().is_empty();
-        (!itself).then_some(whole)
+        let written = !itself && !is_written_by_the_language(self.db, &whole);
+        written.then_some(whole)
     }
 
     pub fn pattern(&mut self, file: HirFileId, pattern: &ast::IdentPat) {
@@ -124,8 +127,13 @@ fn start(path: &ast::Path) -> Option<ast::Path> {
     else {
         return None;
     };
-    let named = trait_ref
-        .or_else(|| type_ref.and_then(|named| ast::PathType::cast(named.syntax().clone())));
+    let named = trait_ref.or_else(|| {
+        let named = type_ref?.syntax().clone();
+        let object = ast::DynTraitType::cast(named.clone());
+        let bounds = object.and_then(|object| object.type_bound_list());
+        let first = bounds.and_then(|bounds| bounds.bounds().next()?.ty());
+        ast::PathType::cast(first.map_or(named, |first| first.syntax().clone()))
+    });
     named?.path()
 }
 

@@ -1,13 +1,13 @@
 use super::settling::Settling;
 use crate::structural_lint::architecture::rust_semantics::{
     crate_database::{Loaded, WrittenNames},
-    meaning::{LineTable, Noted, Project},
-    name_resolution::names_to,
+    meaning::{EDITION, LineTable, Noted, Project},
 };
 use anyhow::Result;
 use base_db::{Crate, all_crates};
-use hir_def::nameres::crate_def_map;
+use hir_def::{ModuleId, nameres::crate_def_map};
 use hir_expand::Lookup;
+use ide_db::RootDatabase;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -47,7 +47,16 @@ fn paths_of<'a>(loaded: &Loaded<'a>, own: Crate, paths: &mut Paths<'a>) {
         let files = data.origin.file_id().into_iter().chain(included);
         let files = files.filter_map(|file| loaded.files.get(&file.file_id(db)));
         for file in files {
-            paths.entry(file).or_default().insert(names_to(db, module));
+            paths.entry(file).or_default().insert(printed(db, module));
         }
     }
+}
+
+fn printed(db: &RootDatabase, module: ModuleId) -> Vec<String> {
+    let mut around = hir::Module::from(module).path_to_root(db);
+    around.reverse();
+    let names = around.into_iter().filter_map(|module| module.name(db));
+    names
+        .map(|name| name.display(db, EDITION).to_string())
+        .collect()
 }

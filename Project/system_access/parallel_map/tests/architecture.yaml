@@ -1,0 +1,4 @@
+purpose: Verify what the caller learns when the function stops the threads
+files:
+  mod.rs: Panics of several threads
+directories: {}

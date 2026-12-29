@@ -50,6 +50,10 @@ impl Stand<'_, '_> {
         self.question.asking(self.wanted.rest.len())
     }
 
+    pub fn start(&self) -> ModuleId {
+        self.module.unwrap_or(self.question.resolver.module())
+    }
+
     pub fn is_of_the_line(&self, line: &ImportLine) -> bool {
         let Question {
             line: asked,

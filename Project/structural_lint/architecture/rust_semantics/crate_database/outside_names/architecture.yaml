@@ -2,6 +2,7 @@ purpose: "Make a crate that is known only by the names the project writes of it"
 files:
   mod.rs: Offer the written names and the check that a macro is known only by its name
   written_names.rs: The names the project writes of each crate it does not own
+  local_names.rs: The names a file gives to something else than the crate of that name
   name_tree.rs: The names of a crate, each with the names inside it
   spelling.rs: How a name is spelled
   stand_in.rs: The text of a crate made of those names, each of the kinds its spelling allows

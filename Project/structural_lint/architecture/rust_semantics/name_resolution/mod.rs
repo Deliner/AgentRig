@@ -18,7 +18,7 @@ pub use hidden_names::made_up;
 pub use import_line::{ImportLine, LinePlace, names_itself, use_path, written_context};
 pub use module_file::module_file;
 pub use module_lines::{ModuleLines, lines_of_text};
-pub use outside_path::names_to;
+pub use outside_path::{is_written_by_the_language, named_by};
 pub use question::{Question, asks_the_caller, is_one_word};
 pub use seen_name::{FirstName, first_name};
 pub use type_bounds::Bound;

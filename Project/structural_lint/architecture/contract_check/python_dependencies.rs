@@ -1,5 +1,5 @@
 use super::dependencies::{Dependencies, Sources, incomplete};
-use super::disallowed::{Policy, Rules};
+use super::disallowed::{Named, Policy, Rules};
 use crate::structural_lint::architecture::{
     contract_rules::{Dependency, Relation},
     extraction::{References, Target},
@@ -60,7 +60,11 @@ impl<'a> PythonSources<'a> {
                 let module = external.split('.').next().unwrap_or_default();
                 found.used.python.insert(module.to_owned());
                 // DECISION: D105
-                let banned = self.policy.check(path, line, external);
+                let named = Named {
+                    owner: Some(module),
+                    path: external,
+                };
+                let banned = self.policy.check(path, line, named);
                 found.violations.extend(banned);
             }
             found.edges.extend(self.edges(path, line, resolved));

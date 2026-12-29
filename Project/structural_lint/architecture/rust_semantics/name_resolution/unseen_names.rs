@@ -87,15 +87,15 @@ impl<'l> UnseenNames<'l> {
             name,
             space,
         } = asked;
-        for line in self.lines.of(db, module).iter() {
-            let gives = line.may_give(&name, space) && line.is_open_to(db, asking);
+        for line in self.lines.of(db, module).giving(&name, space) {
+            let gives = line.is_open_to(db, asking);
             if gives {
                 let path = line.path_to(&name, rest);
                 self.behind(db, line, &path, space);
             }
         }
         let map = module.def_map(db);
-        let hidden = usize::from(self.lines.made(db, module).may_hold(&name));
+        let hidden = usize::from(self.lines.made(db, module).may_hold(&name, space));
         let unknown = map.diagnostics().iter().filter(|told| {
             let DefDiagnosticKind::UnresolvedMacroCall { path, .. } = &told.kind else {
                 return false;
@@ -186,11 +186,30 @@ pub(super) fn leads_inside(db: &RootDatabase, line: &ImportLine, name: &Name) ->
     home.is_some_and(|home| !is_outside(db, home.module.krate(db)))
 }
 
-pub(super) fn from_used_crates(db: &RootDatabase, asked: &Asked) -> Brought {
-    let macros = match asked.space {
+pub(super) fn is_a_macro_of_a_text(
+    db: &RootDatabase,
+    lines: &mut ModuleLines,
+    asked: &Asked,
+) -> bool {
+    let called = is_of_macros(asked.space);
+    let own = asked.module.krate(db);
+    let mut around = scopes(db, asked.module).into_iter();
+    let mut made = || {
+        let in_the_crate = lines.text_makes_a_macro(db, own, &asked.name);
+        in_the_crate || around.any(|module| lines.made(db, module).give_a_macro(&asked.name))
+    };
+    called && made()
+}
+
+fn is_of_macros(space: Namespace) -> bool {
+    match space {
         Namespace::Macros => true,
         Namespace::Types | Namespace::Values => false,
-    };
+    }
+}
+
+pub(super) fn from_used_crates(db: &RootDatabase, asked: &Asked) -> Brought {
+    let macros = is_of_macros(asked.space);
     let map = crate_def_map(db, asked.module.krate(db));
     let lines = map[map.root_module_id()].scope.extern_crate_decls();
     let lines = lines.filter(|line| macros && gives_macro(db, *line, &asked.name));

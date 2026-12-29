@@ -15,6 +15,7 @@ const CALLBACKS: [&str; 4] = [
     "deserialize_with",
     "serialize_with",
 ];
+const OF_THE_TYPE: &str = "Self::";
 
 pub(super) enum SerdeKey {
     Names { path: String, range: TextRange },
@@ -45,7 +46,8 @@ fn key(group: &[SyntaxElement], whole: TextRange) -> Option<SerdeKey> {
             let range = value.text_range();
             match string(value) {
                 Some(path) if CALLBACKS.contains(&key.text()) => {
-                    Some(SerdeKey::Names { path, range })
+                    let of_the_type = path.trim_start().starts_with(OF_THE_TYPE);
+                    (!of_the_type).then_some(SerdeKey::Names { path, range })
                 }
                 Some(_) if LABELS.contains(&key.text()) => None,
                 Some(_) | None => Some(SerdeKey::Unknown(whole)),

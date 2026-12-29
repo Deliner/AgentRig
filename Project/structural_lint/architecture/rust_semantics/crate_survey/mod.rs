@@ -8,6 +8,6 @@ mod survey;
 mod survey_notes;
 
 pub use module_paths::{ModulePaths, module_paths};
-pub use opening::{MOST_EXPANSIONS, Opening, opening};
+pub use opening::{Opening, opening};
 pub use settling::{Settled, Settling};
 pub use survey_notes::SurveyNotes;

@@ -31,6 +31,7 @@ pub struct Noted<'a> {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Outside<'a> {
     pub place: Place<'a>,
+    pub owner: Option<String>,
     pub text: String,
     pub named: String,
 }

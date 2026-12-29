@@ -1,0 +1,178 @@
+use super::project::{compiled, written};
+use crate::structural_lint::tests::architecture::disallowed::banned;
+use std::iter::once;
+
+const ID: &str = "std::process::id";
+const HUB: (&str, &str) = (
+    "src/hub/mod.rs",
+    "pub fn one() -> u32 { std::process::id() }\n",
+);
+const NOTED: &str = "macro_rules! note { () => {
+#[cfg(feature = \"slow\")] pub fn slow() -> u32 { std::process::id() } } }
+";
+const MACHINES: [&str; 9] = [
+    "aarch64",
+    "arm",
+    "loongarch64",
+    "powerpc64",
+    "riscv32",
+    "riscv64",
+    "s390x",
+    "x86",
+    "x86_64",
+];
+
+fn under(condition: &str, text: &str) -> String {
+    format!("#[cfg({condition})]\n{text}")
+}
+
+#[test]
+fn a_macro_called_before_the_file_that_defines_it_keeps_its_condition() {
+    let twice = under("feature = \"log\"", NOTED) + &under("not(feature = \"log\")", NOTED);
+    let files = [
+        ("src/lib.rs", "#[macro_use] mod macros;\nnote!();\n"),
+        ("src/macros/mod.rs", &twice),
+    ];
+    let expected = ["3 std::process::id", "6 std::process::id"];
+    assert_eq!(banned(&compiled(&files), &[ID]), expected);
+}
+
+#[test]
+fn a_condition_at_the_call_is_met_with_each_condition_of_a_later_macro() {
+    let put = "#[macro_export] macro_rules! put { ($($one:item)*) => { $($one)* } }\n";
+    let deep =
+        "#[macro_export] macro_rules! put { ($($one:item)*) => { pub mod sub { $($one)* } } }\n";
+    let macros = under("feature = \"x\"", put) + &under("not(feature = \"x\")", deep);
+    let user = "pub mod tool;\n\
+                crate::put! { #[cfg(feature = \"y\")] pub fn go(a: &mut u8, b: &mut u8) {\n\
+                super::tool::place::swap(a, b) } }\n";
+    let files = [
+        ("src/lib.rs", "pub mod tool;\npub mod user;\nmod macros;\n"),
+        ("src/tool/mod.rs", "pub use std::mem as place;\n"),
+        ("src/user/mod.rs", user),
+        ("src/user/tool/mod.rs", "pub use std::ptr as place;\n"),
+        ("src/macros/mod.rs", &macros),
+    ];
+    let found = banned(&compiled(&files), &["std::mem::swap", "std::ptr::swap"]);
+    assert_eq!(found, ["3 std::mem::swap", "3 std::ptr::swap"]);
+}
+
+#[test]
+fn every_line_is_read_before_a_second_way_to_it() {
+    let paths = MACHINES.map(|machine| format!("src/switch/{machine}/mod.rs"));
+    let machines = MACHINES.map(|machine| {
+        let line = format!("pub mod {machine};\n");
+        under(&format!("target_arch = \"{machine}\""), &line)
+    });
+    let machines = String::from_iter(machines);
+    let line = "pub mod switch;\n";
+    let library = under("feature = \"std\"", line) + &under("not(feature = \"std\")", line);
+    let library = format!("pub mod hub;\n{library}");
+    let machine = "pub fn go() -> u32 { crate::hub::one() }\n";
+    let own = [
+        ("src/lib.rs", library.as_str()),
+        ("src/switch/mod.rs", &machines),
+        HUB,
+    ];
+    let machines = paths.iter().map(|path| (path.as_str(), machine));
+    compiled(&Vec::from_iter(own.into_iter().chain(machines))).passes();
+}
+
+const OWN_SELECT: &str = "#[macro_export] macro_rules! cfg_select {
+    ({ $($text:tt)* }) => {{ $crate::cfg_select! { $($text)* } }};
+    (_ => { $($text:tt)* }) => { $($text)* };
+    ($on:meta => $text:tt $($rest:tt)+) => {
+        #[cfg($on)] $crate::cfg_select! { _ => $text }
+        #[cfg(not($on))] $crate::cfg_select! { $($rest)+ }
+    }
+}
+";
+
+#[test]
+fn a_macro_of_the_language_stands_where_the_own_one_of_its_name_is_switched_off() {
+    let own = under("not(feature = \"nightly\")", OWN_SELECT);
+    let library = "#[macro_use] mod macros;\npub mod part;\n";
+    let conditional = under("not(feature = \"nightly\")", library);
+    let part = "cfg_select! {\nunix => { pub fn go() -> u32 { std::process::id() } }\n\
+                windows => { pub fn go() -> u32 { std::process::id() } }\n\
+                _ => { pub fn go() -> u32 { std::process::id() } } }\n";
+    let expected = [2, 3, 4].map(|line| format!("{line} std::process::id"));
+    for (library, own) in [(library, own.as_str()), (&conditional, OWN_SELECT)] {
+        let files = [
+            ("src/lib.rs", library),
+            ("src/macros/mod.rs", own),
+            ("src/part/mod.rs", part),
+        ];
+        assert_eq!(banned(&compiled(&files), &[ID]), expected);
+    }
+}
+
+#[test]
+fn an_unconditional_macro_stands_where_the_conditional_one_of_its_name_is_switched_off() {
+    let plain = NOTED.replace("slow", "calm");
+    let library = plain.clone() + &under("feature = \"log\"", NOTED) + "note!();\n";
+    let found = banned(&compiled(&[("src/lib.rs", &library)]), &[ID]);
+    assert_eq!(found, ["2 std::process::id", "5 std::process::id"]);
+    let module = under("feature = \"log\"", "#[macro_use] mod macros;\n");
+    let library = plain + &module + "note!();\n";
+    let files = [
+        ("src/lib.rs", library.as_str()),
+        ("src/macros/mod.rs", NOTED),
+    ];
+    let found = banned(&compiled(&files), &[ID]);
+    assert_eq!(found, ["2 std::process::id", "2 std::process::id"]);
+}
+
+#[test]
+fn a_call_that_no_build_reads_is_told_though_another_call_of_the_macro_is_read() {
+    let without =
+        "macro_rules! without { ($one:item) => { #[cfg(not(feature = \"net\"))] $one } }\n";
+    let modules = MACHINES.map(|machine| {
+        let line = format!("pub mod {machine};\n");
+        under(&format!("target_arch = \"{machine}\""), &line)
+    });
+    let library = without.to_owned() + &String::from_iter(modules);
+    let paths = MACHINES.map(|machine| format!("src/{machine}/mod.rs"));
+    let own = ("src/lib.rs", library.as_str());
+    let machine = "without! {\npub fn go() -> u32 { std::process::id() } }\n";
+    let machines = paths.iter().map(|path| (path.as_str(), machine));
+    let files = Vec::from_iter(once(own).chain(machines));
+    let found = banned(&compiled(&files), &[ID]);
+    let unread = "1 dependency analysis incomplete: Rust conditional expansion is not analyzed";
+    assert!(found.iter().any(|line| line == unread), "{found:?}");
+}
+
+#[test]
+fn a_file_declared_in_an_unread_macro_is_told_at_its_line() {
+    let unread = "dependency analysis incomplete: \
+                  file of a Rust module declared in an unread macro is not analyzed";
+    let library = "fore::cfg_if! { if #[cfg(unix)] {\npub mod part; } else { pub fn go() {} } }\n";
+    let part = ("src/part/mod.rs", "pub fn run() {}\n");
+    let consumer = written(&[("src/lib.rs", library), part]);
+    consumer.external("rust: [std, fore]");
+    let expected = ("src/lib.rs".to_owned(), Some(2), unread.to_owned());
+    assert_eq!(consumer.located(), [expected]);
+}
+
+#[test]
+fn a_file_of_a_macro_that_runs_deep_is_told_only_when_no_build_reads_it() {
+    let steps = "macro_rules! each { () => {}; ({ $($one:tt)* } $($rest:tt)*) => { $($one)* each! { $($rest)* } }; }\n";
+    let items = (0..40).map(|number| format!("{{ pub fn f{number}() {{}} }}\n"));
+    let items = String::from_iter(
+        once(steps.to_owned())
+            .chain(once("each! {\n".to_owned()))
+            .chain(items),
+    );
+    let library = format!("{items}{{ pub mod part; }}\n}}\n");
+    let part = ("src/part/mod.rs", "pub fn run() {}\n");
+    compiled(&[("src/lib.rs", &library), part]).passes();
+}
+
+#[test]
+fn a_condition_stated_again_inside_a_macro_is_read_where_its_file_is_two_modules() {
+    let line = "mod low;\n";
+    let library = under("feature = \"open\"", line) + &under("not(feature = \"open\")", line);
+    let low = "macro_rules! make { () => { #[cfg(feature = \"deep\")] pub fn made() {} } }\n\
+               #[cfg(feature = \"deep\")]\npub mod inner { make!(); }\n";
+    compiled(&[("src/lib.rs", &library), ("src/low/mod.rs", low)]).passes();
+}

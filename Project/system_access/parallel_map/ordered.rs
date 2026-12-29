@@ -1,19 +1,13 @@
+use crate::system_access::panic_text::panic_text;
 use anyhow::Result;
 use std::{
-    any::Any,
     io, iter,
     num::NonZero,
     sync::atomic::{AtomicUsize, Ordering},
-    thread,
+    thread::{self, ScopedJoinHandle},
 };
 
 const WORKER_STACK: usize = 64 * 1024 * 1024;
-
-fn told(panic: &(dyn Any + Send)) -> &str {
-    let fixed = panic.downcast_ref::<&str>().copied();
-    let made = || panic.downcast_ref::<String>().map(String::as_str);
-    fixed.or_else(made).unwrap_or("the panic told no reason")
-}
 
 pub fn in_parallel<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync) -> Result<Vec<R>> {
     let available = thread::available_parallelism().map_or(1, NonZero::get);
@@ -34,10 +28,11 @@ pub fn in_parallel<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync)
             })
         });
         let handles = started.collect::<io::Result<Vec<_>>>()?;
+        let ended = handles.into_iter().map(ScopedJoinHandle::join);
         let mut done = Vec::with_capacity(items.len());
-        for handle in handles {
-            let part = handle.join().map_err(|panic| {
-                anyhow::anyhow!("source inspection panicked: {}", told(&*panic))
+        for part in ended.collect::<Vec<_>>() {
+            let part = part.map_err(|panic| {
+                anyhow::anyhow!("source inspection panicked: {}", panic_text(&*panic))
             })?;
             done.extend(part);
         }

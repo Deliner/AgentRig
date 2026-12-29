@@ -151,12 +151,13 @@ fn a_name_of_the_newest_prelude_is_known() {
 fn a_macro_body_that_names_an_item_of_its_caller_uses_no_other_file() {
     let library = "#[macro_use] pub mod made;\npub mod app;\n";
     let app = "pub struct Helper;\nimpl Helper { pub fn new() {} }\npub fn help() {}\n\
-         pub fn run() { go!() }\n";
+         macro_rules! help { () => { () } }\npub fn run() { go!() }\n";
     for body in [
         "help()",
         "Helper::new()",
         "self::help()",
         "self::Helper::new()",
+        "help!()",
     ] {
         let made = format!("#[macro_export]\nmacro_rules! go {{ () => {{ {body} }} }}\n");
         let files = [
@@ -294,12 +295,22 @@ fn a_facade_before_generated_code_answers_for_the_names_it_opens() {
 }
 
 #[test]
-fn a_foreign_derive_explains_attributes_of_its_own_item_only() {
-    let source =
-        "#[derive(serde::Serialize)]\n#[frob]\npub struct Near;\n#[frob]\npub fn run() {}\n";
-    let consumer = written(&[("src/lib.rs", source)]);
-    consumer.external("rust: [std, serde]");
-    let found = consumer.located();
-    let lines = Vec::from_iter(found.iter().filter_map(|(_, line, _)| *line));
-    assert_eq!(lines, [4], "{found:?}");
+fn a_foreign_macro_explains_attributes_of_its_own_item_only() {
+    let item = "#[frob]\npub struct Near;\n#[frob]\npub fn run() {}\n";
+    let cases: [(&str, &[usize]); 6] = [
+        ("derive(custom::Own)", &[1, 4]),
+        ("custom::own", &[4]),
+        ("custom::own(1)", &[4]),
+        ("derive(serde::Serialize)", &[2, 4]),
+        ("derive(Default)", &[2, 4]),
+        ("derive_const(Default)", &[2, 4]),
+    ];
+    for (applied, expected) in cases {
+        let source = format!("#[{applied}]\n{item}");
+        let consumer = written(&[("src/lib.rs", &source)]);
+        consumer.external("rust: [std, custom, serde]");
+        let found = consumer.located();
+        let lines = found.iter().filter_map(|(_, line, _)| *line);
+        assert_eq!(Vec::from_iter(lines), expected, "{found:?}");
+    }
 }

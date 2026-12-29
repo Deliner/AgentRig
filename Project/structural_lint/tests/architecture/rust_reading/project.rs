@@ -3,7 +3,10 @@ use crate::structural_lint::tests::architecture::{Consumer, Language};
 
 const RULE: &str = "file-cycle";
 const FOREIGN: &str = "#[macro_export] macro_rules! json { ($($text:tt)*) => { () } }
+#[macro_export] macro_rules! none { ($($text:tt)*) => {} }
 #[macro_export] macro_rules! same { ($($one:item)*) => { $($one)* } }
+#[macro_export] macro_rules! checked { ($($name:ty),*) => { $(const _: fn($name) = drop;)* } }
+pub mod tools { pub fn go() {} }
 #[macro_export] macro_rules! cfg_if {
     (if #[cfg($on:meta)] { $($one:item)* } else { $($two:item)* }) => {
         $(#[cfg($on)] $one)* $(#[cfg(not($on))] $two)*
@@ -22,7 +25,7 @@ pub(super) fn compiled(files: &[(&str, &str)]) -> Consumer {
         consumer.write("fore.rs", FOREIGN);
         consumer.compiles("fore.rs", &[]);
         consumer.compiles("src/lib.rs", &["--extern", "fore"]);
-        consumer.external("rust: [std, fore]");
+        consumer.external("rust: [std, core, alloc, fore]");
     } else {
         consumer.compiles("src/lib.rs", &[]);
     }

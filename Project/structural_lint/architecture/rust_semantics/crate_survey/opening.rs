@@ -4,8 +4,6 @@ use hir_expand::{Lookup, MacroCallId};
 use ide_db::RootDatabase;
 use syntax::{SyntaxNode, ast};
 
-pub const MOST_EXPANSIONS: usize = 32;
-
 pub enum Opening {
     Source(MacroCallId),
     Resource,
@@ -16,18 +14,14 @@ pub enum Opening {
     Unread,
 }
 
-pub fn opening(
-    semantics: &Semantics<'_, RootDatabase>,
-    call: &ast::MacroCall,
-    depth: usize,
-) -> Opening {
+pub fn opening(semantics: &Semantics<'_, RootDatabase>, call: &ast::MacroCall) -> Opening {
     let Some(id) = semantics.to_def(call) else {
         return Opening::Unread;
     };
     let called = id.lookup(semantics.db).def;
     let includes = called.is_include();
     let embeds = called.is_include_like();
-    let readable = !made_up(semantics.db, called) && depth < MOST_EXPANSIONS;
+    let readable = !made_up(semantics.db, called);
     match (includes, embeds, readable) {
         (true, _, _) => Opening::Source(id),
         (false, true, _) => Opening::Resource,

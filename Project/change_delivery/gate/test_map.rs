@@ -238,9 +238,12 @@ fn gaps(mapped: &Mapped<'_>) -> Result<Vec<Gap>> {
 }
 
 fn unplaced(mapped: &Mapped<'_>, path: &Path) -> Result<Option<String>> {
+    let everything = mapped.runner.everything();
+    let targets = mapped.map.targets(path).unwrap_or_default();
+    let selected = targets.iter().any(|target| *target == everything);
     let gap = match &mapped.runner {
-        Runner::Cargo(tests) => tests.unplaced(path)?,
-        Runner::Pytest => None,
+        Runner::Cargo(tests) if !selected => tests.unplaced(path)?,
+        Runner::Cargo(_) | Runner::Pytest => None,
     };
     Ok(gap.map(|gap| {
         format!(

@@ -1,9 +1,9 @@
 use super::dependencies::{Dependencies, Sources, incomplete};
-use super::disallowed::{Policy, Rules};
+use super::disallowed::{Named, Policy, Rules};
 use super::read_sources::RustTexts;
 use crate::structural_lint::architecture::contract_rules::{Dependency, Relation};
 use crate::structural_lint::architecture::rust_semantics::{
-    Embedded, Link, Meaning, Place, Project, understand,
+    Embedded, Link, Meaning, Outside, Place, Project, is_language, understand,
 };
 use crate::structural_lint::rule_identities::Settings;
 use crate::system_access::fs_with_context as fs;
@@ -81,15 +81,7 @@ impl RustProject<'_> {
             }
         }
         for named in meaning.outside.iter().filter(|it| self.asks(&it.place)) {
-            let place = named.place;
-            let owner = named.text.split("::").next().unwrap_or_default();
-            found.used.rust.insert(owner.to_owned());
-            // DECISION: D105
-            let judged = |path: &str| self.rules.policy.check(place.file, place.line, path);
-            let speaks = judged(&named.named).is_none();
-            if speaks {
-                found.violations.extend(judged(&named.text));
-            }
+            self.outside(named, &mut found);
         }
         for gap in meaning.gaps.iter().filter(|it| self.asks(&it.place)) {
             let gap = incomplete(gap.place.file, Some(gap.place.line), &gap.text);
@@ -97,6 +89,28 @@ impl RustProject<'_> {
         }
         self.of_each_file(meaning, &mut found);
         found
+    }
+
+    fn outside(&self, named: &Outside<'_>, found: &mut Dependencies) {
+        let place = named.place;
+        let first = named.text.split("::").next().unwrap_or_default();
+        found.used.rust.insert(first.to_owned());
+        let owner = named.owner.as_deref();
+        let declared = |owner: &str| self.settings.external.rust.iter().any(|name| name == owner);
+        if let Some(owner) = owner.filter(|owner| is_language(owner) && !declared(owner)) {
+            let reason = format!("undeclared external Rust crate {owner}");
+            let gap = incomplete(place.file, Some(place.line), reason);
+            found.incomplete.insert(gap);
+        }
+        // DECISION: D105
+        let judged = |path| {
+            let named = Named { owner, path };
+            self.rules.policy.check(place.file, place.line, named)
+        };
+        let speaks = judged(&named.named).is_none();
+        if speaks {
+            found.violations.extend(judged(&named.text));
+        }
     }
 
     fn of_each_file(&self, meaning: &Meaning<'_>, found: &mut Dependencies) {

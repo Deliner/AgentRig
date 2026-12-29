@@ -4,7 +4,7 @@ use crate::structural_lint::tests::architecture::disallowed::banned;
 const ID: &str = "std::process::id";
 const UNIX: &str = "#[cfg(unix)] pub fn run() -> u32 { std::process::id() }\n";
 const ALWAYS: &str = "pub fn run() -> u32 { std::process::id() }\n";
-const CONDITIONS: [(&str, &str); 7] = [
+const CONDITIONS: [(&str, &str); 9] = [
     (
         "macro_rules! same { ($one:item) => { $one } }\nsame! { pub mod part; }\n",
         UNIX,
@@ -21,6 +21,14 @@ const CONDITIONS: [(&str, &str); 7] = [
     ),
     (
         "cfg_select! { unix => { pub fn run() -> u32 { std::process::id() } } _ => { pub fn run() -> u32 { 1 } } }\npub mod part;\n",
+        "",
+    ),
+    (
+        "pub fn run() -> u32 { cfg_select! { windows => std::process::id(), target_os = \"none\" => 1, _ => 2 } }\npub mod part;\n",
+        "",
+    ),
+    (
+        "cfg_select! { windows => { pub fn run() {} } target_os = \"none\" => { pub fn run() { std::process::id(); } } _ => {} }\npub mod part;\n",
         "",
     ),
     (
@@ -143,4 +151,61 @@ fn a_condition_the_compiler_cannot_read_is_incomplete() {
         let consumer = written(&[("src/lib.rs", &source)]);
         consumer.fails("dependency analysis incomplete: Rust condition is not analyzed: cfg(");
     }
+}
+
+#[test]
+fn a_name_that_no_condition_gives_is_read_in_the_build_without_any() {
+    let source = "pub mod own { pub fn id() -> u32 { 1 } }\nuse std::process::*;\n\
+                  #[cfg(feature = \"one\")] use own::id;\n\
+                  #[cfg(all(feature = \"two\", not(feature = \"one\")))] use own::id;\n\
+                  #[cfg(all(feature = \"one\", not(feature = \"two\")))] pub fn far() {}\n\
+                  pub fn run() -> u32 { id() }\n";
+    assert_eq!(banned(&library(source), &[ID]), ["6 std::process::id"]);
+}
+
+const SYSTEMS: [&str; 13] = [
+    "aix",
+    "android",
+    "dragonfly",
+    "emscripten",
+    "freebsd",
+    "fuchsia",
+    "haiku",
+    "hurd",
+    "illumos",
+    "ios",
+    "macos",
+    "netbsd",
+    "openbsd",
+];
+const PROCESSORS: [&str; 13] = [
+    "aarch64",
+    "arm",
+    "avr",
+    "bpf",
+    "csky",
+    "hexagon",
+    "loongarch64",
+    "mips",
+    "powerpc",
+    "riscv32",
+    "riscv64",
+    "s390x",
+    "sparc",
+];
+
+#[test]
+fn the_condition_that_asks_the_most_is_given_its_build_first() {
+    let alone =
+        |key: &str, value: &str| format!("#[cfg(all({key} = \"{value}\"))] pub mod {value} {{}}\n");
+    let systems = SYSTEMS.map(|system| alone("target_os", system));
+    let processors = PROCESSORS.map(|processor| alone("target_arch", processor));
+    let pairs = SYSTEMS.iter().zip(PROCESSORS.iter().rev());
+    let pairs = pairs.map(|(system, processor)| {
+        format!(
+            "#[cfg(all(target_os = \"{system}\", target_arch = \"{processor}\"))] pub mod with_{system} {{}}\n"
+        )
+    });
+    let source = String::from_iter(systems.into_iter().chain(processors).chain(pairs));
+    library(&source).passes();
 }

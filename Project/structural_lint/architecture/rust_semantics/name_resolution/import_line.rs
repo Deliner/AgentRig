@@ -1,10 +1,8 @@
 use hir::{HasVisibility as _, ModuleDef};
 use hir_def::{
-    Lookup, ModuleDefId, ModuleId,
-    item_scope::ImportOrExternCrate,
+    ModuleDefId, ModuleId,
     per_ns::Namespace,
     resolver::HasResolver,
-    src::use_tree_to_ast,
     visibility::{Visibility, visibility_from_ast},
 };
 use hir_expand::{
@@ -71,23 +69,6 @@ pub struct ImportLine {
 }
 
 impl ImportLine {
-    pub(super) fn of(db: &RootDatabase, import: ImportOrExternCrate) -> Option<Self> {
-        let (line, tree) = match import {
-            ImportOrExternCrate::Glob(it) => (it.use_, it.idx),
-            ImportOrExternCrate::Import(it) => (it.use_, it.idx),
-            ImportOrExternCrate::ExternCrate(_) => return None,
-        };
-        let line = line.lookup(db);
-        let tree = use_tree_to_ast(db, line.id, tree);
-        let around = Around {
-            module: line.container,
-            file: line.id.file_id,
-            origin: Origin::Code,
-            written: &|range| range,
-        };
-        Self::written(db, &around, &tree)
-    }
-
     pub(super) fn written(
         db: &RootDatabase,
         around: &Around<'_>,
@@ -138,6 +119,13 @@ impl ImportLine {
         }
     }
 
+    pub fn own_name(&self) -> Option<&Name> {
+        match &self.brings {
+            Brings::OneName(own) | Brings::ItsOwn(own) => Some(own),
+            Brings::Everything => None,
+        }
+    }
+
     pub fn may_give(&self, name: &Name, space: Namespace) -> bool {
         match (&self.brings, space) {
             (Brings::OneName(own), _) | (Brings::ItsOwn(own), Namespace::Types) => own == name,
@@ -153,15 +141,17 @@ impl ImportLine {
         }
     }
 
-    pub fn opened_module(&self, db: &RootDatabase) -> Option<ModuleId> {
-        let resolver = self.module.resolver(db);
-        let path = &self.path;
+    pub fn opened(&self, db: &RootDatabase) -> Option<ModuleDefId> {
         let opened = self.is_wildcard().then(|| {
-            let opened = resolver.resolve_module_path_in_items(db, path);
+            let resolver = self.module.resolver(db);
+            let opened = resolver.resolve_module_path_in_items(db, &self.path);
             opened.types.map(|item| item.def)
         });
-        let opened = opened.flatten()?;
-        let ModuleDefId::ModuleId(module) = opened else {
+        opened.flatten()
+    }
+
+    pub fn opened_module(&self, db: &RootDatabase) -> Option<ModuleId> {
+        let ModuleDefId::ModuleId(module) = self.opened(db)? else {
             return None;
         };
         Some(module)

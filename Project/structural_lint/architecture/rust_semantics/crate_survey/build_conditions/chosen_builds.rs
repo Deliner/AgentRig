@@ -52,13 +52,16 @@ pub fn chosen_builds(conditions: &Conditions<'_>) -> Vec<CfgOptions> {
 pub fn unread<'a>(conditions: &Conditions<'a>, builds: &[CfgOptions]) -> BTreeSet<Place<'a>> {
     let wanted = conditions.wanted.iter();
     let wanted = wanted.filter(|(line, _)| !conditions.read.contains(line));
-    let always_in = conditions.left_out.iter().filter(|(_, condition)| {
-        let mut builds = builds.iter();
-        builds.all(|build| build.check(condition) == Some(false))
-    });
+    let always_in = conditions.left_out.iter();
+    let always_in = always_in.filter(|(_, ways)| !ways.values().any(|way| is_met(way, builds)));
     let unread = wanted.chain(always_in);
-    let unread = unread.filter(|(_, condition)| may_be_met(condition));
-    unread.map(|(line, _)| line.place).collect()
+    let unread = unread.filter(|(_, ways)| ways.values().any(may_be_met));
+    unread.map(|(line, _)| line.site.place).collect()
+}
+
+fn is_met(condition: &CfgExpr, builds: &[CfgOptions]) -> bool {
+    let mut builds = builds.iter();
+    builds.any(|build| build.check(condition) != Some(false))
 }
 
 fn may_be_met(condition: &CfgExpr) -> bool {
@@ -69,15 +72,30 @@ fn may_be_met(condition: &CfgExpr) -> bool {
 }
 
 fn open<'c>(conditions: &'c Conditions<'_>, chosen: &[CfgOptions]) -> Vec<&'c CfgExpr> {
-    let wanted = conditions.wanted.iter().chain(&conditions.left_out);
-    let wanted = wanted.map(|(line, condition)| (&line.text, condition));
-    let open = BTreeMap::from_iter(wanted).into_values().filter(|wanted| {
-        let mut builds = chosen.iter();
-        builds.all(|build| build.check(wanted) == Some(false))
-    });
-    let mut open = Vec::from_iter(open);
-    open.sort_by_cached_key(|wanted| (forks(wanted), Reverse(atoms(wanted).len())));
-    open
+    let mut needed = BTreeMap::new();
+    let mut others = BTreeMap::new();
+    let lines = conditions
+        .wanted
+        .values()
+        .chain(conditions.left_out.values());
+    for ways in lines {
+        let open = ways.iter().filter(|(_, way)| !is_met(way, chosen));
+        let open = Vec::from_iter(open);
+        others.extend(open.iter().copied());
+        let unread = open.len() == ways.len();
+        if unread {
+            let open = open.into_iter().filter(|(_, way)| may_be_met(way));
+            needed.extend(open.min_by_key(|(_, way)| (forks(way), atoms(way).len())));
+        }
+    }
+    let lines = [needed, others].into_iter();
+    lines.flat_map(hardest_first).collect()
+}
+
+fn hardest_first<'c>(ways: BTreeMap<&'c String, &'c CfgExpr>) -> Vec<&'c CfgExpr> {
+    let mut ways = Vec::from_iter(ways.into_values());
+    ways.sort_by_cached_key(|way| (forks(way), Reverse(atoms(way).len())));
+    ways
 }
 
 fn covering(open: Vec<&CfgExpr>, most: usize) -> Vec<Choice> {

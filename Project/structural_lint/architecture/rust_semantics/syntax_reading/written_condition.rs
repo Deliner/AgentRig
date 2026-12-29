@@ -27,6 +27,7 @@ pub fn applied_attributes(
             | ast::Meta::TokenTreeMeta(_) => applied.push(meta),
         }
     }
+    applied.reverse();
     applied
 }
 

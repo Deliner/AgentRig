@@ -1,4 +1,4 @@
-use super::macro_words::plain;
+use super::{macro_words::plain, type_parameters::type_parameters};
 use crate::structural_lint::architecture::rust_semantics::meaning::EDITION;
 use std::collections::HashSet;
 use syntax::{
@@ -56,7 +56,13 @@ pub fn is_a_module(group: &SyntaxNode) -> bool {
     before == [SyntaxKind::IDENT, SyntaxKind::MOD_KW]
 }
 
-pub fn items_in(group: &SyntaxNode) -> HashSet<String> {
+pub fn own_names_in(group: &SyntaxNode) -> HashSet<String> {
+    let mut names = items_in(group);
+    names.extend(type_parameters(group));
+    names
+}
+
+fn items_in(group: &SyntaxNode) -> HashSet<String> {
     let parts = parts(group);
     let pairs = parts.iter().zip(parts.iter().skip(1));
     let names = pairs.filter_map(|(word, name)| {

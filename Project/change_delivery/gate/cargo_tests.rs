@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(super) const EVERYTHING: &str = "::";
+const CRATES_APART: [&str; 3] = ["benches", "examples", "tests"];
 
 struct Test {
     name: String,
@@ -96,13 +97,20 @@ impl<'a> CargoTests<'a> {
         let Some(gap) = self.gaps.first() else {
             return Ok(None);
         };
-        let placed = self.modules.contains_key(path);
+        let placed = self.modules.contains_key(path) || self.is_in_a_crate_apart(path);
         if placed {
             return Ok(None);
         }
         let source = fs::read_to_string(self.root.join(path))?;
         let tested = !rust_tests(path, &source)?.is_empty();
         Ok(tested.then_some(gap))
+    }
+
+    fn is_in_a_crate_apart(&self, path: &Path) -> bool {
+        let mut around = path.ancestors().skip(1);
+        let package = around.find(|folder| self.root.join(folder).join("Cargo.toml").is_file());
+        let inside = package.and_then(|package| path.strip_prefix(package).ok());
+        inside.is_some_and(|inside| CRATES_APART.iter().any(|folder| inside.starts_with(folder)))
     }
 
     pub fn unselected(&self, path: &Path, targets: &[&String]) -> Vec<&str> {

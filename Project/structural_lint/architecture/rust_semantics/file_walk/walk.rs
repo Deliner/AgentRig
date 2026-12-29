@@ -1,3 +1,4 @@
+use super::attribute_words::ItemMacro;
 use crate::structural_lint::architecture::rust_semantics::{
     crate_database::{CrateCopy, Sources},
     name_asking::{Asker, Records},
@@ -20,8 +21,7 @@ pub(super) struct Walk<'d, 'a> {
     pub db: &'d RootDatabase,
     pub cfg: &'d CfgOptions,
     pub asker: Asker<'d, 'a>,
-    pub expansions: usize,
-    pub derives: usize,
+    pub item_macros: Vec<ItemMacro>,
 }
 
 pub fn walk<'a>(copy: &CrateCopy<'a>, sources: &Sources<'_, 'a>) -> Records<'a> {
@@ -30,8 +30,7 @@ pub fn walk<'a>(copy: &CrateCopy<'a>, sources: &Sources<'_, 'a>) -> Records<'a> 
         db,
         cfg: &copy.cfg,
         asker: Asker::new(sources),
-        expansions: 0,
-        derives: 0,
+        item_macros: Vec::new(),
     };
     let crates = all_crates(db);
     let mut crates = crates.iter();
@@ -71,10 +70,10 @@ impl Walk<'_, '_> {
         if left_out {
             return;
         }
-        let derives = self.derives;
+        let macros_around = self.item_macros.len();
         self.attributes(InFile::new(file, node), &metas);
         self.go_into(file, node);
-        self.derives = derives;
+        self.item_macros.truncate(macros_around);
     }
 
     fn go_into(&mut self, file: HirFileId, node: &SyntaxNode) {

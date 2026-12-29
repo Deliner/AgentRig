@@ -1,4 +1,5 @@
 use super::project::{compiled, written};
+use crate::structural_lint::tests::architecture::disallowed::banned;
 
 const CUT_OFF: [&str; 7] = [
     "use std::fs",
@@ -31,6 +32,13 @@ fn a_file_is_included_from_a_directory_above_the_current_one() {
 }
 
 #[test]
+fn a_file_included_in_the_text_of_a_foreign_macro_is_told_as_unread() {
+    let library = "fore::none! { include!(\"part.rs\"); }\n";
+    let consumer = compiled(&[("src/lib.rs", library), ("src/part.rs", "")]);
+    consumer.fails("Rust source include in the text of an unread macro is not analyzed");
+}
+
+#[test]
 fn a_file_that_includes_itself_is_told_so() {
     let consumer = written(&[("src/lib.rs", "include!(\"lib.rs\");\n")]);
     consumer.fails("dependency analysis incomplete: Rust source includes itself: src/lib.rs");
@@ -60,6 +68,28 @@ fn a_file_that_one_build_reads_as_two_modules_is_told() {
     ];
     let message = "Rust source is declared by multiple modules: src/part/both.rs";
     compiled(&files).fails(message);
+}
+
+#[test]
+fn a_file_of_two_modules_gives_one_answer_in_every_run() {
+    let twice = "#[path = \"../part/both.rs\"] pub mod both;\npub use std::";
+    let more = (0..10).map(|index| {
+        format!("#[cfg(feature = \"f{index}\")] pub fn f{index}() {{}}\npub mod m{index} {{}}\n")
+    });
+    let root = String::from("pub mod one;\npub mod two;\n") + &more.collect::<String>();
+    let both = "pub fn run(a: &mut u8, b: &mut u8) { super::place::swap(a, b) }\n";
+    let files = [
+        ("src/lib.rs", root.as_str()),
+        ("src/one/mod.rs", &format!("{twice}mem as place;\n")),
+        ("src/two/mod.rs", &format!("{twice}ptr as place;\n")),
+        ("src/part/both.rs", both),
+    ];
+    let consumer = written(&files);
+    banned(&consumer, &["std::mem::swap", "std::ptr::swap"]);
+    let first = consumer.located();
+    for _ in 0..24 {
+        assert_eq!(consumer.located(), first);
+    }
 }
 
 #[test]

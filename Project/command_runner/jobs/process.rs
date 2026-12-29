@@ -1,6 +1,7 @@
 use super::job::Job;
 use super::stored_jobs::Grouping;
-use super::streams::{self, Readers, Sink};
+use super::streams::{Readers, Sink};
+use crate::system_access::panic_text::panic_text;
 use anyhow::{Context, Result};
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM},
@@ -76,7 +77,7 @@ pub fn execute(
     let signal = forwarding.join().map_err(|payload| {
         anyhow::anyhow!(
             "signal forwarding thread panicked: {}",
-            streams::panic_text(payload.as_ref())
+            panic_text(payload.as_ref())
         )
     })?;
     restore_default_signals();

@@ -2,7 +2,7 @@ use super::outside_path::{is_language, is_outside};
 use crate::structural_lint::architecture::rust_semantics::{
     crate_database::only_named, syntax_reading::MacroWords,
 };
-use hir_def::ModuleId;
+use hir_def::{ModuleId, per_ns::Namespace};
 use hir_expand::{
     InFile, Lookup, MacroCallId, MacroCallKind, MacroDefId, MacroDefKind, name::Name,
 };
@@ -35,32 +35,73 @@ enum Makes {
 
 pub(super) struct MadeNames {
     makes: Makes,
-    written: HashSet<String>,
+    declared: HashSet<String>,
+    listed: HashSet<String>,
+    values: HashSet<String>,
+    macros: HashSet<String>,
 }
 
 impl MadeNames {
     pub fn of(db: &RootDatabase, module: ModuleId) -> Self {
         let calls = module.def_map(db)[module].scope.all_macro_calls();
         let calls = Vec::from_iter(calls);
-        let written = calls.iter().flat_map(|call| written_names(db, *call));
         let mut all = calls.iter();
         let makes = match all.any(|call| makes_anything(db, module, *call)) {
             true => Makes::Anything,
             false => Makes::Written,
         };
-        Self {
+        let mut made = Self {
             makes,
-            written: HashSet::from_iter(written),
+            declared: HashSet::new(),
+            listed: HashSet::new(),
+            values: HashSet::new(),
+            macros: HashSet::new(),
+        };
+        for call in calls {
+            if let Some(text) = unread_text(db, call) {
+                let words = MacroWords::of(&text.value);
+                let foreign = !is_language(db, call.lookup(db).def.krate);
+                let listed = foreign.then(|| words.listed()).into_iter().flatten();
+                let taking = match module.is_block_module(db) {
+                    true => &mut made.values,
+                    false => &mut made.listed,
+                };
+                taking.extend(listed.map(str::to_owned));
+                let declared = words.declared().into_iter();
+                made.declared.extend(declared.map(str::to_owned));
+                made.macros.extend(words.macros().map(str::to_owned));
+            }
+        }
+        made
+    }
+
+    pub fn give_a_macro(&self, name: &Name) -> bool {
+        self.macros.contains(name.as_str())
+    }
+
+    pub fn macros(&self) -> impl Iterator<Item = &String> {
+        self.macros.iter()
+    }
+
+    pub fn hide(&self, name: &Name, rest: &[Name], space: Namespace) -> bool {
+        match rest {
+            [] => self.mention(name, space),
+            [_, ..] => self.declared.contains(name.as_str()),
         }
     }
 
-    pub fn mention(&self, name: &Name) -> bool {
-        self.written.contains(name.as_str())
+    fn mention(&self, name: &Name, space: Namespace) -> bool {
+        let name = name.as_str();
+        let a_value = match space {
+            Namespace::Values => self.values.contains(name),
+            Namespace::Types | Namespace::Macros => false,
+        };
+        a_value || self.declared.contains(name) || self.listed.contains(name)
     }
 
-    pub fn may_hold(&self, name: &Name) -> bool {
+    pub fn may_hold(&self, name: &Name, space: Namespace) -> bool {
         match self.makes {
-            Makes::Written => self.mention(name),
+            Makes::Written => self.mention(name, space),
             Makes::Anything => true,
         }
     }
@@ -88,18 +129,4 @@ pub(super) fn unread_text(db: &RootDatabase, call: MacroCallId) -> Option<InFile
     let unread = made_up(db, called.def);
     let tokens = unread.then(|| ast_id.to_node(db).token_tree()).flatten()?;
     Some(InFile::new(ast_id.file_id, tokens.syntax().clone()))
-}
-
-fn written_names(db: &RootDatabase, call: MacroCallId) -> Vec<String> {
-    let Some(text) = unread_text(db, call) else {
-        return Vec::new();
-    };
-    let words = MacroWords::of(&text.value);
-    let foreign = !is_language(db, call.lookup(db).def.krate);
-    let listed = foreign.then(|| words.listed());
-    let names = words
-        .declared()
-        .into_iter()
-        .chain(listed.into_iter().flatten());
-    names.map(str::to_owned).collect()
 }

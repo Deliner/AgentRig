@@ -2,8 +2,9 @@ use super::loading::{CrateCopy, Loaded};
 use crate::structural_lint::architecture::rust_semantics::meaning::{LineTable, Place};
 use crate::system_access::parallel_map::in_parallel;
 use anyhow::Result;
-use base_db::EditionedFileId;
+use base_db::{EditionedFileId, all_crates};
 use hir::{HirFileId, InFile};
+use hir_def::nameres::crate_def_map;
 use hir_expand::{Lookup, MacroCallKind};
 use ide_db::RootDatabase;
 use span::FileId;
@@ -13,7 +14,7 @@ use std::{
     path::Path,
     sync::{Mutex, PoisonError},
 };
-use syntax::{AstNode, SyntaxKind, TextRange, ast};
+use syntax::{AstNode, TextRange, ast};
 
 #[derive(Clone, Copy)]
 pub struct Sources<'d, 'a> {
@@ -27,11 +28,18 @@ struct Task<'l, 'a> {
     copy: &'l CrateCopy<'a>,
 }
 
+fn number_the_modules_in_one_order(database: &RootDatabase) {
+    for krate in all_crates(database).iter() {
+        crate_def_map(database, *krate);
+    }
+}
+
 pub fn each_copy<'a, T: Send>(
     loaded: &Loaded<'a>,
     lines: &LineTable<'a>,
     read: impl Fn(&CrateCopy<'a>, &Sources<'_, 'a>) -> T + Sync,
 ) -> Result<Vec<T>> {
+    number_the_modules_in_one_order(&loaded.database);
     let tasks = loaded.copies.iter().map(|copy| Task {
         database: Mutex::new(loaded.database.clone()),
         copy,
@@ -83,13 +91,6 @@ impl<'a> Sources<'_, 'a> {
     }
 
     pub fn module_line(&self, line: InFile<&ast::Module>) -> Option<Place<'a>> {
-        let mut parts = line.value.syntax().children_with_tokens();
-        let first = parts.find(|part| {
-            !matches!(
-                part.kind(),
-                SyntaxKind::ATTR | SyntaxKind::COMMENT | SyntaxKind::WHITESPACE
-            )
-        });
-        self.place(line.file_id, first?.text_range())
+        self.place(line.file_id, line.value.mod_token()?.text_range())
     }
 }

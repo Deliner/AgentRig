@@ -59,6 +59,17 @@ fn attribute_string_labels_are_not_dependencies() {
 }
 
 #[test]
+fn a_serde_callback_of_the_type_itself_is_no_dependency() {
+    let consumer = declared(
+        "[std, serde]",
+        "#[derive(serde::Serialize)] pub struct Value { \
+         #[serde(skip_serializing_if = \"Self::empty\")] x: i32 } \
+         impl Value { fn empty(_: &i32) -> bool { true } }",
+    );
+    consumer.passes();
+}
+
+#[test]
 fn unanalyzed_attributes_are_incomplete() {
     for source in [
         "#[derive(serde::Deserialize)] #[serde(unknown = \"value\")] pub struct Value;",

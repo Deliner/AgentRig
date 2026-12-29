@@ -90,6 +90,35 @@ fn declares(item: &ast::Item) -> Option<Declared> {
     Some(Declared { made, name })
 }
 
+fn given(item: &ast::Item) -> Vec<String> {
+    let ast::Item::Use(line) = item else {
+        return Vec::new();
+    };
+    let trees = line.syntax().descendants();
+    let trees = trees.filter_map(ast::UseTree::cast);
+    let names = trees.flat_map(|tree| {
+        let name = tree.path().and_then(|path| path.segment()?.name_ref());
+        let name = name.map(|name| name.text().to_string());
+        let opened = tree.star_token().and(name.as_deref());
+        let opened = opened.map(|opened| given_in(line, opened));
+        name.clone()
+            .into_iter()
+            .chain(opened.into_iter().flatten())
+            .collect::<Vec<_>>()
+    });
+    names.collect()
+}
+
+fn given_in(line: &ast::Use, module: &str) -> Vec<String> {
+    let whole = line.syntax().ancestors().last();
+    let modules = whole.into_iter().flat_map(|whole| whole.descendants());
+    let mut modules = modules.filter_map(ast::Module::cast);
+    let named = |inner: &ast::Module| inner.name().is_some_and(|name| name.text() == module);
+    let items = modules.find(named).and_then(|module| module.item_list());
+    let items = items.into_iter().flat_map(|list| list.items());
+    items.flat_map(|item| given(&item)).collect()
+}
+
 struct Maker<'c> {
     library: Library,
     inside: Spelling,
@@ -117,15 +146,25 @@ impl Maker<'_> {
         let name = name.unwrap_or_default();
         let items = module.item_list().into_iter();
         let items = items.flat_map(|list| list.items());
+        let items = Vec::from_iter(items);
         let inner = names.get(&name).cloned().unwrap_or_default();
-        let inner = self.completed(&inner, items.collect());
+        let inner = inner.without(&items.iter().flat_map(given).collect());
+        let inner = self.completed(&inner, items);
         let opened = module.visibility().map_or("", |_| "pub ");
         format!("{opened}mod {name} {{ {inner} }}")
     }
 
     fn text(&self, names: &NameTree, declared: &BTreeSet<Declared>) -> String {
         let made = names.names().flat_map(|(name, inner)| {
-            let kinds = self.kinds(name, inner).iter();
+            let known = declared.contains(&Declared {
+                made: Made::Module,
+                name: name.clone(),
+            });
+            let kinds = match known {
+                true => &[],
+                false => self.kinds(name, inner),
+            };
+            let kinds = kinds.iter();
             let fresh = kinds.filter(move |made| {
                 let made = **made;
                 let name = name.clone();
