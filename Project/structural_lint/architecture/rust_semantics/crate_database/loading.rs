@@ -1,12 +1,12 @@
 use super::{
     crate_graph::{Dependency, Described, Graph, Joined, Names, SourceText},
+    named_files::{AskedFile, NamedFile, NamedFiles},
     outside_crates::outside_crates,
     outside_names::WrittenNames,
-    reached_files::reached,
 };
 use crate::structural_lint::architecture::rust_semantics::meaning::{EDITION, Project};
 use anyhow::{Context as _, Result};
-use base_db::{CrateBuilderId, CrateOrigin, FileSet, TargetKind};
+use base_db::{CrateBuilderId, CrateOrigin, FileSet, TargetKind, VfsPath};
 use cfg::CfgOptions;
 use ide_db::RootDatabase;
 use span::FileId;
@@ -30,10 +30,11 @@ pub struct Loaded<'a> {
     pub files: HashMap<FileId, &'a Path>,
 }
 
-struct Root<'a> {
+struct Root<'l, 'a> {
     file: &'a Path,
     name: &'a str,
     reached: BTreeSet<&'a Path>,
+    named: Vec<&'l NamedFile<'a>>,
     needs: Vec<Need<'a>>,
 }
 
@@ -66,22 +67,38 @@ type Crates<'a> = BTreeMap<&'a Path, CrateBuilderId>;
 
 struct Loading<'l, 'a> {
     project: Project<'a>,
-    roots: &'l BTreeMap<&'a Path, Root<'a>>,
+    roots: &'l BTreeMap<&'a Path, Root<'l, 'a>>,
     outside: &'l [Dependency<'l>],
     graph: Graph,
     copies: Vec<CrateCopy<'a>>,
     files: HashMap<FileId, &'a Path>,
 }
 
+#[derive(Clone, Copy)]
+pub struct Known<'l, 'a> {
+    pub names: &'l WrittenNames,
+    pub files: &'l NamedFiles<'a>,
+}
+
+fn address(copy: usize, file: &Path) -> VfsPath {
+    VfsPath::new_virtual_path(format!("/copy{copy}/{}", file.display()))
+}
+
+fn asked_at(copy: usize, asked: &AskedFile<'_>) -> Option<VfsPath> {
+    let mut folder = address(copy, asked.asker);
+    folder.pop();
+    folder.join(&asked.written)
+}
+
 pub fn load<'a>(
     project: Project<'a>,
-    written: &WrittenNames,
+    known: Known<'_, 'a>,
     builds: &[CfgOptions],
 ) -> Result<Loaded<'a>> {
     let mut graph = Graph::new()?;
-    let outside = outside_crates(&mut graph, written)?;
+    let outside = outside_crates(&mut graph, known.names)?;
     let roots = project.roots.iter().map(|file| {
-        let root = Root::of(project, written, file);
+        let root = Root::of(project, known, file);
         (root.file, root)
     });
     let roots = BTreeMap::from_iter(roots);
@@ -103,18 +120,19 @@ pub fn load<'a>(
     })
 }
 
-impl<'a> Root<'a> {
-    fn of(project: Project<'a>, written: &WrittenNames, file: &'a Path) -> Self {
-        let reached = reached(project, file);
+impl<'l, 'a> Root<'l, 'a> {
+    fn of(project: Project<'a>, known: Known<'l, 'a>, file: &'a Path) -> Self {
+        let reached = known.files.reached(project, file);
         let others = project.crates.iter().filter(|(name, root)| {
             let another = *root != file && project.roots.contains(root);
-            another && reached.iter().any(|file| written.mentions(file, name))
+            another && reached.iter().any(|file| known.names.mentions(file, name))
         });
         let needs = Vec::from_iter(others.map(|(name, root)| Need { name, root }));
         Self {
             file,
             name: name(project, file),
             reached,
+            named: known.files.of(file).collect(),
             needs,
         }
     }
@@ -180,13 +198,15 @@ impl<'a> Loading<'_, 'a> {
         Ok(())
     }
 
-    fn made(&mut self, root: &Root<'a>, cfg: &CfgOptions) -> Result<Made> {
+    fn made(&mut self, root: &Root<'_, 'a>, cfg: &CfgOptions) -> Result<Made> {
         let number = self.files.len();
         let mut folder = FileSet::default();
         let mut file = None;
         for path in &root.reached {
+            let named = root.named.iter().filter(|named| named.file == *path);
+            let asked = named.filter_map(|named| asked_at(number, &named.asked));
             let source = SourceText {
-                path: format!("/copy{number}/{}", path.display()),
+                paths: asked.chain([address(number, path)]).collect(),
                 text: self.project.texts[*path].clone(),
             };
             let id = self.graph.file(&mut folder, source);

@@ -32,8 +32,8 @@ pub(super) fn certainty(db: &RootDatabase, definition: ModuleDefId) -> Sure {
 }
 
 fn is_guessed(db: &RootDatabase, module: ModuleId) -> bool {
-    let empty = module.def_map(db)[module].scope.entries().next().is_none();
-    empty && twin_function(db, module).is_some()
+    let twin = twin_function(db, module).is_some();
+    twin && module.def_map(db)[module].scope.entries().next().is_none()
 }
 
 fn twin_function(db: &RootDatabase, module: ModuleId) -> Option<FunctionId> {

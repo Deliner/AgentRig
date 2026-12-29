@@ -7,7 +7,7 @@ mod python_resolution;
 mod rust_semantics;
 
 pub use cargo_crates::{
-    Layout as CargoLayout, Programs, cargo_modules, layout as cargo_layout,
+    CargoModules, Layout as CargoLayout, Programs, cargo_modules, layout as cargo_layout,
     programs as cargo_programs,
 };
 pub use cargo_manifest::PackageDirectory;

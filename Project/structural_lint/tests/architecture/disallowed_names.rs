@@ -235,7 +235,7 @@ fn a_disallowed_name_is_found_in_a_macro_and_after_it() {
     }
 }
 
-const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 36] = [
+const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 41] = [
     (
         "std::fs::read",
         "mod near { pub use std::fs::read; }\nuse near::*;\npub fn run() -> bool { read(\"a\").is_ok() }",
@@ -421,6 +421,31 @@ const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 36] = [
         "std::fs::read",
         "use std::fs::*;\npub fn run() -> bool { enum Kind { One } use Kind::*;\ndrop(One); read(\"a\").is_ok() }",
         &["3 std::fs::read"],
+    ),
+    (
+        "std::process::Command::new",
+        "pub fn run() {\ndrop(<std::process::Command>::new(\"a\")); }",
+        &["2 std::process::Command::new"],
+    ),
+    (
+        "std::process::Command",
+        "use std::process::*;\npub fn run() { drop(<Command>::new(\"a\")); }",
+        &["2 std::process::Command::new"],
+    ),
+    (
+        "std::convert::From::from",
+        "pub fn run() -> String {\n<String as std::convert::From<&str>>::from(\"a\") }",
+        &["2 std::convert::From::from"],
+    ),
+    (
+        "std::fs::File",
+        "pub fn run() -> bool {\n<Option<std::fs::File>>::is_none(&None) }",
+        &["2 std::fs::File"],
+    ),
+    (
+        "std::fs::File",
+        "pub fn run() -> usize {\n<[std::fs::File]>::len(&[]) }",
+        &["2 std::fs::File"],
     ),
 ];
 

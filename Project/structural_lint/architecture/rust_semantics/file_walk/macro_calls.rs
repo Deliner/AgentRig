@@ -1,8 +1,9 @@
 use super::walk::Walk;
 use crate::structural_lint::architecture::rust_semantics::{
-    meaning::{Embedded, Link, folder, normal},
+    crate_survey::{MOST_EXPANSIONS, Opening, opening},
+    meaning::{Embedded, folder, normal},
     name_asking::{Arm, Reply, Source, WhenMissing, Written},
-    name_resolution::{Sure, made_up},
+    name_resolution::Sure,
     syntax_reading::MacroWords,
 };
 use hir::{HirFileId, InFile};
@@ -10,15 +11,7 @@ use hir_def::per_ns::Namespace;
 use hir_expand::{Lookup, MacroCallId, MacroDefKind};
 use syntax::{AstNode, SyntaxNode, ast};
 
-const MOST_EXPANSIONS: usize = 32;
 pub(super) const EMBEDDING: [&str; 2] = ["include_bytes", "include_str"];
-
-enum Role {
-    Include,
-    Resource,
-    Expanded(InFile<SyntaxNode>),
-    Unread,
-}
 
 impl<'a> Walk<'_, 'a> {
     pub fn called(&mut self, file: HirFileId, call: &ast::MacroCall) {
@@ -30,18 +23,21 @@ impl<'a> Walk<'_, 'a> {
             return;
         };
         let tokens = tokens.syntax();
-        match self.role(call, id) {
-            Role::Include => self.include(file, tokens, id),
-            Role::Resource => self.resource(file, tokens),
-            Role::Unread => self.text(file, tokens),
-            Role::Expanded(expanded) => {
-                let failed = id.is_some_and(|id| id.parse_macro_expansion_error(self.db).is_some());
-                if failed {
-                    self.text(file, tokens);
+        match opening(self.asker.semantics(), call, self.expansions) {
+            Opening::Source(id) => self.include(file, tokens, id),
+            Opening::Resource => self.resource(file, tokens),
+            Opening::Unread if embeds(call) => self.resource(file, tokens),
+            Opening::Unread => self.text(file, tokens),
+            Opening::Expanded { call, tree } => {
+                let failed = call.parse_macro_expansion_error(self.db).is_some();
+                match (failed, joins_its_arguments(call.lookup(self.db).def.kind)) {
+                    (true, _) => self.text(file, tokens),
+                    (false, true) => self.called_inside(file, tokens),
+                    (false, false) => {}
                 }
-                let arm = id.and_then(|id| self.arm(id));
+                let arm = self.arm(call);
                 self.asker.records().called.extend(arm);
-                self.expanded(expanded.file_id, &expanded.value);
+                self.expanded(tree.file_id, &tree.value);
             }
         }
     }
@@ -54,26 +50,6 @@ impl<'a> Walk<'_, 'a> {
         let rules = definition.to_node(self.db);
         let rules = InFile::new(definition.file_id, rules.syntax());
         self.asker.arm(rules, usize::try_from(index).ok()?)
-    }
-
-    fn role(&self, call: &ast::MacroCall, id: Option<MacroCallId>) -> Role {
-        let Some(called) = id.map(|id| id.lookup(self.db).def) else {
-            let name = call.path().and_then(|path| path.segment()?.name_ref());
-            let embeds =
-                name.is_some_and(|name| EMBEDDING.iter().any(|known| name.text() == *known));
-            return if embeds { Role::Resource } else { Role::Unread };
-        };
-        let includes = called.is_include();
-        let embeds = called.is_include_like() && !includes;
-        let readable = !made_up(self.db, called) && self.expansions < MOST_EXPANSIONS;
-        match (includes, embeds) {
-            (true, _) => Role::Include,
-            (_, true) => Role::Resource,
-            (false, false) => {
-                let expanded = readable.then(|| self.asker.semantics().expand_macro_call(call));
-                expanded.flatten().map_or(Role::Unread, Role::Expanded)
-            }
-        }
     }
 
     fn expanded(&mut self, file: HirFileId, tree: &SyntaxNode) {
@@ -101,8 +77,14 @@ impl<'a> Walk<'_, 'a> {
                     .original_file_respecting_includes(self.db);
                 let space = Namespace::Macros;
                 let sure = Sure::Own;
-                let source = self.asker.file(file);
-                let source = source.map(|file| Source { space, file, sure });
+                let place = self.asker.place(written.file, written.range);
+                let source = place.zip(self.asker.file(file));
+                let source = source.map(|(place, file)| Source {
+                    space,
+                    place,
+                    file,
+                    sure,
+                });
                 Reply::Found(source.into_iter().collect())
             }
             Some(_) => Reply::Found(Vec::new()),
@@ -115,32 +97,34 @@ impl<'a> Walk<'_, 'a> {
         self.asker.conclude(&written, reply, WhenMissing::Report);
     }
 
-    fn include(&mut self, file: HirFileId, tokens: &SyntaxNode, id: Option<MacroCallId>) {
+    fn include(&mut self, file: HirFileId, tokens: &SyntaxNode, id: MacroCallId) {
         let Some(place) = self.asker.place(file, tokens.text_range()) else {
             return;
         };
         let words = MacroWords::of(tokens);
-        let included = id.and_then(|id| {
-            let read = id.lookup(self.db).include_file_id(self.db, id)?;
-            Some(InFile::new(HirFileId::from(id), self.asker.file(read)?))
-        });
+        let read = id.lookup(self.db).include_file_id(self.db, id);
+        let included = read.and_then(|read| self.asker.file(read));
         let reason = match (included, words.literal()) {
             (Some(included), _) => {
-                let target = included.value;
-                let meaning = &mut self.asker.records().meaning;
-                meaning.declarations.insert(Link { place, target });
-                meaning.read.insert(target);
+                self.asker.records().meaning.read.insert(included);
                 let shallow = self.expansions < MOST_EXPANSIONS;
                 if shallow {
-                    let tree = self.asker.semantics().parse_or_expand(included.file_id);
-                    self.expanded(included.file_id, &tree);
+                    let file = HirFileId::from(id);
+                    let tree = self.asker.semantics().parse_or_expand(file);
+                    self.expanded(file, &tree);
                 }
                 return;
             }
             (None, Some(path)) => {
                 let path = normal(&folder(place.file).join(path));
+                let itself = path == place.file;
                 let path = path.display();
-                format!("included Rust source is absent from source inventory: {path}")
+                match itself {
+                    true => format!("Rust source includes itself: {path}"),
+                    false => {
+                        format!("included Rust source is absent from source inventory: {path}")
+                    }
+                }
             }
             (None, None) if words.build_output() => return,
             (None, None) => {
@@ -167,4 +151,21 @@ impl<'a> Walk<'_, 'a> {
             }
         }
     }
+}
+
+fn joins_its_arguments(called: MacroDefKind) -> bool {
+    match called {
+        MacroDefKind::BuiltInEager(..) => true,
+        MacroDefKind::Declarative(..)
+        | MacroDefKind::BuiltIn(..)
+        | MacroDefKind::BuiltInAttr(..)
+        | MacroDefKind::BuiltInDerive(..)
+        | MacroDefKind::UnimplementedBuiltIn(_)
+        | MacroDefKind::ProcMacro(..) => false,
+    }
+}
+
+fn embeds(call: &ast::MacroCall) -> bool {
+    let name = call.path().and_then(|path| path.segment()?.name_ref());
+    name.is_some_and(|name| EMBEDDING.iter().any(|known| name.text() == *known))
 }

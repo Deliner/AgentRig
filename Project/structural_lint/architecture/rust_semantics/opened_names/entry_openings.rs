@@ -1,12 +1,13 @@
 use super::offered_items::Offered;
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::{Unopened, is_entry},
-    name_asking::Asker,
+    name_asking::{Asker, Given},
 };
-use base_db::Crate;
+use base_db::{Crate, all_crates};
 use hir_def::{
     ModuleDefId, ModuleId,
     nameres::{DefMap, ModuleOrigin, crate_def_map, diagnostics::DefDiagnosticKind},
+    per_ns::{Namespace, PerNs},
     visibility::Visibility,
 };
 use ide_db::RootDatabase;
@@ -17,15 +18,24 @@ struct Stand<'a> {
     file: &'a Path,
 }
 
+struct Imported {
+    space: Namespace,
+    definition: ModuleDefId,
+    visibility: Visibility,
+}
+
 pub fn openings(db: &RootDatabase, own: Crate, asker: &mut Asker<'_, '_>) {
     let map = crate_def_map(db, own);
+    let crates = all_crates(db);
+    let stranger = crates.iter().find(|other| **other != own);
+    let stranger = stranger.map(|other| crate_def_map(db, *other).root_module_id());
     let stands = map.modules().filter_map(|(module, data)| {
         let file = asker.file(data.origin.file_id()?)?;
         Some(Stand { module, file })
     });
     let (entries, others): (Vec<_>, Vec<_>) = stands.partition(|stand| is_entry(stand.file));
     for entry in &entries {
-        let opened = opened(map, entry.module);
+        let opened = opened(map, entry.module, stranger, asker);
         let beside = others
             .iter()
             .filter(|other| other.file.parent() == entry.file.parent());
@@ -50,7 +60,12 @@ pub fn openings(db: &RootDatabase, own: Crate, asker: &mut Asker<'_, '_>) {
     }
 }
 
-fn opened(map: &DefMap, entry: ModuleId) -> Option<HashSet<ModuleDefId>> {
+fn opened(
+    map: &DefMap,
+    entry: ModuleId,
+    stranger: Option<ModuleId>,
+    asker: &mut Asker<'_, '_>,
+) -> Option<HashSet<ModuleDefId>> {
     let mut opened = HashSet::new();
     let mut seen = HashSet::new();
     let mut waiting = vec![entry];
@@ -59,13 +74,21 @@ fn opened(map: &DefMap, entry: ModuleId) -> Option<HashSet<ModuleDefId>> {
         if known {
             continue;
         }
-        for (_, names) in map[module].scope.entries() {
+        for (name, names) in map[module].scope.entries() {
+            for imported in imported(names) {
+                let space = imported.space;
+                let given = stranger.and_then(|reader| {
+                    asker.given_to(&Given {
+                        reader,
+                        module,
+                        name,
+                        space,
+                    })
+                });
+                let public = is_public(imported.visibility);
+                opened.extend(given.or(public.then_some(imported.definition)));
+            }
             let types = names.types.filter(|item| is_public(item.vis));
-            let values = names.values.filter(|item| is_public(item.vis));
-            let imported = types.filter(|item| item.import.is_some());
-            opened.extend(imported.map(|item| item.def));
-            let imported = values.filter(|item| item.import.is_some());
-            opened.extend(imported.map(|item| item.def));
             waiting.extend(types.and_then(|item| inline(map, item.def)));
         }
     }
@@ -76,6 +99,22 @@ fn opened(map: &DefMap, entry: ModuleId) -> Option<HashSet<ModuleDefId>> {
         seen.contains(&told.in_module)
     });
     (!unresolved).then_some(opened)
+}
+
+fn imported(names: PerNs) -> impl Iterator<Item = Imported> {
+    let types = names.types.filter(|item| item.import.is_some());
+    let types = types.map(|item| Imported {
+        space: Namespace::Types,
+        definition: item.def,
+        visibility: item.vis,
+    });
+    let values = names.values.filter(|item| item.import.is_some());
+    let values = values.map(|item| Imported {
+        space: Namespace::Values,
+        definition: item.def,
+        visibility: item.vis,
+    });
+    types.into_iter().chain(values)
 }
 
 fn is_public(visibility: Visibility) -> bool {

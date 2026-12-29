@@ -3,7 +3,7 @@ use super::{
     outside_names::WrittenNames,
 };
 use anyhow::Result;
-use base_db::{CrateBuilderId, CrateOrigin, LangCrateOrigin, TargetKind};
+use base_db::{CrateBuilderId, CrateOrigin, LangCrateOrigin, TargetKind, VfsPath};
 use cfg::CfgOptions;
 use intern::Symbol;
 use span::Edition;
@@ -63,8 +63,9 @@ pub(super) fn outside_crates<'n>(
 }
 
 fn stand_in(graph: &mut Graph, name: &str, text: String, origin: CrateOrigin) -> CrateBuilderId {
-    let path = format!("/outside/{name}/lib.rs");
-    let root = graph.stand_in(SourceText { path, text });
+    let path = VfsPath::new_virtual_path(format!("/outside/{name}/lib.rs"));
+    let paths = vec![path];
+    let root = graph.stand_in(SourceText { paths, text });
     graph.add(Described {
         name,
         root,

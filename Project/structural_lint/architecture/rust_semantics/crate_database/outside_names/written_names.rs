@@ -3,6 +3,7 @@ use super::{
     stand_in::{other, standard},
 };
 use crate::structural_lint::architecture::rust_semantics::meaning::{EDITION, Project};
+use base_db::CrateName;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -31,6 +32,7 @@ impl WrittenNames {
     pub fn of(project: Project<'_>) -> Self {
         let external = project.external.iter();
         let others = external
+            .filter(|name| CrateName::new(name).is_ok())
             .filter(|name| !project.crates.contains_key(*name) && !is_language(name))
             .map(|name| (name.clone(), NameTree::default()));
         let mut written = Self {

@@ -33,7 +33,7 @@ pub(super) enum Joined {
 }
 
 pub(super) struct SourceText {
-    pub path: String,
+    pub paths: Vec<VfsPath>,
     pub text: String,
 }
 
@@ -66,7 +66,9 @@ impl Graph {
     pub fn file(&mut self, folder: &mut FileSet, source: SourceText) -> FileId {
         let file = FileId::from_raw(self.files);
         self.files += 1;
-        folder.insert(file, VfsPath::new_virtual_path(source.path));
+        for path in source.paths {
+            folder.insert(file, path);
+        }
         self.change.change_file(file, Some(source.text));
         file
     }

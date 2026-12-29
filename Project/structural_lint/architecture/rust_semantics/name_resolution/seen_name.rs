@@ -1,4 +1,7 @@
-use super::{import_line::ImportLine, outside_path::is_outside, question::Question};
+use super::{
+    import_line::ImportLine, module_lines::ModuleLines, outside_path::is_outside,
+    question::Question,
+};
 use hir_def::{
     ModuleDefId, ModuleId,
     item_scope::ImportOrExternCrate,
@@ -11,10 +14,11 @@ use hir_expand::{
     name::Name,
 };
 use ide_db::RootDatabase;
+use std::rc::Rc;
 
 pub(super) struct SeenName {
     pub definition: ModuleDefId,
-    pub line: Option<ImportLine>,
+    pub line: Option<Rc<ImportLine>>,
     pub visibility: Visibility,
 }
 
@@ -46,13 +50,23 @@ impl Stand<'_, '_> {
         self.question.asking(self.wanted.rest.len())
     }
 
+    pub fn is_of_the_line(&self, line: &ImportLine) -> bool {
+        let Question {
+            line: asked,
+            last_writers,
+            ..
+        } = self.question;
+        let in_its_path = self.wanted.rest.len() >= last_writers.len();
+        in_its_path && *asked == Some(line.place())
+    }
+
     pub fn left(&self) -> Option<usize> {
         self.left.or(Some(self.wanted.rest.len()))
     }
 
-    pub fn seen(&self, db: &RootDatabase) -> Option<SeenName> {
+    pub fn seen(&self, db: &RootDatabase, lines: &mut ModuleLines) -> Option<SeenName> {
         let Wanted { name, space, .. } = self.wanted;
-        match self.module {
+        let item = match self.module {
             Some(module) => {
                 let path = ModPath::from_segments(PathKind::SELF, [name.clone()]);
                 named(db, &module.resolver(db), &path, space)
@@ -61,7 +75,13 @@ impl Stand<'_, '_> {
                 let path = ModPath::from_segments(self.question.path.kind, [name.clone()]);
                 named(db, self.question.resolver, &path, space)
             }
-        }
+        }?;
+        let line = item.import.and_then(|import| lines.bringing(db, import));
+        Some(SeenName {
+            definition: item.def,
+            line: line.filter(|line| !is_outside(db, line.module().krate(db))),
+            visibility: item.vis,
+        })
     }
 }
 
@@ -70,9 +90,9 @@ pub(super) fn named(
     resolver: &Resolver<'_>,
     path: &ModPath,
     space: Namespace,
-) -> Option<SeenName> {
+) -> Option<Item<ModuleDefId, ImportOrExternCrate>> {
     let named = resolver.resolve_module_path_in_items(db, path);
-    let item = match space {
+    match space {
         Namespace::Types => named.types,
         Namespace::Values => named.values.map(|item| Item {
             def: item.def,
@@ -84,11 +104,54 @@ pub(super) fn named(
             vis: item.vis,
             import: item.import,
         }),
-    }?;
-    let line = item.import.and_then(|import| ImportLine::of(db, import));
-    Some(SeenName {
-        definition: item.def,
-        line: line.filter(|line| !is_outside(db, line.module().krate(db))),
-        visibility: item.vis,
-    })
+    }
+}
+
+pub enum FirstName {
+    Local,
+    InScope,
+    OfACrate,
+    Unseen,
+}
+
+pub fn first_name(db: &RootDatabase, question: &Question<'_, '_>) -> FirstName {
+    let path = &question.path;
+    match path.kind {
+        PathKind::Super(_) => return FirstName::InScope,
+        PathKind::Crate | PathKind::Abs | PathKind::DollarCrate(_) => return FirstName::OfACrate,
+        PathKind::Plain if question.names_local(db) => return FirstName::Local,
+        PathKind::Plain => {}
+    }
+    let space = match path.segments() {
+        [_] => question.space,
+        [] | [_, _, ..] => Namespace::Types,
+    };
+    let first = path.segments().iter().take(1).cloned();
+    let first = ModPath::from_segments(PathKind::Plain, first);
+    let Some(item) = named(db, question.resolver, &first, space) else {
+        return FirstName::Unseen;
+    };
+    let by_a_line = match item.import {
+        Some(ImportOrExternCrate::Glob(_) | ImportOrExternCrate::Import(_)) => true,
+        Some(ImportOrExternCrate::ExternCrate(_)) | None => false,
+    };
+    match by_a_line || is_of_a_module(db, item.def) {
+        true => FirstName::InScope,
+        false => FirstName::OfACrate,
+    }
+}
+
+fn is_of_a_module(db: &RootDatabase, definition: ModuleDefId) -> bool {
+    match definition {
+        ModuleDefId::ModuleId(module) => module.containing_module(db).is_some(),
+        ModuleDefId::MacroId(_) => false,
+        ModuleDefId::FunctionId(_)
+        | ModuleDefId::AdtId(_)
+        | ModuleDefId::EnumVariantId(_)
+        | ModuleDefId::ConstId(_)
+        | ModuleDefId::StaticId(_)
+        | ModuleDefId::TraitId(_)
+        | ModuleDefId::TypeAliasId(_)
+        | ModuleDefId::BuiltinType(_) => true,
+    }
 }

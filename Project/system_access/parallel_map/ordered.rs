@@ -1,5 +1,6 @@
 use anyhow::Result;
 use std::{
+    any::Any,
     io, iter,
     num::NonZero,
     sync::atomic::{AtomicUsize, Ordering},
@@ -7,6 +8,12 @@ use std::{
 };
 
 const WORKER_STACK: usize = 64 * 1024 * 1024;
+
+fn told(panic: &(dyn Any + Send)) -> &str {
+    let fixed = panic.downcast_ref::<&str>().copied();
+    let made = || panic.downcast_ref::<String>().map(String::as_str);
+    fixed.or_else(made).unwrap_or("the panic told no reason")
+}
 
 pub fn in_parallel<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync) -> Result<Vec<R>> {
     let available = thread::available_parallelism().map_or(1, NonZero::get);
@@ -29,9 +36,9 @@ pub fn in_parallel<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync)
         let handles = started.collect::<io::Result<Vec<_>>>()?;
         let mut done = Vec::with_capacity(items.len());
         for handle in handles {
-            let part = handle
-                .join()
-                .map_err(|panic| anyhow::anyhow!("source inspection panicked: {panic:?}"))?;
+            let part = handle.join().map_err(|panic| {
+                anyhow::anyhow!("source inspection panicked: {}", told(&*panic))
+            })?;
             done.extend(part);
         }
         done.sort_by_key(|(index, _)| *index);

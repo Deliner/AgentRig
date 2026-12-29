@@ -42,7 +42,7 @@ fn unused(owner: &Path, searched: &str, dependencies: impl Iterator<Item = Strin
             path: owner.into(),
             line: None,
             message: format!(
-                "declared external {dependency} is not named in the {searched}; \
+                "declared external {dependency} is not named in the analyzed code of the {searched}; \
                  add the file that uses it to this rule's selection, or remove the declaration"
             ),
         })

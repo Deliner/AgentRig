@@ -3,6 +3,7 @@ use intern::sym;
 use syntax::{AstNode, ast};
 
 const TESTING: [&str; 3] = ["bench", "test", "test_case"];
+const PATH: &str = "path";
 
 pub fn applied_attributes(
     build: &CfgOptions,
@@ -44,6 +45,20 @@ pub fn condition_of(meta: &ast::Meta) -> Option<CfgExpr> {
         | ast::Meta::KeyValueMeta(_)
         | ast::Meta::TokenTreeMeta(_)
         | ast::Meta::UnsafeMeta(_) => None,
+    }
+}
+
+pub fn names_a_file(meta: &ast::Meta) -> bool {
+    match meta {
+        ast::Meta::KeyValueMeta(meta) => {
+            let path = meta.path();
+            path.is_some_and(|path| path.syntax().text() == PATH)
+        }
+        ast::Meta::CfgAttrMeta(_)
+        | ast::Meta::CfgMeta(_)
+        | ast::Meta::PathMeta(_)
+        | ast::Meta::TokenTreeMeta(_)
+        | ast::Meta::UnsafeMeta(_) => false,
     }
 }
 

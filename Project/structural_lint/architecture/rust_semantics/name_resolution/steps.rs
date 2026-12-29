@@ -17,12 +17,12 @@ pub(super) struct Step {
 impl Step {
     fn repeats(&self, earlier: &Self) -> bool {
         let meets = self.returns_to(earlier) || self.rivals(earlier);
-        meets && self.name == earlier.name
+        let same_name = self.name == earlier.name && self.rest.ends_with(&earlier.rest);
+        meets && same_name
     }
 
     fn returns_to(&self, earlier: &Self) -> bool {
-        let same_line = self.line == earlier.line && self.space == earlier.space;
-        same_line && self.rest.ends_with(&earlier.rest)
+        self.line == earlier.line && self.space == earlier.space
     }
 
     fn rivals(&self, earlier: &Self) -> bool {

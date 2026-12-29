@@ -14,4 +14,5 @@ files:
 directories:
   dependency_rules: Verify the rules that read the dependencies a directory-architecture rule measures, in Rust and Python projects
   inventory: Verify the file and directory inventories that directory contracts must match, read from the file system or a Git working directory
+  rust_reading: Verify which Rust text is read, in which builds, and whose names stand in the text of macros
   rust_resolution: Verify how Rust attributes, bindings, macros, module wiring, local crates and embedded resources become directory edges or incomplete analysis

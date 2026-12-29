@@ -467,3 +467,19 @@ fn unopened_pub_needs_an_enabled_directory_architecture_rule() {
     );
     consumer.invalid();
 }
+
+#[test]
+fn an_item_that_hides_the_name_of_a_wildcard_is_open_through_the_entry() {
+    let files = [
+        ("src/lib.rs", "pub mod area;\npub mod types;\n"),
+        ("src/types/mod.rs", "pub struct Error; pub struct Other;\n"),
+        ("src/area/mod.rs", "pub use shop::*; mod shop;\n"),
+        (
+            "src/area/shop.rs",
+            "pub(crate) use crate::types::*; pub struct Error;\n",
+        ),
+    ];
+    let consumer = project(&files);
+    consumer.compiles("src/lib.rs", &[]);
+    assert_eq!(listed(&consumer), [""; 0]);
+}

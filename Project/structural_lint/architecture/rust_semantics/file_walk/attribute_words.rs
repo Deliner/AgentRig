@@ -13,6 +13,7 @@ const TOOLS: [&str; 6] = [
 ];
 const INSTRUCTIONS: &str = "arm";
 const OF_RUSTFMT: &str = "rustfmt_skip";
+const GOES_ON: [SyntaxKind; 3] = [SyntaxKind::COLON, SyntaxKind::COLON, SyntaxKind::IDENT];
 
 #[derive(Clone, Copy)]
 enum Slot {
@@ -122,14 +123,14 @@ fn starts_an_entry(before: &[SyntaxElement]) -> bool {
 }
 
 fn path(parts: &[SyntaxElement]) -> Vec<SyntaxToken> {
-    let tokens = parts.iter().map_while(|part| part.as_token().cloned());
-    let tokens = Vec::from_iter(tokens);
-    let kinds = Vec::from_iter(tokens.iter().map(|token| token.kind()));
     let mut length = 1;
-    while let Some([SyntaxKind::COLON, SyntaxKind::COLON, SyntaxKind::IDENT]) =
-        kinds.get(length..length + 3)
-    {
-        length += 3;
+    while let Some(next) = parts.get(length..length + GOES_ON.len()) {
+        let ends_here = next.iter().map(SyntaxElement::kind).ne(GOES_ON);
+        if ends_here {
+            break;
+        }
+        length += GOES_ON.len();
     }
-    tokens.into_iter().take(length).collect()
+    let path = parts.iter().take(length);
+    path.filter_map(|part| part.as_token().cloned()).collect()
 }

@@ -50,12 +50,16 @@ impl<'a> Walk<'_, 'a> {
     }
 
     fn offered(&mut self, written: &Written<'_>, line: TextRange, sources: Vec<Source<'a>>) {
-        let place = self.asker.place(written.file, written.range);
-        let line = self.asker.place(written.file, line);
-        let Some((place, line)) = place.zip(line) else {
+        let Some(line) = self.asker.place(written.file, line) else {
             return;
         };
-        for Source { space, file, sure } in sources {
+        for source in sources {
+            let Source {
+                space,
+                place,
+                file,
+                sure,
+            } = source;
             let link = Link {
                 place,
                 target: file,

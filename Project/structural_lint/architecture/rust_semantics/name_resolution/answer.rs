@@ -1,6 +1,6 @@
 use super::import_line::LinePlace;
 use base_db::EditionedFileId;
-use hir_def::{ModuleId, per_ns::Namespace};
+use hir_def::{ModuleDefId, ModuleId, per_ns::Namespace};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
@@ -25,6 +25,13 @@ pub struct UsedName {
     pub space: Namespace,
 }
 
+#[derive(Clone, Copy)]
+pub enum Way {
+    Name,
+    Wildcard,
+    Prelude,
+}
+
 #[derive(Clone)]
 pub struct Answer {
     pub found: Found,
@@ -34,6 +41,8 @@ pub struct Answer {
     pub outside: BTreeSet<Vec<String>>,
     pub procedures: BTreeSet<String>,
     pub lines: Vec<UsedName>,
+    pub definition: Option<ModuleDefId>,
+    pub way: Way,
 }
 
 impl Answer {
@@ -46,6 +55,8 @@ impl Answer {
             outside: BTreeSet::new(),
             procedures: BTreeSet::new(),
             lines: Vec::new(),
+            definition: None,
+            way: Way::Name,
         }
     }
 
@@ -53,7 +64,7 @@ impl Answer {
         Self::of(Found::Missing, Sure::Supposed)
     }
 
-    pub(super) fn outside_length(&self) -> usize {
+    pub fn outside_length(&self) -> usize {
         self.outside.first().map_or(0, Vec::len)
     }
 

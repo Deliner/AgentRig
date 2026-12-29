@@ -1,7 +1,0 @@
-purpose: "Choose the builds in which every written condition of a project holds once"
-files:
-  mod.rs: Offer the chosen builds
-  written_conditions.rs: The conditions under which code is written, followed from file to file
-  condition_texts.rs: The conditions written inside the text of a macro
-  choices.rs: The settings that make a condition true or false and whether they fit together
-  chosen_builds.rs: The usual build, the empty one and those that cover the remaining conditions

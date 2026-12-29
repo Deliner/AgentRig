@@ -1,5 +1,6 @@
 use super::{
-    answer::{Answer, Found, Sure},
+    answer::{Answer, Found, Sure, Way},
+    import_line::LinePlace,
     module_file::{Route, macro_file, module_file},
     module_lines::ModuleLines,
     outside_path::{certainty, is_outside, module_path, outside_path, own_procedure, shown},
@@ -12,7 +13,9 @@ use base_db::EditionedFileId;
 use hir_def::{HasModule, MacroId, ModuleDefId, ModuleId, per_ns::Namespace};
 use hir_expand::mod_path::PathKind;
 use ide_db::RootDatabase;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, iter::once};
+
+const STANDARD: &str = "std";
 
 enum Next {
     Into(ModuleId),
@@ -25,6 +28,14 @@ pub struct Following<'l, 'd> {
     pub(super) own: Option<EditionedFileId>,
     pub(super) steps: Steps,
     pub(super) lacking: BTreeSet<Vec<String>>,
+    pub(super) passed_over: &'l [LinePlace],
+    pub(super) heard: Vec<LinePlace>,
+}
+
+pub struct Followed {
+    pub answer: Answer,
+    pub lacking: BTreeSet<Vec<String>>,
+    pub rivals_of: Vec<LinePlace>,
 }
 
 impl<'l, 'd> Following<'l, 'd> {
@@ -35,14 +46,28 @@ impl<'l, 'd> Following<'l, 'd> {
             own: module_file(db, asking),
             steps: Steps::default(),
             lacking: BTreeSet::new(),
+            passed_over: &[],
+            heard: Vec::new(),
         }
     }
 
-    pub fn into_lacking(self) -> BTreeSet<Vec<String>> {
-        self.lacking
+    pub fn without(self, passed_over: &'l [LinePlace]) -> Self {
+        Self {
+            passed_over,
+            ..self
+        }
     }
 
-    pub fn follow(&mut self, question: &Question<'_, '_>) -> Answer {
+    pub fn ended(mut self, question: &Question<'_, '_>) -> Followed {
+        let answer = self.follow(question);
+        Followed {
+            answer,
+            lacking: self.lacking,
+            rivals_of: self.heard,
+        }
+    }
+
+    pub(super) fn follow(&mut self, question: &Question<'_, '_>) -> Answer {
         let answer = self.followed(question);
         let primitive = answer.is_missing() && question.names_a_primitive();
         match primitive {
@@ -102,9 +127,14 @@ impl<'l, 'd> Following<'l, 'd> {
 
     fn next(&mut self, stand: Stand<'_, '_>) -> Next {
         let db = self.db;
-        let Some(seen) = stand.seen(db) else {
+        let Some(seen) = stand.seen(db, self.lines) else {
             return Next::Done(self.missing(stand));
         };
+        let hidden = self.is_of_a_prelude(stand, &seen);
+        let hiding = hidden.then(|| self.hiding(stand)).flatten();
+        if let Some(hiding) = hiding {
+            return Next::Done(hiding);
+        }
         let open = seen.is_open_to(db, stand.asking());
         let SeenName {
             definition, line, ..
@@ -116,6 +146,14 @@ impl<'l, 'd> Following<'l, 'd> {
             (None, true, ModuleDefId::ModuleId(inner)) => return Next::Into(inner),
             (None, true, _) => self.item(stand, definition),
         })
+    }
+
+    fn is_of_a_prelude(&self, stand: Stand<'_, '_>, seen: &SeenName) -> bool {
+        let db = self.db;
+        let own = stand.question.resolver.krate();
+        let declaring = seen.definition.module(db);
+        let elsewhere = declaring.is_some_and(|module| module.krate(db) != own);
+        elsewhere && seen.line.is_none() && stand.module.is_none()
     }
 
     fn item(&self, stand: Stand<'_, '_>, definition: ModuleDefId) -> Answer {
@@ -131,10 +169,17 @@ impl<'l, 'd> Following<'l, 'd> {
             _ => around.map_or(Found::InPlace, Found::From),
         };
         let outside = outside_path(db, asking, definition, stand.wanted.rest);
+        let declaring = definition.module(db);
+        let foreign = declaring.is_some_and(|module| is_outside(db, module.krate(db)));
         Answer {
             left: stand.left(),
             outside: outside.into_iter().collect(),
             procedures: own_procedure(db, definition).into_iter().collect(),
+            definition: Some(definition),
+            way: match stand.module.is_none() && foreign {
+                true => Way::Prelude,
+                false => Way::Name,
+            },
             ..Answer::of(found, certainty(db, definition))
         }
     }
@@ -150,9 +195,7 @@ impl<'l, 'd> Following<'l, 'd> {
         }
         let modules = match (stand.module, question.path.kind) {
             (Some(module), _) => vec![module],
-            (None, PathKind::Plain) if !stays_silent(question) => {
-                scopes(db, question.resolver.module())
-            }
+            (None, PathKind::Plain) => scopes(db, question.resolver.module()),
             (None, _) => Vec::new(),
         };
         for module in &modules {
@@ -160,7 +203,11 @@ impl<'l, 'd> Following<'l, 'd> {
                 return given;
             }
         }
-        self.brought(stand, modules)
+        match standard(stand) {
+            Some(standard) => standard,
+            None if stand.module.is_none() && stays_silent(question) => Answer::missing(),
+            None => self.brought(stand, modules),
+        }
     }
 
     fn outside(&mut self, stand: Stand<'_, '_>, module: ModuleId, mut path: Vec<String>) -> Answer {
@@ -189,6 +236,7 @@ impl<'l, 'd> Following<'l, 'd> {
             module,
             asking,
             name: name.clone(),
+            space,
         });
         let here = stand.module.map_or(Found::InPlace, Found::From);
         let supposed = Answer {
@@ -199,9 +247,10 @@ impl<'l, 'd> Following<'l, 'd> {
             module: stand.question.resolver.module(),
             asking,
             name: name.clone(),
+            space,
         };
-        let brought = match UnseenNames::brought(self.db, self.lines, asked, space) {
-            Brought::Nothing if stand.module.is_none() => from_used_crates(self.db, &bare, space),
+        let brought = match UnseenNames::brought(self.db, self.lines, asked) {
+            Brought::Nothing if stand.module.is_none() => from_used_crates(self.db, &bare),
             brought @ (Brought::Nothing | Brought::ByAMacro | Brought::FromOutside(_)) => brought,
         };
         match brought {
@@ -223,7 +272,22 @@ impl<'l, 'd> Following<'l, 'd> {
     }
 }
 
-fn stays_silent(question: &Question<'_, '_>) -> bool {
+fn standard(stand: Stand<'_, '_>) -> Option<Answer> {
+    let Wanted { name, rest, space } = stand.wanted;
+    let leads = match space {
+        Namespace::Types => stand.module.is_none(),
+        Namespace::Values | Namespace::Macros => false,
+    };
+    let named = leads && name.as_str() == STANDARD;
+    let path = once(name).chain(rest).cloned().map(shown);
+    named.then(|| Answer {
+        left: stand.left(),
+        outside: BTreeSet::from([path.collect()]),
+        ..Answer::of(Found::InPlace, Sure::Outside)
+    })
+}
+
+pub(super) fn stays_silent(question: &Question<'_, '_>) -> bool {
     match (question.space, question.line) {
         (Namespace::Types | Namespace::Values, None) => is_one_word(&question.path),
         (Namespace::Macros, _) | (_, Some(_)) => false,

@@ -1,8 +1,8 @@
-use super::{Consumer, Language};
+use super::{Consumer, Language, declared};
 
 fn unused(language: &str, files: usize) -> Vec<String> {
     vec![format!(
-        "declared external {language} dependency unused_dep is not named in the {files} files \
+        "declared external {language} dependency unused_dep is not named in the analyzed code of the {files} files \
          this rule reads under src; add the file that uses it to this rule's selection, \
          or remove the declaration"
     )]
@@ -35,4 +35,14 @@ fn unused_rust_external_ignores_the_standard_library_seed() {
     );
     consumer.external("rust: [std, core, alloc, serde, unused_dep]");
     assert_eq!(messages(&consumer), unused("Rust", 3));
+}
+
+#[test]
+fn an_external_that_no_path_can_name_is_unused() {
+    let consumer = declared(
+        "[std, near-by]",
+        "pub fn run() -> i32 { crate::b::value() }\n",
+    );
+    let expected = unused("Rust", 3).concat().replace("unused_dep", "near-by");
+    assert_eq!(messages(&consumer), [expected]);
 }

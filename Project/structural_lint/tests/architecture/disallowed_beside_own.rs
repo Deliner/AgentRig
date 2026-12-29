@@ -341,7 +341,7 @@ fn a_constant_among_type_arguments_is_judged_by_what_gives_it() {
 }
 
 const ZEROED: &str = "alloc::alloc::alloc_zeroed";
-const NAMED_AS_ITS_CRATE: [&str; 7] = [
+const NAMED_AS_ITS_CRATE: [&str; 8] = [
     "use alloc::alloc;\npub unsafe fn run(layout: Layout) { use alloc::alloc_zeroed; alloc_zeroed(layout); }",
     "use alloc::alloc;\npub unsafe fn run(layout: Layout) { use alloc::*; alloc_zeroed(layout); }",
     "use alloc::alloc;\npub unsafe fn run(layout: Layout) { alloc::alloc_zeroed(layout); }",
@@ -349,6 +349,7 @@ const NAMED_AS_ITS_CRATE: [&str; 7] = [
     "use alloc::alloc::{self};\npub unsafe fn run(layout: Layout) { alloc::alloc_zeroed(layout); }",
     "use alloc::{alloc};\npub unsafe fn run(layout: Layout) { alloc::alloc_zeroed(layout); }",
     "use alloc::alloc::alloc;\npub unsafe fn run(layout: Layout) { alloc(layout); alloc::alloc::alloc_zeroed(layout); }",
+    "\nuse alloc::alloc::{alloc, alloc_zeroed};\npub unsafe fn run(layout: Layout) { alloc(layout); alloc_zeroed(layout); }",
 ];
 
 // DECISION: D105

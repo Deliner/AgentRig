@@ -9,8 +9,8 @@ files:
   following.rs: The path followed name by name to its answer
   line_answer.rs: "What the import lines give for a name, and which of several answers holds"
   steps.rs: "The import lines followed so far, what each gave and which of them wait for each other"
-  hidden_names.rs: The names that a macro known only by its name may declare
+  hidden_names.rs: The names that the unread macros of a module may declare
   unseen_names.rs: Whether a macro or a wildcard of another crate may bring a name that is not found
   module_file.rs: The file a module or a macro is written in
-  module_lines.rs: The import lines of each module, read once
+  module_lines.rs: "The import lines of each module, also those in the text of its unread macros, read once"
   outside_path.rs: The names that lead to a module and the full path of a definition of another crate

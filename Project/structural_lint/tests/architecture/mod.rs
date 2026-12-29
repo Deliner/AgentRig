@@ -23,6 +23,7 @@ mod disallowed_names;
 mod externals;
 mod incomplete;
 mod inventory;
+mod rust_reading;
 mod rust_resolution;
 mod settings;
 

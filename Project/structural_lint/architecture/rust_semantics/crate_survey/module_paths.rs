@@ -1,6 +1,7 @@
-use super::{
-    crate_database::{Builds, Loaded, WrittenNames, load},
-    meaning::Project,
+use super::settling::Settling;
+use crate::structural_lint::architecture::rust_semantics::{
+    crate_database::{Loaded, WrittenNames},
+    meaning::{LineTable, Noted, Project},
     name_resolution::names_to,
 };
 use anyhow::Result;
@@ -12,26 +13,33 @@ use std::{
     path::Path,
 };
 
-type ModulePaths<'a> = BTreeMap<&'a Path, BTreeSet<Vec<String>>>;
+type Paths<'a> = BTreeMap<&'a Path, BTreeSet<Vec<String>>>;
+
+pub struct ModulePaths<'a> {
+    pub files: Paths<'a>,
+    pub gaps: BTreeSet<Noted<'a>>,
+}
 
 // DECISION: D304
 pub fn module_paths(project: Project<'_>) -> Result<ModulePaths<'_>> {
-    let builds = Builds::of(project);
-    let loaded = load(project, &WrittenNames::of(project), &builds.chosen)?;
+    let lines = LineTable::of(project);
+    let settled = Settling::of(project, &lines).settled(&WrittenNames::of(project))?;
+    let loaded = &settled.loaded;
     let database = &loaded.database;
     let own = loaded.copies.iter().map(|copy| copy.root);
     let own = BTreeSet::from_iter(own);
-    let mut paths = ModulePaths::new();
+    let mut files = Paths::new();
     for krate in all_crates(database).iter() {
         let ours = own.contains(&krate.root_file_id(database).file_id(database));
         if ours {
-            paths_of(&loaded, *krate, &mut paths);
+            paths_of(loaded, *krate, &mut files);
         }
     }
-    Ok(paths)
+    let gaps = settled.notes.unread();
+    Ok(ModulePaths { files, gaps })
 }
 
-fn paths_of<'a>(loaded: &Loaded<'a>, own: Crate, paths: &mut ModulePaths<'a>) {
+fn paths_of<'a>(loaded: &Loaded<'a>, own: Crate, paths: &mut Paths<'a>) {
     let db = &loaded.database;
     for (module, data) in crate_def_map(db, own).modules() {
         let calls = data.scope.all_macro_calls();

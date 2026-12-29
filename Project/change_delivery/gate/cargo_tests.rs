@@ -1,5 +1,5 @@
 use crate::settings_model::project_model::Command;
-use crate::structural_lint::architecture;
+use crate::structural_lint::architecture::{CargoModules, cargo_modules};
 use crate::structural_lint::languages::rust_tests;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
@@ -58,12 +58,16 @@ pub(super) struct CargoTests<'a> {
     files: &'a [PathBuf],
     modules: BTreeMap<PathBuf, Vec<Vec<String>>>,
     tests: BTreeMap<PathBuf, Vec<Test>>,
+    gaps: Vec<String>,
 }
 
 // DECISION: D304
 impl<'a> CargoTests<'a> {
     pub fn collect(root: &'a Path, files: &'a [PathBuf], command: &Command) -> Result<Self> {
-        let modules = architecture::cargo_modules(root, files, &command.argv, &command.cwd)?;
+        let CargoModules {
+            files: modules,
+            gaps,
+        } = cargo_modules(root, files, &command.argv, &command.cwd)?;
         let mut tests = BTreeMap::new();
         for (path, bases) in modules.iter().filter(|(path, _)| rust_source(path)) {
             let source = fs::read_to_string(root.join(path))?;
@@ -84,7 +88,21 @@ impl<'a> CargoTests<'a> {
             files,
             modules,
             tests,
+            gaps,
         })
+    }
+
+    pub fn unplaced(&self, path: &Path) -> Result<Option<&str>> {
+        let Some(gap) = self.gaps.first() else {
+            return Ok(None);
+        };
+        let placed = self.modules.contains_key(path);
+        if placed {
+            return Ok(None);
+        }
+        let source = fs::read_to_string(self.root.join(path))?;
+        let tested = !rust_tests(path, &source)?.is_empty();
+        Ok(tested.then_some(gap))
     }
 
     pub fn unselected(&self, path: &Path, targets: &[&String]) -> Vec<&str> {

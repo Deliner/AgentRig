@@ -129,7 +129,14 @@ impl Question<'_, '_> {
     }
 }
 
-pub fn is_plain(path: &ModPath) -> bool {
+pub fn asks_the_caller(path: &ModPath) -> bool {
+    match path.kind {
+        PathKind::Plain | PathKind::SELF => true,
+        PathKind::Super(_) | PathKind::Crate | PathKind::Abs | PathKind::DollarCrate(_) => false,
+    }
+}
+
+pub(super) fn is_plain(path: &ModPath) -> bool {
     match path.kind {
         PathKind::Plain => true,
         PathKind::Super(_) | PathKind::Crate | PathKind::Abs | PathKind::DollarCrate(_) => false,

@@ -1,10 +1,11 @@
 use hir::{HasVisibility as _, ModuleDef};
 use hir_def::{
-    Lookup, ModuleId, UseId,
+    Lookup, ModuleDefId, ModuleId,
     item_scope::ImportOrExternCrate,
+    per_ns::Namespace,
     resolver::HasResolver,
-    src::{HasSource, use_tree_to_ast},
-    visibility::visibility_from_ast,
+    src::use_tree_to_ast,
+    visibility::{Visibility, visibility_from_ast},
 };
 use hir_expand::{
     HirFileId, InFile,
@@ -47,8 +48,22 @@ impl Brings {
     }
 }
 
-pub(super) struct ImportLine {
-    line: UseId,
+#[derive(Clone, Copy)]
+pub(super) enum Origin {
+    Code,
+    TextOfAMacro,
+}
+
+pub(super) struct Around<'n> {
+    pub module: ModuleId,
+    pub file: HirFileId,
+    pub origin: Origin,
+    pub written: &'n dyn Fn(TextRange) -> TextRange,
+}
+
+pub struct ImportLine {
+    origin: Origin,
+    visibility: Visibility,
     path: ModPath,
     module: ModuleId,
     place: LinePlace,
@@ -56,31 +71,56 @@ pub(super) struct ImportLine {
 }
 
 impl ImportLine {
-    pub fn of(db: &RootDatabase, import: ImportOrExternCrate) -> Option<Self> {
+    pub(super) fn of(db: &RootDatabase, import: ImportOrExternCrate) -> Option<Self> {
         let (line, tree) = match import {
             ImportOrExternCrate::Glob(it) => (it.use_, it.idx),
             ImportOrExternCrate::Import(it) => (it.use_, it.idx),
             ImportOrExternCrate::ExternCrate(_) => return None,
         };
-        let tree = use_tree_to_ast(db, line.lookup(db).id, tree);
-        Self::written(db, line, &tree)
+        let line = line.lookup(db);
+        let tree = use_tree_to_ast(db, line.id, tree);
+        let around = Around {
+            module: line.container,
+            file: line.id.file_id,
+            origin: Origin::Code,
+            written: &|range| range,
+        };
+        Self::written(db, &around, &tree)
     }
 
-    pub fn written(db: &RootDatabase, line: UseId, tree: &ast::UseTree) -> Option<Self> {
-        let place = line.lookup(db);
-        let file = place.id.file_id;
-        let context = &mut |range| written_context(db, file, range);
+    pub(super) fn written(
+        db: &RootDatabase,
+        around: &Around<'_>,
+        tree: &ast::UseTree,
+    ) -> Option<Self> {
+        let Around {
+            module,
+            file,
+            origin,
+            written,
+        } = *around;
+        let context = &mut |range| written_context(db, file, written(range));
         let path = use_path(db, tree, context)?;
+        let line = tree.syntax().ancestors().find_map(ast::Use::cast)?;
+        let visibility = InFile::new(file, line.visibility());
         Some(Self {
-            line,
+            origin,
+            visibility: visibility_from_ast(db, module, visibility),
             brings: Brings::of(tree, &path)?,
             path,
-            module: place.container,
+            module,
             place: LinePlace {
                 file,
-                range: tree.syntax().text_range(),
+                range: written(tree.syntax().text_range()),
             },
         })
+    }
+
+    pub fn is_in_a_text(&self) -> bool {
+        match self.origin {
+            Origin::Code => false,
+            Origin::TextOfAMacro => true,
+        }
     }
 
     pub fn module(&self) -> ModuleId {
@@ -98,10 +138,11 @@ impl ImportLine {
         }
     }
 
-    pub fn may_give(&self, name: &Name) -> bool {
-        match &self.brings {
-            Brings::OneName(own) | Brings::ItsOwn(own) => own == name,
-            Brings::Everything => true,
+    pub fn may_give(&self, name: &Name, space: Namespace) -> bool {
+        match (&self.brings, space) {
+            (Brings::OneName(own), _) | (Brings::ItsOwn(own), Namespace::Types) => own == name,
+            (Brings::ItsOwn(_), Namespace::Values | Namespace::Macros) => false,
+            (Brings::Everything, _) => true,
         }
     }
 
@@ -110,6 +151,26 @@ impl ImportLine {
             Brings::ItsOwn(_) => true,
             Brings::OneName(_) | Brings::Everything => false,
         }
+    }
+
+    pub fn opened_module(&self, db: &RootDatabase) -> Option<ModuleId> {
+        let resolver = self.module.resolver(db);
+        let path = &self.path;
+        let opened = self.is_wildcard().then(|| {
+            let opened = resolver.resolve_module_path_in_items(db, path);
+            opened.types.map(|item| item.def)
+        });
+        let opened = opened.flatten()?;
+        let ModuleDefId::ModuleId(module) = opened else {
+            return None;
+        };
+        Some(module)
+    }
+
+    pub fn is_unresolved(&self, db: &RootDatabase) -> bool {
+        let resolver = self.module.resolver(db);
+        let named = resolver.resolve_module_path_in_items(db, &self.path);
+        named.is_none()
     }
 
     fn is_declared_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
@@ -122,10 +183,7 @@ impl ImportLine {
     }
 
     pub fn is_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
-        let written = self.line.lookup(db).source(db).value.visibility();
-        let written = InFile::new(self.place.file, written);
-        let as_written = visibility_from_ast(db, self.module, written);
-        let open = as_written.is_visible_from(db, asking);
+        let open = self.visibility.is_visible_from(db, asking);
         let closed_item = self.takes_the_item() && !self.is_declared_open_to(db, asking);
         open && !closed_item
     }

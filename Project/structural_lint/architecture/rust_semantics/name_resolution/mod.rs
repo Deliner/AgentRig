@@ -12,12 +12,13 @@ mod steps;
 mod type_bounds;
 mod unseen_names;
 
-pub use answer::{Answer, Found, Sure, UsedName};
-pub use following::Following;
+pub use answer::{Answer, Found, Sure, UsedName, Way};
+pub use following::{Followed, Following};
 pub use hidden_names::made_up;
-pub use import_line::{LinePlace, names_itself, use_path, written_context};
+pub use import_line::{ImportLine, LinePlace, names_itself, use_path, written_context};
 pub use module_file::module_file;
-pub use module_lines::ModuleLines;
+pub use module_lines::{ModuleLines, lines_of_text};
 pub use outside_path::names_to;
-pub use question::{Question, is_one_word, is_plain};
+pub use question::{Question, asks_the_caller, is_one_word};
+pub use seen_name::{FirstName, first_name};
 pub use type_bounds::Bound;

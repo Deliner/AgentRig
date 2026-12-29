@@ -1,9 +1,8 @@
 use super::{
     answer::Sure,
-    hidden_names::Hidden,
     import_line::ImportLine,
     module_lines::ModuleLines,
-    outside_path::{certainty, is_language, module_path, shown},
+    outside_path::{certainty, is_language, is_outside, module_path, shown},
 };
 use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
     MacroWords, applied_attributes,
@@ -12,10 +11,13 @@ use hir_def::{
     ExternCrateId, Lookup, ModuleDefId, ModuleId,
     nameres::{crate_def_map, diagnostics::DefDiagnosticKind},
     per_ns::Namespace,
-    resolver::HasResolver,
+    resolver::{HasResolver, Resolver},
     src::HasSource,
 };
-use hir_expand::{mod_path::ModPath, name::Name};
+use hir_expand::{
+    mod_path::{ModPath, PathKind},
+    name::Name,
+};
 use ide_db::RootDatabase;
 use std::{
     collections::{BTreeSet, HashSet},
@@ -34,7 +36,6 @@ pub(super) enum Brought {
 
 pub(super) struct UnseenNames<'l> {
     lines: &'l mut ModuleLines,
-    space: Namespace,
     outside: BTreeSet<Vec<String>>,
     macros: usize,
     asked: HashSet<Asked>,
@@ -45,6 +46,7 @@ pub(super) struct Asked {
     pub module: ModuleId,
     pub asking: ModuleId,
     pub name: Name,
+    pub space: Namespace,
 }
 
 pub(super) fn scopes(db: &RootDatabase, asking: ModuleId) -> Vec<ModuleId> {
@@ -56,17 +58,15 @@ impl<'l> UnseenNames<'l> {
         db: &RootDatabase,
         lines: &'l mut ModuleLines,
         all: impl Iterator<Item = Asked>,
-        space: Namespace,
     ) -> Brought {
         let mut unseen = Self {
             lines,
-            space,
             outside: BTreeSet::new(),
             macros: 0,
             asked: HashSet::new(),
         };
         for asked in all {
-            unseen.ask(db, asked);
+            unseen.ask(db, asked, &[]);
         }
         let mut outside = unseen.outside.into_iter();
         match (unseen.macros, outside.next(), outside.next()) {
@@ -76,7 +76,7 @@ impl<'l> UnseenNames<'l> {
         }
     }
 
-    fn ask(&mut self, db: &RootDatabase, asked: Asked) {
+    fn ask(&mut self, db: &RootDatabase, asked: Asked, rest: &[Name]) {
         let known = !self.asked.insert(asked.clone());
         if known {
             return;
@@ -85,20 +85,17 @@ impl<'l> UnseenNames<'l> {
             module,
             asking,
             name,
+            space,
         } = asked;
         for line in self.lines.of(db, module).iter() {
-            let gives = line.may_give(&name) && line.is_open_to(db, asking);
+            let gives = line.may_give(&name, space) && line.is_open_to(db, asking);
             if gives {
-                self.behind(db, line, &name);
+                let path = line.path_to(&name, rest);
+                self.behind(db, line, &path, space);
             }
         }
         let map = module.def_map(db);
-        let sought = Hidden {
-            module,
-            name: &name,
-        };
-        let calls = map[module].scope.all_macro_calls();
-        let hidden = calls.filter(|call| sought.by(db, *call)).count();
+        let hidden = usize::from(self.lines.made(db, module).may_hold(&name));
         let unknown = map.diagnostics().iter().filter(|told| {
             let DefDiagnosticKind::UnresolvedMacroCall { path, .. } = &told.kind else {
                 return false;
@@ -107,48 +104,90 @@ impl<'l> UnseenNames<'l> {
                 path.segments().len() > 1 && path.segments().first() == Some(&name);
             told.in_module == module && !begins_with_it
         });
-        let unknown = match self.space {
+        let unknown = match space {
             Namespace::Macros => 0,
             Namespace::Types | Namespace::Values => unknown.count(),
         };
         self.macros += hidden + unknown;
     }
 
-    fn behind(&mut self, db: &RootDatabase, line: &ImportLine, name: &Name) {
-        let path = line.path_to(name, &[]);
-        let Some((name, around)) = path.segments().split_last() else {
+    fn behind(&mut self, db: &RootDatabase, line: &ImportLine, path: &ModPath, last: Namespace) {
+        let Some(Reached { module, left }) = reached(db, line.module(), path) else {
             return;
         };
-        let around = ModPath::from_segments(path.kind, around.iter().cloned());
-        let resolver = line.module().resolver(db);
-        let named = resolver.resolve_module_path_in_items(db, &around);
-        let Some(ModuleDefId::ModuleId(module)) = named.types.map(|item| item.def) else {
+        let Some((name, rest)) = left.split_first() else {
             return;
         };
-        let name = name.clone();
         match (certainty(db, module.into()), module_path(db, module)) {
             (Sure::Likely, _) => self.macros += 1,
             (Sure::Own | Sure::Outside | Sure::Supposed, Some(mut outside)) => {
-                outside.push(shown(name));
+                outside.extend(left.iter().cloned().map(shown));
                 self.outside.insert(outside);
             }
             (Sure::Own | Sure::Outside | Sure::Supposed, None) => {
-                let asking = line.module();
-                self.ask(
-                    db,
-                    Asked {
-                        module,
-                        asking,
-                        name,
+                let asked = Asked {
+                    module,
+                    asking: line.module(),
+                    name: name.clone(),
+                    space: match rest {
+                        [] => last,
+                        [_, ..] => Namespace::Types,
                     },
-                );
+                };
+                self.ask(db, asked, rest);
             }
         }
     }
 }
 
-pub(super) fn from_used_crates(db: &RootDatabase, asked: &Asked, space: Namespace) -> Brought {
-    let macros = match space {
+struct Reached<'p> {
+    module: ModuleId,
+    left: &'p [Name],
+}
+
+fn reached<'p>(db: &RootDatabase, asking: ModuleId, path: &'p ModPath) -> Option<Reached<'p>> {
+    let resolver = asking.resolver(db);
+    let names = path.segments();
+    let bare = match path.kind {
+        PathKind::Plain => Some(asking),
+        PathKind::Abs => None,
+        PathKind::Super(_) | PathKind::Crate | PathKind::DollarCrate(_) => {
+            module_at(db, &resolver, &ModPath::from_segments(path.kind, []))
+        }
+    };
+    for length in (1..names.len()).rev() {
+        let (around, left) = names.split_at(length);
+        let around = ModPath::from_segments(path.kind, around.iter().cloned());
+        match type_at(db, &resolver, &around).map(|item| (item, certainty(db, item))) {
+            Some((ModuleDefId::ModuleId(module), _)) => return Some(Reached { module, left }),
+            Some((_, Sure::Own)) => return None,
+            Some((_, Sure::Outside | Sure::Likely | Sure::Supposed)) | None => {}
+        }
+    }
+    let left = names;
+    bare.map(|module| Reached { module, left })
+}
+
+fn type_at(db: &RootDatabase, resolver: &Resolver<'_>, path: &ModPath) -> Option<ModuleDefId> {
+    let named = resolver.resolve_module_path_in_items(db, path);
+    named.types.map(|item| item.def)
+}
+
+fn module_at(db: &RootDatabase, resolver: &Resolver<'_>, path: &ModPath) -> Option<ModuleId> {
+    match type_at(db, resolver, path) {
+        Some(ModuleDefId::ModuleId(module)) => Some(module),
+        Some(_) | None => None,
+    }
+}
+
+pub(super) fn leads_inside(db: &RootDatabase, line: &ImportLine, name: &Name) -> bool {
+    let path = line.path_to(name, &[]);
+    let home = reached(db, line.module(), &path);
+    home.is_some_and(|home| !is_outside(db, home.module.krate(db)))
+}
+
+pub(super) fn from_used_crates(db: &RootDatabase, asked: &Asked) -> Brought {
+    let macros = match asked.space {
         Namespace::Macros => true,
         Namespace::Types | Namespace::Values => false,
     };
@@ -179,9 +218,10 @@ fn gives_macro(db: &RootDatabase, line: ExternCrateId, name: &Name) -> bool {
             let named = meta
                 .path()
                 .is_some_and(|path| path.syntax().text() == "macro_use");
-            let listed = meta
-                .token_tree()
-                .is_some_and(|tokens| MacroWords::of(tokens.syntax()).list(&shown(name.clone())));
+            let listed = meta.token_tree().is_some_and(|tokens| {
+                let words = MacroWords::of(tokens.syntax());
+                words.listed().any(|listed| listed == name.as_str())
+            });
             named && listed
         }
         ast::Meta::CfgAttrMeta(_)

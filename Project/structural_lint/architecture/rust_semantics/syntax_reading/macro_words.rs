@@ -1,4 +1,4 @@
-use syntax::{AstToken, NodeOrToken, SyntaxKind, SyntaxNode, SyntaxToken, ast};
+use syntax::{AstToken, Direction, NodeOrToken, SyntaxKind, SyntaxNode, SyntaxToken, ast};
 
 const AROUND: [SyntaxKind; 7] = [
     SyntaxKind::L_PAREN,
@@ -18,12 +18,14 @@ const NAMING: [SyntaxKind; 4] = [
     SyntaxKind::SELF_KW,
     SyntaxKind::SUPER_KW,
 ];
-const ENDING: [SyntaxKind; 5] = [
+const ENDING: [SyntaxKind; 7] = [
     SyntaxKind::IDENT,
     SyntaxKind::CRATE_KW,
     SyntaxKind::SELF_KW,
+    SyntaxKind::SELF_TYPE_KW,
     SyntaxKind::SUPER_KW,
     SyntaxKind::R_ANGLE,
+    SyntaxKind::R_BRACK,
 ];
 const BUILD_OUTPUT: &str = "concat!(env!(\"OUT_DIR\"),\"";
 
@@ -40,29 +42,36 @@ impl MacroWords {
         Self(tokens)
     }
 
-    pub fn declare(&self, name: &str) -> bool {
-        self.places(name).any(|at| {
+    pub fn declared(&self) -> Vec<&str> {
+        let mut in_an_import = false;
+        let mut names = Vec::new();
+        for (at, word) in self.0.iter().enumerate() {
+            let goes_on = in_an_import && word.kind() != SyntaxKind::SEMICOLON;
+            in_an_import = goes_on || word.kind() == SyntaxKind::USE_KW;
             let before = at.checked_sub(1).and_then(|before| self.0.get(before));
             let declared = before.is_some_and(|before| DECLARING.contains(&before.text()));
-            declared || self.imported(at)
-        })
+            let imported = in_an_import && self.ends_an_import(at + 1);
+            let gives_a_name = declared || imported;
+            if gives_a_name {
+                names.push(plain(word));
+            }
+        }
+        names
     }
 
-    fn imported(&self, at: usize) -> bool {
-        let line = self.0.iter().take(at).rev();
-        let mut line = line.take_while(|token| token.kind() != SyntaxKind::SEMICOLON);
-        let ends = matches!(
-            self.kind(at + 1),
+    fn ends_an_import(&self, at: usize) -> bool {
+        matches!(
+            self.kind(at),
             Some(SyntaxKind::SEMICOLON | SyntaxKind::COMMA | SyntaxKind::R_CURLY)
-        );
-        ends && line.any(|token| token.kind() == SyntaxKind::USE_KW)
+        )
     }
 
-    pub fn list(&self, name: &str) -> bool {
-        self.places(name).any(|at| {
+    pub fn listed(&self) -> impl Iterator<Item = &str> {
+        let entries = self.0.iter().enumerate().filter(|(at, _)| {
             let before = at.checked_sub(1).is_none_or(|before| self.parts(before));
             before && self.ends_an_entry(at + 1)
-        })
+        });
+        entries.map(|(_, word)| plain(word))
     }
 
     pub fn len(&self) -> usize {
@@ -123,12 +132,6 @@ impl MacroWords {
             .starts_with(BUILD_OUTPUT)
     }
 
-    fn places(&self, name: &str) -> impl Iterator<Item = usize> {
-        let words = self.0.iter().enumerate();
-        let places = words.filter(move |(_, word)| plain(word) == name);
-        places.map(|(at, _)| at)
-    }
-
     fn parts(&self, at: usize) -> bool {
         self.kind(at).is_none_or(|kind| {
             AROUND.contains(&kind) || matches!(kind, SyntaxKind::SEMICOLON | SyntaxKind::PUB_KW)
@@ -154,23 +157,97 @@ impl MacroWords {
     }
 
     fn starts(&self, at: usize) -> bool {
-        let before = at.checked_sub(1).and_then(|before| self.kind(before));
-        match before {
-            Some(SyntaxKind::DOT | SyntaxKind::POUND) => false,
-            Some(SyntaxKind::DOLLAR) => self.kind(at) == Some(SyntaxKind::CRATE_KW),
-            _ => self.names(at) && !self.continues(at),
-        }
+        let back = |steps: usize| self.kind(at.checked_sub(steps)?);
+        let of_another = match (back(1), back(2)) {
+            (Some(SyntaxKind::DOT), Some(SyntaxKind::DOT)) => false,
+            (Some(SyntaxKind::DOT | SyntaxKind::POUND), _)
+            | (Some(SyntaxKind::IN_KW), Some(SyntaxKind::L_PAREN)) => true,
+            (Some(SyntaxKind::DOLLAR), _) => self.kind(at) != Some(SyntaxKind::CRATE_KW),
+            _ => self.continues(at),
+        };
+        self.names(at) && !of_another
     }
 
     fn continues(&self, at: usize) -> bool {
         let Some(colons) = self.before_colons(at) else {
-            return false;
+            let repeated = self.repeated_before(at);
+            return repeated.is_some_and(|end| self.before_colons(end).is_some());
         };
         let back = |steps: usize| self.kind(colons.checked_sub(steps)?);
-        match (back(1), back(2)) {
+        let follows = match (back(1), back(2)) {
             (Some(SyntaxKind::R_ANGLE), Some(SyntaxKind::EQ | SyntaxKind::MINUS)) => false,
-            (before, _) => before.is_some_and(|before| ENDING.contains(&before)),
+            (Some(SyntaxKind::R_ANGLE), _) => return self.ends_a_type(colons - 1),
+            (Some(SyntaxKind::STAR), Some(SyntaxKind::COLON | SyntaxKind::COLON2)) => true,
+            (before, _) => {
+                let ends = before.is_some_and(|before| ENDING.contains(&before));
+                ends || self.repeated_before(colons).is_some()
+            }
+        };
+        follows && !self.begins_apart(colons)
+    }
+
+    fn ends_a_type(&self, close: usize) -> bool {
+        let group = self.0[close].parent();
+        let mut beside = (0..=close).rev().filter(|at| self.0[*at].parent() == group);
+        let mut depth = 0;
+        let open = beside.find(|at| {
+            depth += self.angle(*at);
+            depth == 0
+        });
+        let before = open.map(|open| self.kind(open.checked_sub(1)?));
+        before
+            .is_some_and(|before| !matches!(before, Some(SyntaxKind::IMPL_KW | SyntaxKind::FOR_KW)))
+    }
+
+    fn angle(&self, at: usize) -> i32 {
+        let before = at.checked_sub(1).and_then(|before| self.kind(before));
+        match (self.kind(at), before) {
+            (Some(SyntaxKind::R_ANGLE), Some(SyntaxKind::EQ | SyntaxKind::MINUS)) => 0,
+            (Some(SyntaxKind::R_ANGLE), _) => 1,
+            (Some(SyntaxKind::L_ANGLE), _) => -1,
+            _ => 0,
         }
+    }
+
+    fn repeated_before(&self, at: usize) -> Option<usize> {
+        let sign = at.checked_sub(1)?;
+        let end = sign.checked_sub(1)?;
+        let repeats = matches!(
+            self.kind(sign),
+            Some(SyntaxKind::STAR | SyntaxKind::PLUS | SyntaxKind::QUESTION)
+        );
+        let group = self.0[end].parent()?;
+        let ends = group.last_token().as_ref() == Some(&self.0[end]);
+        let before = group.siblings_with_tokens(Direction::Prev).skip(1);
+        let mut before = before.filter(|part| !part.kind().is_trivia());
+        let opened = matches!(
+            before.next()?.kind(),
+            SyntaxKind::DOLLAR | SyntaxKind::POUND
+        );
+        (repeats && ends && opened).then_some(end)
+    }
+
+    fn begins_apart(&self, colons: usize) -> bool {
+        let word = colons.checked_sub(1).and_then(|word| self.kind(word));
+        let is_never_alone = matches!(
+            word,
+            Some(SyntaxKind::CRATE_KW | SyntaxKind::SELF_KW | SyntaxKind::SUPER_KW)
+        );
+        let gap = |before: usize| {
+            let next = self.0.get(before + 1).map(SyntaxToken::text_range);
+            let end = self.0[before].text_range().end();
+            next.is_some_and(|next| next.start() > end)
+        };
+        let before = colons.checked_sub(1).is_some_and(gap);
+        let last = match self.kind(colons) {
+            Some(SyntaxKind::COLON) => colons + 1,
+            _ => colons,
+        };
+        before && !is_never_alone && !gap(last)
+    }
+
+    pub(super) fn is_global(&self, start: usize) -> bool {
+        self.starts(start) && self.before_colons(start).is_some()
     }
 
     fn after_colons(&self, at: usize) -> Option<usize> {
@@ -178,11 +255,12 @@ impl MacroWords {
     }
 
     fn behind_colons(&self, at: usize) -> Option<usize> {
-        match (self.kind(at), self.kind(at + 1)) {
-            (Some(SyntaxKind::COLON2), _) => Some(at + 1),
-            (Some(SyntaxKind::COLON), Some(SyntaxKind::COLON)) => Some(at + 2),
-            _ => None,
-        }
+        let next = match (self.kind(at), self.kind(at + 1)) {
+            (Some(SyntaxKind::COLON2), _) => at + 1,
+            (Some(SyntaxKind::COLON), Some(SyntaxKind::COLON)) => at + 2,
+            _ => return None,
+        };
+        (!self.begins_apart(at)).then_some(next)
     }
 
     fn before_colons(&self, at: usize) -> Option<usize> {

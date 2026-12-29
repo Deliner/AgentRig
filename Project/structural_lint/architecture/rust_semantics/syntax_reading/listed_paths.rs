@@ -47,6 +47,7 @@ impl<'w> Reader<'w> {
     fn path(&mut self, path: &'w [SyntaxToken], start: usize) -> Option<WrittenPath<'w>> {
         let around = self.open.last().cloned().unwrap_or(Around::Code);
         let (before_list, named) = match around {
+            Around::Code if self.words.is_global(start) => ("::".to_owned(), true),
             Around::Code => (String::new(), true),
             Around::ListOf(list) => (list, self.words.names_in_a_list(start)),
             Around::ListOfUnknown => return None,

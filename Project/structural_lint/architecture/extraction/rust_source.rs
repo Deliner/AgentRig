@@ -21,7 +21,9 @@ impl RustSource {
         };
         let statement = format!("{text}\n;");
         let statement = ParsedText::read(path, &statement)?;
-        let an_expression = statement.malformed().is_none();
+        let body = format!("const _: () = {{{text}\n}};");
+        let body = ParsedText::read(path, &body)?;
+        let an_expression = statement.malformed().or(body.malformed()).is_none();
         if an_expression {
             return Ok(Self::of(path, &statement));
         }

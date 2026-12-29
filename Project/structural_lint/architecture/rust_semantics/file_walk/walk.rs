@@ -1,13 +1,13 @@
 use crate::structural_lint::architecture::rust_semantics::{
-    crate_database::CrateCopy,
-    name_asking::{Asker, Records, Sources},
+    crate_database::{CrateCopy, Sources},
+    name_asking::{Asker, Records},
     opened_names::openings,
     syntax_reading::{applied_attributes, is_built},
 };
 use base_db::{EditionedFileId, all_crates};
 use cfg::CfgOptions;
 use hir::{HirFileId, InFile};
-use hir_def::nameres::{ModuleOrigin, crate_def_map};
+use hir_def::nameres::crate_def_map;
 use ide_db::RootDatabase;
 use std::collections::HashSet;
 use syntax::{
@@ -37,22 +37,12 @@ pub fn walk<'a>(copy: &CrateCopy<'a>, sources: &Sources<'_, 'a>) -> Records<'a> 
     let mut crates = crates.iter();
     let own = crates.find(|krate| krate.root_file_id(db).file_id(db) == copy.root);
     if let Some(own) = own {
-        let mut files = HashSet::new();
-        for (module, data) in crate_def_map(db, *own).modules() {
-            let file = match data.origin {
-                ModuleOrigin::CrateRoot { definition } => definition,
-                ModuleOrigin::File { definition, .. } => {
-                    walk.declared(module, definition);
-                    definition
-                }
-                ModuleOrigin::Inline { .. } | ModuleOrigin::BlockExpr { .. } => continue,
-            };
-            let fresh = files.insert(file);
-            if fresh {
-                walk.file(file);
-            }
+        let modules = crate_def_map(db, *own).modules();
+        let files = modules.filter_map(|(_, data)| data.origin.file_id());
+        let mut seen = HashSet::new();
+        for file in files.filter(|file| seen.insert(*file)) {
+            walk.file(file);
         }
-        walk.undeclared(*own);
         openings(db, *own, &mut walk.asker);
     }
     walk.asker.into_records()

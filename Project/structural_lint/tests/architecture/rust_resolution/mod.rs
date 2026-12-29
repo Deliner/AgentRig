@@ -12,3 +12,5 @@ mod namesakes;
 mod namespaces;
 mod wildcards;
 mod wiring;
+
+pub use namesakes::used_outside;

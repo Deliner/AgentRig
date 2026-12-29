@@ -46,7 +46,7 @@ impl<'a> CrateModules<'a> {
                     &configured.argv,
                     &configured.cwd,
                 )?;
-                entry.insert(modules)
+                entry.insert(modules.files)
             }
         };
         Ok(walked)

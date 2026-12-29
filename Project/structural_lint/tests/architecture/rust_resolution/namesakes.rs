@@ -90,7 +90,7 @@ fn reexported<'f>([caller, facade, words, lexer, reader]: [&'f str; 5]) -> Files
     ]
 }
 
-pub(super) fn used_outside(consumer: &Consumer, directory: &str) -> Value {
+pub fn used_outside(consumer: &Consumer, directory: &str) -> Value {
     let graph = edges(consumer, &[directory, "--json"]);
     let graph: Value = serde_json::from_str(&graph).unwrap();
     graph["rules"][0]["outgoing"].clone()

@@ -1,0 +1,146 @@
+use super::project::{compiled, library, written};
+use crate::structural_lint::tests::architecture::disallowed::banned;
+
+const ID: &str = "std::process::id";
+const UNIX: &str = "#[cfg(unix)] pub fn run() -> u32 { std::process::id() }\n";
+const ALWAYS: &str = "pub fn run() -> u32 { std::process::id() }\n";
+const CONDITIONS: [(&str, &str); 7] = [
+    (
+        "macro_rules! same { ($one:item) => { $one } }\nsame! { pub mod part; }\n",
+        UNIX,
+    ),
+    ("include!(\"part.rs\");\n", UNIX),
+    ("#[cfg(target_family = \"windows\")] mod part;\n", ALWAYS),
+    (
+        "#[cfg(any(windows, target_os = \"none\"))] mod part;\n",
+        ALWAYS,
+    ),
+    (
+        "macro_rules! cases { ($($name:ident),*) => { $( #[test] fn $name() { std::process::id(); } )* } }\ncases!(one);\npub mod part;\n",
+        "",
+    ),
+    (
+        "cfg_select! { unix => { pub fn run() -> u32 { std::process::id() } } _ => { pub fn run() -> u32 { 1 } } }\npub mod part;\n",
+        "",
+    ),
+    (
+        "macro_rules! when { ($on:meta, $one:item) => { #[cfg($on)] $one } } when!(feature = \"fast\", pub fn run() -> u32 { std::process::id() });\npub mod part;\n",
+        "",
+    ),
+];
+
+// DECISION: D304
+#[test]
+fn a_condition_is_met_wherever_it_is_written() {
+    for (library, part) in CONDITIONS {
+        let consumer = compiled(&[("src/lib.rs", library), ("src/part.rs", part)]);
+        assert_eq!(
+            banned(&consumer, &[ID]),
+            ["1 std::process::id"],
+            "{library}"
+        );
+    }
+}
+
+#[test]
+fn a_module_whose_file_depends_on_the_build_is_read_in_every_file() {
+    let library = "#[cfg_attr(unix, path = \"one.rs\")]\n#[cfg_attr(windows, path = \"two.rs\")]\n\
+         mod part;\npub fn run() -> u32 { part::run() }\n";
+    let files = [
+        ("src/lib.rs", library),
+        ("src/one.rs", ALWAYS),
+        ("src/two.rs", ALWAYS),
+    ];
+    let found = banned(&compiled(&files), &[ID]);
+    assert_eq!(found, ["1 std::process::id", "1 std::process::id"]);
+}
+
+#[test]
+fn a_build_that_lacks_one_name_keeps_its_other_answers() {
+    for [one, two] in [
+        ["unix", "windows"],
+        ["target_endian = \"little\"", "target_endian = \"big\""],
+        [
+            "target_pointer_width = \"64\"",
+            "target_pointer_width = \"32\"",
+        ],
+    ] {
+        let source = format!(
+            "#[cfg(feature = \"near\")] mod own {{ pub fn read(_: &str) {{}} }}\n\
+             #[cfg(not(feature = \"near\"))] use std::fs as own;\n\
+             #[cfg({one})] mod part {{ pub fn go() {{}} }}\n\
+             #[cfg({two})] mod part {{ pub fn go() {{}} }}\n\
+             pub fn run() {{ let _ = own::read(\"a\"); part::go(); }}\n"
+        );
+        let found = banned(&library(&source), &["std::fs::read"]);
+        assert_eq!(found, ["5 std::fs::read"], "{source}");
+    }
+}
+
+#[test]
+fn a_line_that_only_a_build_without_a_name_reads_is_judged() {
+    let source = "#[cfg(feature = \"one\")] use core::option::Option as Kind;\n\
+         #[cfg(feature = \"two\")] use core::option::Option as Kind;\n\
+         #[cfg(any(feature = \"one\", feature = \"two\"))] pub fn kind(_: Kind<u8>) {}\n\
+         #[cfg(not(feature = \"one\"))] pub fn run(_: Vec<u8>) {}\n\
+         #[cfg(unix)] mod part { pub fn go() {} }\n\
+         #[cfg(windows)] mod part { pub fn go() {} }\n\
+         pub fn far() { part::go(); }\n";
+    let found = banned(&library(source), &["std::vec::Vec"]);
+    assert_eq!(found, ["4 std::vec::Vec"]);
+}
+
+const WITHOUT_THE_LIBRARY: [(&str, &str); 4] = [
+    (
+        "#![no_std]\n#[macro_export] macro_rules! made { () => { std::process::id() } }\n",
+        "2 std::process::id",
+    ),
+    (
+        "#![no_std]\n#[macro_export] macro_rules! made { () => { ::std::process::id() } }\n",
+        "2 std::process::id",
+    ),
+    (
+        "#![no_std]\npub fn run() { fore::json!(::std::process::id()); }\n",
+        "2 std::process::id",
+    ),
+    (
+        "#![cfg_attr(not(feature = \"std\"), no_std)]\nuse core::num::*;\n\
+         #[cfg(feature = \"std\")] pub fn run() -> u32 { std::process::id() }\n\
+         #[cfg(all(test, not(feature = \"std\")))] pub fn far() {}\n\
+         #[cfg(test)] mod tests { use super::*; use std::string::String; }\n",
+        "3 std::process::id",
+    ),
+];
+
+#[test]
+fn the_word_std_names_the_standard_library_in_a_build_without_it() {
+    for (source, expected) in WITHOUT_THE_LIBRARY {
+        assert_eq!(banned(&library(source), &[ID]), [expected], "{source}");
+    }
+}
+
+#[test]
+fn a_macro_with_two_conditional_definitions_is_read_alike_in_every_file() {
+    let names = Vec::from_iter((0..30).map(|number| format!("part{number}")));
+    let lines = names.iter().map(|name| format!("pub mod {name};\n"));
+    let library = format!("#[macro_use] mod macros;\n{}", String::from_iter(lines));
+    let macros = "#[cfg(feature = \"new\")] macro_rules! same { ($($one:tt)*) => { $($one)* } }\n\
+                  #[cfg(not(feature = \"new\"))] macro_rules! same { ($($one:tt)*) => { $($one)* } }\n";
+    let calling = "same! { #[cfg_attr(feature = \"more\", inline)] pub fn go() {} }\n";
+    let paths = Vec::from_iter(names.iter().map(|name| format!("src/{name}/mod.rs")));
+    let calling = paths.iter().map(|path| (path.as_str(), calling));
+    let own = [
+        ("src/lib.rs", library.as_str()),
+        ("src/macros/mod.rs", macros),
+    ];
+    compiled(&Vec::from_iter(own.into_iter().chain(calling))).passes();
+}
+
+#[test]
+fn a_condition_the_compiler_cannot_read_is_incomplete() {
+    for condition in ["feature=extra", "not(unix, windows)", "target_os=linux"] {
+        let source = format!("#[cfg({condition})] pub fn run() {{}}\n");
+        let consumer = written(&[("src/lib.rs", &source)]);
+        consumer.fails("dependency analysis incomplete: Rust condition is not analyzed: cfg(");
+    }
+}

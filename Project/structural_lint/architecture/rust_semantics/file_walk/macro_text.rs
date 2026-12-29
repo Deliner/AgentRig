@@ -1,7 +1,13 @@
-use super::{attribute_words::own_words, code_paths::reported, macro_calls::EMBEDDING, walk::Walk};
+use super::{
+    attribute_words::own_words,
+    code_paths::reported,
+    macro_calls::EMBEDDING,
+    text_scopes::{InText, TextMeaning, TextScopes},
+    walk::Walk,
+};
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::EDITION,
-    name_asking::{WhenMissing, Written},
+    name_asking::{Reply, WhenMissing, Written},
     name_resolution::written_context,
     syntax_reading::{MacroWords, WrittenPath, written_paths},
 };
@@ -17,8 +23,15 @@ const CALLED: [Namespace; 1] = [Namespace::Macros];
 const LEADS: [Namespace; 1] = [Namespace::Types];
 const ANY: [Namespace; 3] = [Namespace::Values, Namespace::Types, Namespace::Macros];
 
+struct Text<'t> {
+    file: HirFileId,
+    node: &'t SyntaxNode,
+    scopes: &'t TextScopes,
+}
+
 pub(super) struct TokenPath {
     pub path: ModPath,
+    pub group: SyntaxNode,
     pub range: TextRange,
     pub spaces: &'static [Namespace],
 }
@@ -32,26 +45,70 @@ impl Walk<'_, '_> {
                 self.asker.note(place, reason.to_owned());
             }
         }
+        let scopes = self.text_scopes(file, tree);
         for found in self.token_paths(file, tree) {
-            let TokenPath {
-                path,
-                range,
-                spaces,
-            } = found;
-            let missing = match spaces {
+            let missing = match found.spaces {
                 [Namespace::Macros] => WhenMissing::Report,
-                _ => reported(&path),
+                _ => reported(&found.path),
             };
-            let written = Written {
+            let text = Text {
                 file,
                 node: tree,
-                range,
-                path,
-                spaces,
-                line: None,
+                scopes: &scopes,
             };
-            self.asker.tell(&written, missing);
+            self.told(text, found, missing);
         }
+    }
+
+    pub fn called_inside(&mut self, file: HirFileId, tree: &SyntaxNode) {
+        for found in self.token_paths(file, tree) {
+            if let [Namespace::Macros] = found.spaces {
+                let text = Text {
+                    file,
+                    node: tree,
+                    scopes: &TextScopes::default(),
+                };
+                self.told(text, found, WhenMissing::StaySilent);
+            }
+        }
+    }
+
+    fn told(&mut self, text: Text<'_>, found: TokenPath, missing: WhenMissing) {
+        let Text { file, node, scopes } = text;
+        let TokenPath {
+            path,
+            group,
+            range,
+            spaces,
+        } = found;
+        let written = Written {
+            file,
+            node,
+            range,
+            path,
+            spaces,
+            line: None,
+        };
+        let at = InText {
+            scopes,
+            group,
+            passed: Vec::new(),
+        };
+        let heard = match self.in_text(&written, &at) {
+            TextMeaning::Missing => {
+                return self.asker.conclude(&written, Reply::Missing, missing);
+            }
+            TextMeaning::OfTheText => Vec::new(),
+            TextMeaning::Heard(heard) => heard,
+        };
+        let mut sources = Vec::new();
+        for hearing in heard {
+            if let Reply::Found(found) = self.asker.reply(&written, hearing) {
+                sources.extend(found);
+            }
+        }
+        self.asker
+            .conclude(&written, Reply::Found(sources), missing);
     }
 
     fn embedded(&mut self, file: HirFileId, tree: &SyntaxNode) {
@@ -79,36 +136,33 @@ impl Walk<'_, '_> {
     }
 
     fn body(&mut self, rules: InFile<&SyntaxNode>, body: &SyntaxNode) {
-        let InFile {
-            file_id: file,
-            value: node,
-        } = rules;
+        let file = rules.file_id;
         self.embedded(file, body);
+        let scopes = self.text_scopes(file, body);
         for found in self.token_paths(file, body) {
-            let TokenPath {
-                path,
-                range,
-                spaces,
-            } = found;
-            let missing = match (path.kind, reported(&path)) {
+            let missing = match (found.path.kind, reported(&found.path)) {
                 (PathKind::Crate | PathKind::DollarCrate(_), _) => WhenMissing::Report,
                 (_, WhenMissing::Report) => WhenMissing::StaySilent,
                 (_, WhenMissing::StaySilent) => continue,
             };
-            let written = Written {
+            let text = Text {
                 file,
-                node,
-                range,
-                path,
-                spaces,
-                line: None,
+                node: rules.value,
+                scopes: &scopes,
             };
-            self.asker.tell(&written, missing);
+            self.told(text, found, missing);
         }
     }
 
     pub fn token_paths(&self, file: HirFileId, tree: &SyntaxNode) -> Vec<TokenPath> {
-        let words = MacroWords::from_tokens(own_words(tree));
+        let quoted = called_groups(tree, &["stringify"]);
+        let quoted = Vec::from_iter(quoted.iter().map(SyntaxNode::text_range));
+        let mut words = own_words(tree);
+        words.retain(|word| {
+            let mut quoted = quoted.iter();
+            !quoted.any(|quoted| quoted.contains_range(word.text_range()))
+        });
+        let words = MacroWords::from_tokens(words);
         let paths = written_paths(&words).into_iter();
         let paths = paths.filter(|path| path.words.len() > 1 || !words.assigned(path.end));
         let paths = paths.filter_map(|path| {
@@ -137,6 +191,7 @@ impl Walk<'_, '_> {
         let path = self.read_path(file, &format!("{before_list}{text}"), range)?;
         Some(TokenPath {
             path,
+            group: words.first()?.parent()?,
             range,
             spaces,
         })

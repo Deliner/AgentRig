@@ -1,0 +1,34 @@
+use crate::structural_lint::tests::architecture::dependency_rules::measured;
+use crate::structural_lint::tests::architecture::{Consumer, Language};
+
+const RULE: &str = "file-cycle";
+const FOREIGN: &str = "#[macro_export] macro_rules! json { ($($text:tt)*) => { () } }
+#[macro_export] macro_rules! same { ($($one:item)*) => { $($one)* } }
+#[macro_export] macro_rules! cfg_if {
+    (if #[cfg($on:meta)] { $($one:item)* } else { $($two:item)* }) => {
+        $(#[cfg($on)] $one)* $(#[cfg(not($on))] $two)*
+    }
+}
+";
+
+pub(super) fn written(files: &[(&str, &str)]) -> Consumer {
+    measured(Language::Rust, RULE, files)
+}
+
+pub(super) fn compiled(files: &[(&str, &str)]) -> Consumer {
+    let consumer = written(files);
+    let foreign = files.iter().any(|(_, text)| text.contains("fore::"));
+    if foreign {
+        consumer.write("fore.rs", FOREIGN);
+        consumer.compiles("fore.rs", &[]);
+        consumer.compiles("src/lib.rs", &["--extern", "fore"]);
+        consumer.external("rust: [std, fore]");
+    } else {
+        consumer.compiles("src/lib.rs", &[]);
+    }
+    consumer
+}
+
+pub(super) fn library(source: &str) -> Consumer {
+    compiled(&[("src/lib.rs", source)])
+}

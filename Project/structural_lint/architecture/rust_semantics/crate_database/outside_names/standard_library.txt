@@ -133,12 +133,10 @@ pub mod prelude {
     pub mod rust_2021 {
         pub use super::v1::*;
         pub use crate::convert::{TryFrom, TryInto};
+        pub use crate::future::{Future, IntoFuture};
         pub use crate::iter::FromIterator;
     }
-    pub mod rust_2024 {
-        pub use super::rust_2021::*;
-        pub use crate::future::{Future, IntoFuture};
-    }
+    pub mod rust_2024 { pub use super::rust_2021::*; }
 }
 pub mod ptr {
     pub macro addr_of($place:expr) { &raw const $place }
