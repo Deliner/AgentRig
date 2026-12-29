@@ -5,5 +5,6 @@ files:
   text_groups.rs: "The use lines, items and modules written between two braces of the text of a macro"
   type_parameters.rs: The type parameters that an item in the text of a macro declares
   macro_words.rs: The words of the text of a macro and the names they declare or list
+  standard_attributes.rs: "The attributes that the language and its tools give, and whether one tells anything about names"
   written_condition.rs: "The attributes that hold in one build, and whether they leave their item in it"
 directories: {}

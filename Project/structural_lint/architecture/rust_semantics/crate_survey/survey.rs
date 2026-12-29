@@ -10,7 +10,9 @@ use super::{
 use crate::structural_lint::architecture::rust_semantics::{
     crate_database::{AskedFile, CrateCopy, Sources},
     meaning::{Link, Noted, Place, folder, normal},
-    syntax_reading::{MacroWords, applied_attributes, attributes_of, condition_of, names_a_file},
+    syntax_reading::{
+        MacroWords, applied_attributes, attributes_of, condition_of, names_a_file, tells_of_names,
+    },
 };
 use base_db::{Crate, EditionedFileId, all_crates};
 use cfg::{CfgExpr, CfgOptions};
@@ -300,7 +302,9 @@ impl<'a> Survey<'_, 'a> {
     }
 
     fn applied(&mut self, file: HirFileId, applied: &ast::CfgAttrMeta) -> bool {
-        let Some(condition) = applied.cfg_predicate().map(CfgExpr::parse_from_ast) else {
+        let telling = applied.metas().any(|meta| tells_of_names(&meta));
+        let condition = telling.then(|| applied.cfg_predicate()).flatten();
+        let Some(condition) = condition.map(CfgExpr::parse_from_ast) else {
             return true;
         };
         let before = self.given.clone();

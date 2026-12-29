@@ -1,9 +1,13 @@
 use super::{
-    import_line::ImportLine, module_lines::ModuleLines, outside_path::is_outside,
+    import_line::{ImportLine, LinePlace},
+    module_lines::ModuleLines,
+    outside_path::is_outside,
     question::Question,
 };
+use hir::{Enum, HasVisibility as _};
 use hir_def::{
-    HasModule, ModuleDefId, ModuleId,
+    AdtId, HasModule, ModuleDefId, ModuleId,
+    expr_store::HygieneId,
     item_scope::ImportOrExternCrate,
     per_ns::{Item, Namespace},
     resolver::{HasResolver, Resolver},
@@ -14,7 +18,7 @@ use hir_expand::{
     name::Name,
 };
 use ide_db::RootDatabase;
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 
 pub(super) struct SeenName {
     pub definition: ModuleDefId,
@@ -23,6 +27,11 @@ pub(super) struct SeenName {
 }
 
 impl SeenName {
+    pub fn is_by_a_wildcard(&self) -> bool {
+        let line = self.line.as_ref();
+        line.is_some_and(|line| line.is_wildcard())
+    }
+
     pub fn is_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
         let taken = self.line.as_ref().filter(|line| line.takes_the_item());
         let as_declared = taken.is_some_and(|line| line.is_open_to(db, asking));
@@ -93,6 +102,19 @@ impl Stand<'_, '_> {
         let declaring = definition.module(db);
         let elsewhere = declaring.is_some_and(|module| module.krate(db) != own);
         elsewhere && self.module.is_none()
+    }
+
+    pub fn asks_a_closed_variant(&self, db: &RootDatabase, definition: ModuleDefId) -> bool {
+        let ModuleDefId::AdtId(AdtId::EnumId(around)) = definition else {
+            return false;
+        };
+        let variant = self.wanted.rest.len().checked_sub(1);
+        let asking = variant.map(|variant| self.question.asking(variant));
+        asking.is_some_and(|asking| {
+            !Enum::from(around)
+                .visibility(db)
+                .is_visible_from(db, asking)
+        })
     }
 
     pub fn declares(&self, db: &RootDatabase, definition: ModuleDefId) -> bool {
@@ -169,6 +191,36 @@ pub fn first_name(
         true => FirstName::InScope,
         false => FirstName::OfACrate,
     }
+}
+
+pub fn line_by_a_crate(
+    db: &RootDatabase,
+    line: Rc<ImportLine>,
+    lines: &mut ModuleLines,
+) -> Option<LinePlace> {
+    let mut read = HashSet::new();
+    let mut next = Some(line);
+    while let Some(line) = next.take() {
+        let place = line.place();
+        let leaves_the_bodies = place.file.macro_file().is_none() || !read.insert(place);
+        if leaves_the_bodies {
+            return None;
+        }
+        let question = Question {
+            resolver: &line.module().resolver(db),
+            path: line.path().clone(),
+            space: Namespace::Types,
+            hygiene: HygieneId::ROOT,
+            line: Some(place),
+            last_writers: &[],
+        };
+        match first_name(db, &question, lines) {
+            FirstName::OfACrate => return Some(place),
+            FirstName::ByALine(earlier) => next = Some(earlier),
+            FirstName::Local | FirstName::InScope | FirstName::Unseen => {}
+        }
+    }
+    None
 }
 
 fn is_of_a_module(db: &RootDatabase, definition: ModuleDefId) -> bool {

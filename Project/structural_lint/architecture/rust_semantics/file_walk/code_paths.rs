@@ -9,21 +9,17 @@ use hir_expand::{
     mod_path::{ModPath, PathKind},
     name::AsName,
 };
+use ide_db::RootDatabase;
+use span::SyntaxContext;
 use std::iter::successors;
 use syntax::{
-    AstNode, SyntaxKind, SyntaxNode,
+    AstNode, SyntaxKind, SyntaxNode, TextRange,
     ast::{self, HasName, PathSegmentKind},
 };
 
 impl Walk<'_, '_> {
     pub fn path(&mut self, file: HirFileId, path: &ast::Path) {
         let node = path.syntax();
-        let space = match node.parent().map(|parent| parent.kind()) {
-            Some(SyntaxKind::PATH_EXPR | SyntaxKind::PATH_PAT | SyntaxKind::TUPLE_STRUCT_PAT) => {
-                Namespace::Values
-            }
-            _ => Namespace::Types,
-        };
         if let Some(whole) = self.whole(file, path) {
             let missing = reported(&whole);
             let first = successors(Some(path.clone()), start).last();
@@ -32,7 +28,7 @@ impl Walk<'_, '_> {
                 node,
                 range: first.as_ref().unwrap_or(path).syntax().text_range(),
                 path: whole,
-                spaces: &[space],
+                spaces: &[space(path)],
                 line: None,
             };
             self.asker.tell(&written, missing);
@@ -65,22 +61,8 @@ impl Walk<'_, '_> {
     }
 
     pub fn whole(&self, file: HirFileId, path: &ast::Path) -> Option<ModPath> {
-        let whole = match start(path) {
-            Some(start) => {
-                let start = self.whole(file, &start)?;
-                let rest = path.segments().filter_map(|segment| segment.name_ref());
-                let rest = rest.map(|name| name.as_name());
-                let names = start.segments().iter().cloned().chain(rest);
-                ModPath::from_segments(start.kind, names)
-            }
-            None => {
-                let context = &mut |range| written_context(self.db, file, range);
-                ModPath::from_src(self.db, path.clone(), context)?
-            }
-        };
-        let itself = whole.segments().is_empty();
-        let written = !itself && !is_written_by_the_language(self.db, &whole);
-        written.then_some(whole)
+        let context = &mut |range| written_context(self.db, file, range);
+        whole_path(self.db, path, context)
     }
 
     pub fn pattern(&mut self, file: HirFileId, pattern: &ast::IdentPat) {
@@ -119,7 +101,36 @@ impl Walk<'_, '_> {
     }
 }
 
-fn start(path: &ast::Path) -> Option<ast::Path> {
+pub(super) fn whole_path(
+    db: &RootDatabase,
+    path: &ast::Path,
+    context: &mut dyn FnMut(TextRange) -> SyntaxContext,
+) -> Option<ModPath> {
+    let whole = match start(path) {
+        Some(start) => {
+            let start = whole_path(db, &start, context)?;
+            let rest = path.segments().filter_map(|segment| segment.name_ref());
+            let rest = rest.map(|name| name.as_name());
+            let names = start.segments().iter().cloned().chain(rest);
+            ModPath::from_segments(start.kind, names)
+        }
+        None => ModPath::from_src(db, path.clone(), context)?,
+    };
+    let itself = whole.segments().is_empty();
+    let written = !itself && !is_written_by_the_language(db, &whole);
+    written.then_some(whole)
+}
+
+pub(super) fn space(path: &ast::Path) -> Namespace {
+    match path.syntax().parent().map(|parent| parent.kind()) {
+        Some(SyntaxKind::PATH_EXPR | SyntaxKind::PATH_PAT | SyntaxKind::TUPLE_STRUCT_PAT) => {
+            Namespace::Values
+        }
+        _ => Namespace::Types,
+    }
+}
+
+pub(super) fn start(path: &ast::Path) -> Option<ast::Path> {
     let PathSegmentKind::Type {
         type_ref,
         trait_ref,

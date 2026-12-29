@@ -2,14 +2,15 @@ use super::{
     import_meanings::Passed,
     records::{Arm, OfAnArm, Records},
     scopes::Scopes,
+    unlisted_items::unlisted,
 };
 use crate::structural_lint::architecture::rust_semantics::{
     crate_database::Sources,
     meaning::{Link, Noted, Outside, Place},
     name_resolution::{
         Answer, Bound, FirstName, Followed, Following, Found, ImportLine, LinePlace, ModuleLines,
-        Question, Sure, UsedName, Way, asks_the_caller, first_name, is_one_word, module_file,
-        named_by, written_context,
+        Question, Sure, Taken, UsedName, Way, asks_the_caller, bounds, first_name, is_one_word,
+        line_by_a_crate, module_file, named_by, written_context,
     },
 };
 use base_db::EditionedFileId;
@@ -26,10 +27,11 @@ use hir_expand::{
 };
 use ide_db::RootDatabase;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     iter::{once, successors},
     mem::{replace, take},
     path::Path,
+    rc::Rc,
 };
 use syntax::{SyntaxKind, SyntaxNode, SyntaxToken, TextRange};
 
@@ -272,9 +274,11 @@ impl<'d, 'a> Asker<'d, 'a> {
             last_writers: &[*reader],
         };
         let following = Following::new(self.db, *module, &mut self.module_lines);
-        let Followed { answer, .. } = following.ended(&question);
-        let certain = !answer.is_missing() && answer.sure < Sure::Likely;
-        answer.definition.filter(|_| certain)
+        following.definition(&question)
+    }
+
+    pub fn unlisted(&mut self, module: ModuleId) -> HashSet<ModuleDefId> {
+        unlisted(self.db, module, &mut self.module_lines)
     }
 
     pub fn ask(&mut self, written: &Written<'_>) -> Reply<'a> {
@@ -336,22 +340,31 @@ impl<'d, 'a> Asker<'d, 'a> {
     fn answers_by_bounds(&mut self, question: &Question<'_, '_>) -> Vec<Heard> {
         let below = question.path.segments().len().saturating_sub(1);
         let mut heard = Vec::new();
-        for mut bound in question.bounds(self.db) {
-            let taker = bound.taken_by.take();
-            let taker = taker.map(|taker| self.answers_of(question, *taker));
-            let mut takers = taker.into_iter().flatten();
-            let taken = takers.find(|heard| !heard.is_missing());
+        for bound in bounds(self.db, question, &mut self.module_lines) {
+            let taken = self.taken_at(question, &bound.taken);
             let mut given = self.answers_of(question, bound);
             for Heard { answer, .. } in &mut given {
                 let bound = answer.outside_length().saturating_sub(below);
                 answer.named = answer.named.max(bound);
-                if let Some(taken) = &taken {
-                    answer.take_at(taken.answer.found);
+                if let Some(taken) = taken {
+                    answer.take_at(taken);
                 }
             }
             heard.extend(given);
         }
         heard
+    }
+
+    fn taken_at(&mut self, question: &Question<'_, '_>, taken: &Taken) -> Option<Found> {
+        match taken {
+            Taken::Here => None,
+            Taken::Unsurely => Some(Found::InPlace),
+            Taken::By(taker) => {
+                let mut takers = self.answers_of(question, Bound::clone(taker)).into_iter();
+                let taker = takers.find(|heard| !heard.is_missing());
+                taker.map(|heard| heard.answer.found)
+            }
+        }
     }
 
     fn answers_of(&mut self, question: &Question<'_, '_>, bound: Bound) -> Vec<Heard> {
@@ -471,19 +484,22 @@ impl<'d, 'a> Asker<'d, 'a> {
         match first {
             FirstName::Local => None,
             FirstName::InScope => Some(call),
-            FirstName::ByALine(line) if self.is_of_the_body(&line, place) => Some(place),
-            FirstName::ByALine(_) => Some(call),
+            FirstName::ByALine(line) => {
+                let given = self.given_in_a_body(line);
+                Some(given.map_or(call, |given| match given.file == place.file {
+                    true => place,
+                    false => given,
+                }))
+            }
             FirstName::OfACrate => Some(place),
             FirstName::Unseen if heard.answer.lines.is_empty() => Some(place),
             FirstName::Unseen => Some(call),
         }
     }
 
-    fn is_of_the_body(&self, line: &ImportLine, body: Place<'a>) -> bool {
-        let LinePlace { file, range } = line.place();
-        let expanded = file.macro_file().is_some() && line.begins_with_a_crate();
-        let line = expanded.then(|| self.place(file, range)).flatten();
-        line.is_some_and(|line| line.file == body.file)
+    fn given_in_a_body(&mut self, line: Rc<ImportLine>) -> Option<Place<'a>> {
+        let LinePlace { file, range } = line_by_a_crate(self.db, line, &mut self.module_lines)?;
+        self.place(file, range)
     }
 }
 

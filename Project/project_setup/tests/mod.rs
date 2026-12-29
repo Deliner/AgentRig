@@ -13,6 +13,7 @@ mod coverage;
 mod defaults;
 mod delivery;
 mod doctor;
+mod joined_packages;
 mod recipes;
 mod runtime;
 mod rustflags;

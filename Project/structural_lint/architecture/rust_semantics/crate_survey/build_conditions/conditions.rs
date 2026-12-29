@@ -139,6 +139,11 @@ impl<'a> Conditions<'a> {
         self.macros != before
     }
 
+    pub fn forget_the_lines(&mut self) {
+        self.wanted.clear();
+        self.left_out.clear();
+    }
+
     pub(super) fn all(&self) -> BTreeSet<&Condition> {
         let lines = self.wanted.values().chain(self.left_out.values());
         lines.flatten().flat_map(Given::conditions).collect()

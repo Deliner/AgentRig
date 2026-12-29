@@ -85,12 +85,17 @@ fn a_path_in_a_serde_attribute_is_a_dependency() {
         "with = \"crate::b\"",
         "bound(serialize = \"i32: crate::b::Bound\")",
         "from = \"crate::b::Bound\"",
+        "default = \"crate::b::made::<u8>\"",
+        "default = \"<crate::b::Held>::made\"",
+        "default = \"<u8 as crate::b::Bound>::made\"",
+        "with = \"std::vec::Vec::<crate::b::Held>\"",
     ] {
         let source = format!(
             "#[derive(serde::Serialize)]\n#[serde({attribute})] pub struct Value {{ x: i32 }}\n"
         );
         let consumer = declared("[std, serde]", &source);
-        consumer.target("pub trait Bound {}\n");
+        consumer
+            .target("pub trait Bound { fn made() {} }\npub struct Held;\npub fn made<T>() {}\n");
         let expected = json!({"src/b": ["src/a/mod.rs:2 uses src/b/mod.rs"]});
         assert_eq!(used_outside(&consumer, "src/a"), expected, "{attribute}");
     }
@@ -111,6 +116,10 @@ fn a_serde_callback_of_the_type_itself_is_no_dependency() {
 fn unanalyzed_attributes_are_incomplete() {
     for source in [
         "#[derive(serde::Deserialize)] #[serde(unknown = \"value\")] pub struct Value;",
+        "#[derive(serde::Serialize)] pub struct Value { #[serde(rename(any = \"x\"))] x: i32 }",
+        "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"crate::b::lost::<u8>\")] x: i32 }",
+        "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"<crate::b::Lost>::made\")] x: i32 }",
+        "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"1\")] x: i32 }",
         "#[derive(custom::Debug)] pub struct Value;",
         "use custom::Debug; #[derive(Debug)] pub struct Value;",
         "#[crate::b::attribute] pub fn run() {}",

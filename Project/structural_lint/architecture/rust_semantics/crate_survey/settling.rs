@@ -47,9 +47,9 @@ impl<'l, 'a> Settling<'l, 'a> {
                 fresh |= self.files.learn(self.project, copy.home, &notes.asked);
             }
             let mut notes = SurveyNotes::joined(surveys);
-            fresh |= self.conditions.learn(&notes.conditions);
+            let misread = self.conditions.learn(&notes.conditions);
             let wanted = chosen_builds(&self.conditions);
-            let settled = !fresh && wanted == builds;
+            let settled = !fresh && !misread && wanted == builds;
             if settled {
                 let unread = unread(&self.conditions, &builds).into_iter();
                 notes.gaps.extend(unread.map(|place| Noted {
@@ -57,6 +57,9 @@ impl<'l, 'a> Settling<'l, 'a> {
                     text: "Rust conditional expansion is not analyzed".to_owned(),
                 }));
                 return Ok(Settled { loaded, notes });
+            }
+            if misread {
+                self.conditions.forget_the_lines();
             }
             builds = wanted;
         }

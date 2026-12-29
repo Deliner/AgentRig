@@ -1,5 +1,5 @@
 use crate::settings_model::project_model::Command;
-use crate::structural_lint::architecture::{CargoModules, cargo_modules};
+use crate::structural_lint::architecture::{CargoModules, cargo_modules, package_around};
 use crate::structural_lint::languages::rust_tests;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
@@ -104,15 +104,14 @@ impl<'a> CargoTests<'a> {
         if placed {
             return Ok(None);
         }
-        let source = fs::read_to_string(self.root.join(path))?;
-        let tested = !rust_tests(path, &source)?.is_empty();
+        let source = fs::read_text(self.root.join(path))?;
+        let tests = source.map(|source| rust_tests(path, &source)).transpose()?;
+        let tested = tests.is_some_and(|tests| !tests.is_empty());
         Ok(tested.then_some(gap))
     }
 
     fn is_in_a_crate_apart(&self, path: &Path) -> bool {
-        let mut around = path.ancestors().skip(1);
-        let package = around.find(|folder| self.root.join(folder).join("Cargo.toml").is_file());
-        package.is_some_and(|package| {
+        package_around(self.root, path).is_some_and(|package| {
             let mut apart = CRATES_APART.iter().map(|folder| package.join(folder));
             !self.packages.contains(package) || apart.any(|folder| path.starts_with(folder))
         })
@@ -153,7 +152,7 @@ impl<'a> CargoTests<'a> {
             return Ok(self.continues_a_module(target)? || self.names_an_unreached_file(target)?);
         }
         for path in self.files.iter().filter(|path| rust_source(path)) {
-            let text = fs::read_to_string(self.root.join(path))?;
+            let text = fs::read_text(self.root.join(path))?.unwrap_or_default();
             let named = names(&text).any(|name| name.contains(target));
             if named {
                 return Ok(true);
@@ -210,7 +209,7 @@ impl<'a> CargoTests<'a> {
     fn names_an_unreached_file(&self, target: &str) -> Result<bool> {
         let files = self.files.iter();
         for path in files.filter(|path| rust_source(path) && !self.modules.contains_key(*path)) {
-            let source = fs::read_to_string(self.root.join(path))?;
+            let source = fs::read_text(self.root.join(path))?.unwrap_or_default();
             let text = format!("{}\n{source}", path.display());
             let mut segments = target.split("::").filter(|segment| !segment.is_empty());
             let named = segments.all(|segment| names(&text).any(|name| name.starts_with(segment)));

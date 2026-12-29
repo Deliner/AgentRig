@@ -31,6 +31,12 @@ pub struct Following<'l, 'd> {
     pub(super) lacking: BTreeSet<Vec<String>>,
     pub(super) passed_over: &'l [LinePlace],
     pub(super) heard: Vec<LinePlace>,
+    pub(super) openings: Openings,
+}
+
+pub(super) enum Openings {
+    Followed,
+    AsListed,
 }
 
 pub struct Followed {
@@ -49,6 +55,14 @@ impl<'l, 'd> Following<'l, 'd> {
             lacking: BTreeSet::new(),
             passed_over: &[],
             heard: Vec::new(),
+            openings: Openings::Followed,
+        }
+    }
+
+    pub(super) fn with_listed_openings(self) -> Self {
+        Self {
+            openings: Openings::AsListed,
+            ..self
         }
     }
 
@@ -66,6 +80,12 @@ impl<'l, 'd> Following<'l, 'd> {
             lacking: self.lacking,
             rivals_of: self.heard,
         }
+    }
+
+    pub fn definition(self, question: &Question<'_, '_>) -> Option<ModuleDefId> {
+        let Followed { answer, .. } = self.ended(question);
+        let certain = !answer.is_missing() && answer.sure < Sure::Likely;
+        answer.definition.filter(|_| certain)
     }
 
     pub(super) fn follow(&mut self, question: &Question<'_, '_>) -> Answer {
@@ -134,6 +154,7 @@ impl<'l, 'd> Following<'l, 'd> {
         let outside = outside_path(db, asking, module.into(), &[]);
         Answer {
             outside: outside.into_iter().collect(),
+            definition: Some(module.into()),
             ..Answer::of(Found::From(module), certainty(db, module.into()))
         }
     }
@@ -143,10 +164,14 @@ impl<'l, 'd> Following<'l, 'd> {
         let Some(seen) = stand.seen(db, self.lines) else {
             return Next::Done(self.missing(stand));
         };
-        let nearer = match seen.line.as_ref().filter(|line| line.is_wildcard()) {
-            Some(line) => self.up_to(stand, line.module()),
-            None if stand.names_a_prelude(db, seen.definition) => scopes(db, stand.start()),
-            None => Vec::new(),
+        let nearer = match &seen.line {
+            Some(line) if line.is_wildcard() => self.up_to(stand, line.module()),
+            _ if stand.names_a_prelude(db, seen.definition) => scopes(db, stand.start()),
+            Some(line) => self.before(stand, line.module()),
+            None => match around(db, seen.definition) {
+                Some(module) => self.before(stand, module),
+                None => Vec::new(),
+            },
         };
         if let Some(hiding) = self.hiding(stand, nearer) {
             return Next::Done(hiding);
@@ -159,15 +184,17 @@ impl<'l, 'd> Following<'l, 'd> {
             (Some(line), true, _) => {
                 let given = self.through(stand, &line);
                 let names_itself = given.is_missing() && stand.is_of_the_line(&line);
-                match names_itself && stand.names_a_prelude(db, definition) {
-                    true => self.item(stand, definition),
-                    false => given,
+                let known = names_itself && stand.names_a_prelude(db, definition);
+                match (known, definition, stand.wanted.rest) {
+                    (true, ModuleDefId::ModuleId(_), [_, ..]) | (false, ..) => given,
+                    (true, ..) => self.item(stand, definition),
                 }
             }
             (Some(line), false, _) => self.past(stand, &line),
             (None, false, _) if stand.declares(db, definition) => Answer::missing(),
             (None, false, _) => self.missing(stand),
             (None, true, ModuleDefId::ModuleId(inner)) => return Next::Into(inner),
+            (None, true, _) if stand.asks_a_closed_variant(db, definition) => Answer::missing(),
             (None, true, _) => self.item(stand, definition),
         })
     }
@@ -288,6 +315,21 @@ impl<'l, 'd> Following<'l, 'd> {
 
     pub fn is_own(&self, module: ModuleId) -> bool {
         module_file(self.db, module) == self.own
+    }
+}
+
+fn around(db: &RootDatabase, definition: ModuleDefId) -> Option<ModuleId> {
+    match definition {
+        ModuleDefId::ModuleId(module) => module.def_map(db)[module].parent,
+        ModuleDefId::FunctionId(_)
+        | ModuleDefId::AdtId(_)
+        | ModuleDefId::EnumVariantId(_)
+        | ModuleDefId::ConstId(_)
+        | ModuleDefId::StaticId(_)
+        | ModuleDefId::TraitId(_)
+        | ModuleDefId::TypeAliasId(_)
+        | ModuleDefId::BuiltinType(_)
+        | ModuleDefId::MacroId(_) => definition.module(db),
     }
 }
 

@@ -1,6 +1,6 @@
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result};
-use serde::{Deserialize, de::IgnoredAny};
+use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     path::{Component, Path, PathBuf},
@@ -15,7 +15,7 @@ pub(super) struct Manifest {
     pub example: Vec<Target>,
     pub test: Vec<Target>,
     pub bench: Vec<Target>,
-    pub workspace: Workspace,
+    pub workspace: Option<Workspace>,
     #[serde(flatten)]
     pub dependencies: Dependencies,
     pub target: BTreeMap<String, Dependencies>,
@@ -33,14 +33,16 @@ fn discovered_by_default() -> bool {
     true
 }
 
+type Needed = BTreeMap<String, toml::Value>;
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub(super) struct Dependencies {
-    pub dependencies: BTreeMap<String, IgnoredAny>,
+    pub dependencies: Needed,
     #[serde(rename = "dev-dependencies")]
-    pub development: BTreeMap<String, IgnoredAny>,
+    pub development: Needed,
     #[serde(rename = "build-dependencies")]
-    pub build: BTreeMap<String, IgnoredAny>,
+    pub build: Needed,
 }
 
 #[derive(Default, Deserialize)]
@@ -55,12 +57,22 @@ pub(super) struct Target {
 pub(super) struct Workspace {
     pub members: Vec<String>,
     pub exclude: Vec<String>,
+    pub dependencies: Needed,
 }
 
 impl Manifest {
     pub fn read(path: &Path) -> Result<Self> {
         let text = fs::read_to_string(path)?;
         toml::from_str(&text).with_context(|| format!("parse {}", path.display()))
+    }
+
+    pub fn needed(&self) -> impl Iterator<Item = (&String, &toml::Value)> {
+        let tables = [&self.dependencies].into_iter().chain(self.target.values());
+        tables.flat_map(|table| {
+            let development = table.development.iter();
+            let others = development.chain(&table.build);
+            table.dependencies.iter().chain(others)
+        })
     }
 }
 
@@ -120,21 +132,36 @@ impl PackageDirectory<'_> {
     }
 
     pub(super) fn existing(self, path: &str) -> Option<String> {
-        let mut relative = PathBuf::new();
-        for component in self.directory.join(path).components() {
-            match component {
-                Component::Normal(part) => relative.push(part),
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    let escaped = !relative.pop();
-                    if escaped {
-                        return None;
-                    }
-                }
-                Component::Prefix(_) | Component::RootDir => return None,
-            }
-        }
+        let relative = within(&self.directory.join(path))?;
         let file = self.root.join(&relative).is_file();
         file.then(|| relative.to_string_lossy().into_owned())
     }
+}
+
+pub(super) fn within(path: &Path) -> Option<PathBuf> {
+    let mut relative = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(part) => relative.push(part),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let escaped = !relative.pop();
+                if escaped {
+                    return None;
+                }
+            }
+            Component::Prefix(_) | Component::RootDir => return None,
+        }
+    }
+    Some(relative)
+}
+
+pub fn package_around<'f>(root: &Path, file: &'f Path) -> Option<&'f Path> {
+    let mut around = file.ancestors().skip(1);
+    around.find(|folder| {
+        let manifest = root.join(folder).join("Cargo.toml");
+        let only_a_workspace =
+            || Manifest::read(&manifest).is_ok_and(|manifest| manifest.package.is_none());
+        manifest.is_file() && !only_a_workspace()
+    })
 }

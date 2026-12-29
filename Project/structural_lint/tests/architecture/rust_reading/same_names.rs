@@ -1,4 +1,4 @@
-use super::project::{compiled, library, written};
+use super::project::{compiled, library, used, written};
 use crate::structural_lint::tests::architecture::rust;
 use crate::structural_lint::tests::architecture::rust_resolution::used_outside;
 use serde_json::{Value, json};
@@ -31,12 +31,6 @@ const GIVEN_TO_A_BODY: [(&str, &str, Option<&str>); 6] = [
     ),
     ("low::run()", "pub fn run() {\n crate::go!()\n}", None),
 ];
-
-fn used(files: &[(&str, &str)], directory: &str) -> Value {
-    let consumer = compiled(files);
-    consumer.passes();
-    used_outside(&consumer, directory)
-}
 
 #[test]
 fn an_own_item_hides_the_name_that_a_closed_wildcard_brings() {

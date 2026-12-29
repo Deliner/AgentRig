@@ -1,11 +1,14 @@
 use super::{
-    attribute_words::{DERIVES, ItemMacro, is_standard},
+    attribute_words::{DERIVES, ItemMacro},
+    code_paths::whole_path,
     macro_text::TokenPath,
     serde_keys::{SerdeKey, SerdeName, serde_keys},
     walk::Walk,
 };
-use crate::structural_lint::architecture::rust_semantics::name_asking::{
-    Reply, WhenMissing, Written,
+use crate::structural_lint::architecture::rust_semantics::{
+    name_asking::{Reply, WhenMissing, Written},
+    name_resolution::written_context,
+    syntax_reading::is_standard,
 };
 use hir::{HirFileId, InFile};
 use hir_def::per_ns::Namespace;
@@ -131,15 +134,13 @@ impl Walk<'_, '_> {
     fn serde(&mut self, file: HirFileId, tokens: &SyntaxNode) {
         for key in serde_keys(tokens) {
             match key {
-                SerdeKey::Names(SerdeName {
-                    path,
-                    range,
-                    spaces,
-                }) => {
-                    if let Some(path) = self.read_path(file, &path, range) {
+                SerdeKey::Names(SerdeName { path, range, space }) => {
+                    let context = written_context(self.db, file, range);
+                    let path = whole_path(self.db, &path, &mut |_| context);
+                    if let Some(path) = path.filter(|path| !is_of_the_type(path)) {
                         let written = Written {
                             range,
-                            spaces,
+                            spaces: &[space],
                             ..named(file, tokens, path)
                         };
                         self.asker.tell(&written, WhenMissing::Report);
@@ -167,6 +168,11 @@ fn named(file: HirFileId, node: &SyntaxNode, path: ModPath) -> Written<'_> {
         spaces: &APPLIED,
         line: None,
     }
+}
+
+fn is_of_the_type(path: &ModPath) -> bool {
+    let first = path.segments().first();
+    first.is_some_and(|name| name.as_str() == "Self")
 }
 
 fn is_known(path: &ast::Path) -> bool {

@@ -186,8 +186,12 @@ pub mod prelude {
         pub use crate::cmp::{Eq, Ord, PartialEq, PartialOrd};
         pub use crate::convert::{AsMut, AsRef, From, Into};
         pub use crate::default::Default;
-        pub use crate::fmt::Debug;
-        pub use crate::hash::Hash;
+        pub use self::derives::{Debug, Hash};
+        mod derives {
+            mod Debug {}
+            mod Hash {}
+            pub use crate::{fmt::*, hash::*};
+        }
         pub use crate::iter::{DoubleEndedIterator, ExactSizeIterator, Extend, IntoIterator, Iterator};
         pub use crate::marker::{Copy, Send, Sized, Sync, Unpin};
         pub use crate::mem::{align_of, align_of_val, drop, size_of, size_of_val};

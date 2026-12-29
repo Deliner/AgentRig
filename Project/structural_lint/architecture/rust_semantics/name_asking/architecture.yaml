@@ -4,4 +4,5 @@ files:
   asker.rs: "The question about one written name, its place in the project and the files the name comes from"
   scopes.rs: "What a place in a body, a block or an expansion sees"
   import_meanings.rs: The meanings each import line offers and which of them the code uses in any build
+  unlisted_items.rs: The items a module opens by lines that the analyzer lists under no name
   records.rs: "What one copy of a crate answered, and how the answers of several builds join"

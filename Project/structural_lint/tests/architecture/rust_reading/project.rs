@@ -1,13 +1,20 @@
 use crate::structural_lint::tests::architecture::dependency_rules::measured;
+use crate::structural_lint::tests::architecture::rust_resolution::used_outside;
 use crate::structural_lint::tests::architecture::{Consumer, Language};
+use serde_json::Value;
 
 const RULE: &str = "file-cycle";
 const FOREIGN: &str = "#[macro_export] macro_rules! json { ($($text:tt)*) => { () } }
 #[macro_export] macro_rules! none { ($($text:tt)*) => {} }
 #[macro_export] macro_rules! same { ($($one:item)*) => { $($one)* } }
+#[macro_export] macro_rules! pass { ($($text:tt)*) => { $($text)* } }
+pub fn lone() {}
+pub fn pair() {}
+pub mod pair { pub fn go() {} }
 #[macro_export] macro_rules! checked { ($($name:ty),*) => { $(const _: fn($name) = drop;)* } }
 pub mod tools { pub fn go() {} }
 pub mod format { pub fn go() {} }
+pub mod shown { pub trait Debug {} pub trait Hash {} }
 #[macro_export] macro_rules! cfg_if {
     (if #[cfg($on:meta)] { $($one:item)* } else { $($two:item)* }) => {
         $(#[cfg($on)] $one)* $(#[cfg(not($on))] $two)*
@@ -31,6 +38,12 @@ pub(super) fn compiled(files: &[(&str, &str)]) -> Consumer {
         consumer.compiles("src/lib.rs", &[]);
     }
     consumer
+}
+
+pub(super) fn used(files: &[(&str, &str)], directory: &str) -> Value {
+    let consumer = compiled(files);
+    consumer.passes();
+    used_outside(&consumer, directory)
 }
 
 pub(super) fn library(source: &str) -> Consumer {

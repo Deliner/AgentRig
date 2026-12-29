@@ -1,20 +1,11 @@
-use crate::structural_lint::architecture::rust_semantics::syntax_reading::plain;
-use hir_expand::inert_attr_macro::find_builtin_attr_idx;
-use intern::Symbol;
+use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
+    is_a_tool, is_standard, plain,
+};
 use syntax::{NodeOrToken, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 pub(super) const DERIVES: [&str; 2] = ["derive", "derive_const"];
-const TOOLS: [&str; 6] = [
-    "clippy",
-    "diagnostic",
-    "miri",
-    "rust_analyzer",
-    "rustdoc",
-    "rustfmt",
-];
 const KNOWN_MACROS: [&str; 2] = ["std::", "serde::"];
 const INSTRUCTIONS: &str = "arm";
-const OF_RUSTFMT: &str = "rustfmt_skip";
 const GOES_ON: [SyntaxKind; 3] = [SyntaxKind::COLON, SyntaxKind::COLON, SyntaxKind::IDENT];
 
 #[derive(Clone)]
@@ -47,10 +38,9 @@ enum Slot {
 
 impl Slot {
     fn knows(self, names: &[&str]) -> bool {
-        let tool = |tool: &&str| TOOLS.contains(tool);
         match (self, names) {
             (Self::Attributes, _) => is_standard(names),
-            (Self::Lints, [first, _, ..]) => tool(first),
+            (Self::Lints, [first, _, ..]) => is_a_tool(first),
             (Self::Instructions, [first, _, ..]) => *first == INSTRUCTIONS,
             (Self::Text | Self::Lints | Self::Instructions, _) => false,
         }
@@ -63,15 +53,6 @@ impl Slot {
             ["instruction_set"] => Self::Instructions,
             _ => Self::Text,
         }
-    }
-}
-
-pub(super) fn is_standard(names: &[&str]) -> bool {
-    match names {
-        [OF_RUSTFMT] => true,
-        [only] => find_builtin_attr_idx(&Symbol::intern(only)).is_some(),
-        [tool, ..] => TOOLS.contains(tool),
-        [] => false,
     }
 }
 

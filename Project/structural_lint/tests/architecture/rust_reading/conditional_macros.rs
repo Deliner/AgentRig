@@ -159,6 +159,28 @@ fn an_unconditional_macro_stands_where_the_conditional_one_of_its_name_is_switch
 }
 
 #[test]
+fn a_line_is_read_with_the_macro_that_its_build_defines() {
+    let passes = "macro_rules! put { ($($one:item)*) => { $($one)* } }\n";
+    let drops = "macro_rules! put { ($($one:item)*) => {} }\n";
+    let on = "feature = \"new\"";
+    let off = "not(feature = \"new\")";
+    for (plain, conditional, line) in [(passes, drops, on), (drops, passes, off)] {
+        let line = under(line, "pub fn go() {}\n");
+        let calling = format!("put! {{\n{line}}}\n");
+        let macros = plain.to_owned() + &under(on, conditional);
+        let whole = macros.clone() + &calling;
+        compiled(&[("src/lib.rs", &whole)]).passes();
+        let library = format!("#[macro_use] mod macros;\nmod part;\n{calling}");
+        let files = [
+            ("src/lib.rs", library.as_str()),
+            ("src/macros/mod.rs", &macros),
+            ("src/part/mod.rs", "pub fn go() {}\n"),
+        ];
+        compiled(&files).passes();
+    }
+}
+
+#[test]
 fn a_call_that_no_build_reads_is_told_though_another_call_of_the_macro_is_read() {
     let without =
         "macro_rules! without { ($one:item) => { #[cfg(not(feature = \"net\"))] $one } }\n";

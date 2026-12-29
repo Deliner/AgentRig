@@ -9,6 +9,7 @@ files:
   defaults.rs: Verify installed Rust and Python lint limits block delivery and accept boundaries, and shipped rule scopes
   coverage.rs: Report affected-map sources and tests left without selected tests, targets that name no test and check entries that select nothing through config-check
   test_forms.rs: Recognize through config-check each form of a Rust test, whichever crate, path or macro declares its module, and refuse a crate the analysis cannot finish
+  joined_packages.rs: Verify through config-check that the packages of a workspace are read as Cargo joins and names them, and that a Rust file that is no text stops nothing
   toolchain.rs: Verify Rust init and doctor require the rig's Rust version from the project's rustc and init writes the rig's Rust capability section, while Python ones do neither
   rustflags.rs: Verify Rust init copies the project's build.rustflags into the rig's flag list and leaves the Cargo configuration unchanged, and shipped rules report a lowering flag in the list and rustflags in the Cargo configuration
   clippy.rs: Verify a Rust scaffold names its manifest instead of a Clippy command, so lint and the gate report Clippy messages of the AgentRig profile on its crate with the delivered skill of a profile lint, and writes its thresholds into the effective Clippy file, refusing a conflicting value, and a Python scaffold none

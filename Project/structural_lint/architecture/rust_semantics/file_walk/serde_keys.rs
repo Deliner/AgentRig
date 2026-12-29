@@ -1,3 +1,4 @@
+use super::code_paths::{space, start};
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::EDITION,
     syntax_reading::{string, written},
@@ -23,8 +24,6 @@ const ALONE: [&str; 12] = [
     "variant_identifier",
 ];
 const DIRECTIONS: [&str; 2] = ["deserialize", "serialize"];
-const OF_THE_TYPE: &str = "Self::";
-const OF_A_TYPE: &str = "<";
 
 pub(super) enum SerdeKey {
     Names(SerdeName),
@@ -32,9 +31,9 @@ pub(super) enum SerdeKey {
 }
 
 pub(super) struct SerdeName {
-    pub path: String,
+    pub path: ast::Path,
     pub range: TextRange,
-    pub spaces: &'static [Namespace],
+    pub space: Namespace,
 }
 
 #[derive(Clone, Copy)]
@@ -70,23 +69,18 @@ impl Held {
 
     fn names(self, value: &SyntaxToken) -> Option<Vec<SerdeKey>> {
         let text = string(value)?;
-        let types: &[Namespace] = &[Namespace::Types];
-        let (paths, spaces) = match self {
-            Self::Words => (Vec::new(), types),
-            Self::Function => (vec![text], [Namespace::Values].as_slice()),
-            Self::Type => (paths_in(&format!("type Held = {text};")), types),
-            Self::Bounds => (paths_in(&format!("fn held() where {text} {{}}")), types),
+        let paths = match self {
+            Self::Words => Vec::new(),
+            Self::Function => function_paths(&text)?,
+            Self::Type => paths_in(&format!("type Held = {text};")),
+            Self::Bounds => paths_in(&format!("fn held() where {text} {{}}")),
         };
-        let paths = paths.into_iter().filter(|path| {
-            let path = path.trim_start();
-            !path.starts_with(OF_THE_TYPE) && !path.starts_with(OF_A_TYPE)
-        });
         let range = value.text_range();
-        let names = paths.map(|path| {
+        let names = paths.into_iter().map(|path| {
             SerdeKey::Names(SerdeName {
+                space: space(&path),
                 path,
                 range,
-                spaces,
             })
         });
         Some(names.collect())
@@ -147,9 +141,16 @@ fn assigned(group: &[SyntaxElement]) -> Option<(&SyntaxToken, &SyntaxToken)> {
     }
 }
 
-fn paths_in(source: &str) -> Vec<String> {
+fn function_paths(text: &str) -> Option<Vec<ast::Path>> {
+    let paths = paths_in(&format!("const HELD: () = {text};"));
+    (!paths.is_empty()).then_some(paths)
+}
+
+fn paths_in(source: &str) -> Vec<ast::Path> {
     let file = SourceFile::parse(source, EDITION).tree();
     let paths = file.syntax().descendants().filter_map(ast::Path::cast);
-    let whole = paths.filter(|path| path.parent_path().is_none());
-    whole.map(|path| path.syntax().text().to_string()).collect()
+    let mut whole = Vec::from_iter(paths.filter(|path| path.parent_path().is_none()));
+    let starts = Vec::from_iter(whole.iter().filter_map(start));
+    whole.retain(|path| !starts.contains(path));
+    whole
 }

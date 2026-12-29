@@ -1,11 +1,16 @@
-use super::{module_file::module_file, outside_path::is_outside};
+use super::{
+    answer::Sure, following::Following, module_file::module_file, module_lines::ModuleLines,
+    outside_path::certainty, question::Question,
+};
 use hir_def::{
     GenericDefId, HasModule, ImplId, ModuleDefId, ModuleId, TraitId,
+    expr_store::HygieneId,
     hir::{
         generics::{GenericParams, WherePredicate},
         type_ref::{TypeBound, TypeRef},
     },
     nameres::assoc::{ImplItems, TraitItems},
+    per_ns::Namespace,
     resolver::{HasResolver, Resolver},
     signatures::ImplSignature,
 };
@@ -14,34 +19,51 @@ use ide_db::RootDatabase;
 use intern::sym;
 use std::collections::HashSet;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Bound {
     pub owner: GenericDefId,
     pub path: ModPath,
-    pub taken_by: Option<Box<Bound>>,
+    pub taken: Taken,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum Taken {
+    Here,
+    By(Box<Bound>),
+    Unsurely,
+}
+
+impl Taken {
+    fn below(self, names: &[Name]) -> Self {
+        match self {
+            Self::By(taker) => Self::By(Box::new(taker.below(names))),
+            Self::Here | Self::Unsurely => self,
+        }
+    }
+
+    fn among_others(self) -> Self {
+        match self {
+            Self::Here => Self::Here,
+            Self::By(_) | Self::Unsurely => Self::Unsurely,
+        }
+    }
 }
 
 impl Bound {
     pub(super) fn below(self, names: &[Name]) -> Self {
         let whole = self.path.segments().iter().chain(names).cloned();
-        let taken_by = self.taken_by.map(|taker| Box::new(taker.below(names)));
         Self {
+            owner: self.owner,
             path: ModPath::from_segments(self.path.kind, whole),
-            taken_by,
-            ..self
+            taken: self.taken.below(names),
         }
-    }
-
-    fn taker(&self) -> Box<Self> {
-        let taker = self.taken_by.clone();
-        taker.unwrap_or_else(|| Box::new(self.clone()))
     }
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct ItemOf<'n> {
-    pub parameter: &'n Name,
-    pub item: &'n Name,
+struct ItemOf<'n> {
+    parameter: &'n Name,
+    item: &'n Name,
 }
 
 enum Declares {
@@ -50,42 +72,36 @@ enum Declares {
     Never,
 }
 
-struct Givers<'d> {
+struct Givers<'l, 'd> {
     db: &'d RootDatabase,
+    lines: &'l mut ModuleLines,
     asking: ModuleId,
     surely: Vec<Bound>,
     perhaps: Vec<Bound>,
-    read: HashSet<TraitId>,
+    outside: Vec<Bound>,
 }
 
-pub(super) fn givers(db: &RootDatabase, resolver: &Resolver<'_>, asked: ItemOf<'_>) -> Vec<Bound> {
-    let owners = Vec::from_iter(resolver.all_generic_params().map(|(_, owner)| owner));
-    let mut givers = Givers {
+pub fn bounds(
+    db: &RootDatabase,
+    question: &Question<'_, '_>,
+    lines: &mut ModuleLines,
+) -> Vec<Bound> {
+    let names = question.path.segments();
+    let below = question.names_local(db).then_some(names);
+    let Some([parameter, item, ..]) = below else {
+        return Vec::new();
+    };
+    let givers = Givers {
         db,
-        asking: resolver.module(),
+        lines,
+        asking: question.resolver.module(),
         surely: Vec::new(),
         perhaps: Vec::new(),
-        read: HashSet::new(),
+        outside: Vec::new(),
     };
-    let of_itself = *asked.parameter == itself();
-    if of_itself {
-        let own = owners
-            .iter()
-            .any(|owner| declares(db, *owner, asked.item).is_sure());
-        if own {
-            return Vec::new();
-        }
-        for owner in &owners {
-            givers.of_the_header(*owner, asked.item);
-        }
-    }
-    for owner in owners {
-        givers.bounding(owner, asked, None);
-    }
-    match givers.surely.is_empty() {
-        true => givers.perhaps,
-        false => givers.surely,
-    }
+    let bounds = givers.all(question.resolver, ItemOf { parameter, item });
+    let bounds = bounds.into_iter();
+    bounds.map(|bound| bound.below(&names[1..])).collect()
 }
 
 impl Declares {
@@ -97,70 +113,162 @@ impl Declares {
     }
 }
 
-impl Givers<'_> {
-    fn of_the_header(&mut self, owner: GenericDefId, item: &Name) {
+impl Givers<'_, '_> {
+    fn all(mut self, resolver: &Resolver<'_>, asked: ItemOf<'_>) -> Vec<Bound> {
+        let db = self.db;
+        let owners = Vec::from_iter(resolver.all_generic_params().map(|(_, owner)| owner));
+        let mut written = Vec::new();
+        let of_itself = *asked.parameter == itself();
+        if of_itself {
+            let mut own = owners.iter();
+            let own = own.any(|owner| declares(db, *owner, asked.item).is_sure());
+            if own {
+                return Vec::new();
+            }
+            for owner in &owners {
+                written.extend(self.of_the_header(*owner));
+            }
+        }
+        for owner in owners {
+            written.extend(bounding(db, owner, asked.parameter));
+        }
+        self.weigh(written, asked.item);
+        match self.surely.is_empty() {
+            true => self.supposed(),
+            false => self.surely,
+        }
+    }
+
+    fn supposed(self) -> Vec<Bound> {
+        let supposed = self.perhaps.iter().chain(&self.outside);
+        let ways = HashSet::<&Taken>::from_iter(supposed.map(|bound| &bound.taken));
+        let only_way = ways.len() == 1;
+        let outside = self.outside.iter().cloned().map(|bound| match only_way {
+            true => bound,
+            false => Bound {
+                taken: bound.taken.among_others(),
+                ..bound
+            },
+        });
+        self.perhaps.iter().cloned().chain(outside).collect()
+    }
+
+    fn of_the_header(&mut self, owner: GenericDefId) -> Vec<Bound> {
         let GenericDefId::ImplId(written) = owner else {
-            return;
+            return Vec::new();
         };
         let Header {
             subject,
             implemented,
         } = Header::of(self.db, written);
-        if let Some(path) = implemented {
-            let taken_by = None;
-            let bound = Bound {
-                owner,
-                path,
-                taken_by,
-            };
-            self.weigh(bound, item);
-        }
+        let implemented = implemented.map(|path| Bound {
+            owner,
+            path,
+            taken: Taken::Here,
+        });
+        let mut found = Vec::from_iter(implemented);
         let Some(path) = subject else {
-            return;
+            return found;
         };
         if let Some(parameter) = path.as_ident() {
-            self.bounding(owner, ItemOf { parameter, item }, None);
+            found.extend(bounding(self.db, owner, parameter));
         }
         self.perhaps.push(Bound {
             owner,
             path,
-            taken_by: None,
+            taken: Taken::Here,
         });
+        found
     }
 
-    fn bounding(&mut self, owner: GenericDefId, asked: ItemOf<'_>, taken_by: Option<Box<Bound>>) {
-        for path in bounds(self.db, owner, asked.parameter) {
-            let taken_by = taken_by.clone();
-            let bound = Bound {
-                owner,
-                path,
-                taken_by,
-            };
-            self.weigh(bound, asked.item);
+    fn weigh(&mut self, mut written: Vec<Bound>, item: &Name) {
+        let mut named_here = HashSet::new();
+        let mut takers = Vec::new();
+        let mut read = HashSet::new();
+        while let Some(bound) = written.pop() {
+            let fresh = read.insert(bound.clone());
+            let named = fresh.then(|| self.weighed(&bound, item)).flatten();
+            if let Some(Weighed { named, parents }) = named {
+                named_here.insert(named);
+                let declaring = module_file(self.db, named.module(self.db));
+                match declaring == module_file(self.db, self.asking) {
+                    true => written.extend(parents),
+                    false => takers.push(Taker { bound, parents }),
+                }
+            }
+        }
+        for Taker { bound, parents } in takers {
+            let mut met = named_here.clone();
+            let mut waiting = parents;
+            while let Some(parent) = waiting.pop() {
+                let taken = Taken::By(Box::new(bound.clone()));
+                let parent = Bound { taken, ..parent };
+                let named = self.own_trait(&parent);
+                let fresh = named.is_none_or(|named| met.insert(named));
+                let weighed = fresh.then(|| self.weighed(&parent, item)).flatten();
+                waiting.extend(weighed.into_iter().flat_map(|weighed| weighed.parents));
+            }
         }
     }
 
-    fn weigh(&mut self, bound: Bound, item: &Name) {
-        let Some(named) = own_trait(self.db, &bound) else {
-            self.perhaps.push(bound);
-            return;
+    fn weighed(&mut self, bound: &Bound, item: &Name) -> Option<Weighed> {
+        let Some(named) = self.own_trait(bound) else {
+            self.outside.push(bound.clone());
+            return None;
         };
-        let is_known = !self.read.insert(named);
-        if is_known {
-            return;
-        }
         let owner: GenericDefId = named.into();
-        let declaring = module_file(self.db, named.module(self.db));
-        let elsewhere = declaring != module_file(self.db, self.asking);
-        let taken_by = elsewhere.then(|| bound.taker());
-        match declares(self.db, owner, item) {
-            Declares::Surely => return self.surely.push(bound),
-            Declares::Perhaps => self.perhaps.push(bound),
-            Declares::Never => {}
-        }
-        let parameter = &itself();
-        self.bounding(owner, ItemOf { parameter, item }, taken_by);
+        let parents = match declares(self.db, owner, item) {
+            Declares::Surely => {
+                self.surely.push(bound.clone());
+                Vec::new()
+            }
+            Declares::Perhaps => {
+                self.perhaps.push(bound.clone());
+                bounding(self.db, owner, &itself())
+            }
+            Declares::Never => bounding(self.db, owner, &itself()),
+        };
+        Some(Weighed { named, parents })
     }
+
+    fn own_trait(&mut self, bound: &Bound) -> Option<TraitId> {
+        let db = self.db;
+        let resolver = bound.owner.resolver(db);
+        let question = Question {
+            resolver: &resolver,
+            path: bound.path.clone(),
+            space: Namespace::Types,
+            hygiene: HygieneId::ROOT,
+            line: None,
+            last_writers: &[],
+        };
+        let following = Following::new(db, resolver.module(), &mut *self.lines);
+        let named = following.definition(&question)?;
+        let ModuleDefId::TraitId(own) = named else {
+            return None;
+        };
+        (certainty(db, named) < Sure::Outside).then_some(own)
+    }
+}
+
+struct Weighed {
+    named: TraitId,
+    parents: Vec<Bound>,
+}
+
+struct Taker {
+    bound: Bound,
+    parents: Vec<Bound>,
+}
+
+fn bounding(db: &RootDatabase, owner: GenericDefId, parameter: &Name) -> Vec<Bound> {
+    let paths = written_bounds(db, owner, parameter).into_iter();
+    let bounds = paths.map(|path| Bound {
+        owner,
+        path,
+        taken: Taken::Here,
+    });
+    bounds.collect()
 }
 
 struct Header {
@@ -183,16 +291,6 @@ impl Header {
 
 fn itself() -> Name {
     Name::new_symbol_root(sym::Self_)
-}
-
-fn own_trait(db: &RootDatabase, bound: &Bound) -> Option<TraitId> {
-    let resolver = bound.owner.resolver(db);
-    let named = resolver.resolve_module_path_in_items(db, &bound.path);
-    let ModuleDefId::TraitId(named) = named.types?.def else {
-        return None;
-    };
-    let foreign = is_outside(db, hir::Trait::from(named).module(db).krate(db).into());
-    (!foreign).then_some(named)
 }
 
 fn declares(db: &RootDatabase, owner: GenericDefId, item: &Name) -> Declares {
@@ -220,7 +318,7 @@ fn declares(db: &RootDatabase, owner: GenericDefId, item: &Name) -> Declares {
     }
 }
 
-fn bounds(db: &RootDatabase, owner: GenericDefId, parameter: &Name) -> Vec<ModPath> {
+fn written_bounds(db: &RootDatabase, owner: GenericDefId, parameter: &Name) -> Vec<ModPath> {
     let (parameters, store) = GenericParams::with_store(db, owner);
     let bounds = parameters
         .where_predicates()

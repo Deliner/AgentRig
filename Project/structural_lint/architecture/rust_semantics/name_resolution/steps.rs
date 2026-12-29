@@ -57,6 +57,14 @@ impl Steps {
         self.circle.is_some()
     }
 
+    pub fn come_back_to(&self, module: ModuleId, name: &Name, taken: Namespace) -> bool {
+        let asks = self.open.iter().any(|step| {
+            let here = step.named_in == Some(module) && step.taken == taken;
+            here && step.name == *name
+        });
+        asks && self.is_in_a_circle()
+    }
+
     pub fn told(&mut self, step: &Step) -> Option<Answer> {
         if let Some(known) = self.known.get(step) {
             return Some(known.clone());

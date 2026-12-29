@@ -47,8 +47,7 @@ the contract by literal name with a nonempty responsibility; stale entries, wron
 and so is a `directories` line that differs from the child's own `purpose`. At most 6 other directories may use the
 files of a directory whose own files use another project directory, its own subdirectories included; no contract changes
 the limit. Module declarations, `tests/` and `#[cfg(test)]`/`#[test]` items count on neither side. A Rust directory
-whose only own code is a `mod.rs` of submodule declarations is open to `entry-bypass`: outside code takes the entry of
-each subdirectory. Contracts stay in the project.
+whose only own code is a `mod.rs` of submodule declarations is open to `entry-bypass`: outside code takes their entries.
 
 ## Cycles and fan-out
 
@@ -71,15 +70,16 @@ No project code runs. Malformed syntax, unresolved references and unsupported fo
   writes it. A name in a macro body that the calling file gives counts at the call. A `use` whose name has several
   meanings counts on those the file uses, else on each; a name below `Self` or a type parameter counts where its bound
   takes the trait that has it; a bare name in code and an `extern crate` line count on none. `#[cfg]` is read in at most
-  16 builds that together hold and leave out each conditional line, not every combination; a line that needs one more is
-  incomplete, and so is a name the chosen mix lacks. Code that `rustc` rejects may pass or take very long. Procedural
-  macros are not expanded: an attribute of another crate leaves its item as written; local ones and derives but the
-  standard and serde ones are incomplete. Other crates and `std` are known by the names the project writes, so an
-  unknown name behind their `*`, beside code included from `OUT_DIR`, or in a module where a macro of another crate
-  makes items counts on no file. Crates of a project share a feature of one name. Imports by `*` in a circle, a closed
-  import that hides a name from a `*`, an import of a foreign function named as an own module, a macro with several
-  definitions called in a function, and a module file declared by a macro beside `include!` may mean another item than
-  for `rustc`; a chain of more than 101 `*` is an error.
+  16 builds that together hold and leave out each conditional line; a line that needs one more is incomplete, and so is
+  a name the chosen mix lacks. Code that `rustc` rejects may pass. No procedural macro is expanded: an attribute of
+  another crate leaves its item as written; local ones and derives but the standard and serde ones are incomplete. In
+  the text of another crate's macro a type declared in a statement hides its name in the whole block, and a word before
+  `=>` and a path in a serde string are not read; nor is a bare type in the body of a macro nobody calls. Other crates
+  and `std` are known by the names the project writes: an unknown name behind their `*`, beside code from `OUT_DIR` or
+  where a macro of another crate makes items counts on no file. Crates of a project share a feature of one name. Imports
+  by `*` in a circle, a closed import that hides a name from a `*`, an import of a foreign function named as an own
+  module, a macro with several definitions called in a function, and a module file declared by a macro beside `include!`
+  may mean another item than for `rustc`; a chain of more than 101 `*` is an error.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal runtime
   imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are incomplete. `.pyi`
   is parsed but is not a runtime target.

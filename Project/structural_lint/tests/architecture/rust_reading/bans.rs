@@ -1,4 +1,5 @@
 use super::project::{compiled, library, written};
+use crate::structural_lint::tests::architecture::declared;
 use crate::structural_lint::tests::architecture::disallowed::banned;
 
 struct Case {
@@ -7,7 +8,37 @@ struct Case {
     expected: &'static [&'static str],
 }
 
-const CASES: [Case; 37] = [
+const CASES: [Case; 44] = [
+    Case {
+        ban: "std::fmt::Debug",
+        source: "use fore::shown::*;\npub struct A;\nimpl Debug for A {}",
+        expected: &[],
+    },
+    Case {
+        ban: "std::hash::Hash",
+        source: "use fore::shown::*;\npub struct A;\nimpl Hash for A {}",
+        expected: &[],
+    },
+    Case {
+        ban: "std::fmt::Debug",
+        source: "pub fn run() { fore::json!(Debug); fore::json!{ derive: Debug } }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::fmt::Debug",
+        source: "use std::fmt::*;\n#[derive(Debug)] pub struct A;\npub fn run(_: &dyn Debug) {}",
+        expected: &["2 std::fmt::Debug", "3 std::fmt::Debug"],
+    },
+    Case {
+        ban: "std::fmt::Debug",
+        source: "#[macro_export] macro_rules! made { () => {\n#[derive(Debug)] pub struct A; } }",
+        expected: &["2 std::fmt::Debug"],
+    },
+    Case {
+        ban: "std::fmt::Debug",
+        source: "#[macro_export] macro_rules! made { () => { #[derive(Lost)] pub struct A; } }",
+        expected: &[],
+    },
     Case {
         ban: "std::f64::consts::PI",
         source: "use std::f64::consts::*;\npub fn run() -> f64 {\nfore::json!(&raw const PI);\nPI }",
@@ -178,6 +209,11 @@ const CASES: [Case; 37] = [
         expected: &["2 std::clone::Clone"],
     },
     Case {
+        ban: "std::iter::Iterator",
+        source: "pub fn run<T: Iterator>(mut one: T) -> Option<u8> {\nT::next(&mut one); None }",
+        expected: &["1 std::iter::Iterator"],
+    },
+    Case {
         ban: "std::clone::Clone::clone",
         source: "pub trait Near { fn go(); }\npub fn run<T: Near + Clone>(near: &T) {\nT::clone(near); }",
         expected: &["3 std::clone::Clone::clone"],
@@ -286,4 +322,19 @@ fn a_ban_of_a_whole_crate_holds_for_the_paths_that_write_its_name() {
     assert_eq!(banned("alloc"), ["1 alloc", "3 alloc::string::String"]);
     let both = ["5 core::mem::size_of", "6 core::mem::size_of"];
     assert_eq!(banned("core::mem"), both);
+}
+
+#[test]
+fn a_ban_holds_for_a_serde_callback_with_type_arguments() {
+    for (callback, named) in [
+        ("std::mem::size_of::<u64>", "std::mem::size_of"),
+        ("<std::process::Command>::new", "std::process::Command::new"),
+    ] {
+        let source = format!(
+            "#[derive(serde::Deserialize)] pub struct Value {{ #[serde(default = \"{callback}\")] x: usize }}"
+        );
+        let consumer = declared("[std, serde]", &source);
+        let found = banned(&consumer, &["std::mem", "std::process"]);
+        assert_eq!(found, [format!("1 {named}")], "{callback}");
+    }
 }

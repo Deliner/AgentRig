@@ -114,7 +114,7 @@ pub(super) fn outside_path(
 }
 
 pub fn named_by(db: &RootDatabase, line: &ImportLine, answer: &Answer, behind: usize) -> usize {
-    let opened = line.opened(db);
+    let opened = line.is_wildcard().then(|| line.listed(db)).flatten();
     let opened = opened.and_then(|opened| outside_path(db, line.module(), opened, &[]));
     let (Some(opened), Some(path)) = (opened, answer.outside.first()) else {
         return answer.outside_length().saturating_sub(behind);

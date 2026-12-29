@@ -177,6 +177,32 @@ fn every_form_of_pub_use_opens_an_item_and_a_narrower_use_does_not() {
 }
 
 #[test]
+fn a_trait_opened_without_a_name_is_open() {
+    let walk = "pub trait Walk {}\n";
+    for opening in [
+        "pub use lexer::Walk as _;\n",
+        "pub mod prelude { pub use super::lexer::Walk as _; }\n",
+    ] {
+        assert!(parser(&[CLOSED, opening].concat(), walk).is_empty());
+    }
+    let kept = [CLOSED, "use lexer::Walk as _;\n"].concat();
+    assert_eq!(parser(&kept, walk), [unopened(1, "Walk")]);
+}
+
+#[test]
+fn an_item_opened_in_the_text_of_a_foreign_macro_is_open() {
+    let found = |line: &str| {
+        let entry = format!("{CLOSED}fore::same! {{ {line} }}\n");
+        let consumer = project(&[("src/lib.rs", LIB), (PARSER, &entry), (LEXER, PUBLIC)]);
+        consumer.external("rust: [std, fore]");
+        listed(&consumer)
+    };
+    assert!(found("pub use lexer::next_token;").is_empty());
+    assert!(found("pub use lexer::*;").is_empty());
+    assert_eq!(found("use lexer::next_token;"), [unopened(1, "next_token")]);
+}
+
+#[test]
 fn an_opened_item_may_share_its_name_with_an_import_or_a_module() {
     for namesake in ["use std::env as next_token;\n", "mod next_token {}\n"] {
         let lexer = [namesake, PUBLIC].concat();

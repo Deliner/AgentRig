@@ -1,5 +1,7 @@
 use std::iter::successors;
-use syntax::{AstToken, Direction, NodeOrToken, SyntaxKind, SyntaxNode, SyntaxToken, ast};
+use syntax::{
+    AstToken, Direction, NodeOrToken, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, ast,
+};
 
 const AROUND: [SyntaxKind; 7] = [
     SyntaxKind::L_PAREN,
@@ -355,6 +357,26 @@ impl MacroWords {
 
 pub fn written(token: &SyntaxToken) -> bool {
     !token.kind().is_trivia()
+}
+
+pub fn spaced(parts: &[SyntaxElement]) -> String {
+    let tokens = parts.iter().flat_map(|part| match part {
+        NodeOrToken::Node(group) => {
+            let inside = group.descendants_with_tokens();
+            inside.filter_map(NodeOrToken::into_token).collect()
+        }
+        NodeOrToken::Token(token) => vec![token.clone()],
+    });
+    let mut text = String::new();
+    for token in tokens {
+        let word = |character: char| character.is_alphanumeric() || "_'\"".contains(character);
+        let joined = text.ends_with(word) && token.text().starts_with(word);
+        if joined {
+            text.push(' ');
+        }
+        text.push_str(token.text());
+    }
+    text
 }
 
 pub fn plain(token: &SyntaxToken) -> &str {

@@ -176,6 +176,24 @@ fn two_crates_that_name_each_other_see_each_other() {
 }
 
 #[test]
+fn a_path_through_a_facade_of_a_whole_crate_counts_only_where_it_ends() {
+    let consumer = peer("pub use peer::low::tools::go;\n");
+    let low = "src/low/mod.rs";
+    consumer.configure(PEER, &format!("{PEER}\n        low: {low}"));
+    consumer.configure(ROOTS, &ROOTS.replace("]", &format!(", {low}]")));
+    consumer.write("src/lib.rs", "pub mod a;\n");
+    consumer.write(low, "pub struct Kind; pub mod tools;\n");
+    consumer.write("src/low/tools.rs", "pub fn go() {}\n");
+    consumer.contract("src/low");
+    consumer.target("pub use low;\n");
+    consumer.compiles(low, &["--crate-name", "low"]);
+    consumer.compiles("src/b/mod.rs", &["--crate-name", "peer", "--extern", "low"]);
+    consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+    let expected = json!({"src/low": ["src/a/mod.rs:1 uses src/low/tools.rs"]});
+    assert_eq!(used_outside(&consumer, "src/a"), expected);
+}
+
+#[test]
 fn a_crate_that_names_itself_sees_its_closed_modules() {
     let consumer = rust("pub fn run() -> i32 { own::b::value() }");
     let own = "rust_roots: [src/lib.rs]\n      rust_crates:\n        own: src/lib.rs";

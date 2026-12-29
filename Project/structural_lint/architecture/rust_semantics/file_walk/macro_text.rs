@@ -151,6 +151,9 @@ impl Walk<'_, '_> {
             let missing = match (found.path.kind, reported(&found.path), found.spaces) {
                 (PathKind::Crate | PathKind::DollarCrate(_), ..) => WhenMissing::Report,
                 (_, WhenMissing::Report, _) | (.., [Namespace::Macros]) => WhenMissing::StaySilent,
+                (_, WhenMissing::StaySilent, _) if is_derived(&found.group) => {
+                    WhenMissing::StaySilent
+                }
                 (_, WhenMissing::StaySilent, _) => continue,
             };
             let text = Text {
@@ -206,7 +209,7 @@ impl Walk<'_, '_> {
         })
     }
 
-    pub fn read_path(&self, file: HirFileId, text: &str, range: TextRange) -> Option<ModPath> {
+    fn read_path(&self, file: HirFileId, text: &str, range: TextRange) -> Option<ModPath> {
         let line = SourceFile::parse(&format!("use {text};"), EDITION).tree();
         let path = line.syntax().descendants().find_map(ast::Path::cast)?;
         let context = written_context(self.db, file, range);

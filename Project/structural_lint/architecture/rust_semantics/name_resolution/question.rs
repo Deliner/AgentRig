@@ -1,8 +1,4 @@
-use super::{
-    import_line::LinePlace,
-    type_bounds::{Bound, ItemOf, givers},
-    unseen_names::scopes,
-};
+use super::{import_line::LinePlace, unseen_names::scopes};
 use hir_def::{
     ModuleDefId, ModuleId,
     builtin_type::BuiltinType,
@@ -73,16 +69,6 @@ impl Question<'_, '_> {
         let primitive = first.is_some_and(|name| BuiltinType::by_name(name).is_some());
         let whole = is_one_word(&self.path);
         primitive && is_plain(&self.path) && whole == self.line.is_some()
-    }
-
-    pub fn bounds(&self, db: &RootDatabase) -> Vec<Bound> {
-        let names = self.path.segments();
-        let below = self.names_local(db).then_some(names);
-        let Some([parameter, item, ..]) = below else {
-            return Vec::new();
-        };
-        let bounds = givers(db, self.resolver, ItemOf { parameter, item }).into_iter();
-        bounds.map(|bound| bound.below(&names[1..])).collect()
     }
 
     fn first(&self) -> Path {

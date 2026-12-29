@@ -74,6 +74,7 @@ fn opened(
         if known {
             continue;
         }
+        opened.extend(asker.unlisted(module));
         for (name, names) in map[module].scope.entries() {
             for imported in imported(names) {
                 let space = imported.space;
@@ -92,13 +93,16 @@ fn opened(
             waiting.extend(types.and_then(|item| inline(map, item.def)));
         }
     }
-    let unresolved = map.diagnostics().iter().any(|told| {
+    (!has_an_unresolved_line(map, &seen)).then_some(opened)
+}
+
+fn has_an_unresolved_line(map: &DefMap, modules: &HashSet<ModuleId>) -> bool {
+    map.diagnostics().iter().any(|told| {
         let DefDiagnosticKind::UnresolvedImport { .. } = told.kind else {
             return false;
         };
-        seen.contains(&told.in_module)
-    });
-    (!unresolved).then_some(opened)
+        modules.contains(&told.in_module)
+    })
 }
 
 fn imported(names: PerNs) -> impl Iterator<Item = Imported> {

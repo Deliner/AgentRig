@@ -1,6 +1,8 @@
 mod bans;
 mod builds;
+mod chosen_names;
 mod conditional_macros;
+mod lines_of_use;
 mod macro_paths;
 mod project;
 mod same_names;

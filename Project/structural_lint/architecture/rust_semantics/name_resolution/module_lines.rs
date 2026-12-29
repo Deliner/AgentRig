@@ -1,6 +1,6 @@
 use super::{
     hidden_names::{MadeNames, unread_text},
-    import_line::{Around, ImportLine, Origin},
+    import_line::{Around, ImportLine, LinePlace, Origin},
 };
 use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
     TextLine, applied_attributes, is_built, text_lines,
@@ -25,7 +25,7 @@ use syntax::{
     ast::{self, HasAttrs},
 };
 
-pub(super) struct WrittenLines {
+pub struct WrittenLines {
     all: Vec<ImportLine>,
     named: HashMap<Name, Vec<usize>>,
     wildcards: Vec<usize>,
@@ -36,9 +36,12 @@ impl WrittenLines {
         let mut named: HashMap<Name, Vec<usize>> = HashMap::new();
         let mut wildcards = Vec::new();
         for (at, line) in all.iter().enumerate() {
-            match line.own_name() {
-                Some(name) => named.entry(name.clone()).or_default().push(at),
-                None => wildcards.push(at),
+            if let Some(name) = line.own_name() {
+                named.entry(name.clone()).or_default().push(at);
+            }
+            let wildcard = line.is_wildcard();
+            if wildcard {
+                wildcards.push(at);
             }
         }
         Self {
@@ -46,6 +49,10 @@ impl WrittenLines {
             named,
             wildcards,
         }
+    }
+
+    pub fn all(&self) -> impl Iterator<Item = &ImportLine> {
+        self.all.iter()
     }
 
     pub fn wildcards(&self) -> impl Iterator<Item = &ImportLine> {
@@ -67,10 +74,17 @@ pub struct ModuleLines {
     made: HashMap<ModuleId, Rc<MadeNames>>,
     bringing: HashMap<ImportId, Option<Rc<ImportLine>>>,
     macros: HashMap<Crate, HashSet<String>>,
+    pub(super) opened: HashMap<Opening, Option<ModuleId>>,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+pub(super) struct Opening {
+    pub module: ModuleId,
+    pub line: LinePlace,
 }
 
 impl ModuleLines {
-    pub(super) fn of(&mut self, db: &RootDatabase, module: ModuleId) -> Rc<WrittenLines> {
+    pub fn of(&mut self, db: &RootDatabase, module: ModuleId) -> Rc<WrittenLines> {
         let lines = self.lines.entry(module);
         let lines = lines.or_insert_with(|| {
             let code = written_in(db, module).into_iter();

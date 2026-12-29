@@ -3,7 +3,9 @@ files:
   mod.rs: Declare the groups of tests on the reading of Rust text
   bans.rs: "Bans on names that a macro inserts, a wildcard line brings or a text of a macro declares itself"
   builds.rs: Conditions wherever they are written, and builds that lack a name, a file or the standard library
+  chosen_names.rs: Which of several items of one name a facade, a line, the body of a macro or a bound takes
   conditional_macros.rs: Macros, files and lines that stand under several conditions or in a macro that is not read
+  lines_of_use.rs: "Which lines count as a use of the module beside: names below a type, namesakes, conditions and macros"
   macro_paths.rs: Where a path begins and ends in the text of a macro that is not expanded
   project.rs: Projects whose code calls macros of a foreign crate, compiled before they are linted
   same_names.rs: Names that hide each other behind `*` lines, in circles and in the bodies of macros

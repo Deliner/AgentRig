@@ -1,15 +1,18 @@
 use super::{
     answer::{Answer, Found, Sure, UsedName, Way},
-    following::{Following, stays_silent},
+    following::{Following, Openings, stays_silent},
     import_line::ImportLine,
-    outside_path::{is_outside, named_by},
+    module_lines::{Opening, WrittenLines},
+    outside_path::{certainty, is_outside, named_by},
     question::Question,
-    seen_name::{Stand, Wanted, named},
+    seen_name::{SeenName, Stand, Wanted, named},
     steps::Step,
     unseen_names::{leads_inside, scopes},
 };
 use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
-use hir_def::{ModuleId, expr_store::HygieneId, per_ns::Namespace, resolver::HasResolver};
+use hir_def::{
+    ModuleDefId, ModuleId, expr_store::HygieneId, per_ns::Namespace, resolver::HasResolver,
+};
 use hir_expand::mod_path::{ModPath, PathKind};
 use std::iter::once;
 
@@ -31,6 +34,12 @@ impl Following<'_, '_> {
         if let Some(made) = self.made(stand, line) {
             return made;
         }
+        let lines = self.lines.of(self.db, line.module());
+        let another = stand.is_of_the_line(line).then(|| {
+            let mut others = other_lines(stand, &lines);
+            others.find(|other| !other.begins_with_its_own(stand.wanted.name))
+        });
+        let line = another.flatten().unwrap_or(line);
         let first = match stand.is_of_the_line(line) {
             true => Answer::missing(),
             false => self.behind(stand, line),
@@ -38,12 +47,36 @@ impl Following<'_, '_> {
         let settled = match (first.sure, line.is_wildcard()) {
             (Sure::Own, _) | (Sure::Outside, false) => true,
             (Sure::Outside | Sure::Likely | Sure::Supposed, true) => false,
-            (Sure::Likely | Sure::Supposed, false) => begins_elsewhere(stand, &first),
+            (Sure::Likely | Sure::Supposed, false) => {
+                begins_elsewhere(stand, &first) || self.ends_inside(stand, line, &first)
+            }
         };
         if settled {
             return first;
         }
         self.best(stand, line, first)
+    }
+
+    fn ends_inside(&mut self, stand: Stand<'_, '_>, line: &ImportLine, first: &Answer) -> bool {
+        let Wanted { name, rest, .. } = stand.wanted;
+        let missing = first.is_missing() && !self.steps.is_in_a_circle();
+        let goes_on = !rest.is_empty() && !stand.is_of_the_line(line);
+        let ends = missing && goes_on && !line.begins_with_its_own(name);
+        let lines = ends.then(|| self.lines.of(self.db, line.module()));
+        let alone = lines.is_some_and(|lines| other_lines(stand, &lines).count() == 1);
+        let begins = alone.then(|| line.listed(self.db)).flatten();
+        begins.is_some_and(|first| match first {
+            ModuleDefId::ModuleId(module) => !is_outside(self.db, module.krate(self.db)),
+            ModuleDefId::FunctionId(_)
+            | ModuleDefId::AdtId(_)
+            | ModuleDefId::EnumVariantId(_)
+            | ModuleDefId::ConstId(_)
+            | ModuleDefId::StaticId(_)
+            | ModuleDefId::TraitId(_)
+            | ModuleDefId::TypeAliasId(_)
+            | ModuleDefId::BuiltinType(_)
+            | ModuleDefId::MacroId(_) => false,
+        })
     }
 
     pub(super) fn past(&mut self, stand: Stand<'_, '_>, closed: &ImportLine) -> Answer {
@@ -67,6 +100,12 @@ impl Following<'_, '_> {
         let mut around = scopes(self.db, stand.start());
         let last = around.iter().position(|module| *module == last);
         around.truncate(last.unwrap_or(0) + 1);
+        around
+    }
+
+    pub(super) fn before(&self, stand: Stand<'_, '_>, last: ModuleId) -> Vec<ModuleId> {
+        let mut around = self.up_to(stand, last);
+        around.pop();
         around
     }
 
@@ -127,8 +166,10 @@ impl Following<'_, '_> {
 
     fn best(&mut self, stand: Stand<'_, '_>, line: &ImportLine, first: Answer) -> Answer {
         let outward = stand.module.is_none() && first.sure >= Sure::Likely;
-        let in_a_circle = first.is_missing() && self.steps.is_in_a_circle();
-        let beside = match in_a_circle && !line.is_wildcard() {
+        let Wanted { name, space, .. } = stand.wanted;
+        let asked_again = self.steps.come_back_to(line.module(), name, space);
+        let goes_back = first.is_missing() && !line.is_wildcard() && asked_again;
+        let beside = match goes_back {
             true => Vec::new(),
             false => self.beside(stand, line),
         };
@@ -185,7 +226,7 @@ impl Following<'_, '_> {
                 return Some(made_here(stand));
             }
             for line in self.lines.of(db, module).wildcards() {
-                let inner = line.opened_module(db);
+                let inner = self.opened_by(line);
                 let inner = inner.filter(|inner| !is_outside(db, inner.krate(db)));
                 let known = |inner| opened.iter().any(|opened| opened.module == inner);
                 let fresh = inner.filter(|inner| !known(*inner));
@@ -231,17 +272,62 @@ impl Following<'_, '_> {
     }
 
     fn is_hidden_behind(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
-        let Some(module) = line.opened_module(self.db) else {
+        let Some(module) = self.opened_by(line) else {
             return false;
         };
         let inside = Stand {
             module: Some(module),
             ..stand
         };
-        let seen = inside.seen(self.db, self.lines);
-        let closed = seen.filter(|seen| !seen.is_open_to(self.db, stand.asking()));
-        let hiding = closed.and_then(|seen| seen.line);
-        hiding.is_some_and(|hiding| hiding.is_wildcard())
+        let Some(seen) = inside.seen(self.db, self.lines) else {
+            return false;
+        };
+        let mut readers = [stand.asking(), line.module()].into_iter();
+        match readers.all(|reader| seen.is_open_to(self.db, reader)) {
+            true => self.is_replaced(stand, line, &seen),
+            false => seen.is_by_a_wildcard(),
+        }
+    }
+
+    fn is_replaced(&mut self, stand: Stand<'_, '_>, line: &ImportLine, inner: &SeenName) -> bool {
+        let here = Stand {
+            module: Some(line.module()),
+            ..stand
+        };
+        let here = here.seen(self.db, self.lines);
+        here.is_none_or(|here| here.is_by_a_wildcard() && here.definition != inner.definition)
+    }
+
+    pub fn opened_by(&mut self, line: &ImportLine) -> Option<ModuleId> {
+        let db = self.db;
+        let opening = Opening {
+            module: line.module(),
+            line: line.place(),
+        };
+        if let Some(known) = self.lines.opened.get(&opening) {
+            return *known;
+        }
+        let listed = line.listed(db);
+        let own = listed.is_none_or(|listed| certainty(db, listed) < Sure::Outside);
+        let opened = match (&self.openings, own) {
+            (Openings::Followed, true) => {
+                let question = Question {
+                    resolver: &line.module().resolver(db),
+                    path: line.path().clone(),
+                    space: Namespace::Types,
+                    hygiene: HygieneId::ROOT,
+                    line: Some(line.place()),
+                    last_writers: &[],
+                };
+                let following = Following::new(db, line.module(), &mut *self.lines);
+                let following = following.with_listed_openings();
+                following.definition(&question).or(listed)
+            }
+            (Openings::AsListed, _) | (Openings::Followed, false) => return module_in(listed),
+        };
+        let opened = module_in(opened);
+        self.lines.opened.insert(opening, opened);
+        opened
     }
 
     fn hands_on(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
@@ -338,6 +424,22 @@ impl Following<'_, '_> {
             (false, false) => Answering::Facade,
         }
     }
+}
+
+fn other_lines<'l>(
+    stand: Stand<'l, 'l>,
+    lines: &'l WrittenLines,
+) -> impl Iterator<Item = &'l ImportLine> {
+    let Wanted { name, space, .. } = stand.wanted;
+    let named = lines.giving(name, space);
+    named.filter(move |line| !line.is_wildcard() && !stand.is_of_the_line(line))
+}
+
+fn module_in(named: Option<ModuleDefId>) -> Option<ModuleId> {
+    let ModuleDefId::ModuleId(module) = named? else {
+        return None;
+    };
+    Some(module)
 }
 
 fn made_here(stand: Stand<'_, '_>) -> Answer {

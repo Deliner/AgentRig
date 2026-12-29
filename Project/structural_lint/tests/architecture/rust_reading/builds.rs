@@ -4,7 +4,7 @@ use crate::structural_lint::tests::architecture::disallowed::banned;
 const ID: &str = "std::process::id";
 const UNIX: &str = "#[cfg(unix)] pub fn run() -> u32 { std::process::id() }\n";
 const ALWAYS: &str = "pub fn run() -> u32 { std::process::id() }\n";
-const CONDITIONS: [(&str, &str); 9] = [
+const CONDITIONS: [(&str, &str); 11] = [
     (
         "macro_rules! same { ($one:item) => { $one } }\nsame! { pub mod part; }\n",
         UNIX,
@@ -29,6 +29,14 @@ const CONDITIONS: [(&str, &str); 9] = [
     ),
     (
         "cfg_select! { windows => { pub fn run() {} } target_os = \"none\" => { pub fn run() { std::process::id(); } } _ => {} }\npub mod part;\n",
+        "",
+    ),
+    (
+        "#[cfg(all(target_os = \"linux\", target_arch = \"wasm32\"))] mod part;\n",
+        ALWAYS,
+    ),
+    (
+        "pub fn run() -> fn(u32, u32) -> u32 { cfg_select! { unix => |a, b| a + b, windows => |a, b| a + b + std::process::id(), _ => |a, _| a } }\npub mod part;\n",
         "",
     ),
     (
@@ -242,6 +250,22 @@ fn the_condition_that_asks_the_most_is_given_its_build_first() {
     });
     let source = String::from_iter(systems.into_iter().chain(processors).chain(pairs));
     library(&source).passes();
+}
+
+#[test]
+fn an_attribute_that_tells_of_no_name_asks_for_no_build() {
+    let pairs = SYSTEMS.into_iter().zip(PROCESSORS);
+    let turned = SYSTEMS.into_iter().zip(PROCESSORS.into_iter().rev());
+    for attribute in ["inline", "must_use", "allow(dead_code)", "doc = \"One\""] {
+        let pairs = pairs.clone().chain(turned.clone()).enumerate();
+        let items = pairs.map(|(number, (system, processor))| {
+            format!(
+                "#[cfg_attr(all(target_os = \"{system}\", target_arch = \"{processor}\"), {attribute})]\n\
+                 pub fn go{number}() -> u8 {{ 1 }}\n"
+            )
+        });
+        library(&String::from_iter(items)).passes();
+    }
 }
 
 #[test]

@@ -2,7 +2,8 @@ purpose: Validate directory contracts, cycles and file fan-out over resolved sou
 files:
   mod.rs: Declarations of the architecture parts and the contract check and Cargo crate layout they offer
   README.md: Rule configuration, contract format and source analysis limits
-  cargo_crates.rs: The crate roots, local crates and dependency names of a Cargo manifest and the module paths its crate roots give the Rust files of the manifest a cargo command names
+  cargo_crates.rs: The module paths that the crate roots of the manifest a cargo command names give the Rust files, and the programs a package builds
+  cargo_layout.rs: "The packages of a Cargo manifest and its workspace, with their crate roots, local crates and dependency names"
   cargo_manifest.rs: The parts of a Cargo manifest the crate layout reads and the library and program files its package builds
 directories:
   contract_check: Execute architecture analysis over configured scope and convert measured contract findings into lint diagnostics

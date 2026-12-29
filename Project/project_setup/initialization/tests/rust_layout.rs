@@ -124,6 +124,35 @@ fn rust_init_derives_workspace_member_roots() {
 }
 
 #[test]
+fn rust_init_names_the_library_of_each_joined_package_as_code_names_it() {
+    let (_temp, root) = consumer();
+    package(&root, "tool", "main.rs");
+    let parts = [
+        (
+            "",
+            "[workspace]\n[dependencies]\nother-a = {path = \"parts/a\", package = \"a\"}\n",
+        ),
+        (
+            "parts/a",
+            "[lib]\nname = \"own\"\n[dependencies]\nb = {path = \"../b\"}\n",
+        ),
+        ("parts/b", ""),
+    ];
+    package(&root.join("parts/a"), "a", "lib.rs");
+    package(&root.join("parts/b"), "b", "lib.rs");
+    for (directory, more) in parts {
+        let manifest = root.join(directory).join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + more;
+        fs::write(&manifest, text).unwrap();
+    }
+    rust(&root, &[]);
+    let roots = "[src/main.rs, parts/a/src/lib.rs, parts/b/src/lib.rs]";
+    let own = "own: parts/a/src/lib.rs, other_a: parts/a/src/lib.rs";
+    let crates = format!("{{b: parts/b/src/lib.rs, {own}}}");
+    assert_layout(&root, roots, &crates, ROOT_TESTS);
+}
+
+#[test]
 fn rust_init_adds_target_roots_build_script_and_dependency_externals() {
     let (_temp, root) = consumer();
     package(&root, "tool", "lib.rs");

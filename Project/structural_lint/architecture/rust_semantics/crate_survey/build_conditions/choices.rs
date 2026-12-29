@@ -65,7 +65,7 @@ const OWN_SYSTEMS: [Bound; 9] = [
 ];
 const ENVIRONMENT: &str = "target_env";
 const WASM: &str = "wasm";
-const WASM_SYSTEMS: [&str; 4] = ["none", "unknown", "wasi", "emscripten"];
+const WASM_SYSTEMS: [&str; 5] = ["none", "unknown", "wasi", "emscripten", "linux"];
 
 struct Bound {
     key: &'static str,

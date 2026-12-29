@@ -116,7 +116,7 @@ impl<'l> UnseenNames<'l> {
     }
 
     fn behind(&mut self, db: &RootDatabase, line: &ImportLine, path: &ModPath, last: Namespace) {
-        let Some(Reached { module, left }) = reached(db, line.module(), path) else {
+        let Reached::Module { module, left } = reached(db, line.module(), path) else {
             return;
         };
         let Some((name, rest)) = left.split_first() else {
@@ -155,12 +155,13 @@ fn needs(lines: &WrittenLines, called: &ModPath, name: &Name) -> bool {
     }
 }
 
-struct Reached<'p> {
-    module: ModuleId,
-    left: &'p [Name],
+enum Reached<'p> {
+    Module { module: ModuleId, left: &'p [Name] },
+    OwnItem,
+    Nothing,
 }
 
-fn reached<'p>(db: &RootDatabase, asking: ModuleId, path: &'p ModPath) -> Option<Reached<'p>> {
+fn reached<'p>(db: &RootDatabase, asking: ModuleId, path: &'p ModPath) -> Reached<'p> {
     let resolver = asking.resolver(db);
     let names = path.segments();
     let bare = match path.kind {
@@ -170,17 +171,23 @@ fn reached<'p>(db: &RootDatabase, asking: ModuleId, path: &'p ModPath) -> Option
             module_at(db, &resolver, &ModPath::from_segments(path.kind, []))
         }
     };
-    for length in (1..names.len()).rev() {
+    let mut reached = bare.map_or(Reached::Nothing, |module| Reached::Module {
+        module,
+        left: names,
+    });
+    for length in 1..names.len() {
         let (around, left) = names.split_at(length);
         let around = ModPath::from_segments(path.kind, around.iter().cloned());
-        match type_at(db, &resolver, &around).map(|item| (item, certainty(db, item))) {
-            Some((ModuleDefId::ModuleId(module), _)) => return Some(Reached { module, left }),
-            Some((_, Sure::Own)) => return None,
-            Some((_, Sure::Outside | Sure::Likely | Sure::Supposed)) | None => {}
+        let Some(item) = type_at(db, &resolver, &around) else {
+            break;
+        };
+        match (item, certainty(db, item)) {
+            (ModuleDefId::ModuleId(module), _) => reached = Reached::Module { module, left },
+            (_, Sure::Own) => reached = Reached::OwnItem,
+            (_, Sure::Outside | Sure::Likely | Sure::Supposed) => {}
         }
     }
-    let left = names;
-    bare.map(|module| Reached { module, left })
+    reached
 }
 
 fn type_at(db: &RootDatabase, resolver: &Resolver<'_>, path: &ModPath) -> Option<ModuleDefId> {
@@ -197,8 +204,11 @@ fn module_at(db: &RootDatabase, resolver: &Resolver<'_>, path: &ModPath) -> Opti
 
 pub(super) fn leads_inside(db: &RootDatabase, line: &ImportLine, name: &Name) -> bool {
     let path = line.path_to(name, &[]);
-    let home = reached(db, line.module(), &path);
-    home.is_some_and(|home| !is_outside(db, home.module.krate(db)))
+    match reached(db, line.module(), &path) {
+        Reached::Module { module, .. } => !is_outside(db, module.krate(db)),
+        Reached::OwnItem => true,
+        Reached::Nothing => false,
+    }
 }
 
 pub(super) fn is_a_macro_of_a_text(

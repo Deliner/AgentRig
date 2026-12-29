@@ -26,6 +26,7 @@ pub struct LinePlace {
 enum Brings {
     OneName(Name),
     ItsOwn(Name),
+    Unnamed,
     Everything,
 }
 
@@ -36,6 +37,7 @@ impl Brings {
             return Some(Self::Everything);
         }
         let name = match tree.rename() {
+            Some(rename) if rename.underscore_token().is_some() => return Some(Self::Unnamed),
             Some(rename) => rename.name()?.as_name(),
             None => path.segments().last()?.clone(),
         };
@@ -112,35 +114,57 @@ impl ImportLine {
         self.place
     }
 
-    pub fn begins_with_a_crate(&self) -> bool {
-        match self.path.kind {
-            PathKind::Crate | PathKind::Abs | PathKind::DollarCrate(_) => true,
-            PathKind::Plain | PathKind::Super(_) => false,
-        }
-    }
-
     pub fn begins_with(&self, name: &Name) -> bool {
         self.path.segments().first() == Some(name)
     }
 
+    pub fn begins_with_its_own(&self, name: &Name) -> bool {
+        match self.path.kind {
+            PathKind::Plain => self.begins_with(name),
+            PathKind::Super(_) | PathKind::Crate | PathKind::Abs | PathKind::DollarCrate(_) => {
+                false
+            }
+        }
+    }
+
     pub fn is_wildcard(&self) -> bool {
         match self.brings {
-            Brings::OneName(_) | Brings::ItsOwn(_) => false,
+            Brings::OneName(_) | Brings::ItsOwn(_) | Brings::Unnamed => false,
             Brings::Everything => true,
         }
+    }
+
+    pub fn is_unnamed(&self) -> bool {
+        match self.brings {
+            Brings::Unnamed => true,
+            Brings::OneName(_) | Brings::ItsOwn(_) | Brings::Everything => false,
+        }
+    }
+
+    pub fn is_public(&self) -> bool {
+        match self.visibility {
+            Visibility::Public => true,
+            Visibility::Module(..) | Visibility::PubCrate(_) => false,
+        }
+    }
+
+    pub fn path(&self) -> &ModPath {
+        &self.path
     }
 
     pub fn own_name(&self) -> Option<&Name> {
         match &self.brings {
             Brings::OneName(own) | Brings::ItsOwn(own) => Some(own),
-            Brings::Everything => None,
+            Brings::Unnamed | Brings::Everything => None,
         }
     }
 
     pub fn may_give(&self, name: &Name, space: Namespace) -> bool {
         match (&self.brings, space) {
             (Brings::OneName(own), _) | (Brings::ItsOwn(own), Namespace::Types) => own == name,
-            (Brings::ItsOwn(_), Namespace::Values | Namespace::Macros) => false,
+            (Brings::ItsOwn(_), Namespace::Values | Namespace::Macros) | (Brings::Unnamed, _) => {
+                false
+            }
             (Brings::Everything, _) => true,
         }
     }
@@ -148,24 +172,14 @@ impl ImportLine {
     pub fn takes_the_item(&self) -> bool {
         match self.brings {
             Brings::ItsOwn(_) => true,
-            Brings::OneName(_) | Brings::Everything => false,
+            Brings::OneName(_) | Brings::Unnamed | Brings::Everything => false,
         }
     }
 
-    pub fn opened(&self, db: &RootDatabase) -> Option<ModuleDefId> {
-        let opened = self.is_wildcard().then(|| {
-            let resolver = self.module.resolver(db);
-            let opened = resolver.resolve_module_path_in_items(db, &self.path);
-            opened.types.map(|item| item.def)
-        });
-        opened.flatten()
-    }
-
-    pub fn opened_module(&self, db: &RootDatabase) -> Option<ModuleId> {
-        let ModuleDefId::ModuleId(module) = self.opened(db)? else {
-            return None;
-        };
-        Some(module)
+    pub fn listed(&self, db: &RootDatabase) -> Option<ModuleDefId> {
+        let resolver = self.module.resolver(db);
+        let named = resolver.resolve_module_path_in_items(db, &self.path);
+        named.types.map(|item| item.def)
     }
 
     pub fn is_unresolved(&self, db: &RootDatabase) -> bool {
@@ -191,7 +205,7 @@ impl ImportLine {
 
     pub fn path_to(&self, name: &Name, rest: &[Name]) -> ModPath {
         let brought = match self.brings {
-            Brings::OneName(_) | Brings::ItsOwn(_) => None,
+            Brings::OneName(_) | Brings::ItsOwn(_) | Brings::Unnamed => None,
             Brings::Everything => Some(name),
         };
         let names = self.path.segments().iter().chain(brought).chain(rest);
