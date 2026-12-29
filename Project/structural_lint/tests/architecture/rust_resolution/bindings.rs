@@ -1,5 +1,5 @@
 use super::namesakes::{outgoing, outgoing_of};
-use crate::structural_lint::tests::architecture::{INCOMPLETE, rust};
+use crate::structural_lint::tests::architecture::{INCOMPLETE, declared, rust};
 use serde_json::json;
 
 fn owned(body: &str) -> String {
@@ -117,7 +117,7 @@ fn an_import_of_self_is_as_open_as_the_module_it_names() {
     }
     let closed = "pub mod parser { mod tools { pub fn run() -> u8 { 1 } } pub use self::tools::{self as open}; } \
         pub fn run() -> u8 { self::parser::open::run() }";
-    rust(closed).fails("unresolved Rust name a::parser::open");
+    rust(closed).fails("unresolved Rust name self::parser::open::run");
 }
 
 const FACADE: &str = "mod facade { pub use std::*; pub use crate::parser::time; }\n\
@@ -348,19 +348,9 @@ fn a_closed_import_known_no_later_than_a_wildcard_hides_what_the_wildcard_brings
 }
 
 #[test]
-fn a_name_is_known_as_early_as_the_earliest_wildcard_brings_it() {
+fn a_closed_import_from_a_module_below_hides_what_a_wildcard_brings() {
     let early = "pub use crate::parser::reader::*;\n";
     let late = "pub use crate::parser::latest::*;\n";
-    let by_aliases = "mod one { pub(super) use super::two::source; }\n\
-        mod two { pub(super) use crate::parser::reader as source; }\npub use self::one::source::*;\n";
-    for wildcards in [[early, late], [late, early], [by_aliases, early]] {
-        let facade = format!("{}{TIME_OF_LEXER}", wildcards.concat());
-        assert_eq!(
-            beside_a_closed_import([&facade, "", GIVEN_ON]),
-            "1 reader",
-            "{facade}"
-        );
-    }
     let words = "pub use super::far::time;\n";
     let own = "use self::again::time;\npub fn time() -> u8 { time::id() }\n";
     for wildcards in [[early, late], [late, early]] {
@@ -391,15 +381,15 @@ fn a_closed_import_hides_from_other_wildcards_only_what_it_may_bring() {
             "{facade}"
         );
     }
-    for (facade, words, used) in [
-        (MODULE_OF_STD, FUNCTION_IN_WORDS, call),
-        (function, MODULE_IN_WORDS, path),
-        (macro_of_std, MODULE_IN_WORDS, path),
+    for (facade, words, used, expected) in [
+        (MODULE_OF_STD, FUNCTION_IN_WORDS, call, "1 facade, 2 facade"),
+        (function, MODULE_IN_WORDS, path, "1 facade, 2 words"),
+        (macro_of_std, MODULE_IN_WORDS, path, "1 facade, 2 words"),
     ] {
         let app = format!("use crate::parser::facade::*;\n{used}");
         assert_eq!(
             beside_a_closed_import([facade, words, &app]),
-            "1 facade, 2 words",
+            expected,
             "{facade}"
         );
     }
@@ -467,4 +457,39 @@ fn imports_without_a_name_are_no_namesakes() {
     let consumer = rust("use std::fmt::Write as _; use std::io::Read as _; pub fn run() {}");
     consumer.compiles("src/lib.rs", &[]);
     consumer.passes();
+}
+
+#[test]
+fn a_primitive_keeps_its_items_beside_a_module_of_its_name() {
+    let source = "pub mod bool { pub fn run() -> i32 { crate::b::value() } }\n\
+                  pub trait Named { const NAME: i32; }\n\
+                  impl Named for bool { const NAME: i32 = 1; }\n\
+                  pub fn run() -> i32 { assert_eq!(bool::NAME, 1); bool::NAME + bool::run() }\n";
+    let consumer = rust(source);
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+    consumer.cycles();
+}
+
+#[test]
+fn a_name_that_macro_text_imports_is_known_in_it() {
+    for (line, known) in [
+        ("use std::time::Instant;", true),
+        ("use std::{time::Instant, mem};", true),
+        ("use std::time::SystemTime as Instant;", true),
+        ("use std::time::Instant as Moment;", false),
+    ] {
+        let source = format!("pub fn run() {{ custom::either! {{ {line} Instant::now() }} }}");
+        let consumer = declared("[std, custom]", &source);
+        match known {
+            true => consumer.passes(),
+            false => consumer.fails("unresolved Rust name Instant::now"),
+        }
+    }
+}
+
+#[test]
+fn an_absent_name_in_a_macro_that_nothing_calls_is_told() {
+    let body = "#[macro_export] macro_rules! noted { ($text:expr) => { $crate::Level::Warn } }";
+    rust(body).rejects("unresolved Rust name crate::Level::Warn");
 }

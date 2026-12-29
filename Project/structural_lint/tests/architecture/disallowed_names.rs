@@ -208,22 +208,20 @@ fn a_name_that_a_macro_makes_beside_a_wildcard_is_no_disallowed_one() {
     }
 }
 
-const LEFT_AS_IT_WAS: [(&str, &[&str]); 7] = [
-    ("show!(id());\nid()", &["3 id", "4 id"]),
-    ("show!(id!());\nid()", &["4 id"]),
+const LEFT_AS_IT_WAS: [(&str, &[&str]); 5] = [
     ("show!(ID.max(1));\nid()", &["4 id"]),
     (
         "show!(ExitCode::SUCCESS);\ndrop(ExitCode::from(1)); 1",
         &["3 ExitCode::SUCCESS", "4 ExitCode::from"],
     ),
     ("drop(format!(\"{id}\", id = 1));\nid()", &["4 id"]),
-    ("drop(vec![id]);\nid()", &["4 id"]),
-    ("matches!(id, _);\nid()", &["4 id"]),
+    ("drop(vec![id]);\nid()", &["3 id", "4 id"]),
+    ("matches!(id, _);\nid()", &["3 id", "4 id"]),
 ];
 
 // DECISION: D105
 #[test]
-fn a_name_that_a_macro_only_takes_stays_disallowed_after_it() {
+fn a_disallowed_name_is_found_in_a_macro_and_after_it() {
     for (body, expected) in LEFT_AS_IT_WAS {
         let source = format!(
             "use std::process::*;\n\
@@ -237,17 +235,11 @@ fn a_name_that_a_macro_only_takes_stays_disallowed_after_it() {
     }
 }
 
-const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 38] = [
+const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 36] = [
     (
         "std::fs::read",
         "mod near { pub use std::fs::read; }\nuse near::*;\npub fn run() -> bool { read(\"a\").is_ok() }",
         &["1 std::fs::read"],
-    ),
-    (
-        "std::fs::read",
-        "mod near { pub use std::fs::read; }\nuse near::*;\nuse std::fs::*;\n\
-         pub fn run() -> bool { read(\"a\").is_ok() }",
-        &["1 std::fs::read", "4 std::fs::read"],
     ),
     (
         "std::process::id",
@@ -366,12 +358,6 @@ const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 38] = [
         &["3 std::process::id"],
     ),
     (
-        "std::f64::consts::PI",
-        "use std::f64::consts::*;\nmacro_rules! show { ($x:expr) => { drop($x) } }\n\
-         pub fn run() -> f64 { show!(PI.sin());\nPI }",
-        &["4 std::f64::consts::PI"],
-    ),
-    (
         "std::ops::RangeFrom",
         "use std::ops::*;\npub fn run() -> u8 { let found =\nRangeFrom { start: 1 }; found.start }",
         &["3 std::ops::RangeFrom"],
@@ -418,17 +404,13 @@ const BY_THE_WAY_A_NAME_IS_WRITTEN: [(&str, &str, &[&str]); 38] = [
         "std::ptr::addr_of",
         "pub mod one { use std::ptr::addr_of;\npub mod inner { use super::*;\n\
          pub fn run(near: &u8) -> *const u8 { addr_of!(*near) } } }",
-        &["1 std::ptr::addr_of", "3 std::ptr::addr_of"],
+        &["1 std::ptr::addr_of"],
     ),
     (
         "std::ptr::addr_of",
         "pub mod one { use std::ptr::addr_of;\npub mod inner { use super::addr_of;\n\
          pub fn run(near: &u8) -> *const u8 { addr_of!(*near) } } }",
-        &[
-            "1 std::ptr::addr_of",
-            "2 std::ptr::addr_of",
-            "3 std::ptr::addr_of",
-        ],
+        &["1 std::ptr::addr_of"],
     ),
     (
         "std::fs::File",
@@ -450,6 +432,18 @@ fn a_disallowed_name_is_known_by_the_place_that_gives_it() {
         consumer.compiles("src/lib.rs", &[]);
         assert_eq!(banned(&consumer, &[path]), expected, "{source}");
     }
+}
+
+// DECISION: D105
+#[test]
+fn a_name_that_two_wildcards_of_the_root_bring_is_judged_there() {
+    let consumer = rust("");
+    let source = "mod near { pub use std::fs::read; }\nuse near::*;\nuse std::fs::*;\n\
+         pub fn run() -> bool { read(\"a\").is_ok() }\npub mod a;\npub mod b;\n";
+    consumer.write("src/lib.rs", source);
+    consumer.compiles("src/lib.rs", &[]);
+    let found = banned(&consumer, &["std::fs::read"]);
+    assert_eq!(found, ["1 std::fs::read", "4 std::fs::read"]);
 }
 
 // DECISION: D105

@@ -1,10 +1,12 @@
-mod analysis;
 mod architecture_run;
+mod dependencies;
 mod dependency_rules;
 mod diagnostic;
 mod disallowed;
-mod local_crates;
 mod measurement;
+mod python_dependencies;
+mod read_sources;
+mod rust_dependencies;
 mod scope;
 mod unused_externals;
 mod visibility;

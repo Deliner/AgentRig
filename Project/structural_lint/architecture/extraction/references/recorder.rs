@@ -1,25 +1,12 @@
 use super::reference::{Reference, References, Target};
 use crate::structural_lint::{architecture::contract_rules::Issue, source_reading};
 use grammar_names::{Syntax, field, node};
-use std::{collections::BTreeSet, path::Path};
+use std::path::Path;
 use tree_sitter::Node;
-
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-pub struct ScopedName {
-    pub name: String,
-    pub scope: usize,
-}
-
-#[derive(Default)]
-pub struct WrittenNames {
-    pub called: BTreeSet<ScopedName>,
-    pub otherwise: BTreeSet<ScopedName>,
-}
 
 pub struct Source<'a> {
     pub path: &'a Path,
     pub text: source_reading::Code<'a>,
-    pub written: WrittenNames,
     pub output: References,
 }
 
@@ -27,7 +14,7 @@ impl Source<'_> {
     pub fn loader_reference(&mut self, node: Node<'_>) {
         let indirect = !node
             .parent()
-            .is_some_and(|parent| parent.field(field!(rust python "function")) == Some(node));
+            .is_some_and(|parent| parent.field(field!(python "function")) == Some(node));
         if indirect {
             self.unsupported(
                 node,
@@ -41,15 +28,9 @@ impl Source<'_> {
     }
 
     pub fn record(&mut self, node: Node<'_>, target: Target) {
-        self.add(Reference {
-            line: node.start_position().row + 1,
-            target,
-            test: false,
-        });
-    }
-
-    pub fn add(&mut self, reference: Reference) {
-        let new = reference.target.repeatable() || !self.output.items.contains(&reference);
+        let line = node.start_position().row + 1;
+        let reference = Reference { line, target };
+        let new = !self.output.items.contains(&reference);
         if new {
             self.output.items.push(reference);
         }

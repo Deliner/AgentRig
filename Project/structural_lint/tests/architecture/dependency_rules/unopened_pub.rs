@@ -266,7 +266,7 @@ fn an_item_an_open_module_inside_the_entry_opens_is_open() {
     }
 }
 
-const BESIDE_A_CRATE: [&str; 9] = [
+const BESIDE_A_CRATE: [&str; 10] = [
     "mod std { pub use super::lexer::*; }\npub use ::std as other;\n",
     "pub use ::std::io;\n",
     "pub use ::std::io as other;\n",
@@ -274,6 +274,7 @@ const BESIDE_A_CRATE: [&str; 9] = [
     "pub use std::io;\npub use self::io::Read;\n",
     "thread_local! { static LEVEL: u8 = const { 1 }; }\npub use std::io;\npub use self::io::Read;\n",
     "#[cfg(unix)] pub use std::io;\n#[cfg(unix)] pub use self::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\n#[cfg(unix)] pub use std::io;\n#[cfg(unix)] pub use self::io::Read;\n",
     "thread_local! { static LEVEL: u8 = const { 1 }; }\npub use std::io::Read;\n",
     "thread_local! { static LEVEL: u8 = const { 1 }; }\nuse lexer as words;\npub use words::next_token as other;\n",
 ];
@@ -285,8 +286,6 @@ fn a_crate_that_the_entry_opens_opens_no_item_of_its_files() {
     for beside in BESIDE_A_CRATE {
         assert_eq!(opened(beside), [unopened(2, "unseen")], "{beside}");
     }
-    let doubtful = "thread_local! { static LEVEL: u8 = const { 1 }; }\n#[cfg(unix)] pub use std::io;\n#[cfg(unix)] pub use self::io::Read;\n";
-    assert!(opened(doubtful).is_empty());
 }
 
 #[test]
@@ -395,7 +394,8 @@ fn an_import_that_leads_back_to_itself_is_followed_once() {
     let generated = "std::thread_local! { static C: u8 = 0; }\n";
     for beside in ["", generated] {
         let entry = format!("mod lexer;\npub use std::*;\n{beside}pub use pin::pin;\n");
-        assert!(parser(&entry, PUBLIC).is_empty(), "{beside}");
+        let refused = [unopened(1, "next_token")];
+        assert_eq!(parser(&entry, PUBLIC), refused, "{beside}");
     }
 }
 

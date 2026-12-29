@@ -48,6 +48,18 @@ tree-sitter-python = "0.25"
 signal-hook = "0.3"
 libc = "0.2"
 tree-sitter-bash = "0.25.1"
+base_db = { package = "ra_ap_base_db", version = "=0.0.373" }
+cfg = { package = "ra_ap_cfg", version = "=0.0.373" }
+hir = { package = "ra_ap_hir", version = "=0.0.373" }
+hir_def = { package = "ra_ap_hir_def", version = "=0.0.373" }
+hir_expand = { package = "ra_ap_hir_expand", version = "=0.0.373" }
+ide_db = { package = "ra_ap_ide_db", version = "=0.0.373" }
+intern = { package = "ra_ap_intern", version = "=0.0.373" }
+paths = { package = "ra_ap_paths", version = "=0.0.373" }
+span = { package = "ra_ap_span", version = "=0.0.373" }
+syntax = { package = "ra_ap_syntax", version = "=0.0.373" }
+semver = "1"
+triomphe = "0.1.14"
 
 # DECISION: D232
 [profile.release]

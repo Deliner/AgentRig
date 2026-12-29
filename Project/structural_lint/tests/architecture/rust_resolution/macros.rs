@@ -1,5 +1,5 @@
 use super::namesakes::{outgoing, outgoing_of, used_outside};
-use crate::structural_lint::tests::architecture::{Consumer, INCOMPLETE, declared};
+use crate::structural_lint::tests::architecture::{Consumer, INCOMPLETE, declared, rust};
 use serde_json::json;
 
 const REACHING: [(&str, &str); 7] = [
@@ -47,11 +47,12 @@ fn macro_arguments_and_definitions_reach_local_items() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn macros_imported_from_external_crates_stay_external() {
     for source in [
         "use custom::assert; pub fn run() { assert!(true); }",
+        "pub fn run() { use custom::assert; assert!(true); }",
+        "pub fn run() { assert!({ use custom::assert; assert!(true); true }); }",
         "use custom::*; pub fn run() { assert!(true); }",
         "use custom::made; mod page { use super::*; pub fn run() { made!(true); } }",
         "use custom::made; mod page { use super::made; pub fn run() { made!(true); } }",
@@ -70,15 +71,66 @@ fn macros_imported_from_external_crates_stay_external() {
 fn macros_of_unknown_provenance_are_incomplete() {
     for source in [
         "pub fn run() { generate!(crate::b::value()); }",
-        "pub fn run() { use custom::assert; assert!(true); }",
-        "pub fn run() { assert!({ use custom::assert; assert!(true); true }); }",
         "use anyhow::*;\npub fn run() { use custom::*; made!(true); }",
     ] {
         declared("[std, anyhow, serde_json, custom]", source).fails(INCOMPLETE);
     }
 }
 
-// DECISION: D136
+#[test]
+fn a_name_that_a_macro_of_another_crate_may_make_is_no_gap() {
+    let used = |made: &str, name: &str| format!("{made}\npub fn run() {{ let _ = {name}; }}\n");
+    for (made, name) in [
+        (
+            "custom::choose! { if #[cfg(unix)] { use std::cell::RefCell; } }",
+            "RefCell::new(1)",
+        ),
+        (
+            "custom::project! { #[project = Shown] pub enum Own { One } }",
+            "Shown::One",
+        ),
+        ("custom::generate!(\"words.xml\");", "Request::Sync"),
+    ] {
+        declared("[std, custom]", &used(made, name)).passes();
+    }
+    for made in [
+        "macro_rules! own { () => {} }\nown!();",
+        "thread_local! { static ONE: u8 = 1; }",
+        "pub fn told() { custom::noted!(1); }",
+    ] {
+        let consumer = declared("[std, custom]", &used(made, "Request::Sync"));
+        consumer.rejects("unresolved Rust name Request::Sync");
+    }
+    let source = "pub fn run() { custom::noted!(1); let _ = Request::Sync; }\n";
+    declared("[std, custom]", source).rejects("unresolved Rust name Request::Sync");
+}
+
+#[test]
+fn a_path_behind_a_name_put_into_quoted_code_is_no_path_of_the_file() {
+    let quoted = |text: &str| {
+        let source =
+            format!("use custom::quote;\npub fn run() {{ let _ = quote! {{ {text} }}; }}\n");
+        declared("[std, custom]", &source)
+    };
+    for text in [
+        "#part::b::value()",
+        "#part::missing::value()",
+        "<#part as #part::missing::Kind>::missing::value()",
+    ] {
+        let consumer = quoted(text);
+        consumer.passes();
+        consumer.back_edge();
+        consumer.passes();
+    }
+    quoted("#part => ::custom::made(crate::b::value())").cycles();
+}
+
+#[test]
+fn a_path_given_to_an_unread_macro_may_name_a_macro() {
+    let source = "#[macro_export] macro_rules! own { () => {} }\ncustom::each!(crate::own);\n";
+    declared("[std, custom]", source).passes();
+}
+
 #[test]
 fn a_macro_argument_names_a_crate_after_leading_colons() {
     for used in [
@@ -97,7 +149,13 @@ fn a_macro_argument_names_a_crate_after_leading_colons() {
     }
 }
 
-// DECISION: D136
+#[test]
+fn a_name_before_an_unequal_sign_in_a_macro_is_no_macro() {
+    let consumer = rust("pub fn run(first: u8, second: u8) { debug_assert!(first != second); }");
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+}
+
 #[test]
 fn a_name_after_colons_in_a_macro_is_not_always_a_crate() {
     for app in [
@@ -130,7 +188,6 @@ fn a_name_after_colons_in_a_macro_is_not_always_a_crate() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_macro_body_names_the_module_before_colons() {
     let directory = [
@@ -167,7 +224,6 @@ fn a_macro_body_names_the_module_before_colons() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_macro_body_names_what_the_place_of_its_call_can_see() {
     let directory = [
@@ -284,6 +340,25 @@ fn an_exported_macro_that_platforms_declare_apart_is_the_own_one_of_each() {
     assert_eq!(outgoing_of(root, app, &parser), used);
 }
 
+const OPENED_AT_THE_ROOT: [(&str, &str); 4] = [
+    (
+        "pub use custom::made as other;",
+        "pub fn run() -> u8 { crate::other!() }\n",
+    ),
+    (
+        "pub use custom::made as other;",
+        "use crate::other;\npub fn run() -> u8 { other!() }\n",
+    ),
+    (
+        "macro_rules! made { () => { 2 } }\npub use custom::made;",
+        "pub fn run() -> u8 { crate::made!() }\n",
+    ),
+    (
+        "pub use custom::*;",
+        "pub fn run() -> u8 { crate::event!() }\n",
+    ),
+];
+
 #[test]
 fn a_macro_that_the_root_declares_or_opens_belongs_to_the_root() {
     let app = "pub fn run() -> u8 { crate::event!() }\n";
@@ -291,39 +366,28 @@ fn a_macro_that_the_root_declares_or_opens_belongs_to_the_root() {
     let used = json!({"src": ["src/app/mod.rs:1 uses src/lib.rs"]});
     assert_eq!(outgoing_of(EVENT, app, &[parser]), used);
     let page = "pub fn run() -> u8 { crate::a::page::event!() }\n";
+    for (root, app) in OPENED_AT_THE_ROOT {
+        let consumer = beside_the_root(root, app, parser);
+        consumer.passes();
+        let used = json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]});
+        assert_eq!(used_outside(&consumer, "src/a"), used, "{app}");
+    }
     for (root, app, expected) in [
-        (
-            "pub use custom::made as other;",
-            "pub fn run() -> u8 { crate::other!() }\n",
-            json!({}),
-        ),
-        (
-            "pub use custom::made as other;",
-            "use crate::other;\npub fn run() -> u8 { other!() }\n",
-            json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]}),
-        ),
-        (
-            "macro_rules! made { () => { 2 } }\npub use custom::made;",
-            "pub fn run() -> u8 { crate::made!() }\n",
-            json!({}),
-        ),
-        (
-            "pub use custom::*;",
-            app,
-            json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]}),
-        ),
         (
             "",
             &format!("pub mod page {{ pub use custom::event; }}\n{page}"),
             json!({}),
+        ),
+        (
+            "pub use custom::*;",
+            &format!("pub mod page {{ pub use crate::event; }}\n{page}"),
+            json!({"src": ["src/a/mod.rs:1 uses src/lib.rs", "src/a/mod.rs:2 uses src/lib.rs"]}),
         ),
     ] {
         let consumer = beside_the_root(root, app, parser);
         consumer.passes();
         assert_eq!(used_outside(&consumer, "src/a"), expected, "{app}");
     }
-    let given = format!("pub mod page {{ pub use crate::event; }}\n{page}");
-    beside_the_root("pub use custom::*;", &given, parser).fails(INCOMPLETE);
 }
 
 #[test]
@@ -333,7 +397,8 @@ fn an_external_macro_is_known_beside_an_own_one_of_its_first_name() {
     let parser = ("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n");
     let consumer = beside_the_root(root, app, parser);
     consumer.passes();
-    assert_eq!(used_outside(&consumer, "src/a"), json!({}));
+    let used = json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]});
+    assert_eq!(used_outside(&consumer, "src/a"), used);
 }
 
 fn beside_the_root(root: &str, app: &str, (path, text): (&str, &str)) -> Consumer {
@@ -380,4 +445,82 @@ fn a_nearer_macro_is_called_before_an_outer_one_of_its_name() {
     ] {
         assert_eq!(outgoing_of(library, app, &parser), json!({}), "{app}");
     }
+}
+
+#[test]
+fn a_word_of_the_language_names_a_module_in_macro_text() {
+    for word in ["str", "u8", "f64", "default", "union", "gen"] {
+        let file = format!("src/parser/{word}.rs");
+        let entry = format!("pub mod {word};\n");
+        let directory = [
+            ("src/parser/mod.rs", entry.as_str()),
+            (file.as_str(), "pub fn run() -> i32 { 1 }\n"),
+        ];
+        let used = [1, 3].map(|line| format!("src/app/mod.rs:{line} uses {file}"));
+        let named = format!(
+            "use crate::parser::{word};\npub fn run() -> i32 {{\nvec![{word}::run()][0] }}\n"
+        );
+        assert_eq!(outgoing(&named, &directory), json!({ "src/parser": used }));
+        let whole = format!("pub fn run() -> i32 {{\nvec![crate::parser::{word}::run()][0] }}\n");
+        let used = [format!("src/app/mod.rs:2 uses {file}")];
+        assert_eq!(outgoing(&whole, &directory), json!({ "src/parser": used }));
+    }
+}
+
+#[test]
+fn a_word_that_ends_a_path_in_a_macro_body_is_no_name_the_macro_makes() {
+    let library = "pub mod app;\npub mod parser;\npub mod words;\n";
+    let app = "use crate::parser::Error;\npub fn run() -> u8 { use crate::words::*; other();\n\
+         Error::run() }\n";
+    let words = "macro_rules! made { ($name:ident) => {\n\
+         pub fn $name() -> Option<std::fmt::Error> { None } } }\nmade!(other);\n";
+    let parser = "pub struct Error;\nimpl Error { pub fn run() -> u8 { 1 } }\n";
+    let called = [1, 3].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+    let used = json!({
+        "src/parser": called,
+        "src/words": ["src/app/mod.rs:2 uses src/words/mod.rs"],
+    });
+    let directories = [("src/parser/mod.rs", parser), ("src/words/mod.rs", words)];
+    assert_eq!(outgoing_of(library, app, &directories), used);
+}
+
+#[test]
+fn an_own_macro_may_be_named_like_a_word_of_the_language() {
+    let library = "macro_rules! union { ($value:expr) => { $value } }\npub mod app;\n";
+    let app = "pub fn run() -> usize { vec![union!(1u8)].len() }\n";
+    let used = json!({"src": ["src/app/mod.rs:1 uses src/lib.rs"]});
+    assert_eq!(outgoing_of(library, app, &[]), used);
+}
+
+#[test]
+fn a_file_that_a_macro_body_includes_is_read() {
+    let source = "macro_rules! take { () => { include!(\"part.rs\"); } }\ntake!();\n\
+                  pub fn run() -> i32 { inner() }\n";
+    let consumer = rust(source);
+    let part = "pub fn inner() -> i32 { crate::b::value() }\n";
+    consumer.write("src/a/part.rs", part);
+    consumer.contract("src/a");
+    consumer.compiles("src/lib.rs", &[]);
+    consumer.passes();
+    consumer.cycles();
+}
+
+#[test]
+fn a_list_in_macro_text_continues_the_path_before_it() {
+    let either = |line: &str| {
+        let source = format!("pub fn run() {{ custom::either! {{ {line} }} }}\n");
+        declared("[std, custom]", &source)
+    };
+    let used = json!({"src/b": ["src/a/mod.rs:1 uses src/b/mod.rs"]});
+    for line in [
+        "use crate::{b::value};",
+        "use crate::{b::{self, value as other}};",
+        "use std::{mem, time::Instant}; crate::b::value()",
+        "use #path::{part::one}; crate::b::value()",
+    ] {
+        let consumer = either(line);
+        consumer.passes();
+        assert_eq!(used_outside(&consumer, "src/a"), used, "{line}");
+    }
+    either("use crate::{b::absent::one};").fails("unresolved Rust name crate::b::absent::one;");
 }

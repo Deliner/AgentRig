@@ -1,0 +1,52 @@
+use cfg::{CfgAtom, CfgExpr, CfgOptions};
+use intern::sym;
+use syntax::{AstNode, ast};
+
+const TESTING: [&str; 3] = ["bench", "test", "test_case"];
+
+pub fn applied_attributes(
+    build: &CfgOptions,
+    attributes: impl Iterator<Item = ast::Attr>,
+) -> Vec<ast::Meta> {
+    let waiting = attributes.filter_map(|attribute| attribute.meta());
+    let mut waiting = Vec::from_iter(waiting);
+    let mut applied = Vec::new();
+    while let Some(meta) = waiting.pop() {
+        match meta {
+            ast::Meta::UnsafeMeta(inner) => waiting.extend(inner.meta()),
+            ast::Meta::CfgAttrMeta(inner)
+                if holds(build, inner.cfg_predicate().map(CfgExpr::parse_from_ast)) =>
+            {
+                waiting.extend(inner.metas());
+            }
+            ast::Meta::CfgAttrMeta(_) => {}
+            ast::Meta::CfgMeta(_)
+            | ast::Meta::KeyValueMeta(_)
+            | ast::Meta::PathMeta(_)
+            | ast::Meta::TokenTreeMeta(_) => applied.push(meta),
+        }
+    }
+    applied
+}
+
+pub fn is_built(build: &CfgOptions, applied: &[ast::Meta]) -> bool {
+    applied.iter().all(|meta| holds(build, condition_of(meta)))
+}
+
+pub fn condition_of(meta: &ast::Meta) -> Option<CfgExpr> {
+    match meta {
+        ast::Meta::CfgMeta(meta) => meta.cfg_predicate().map(CfgExpr::parse_from_ast),
+        ast::Meta::PathMeta(meta) => {
+            let tests = TESTING.iter().any(|name| meta.syntax().text() == *name);
+            tests.then(|| CfgExpr::Atom(CfgAtom::Flag(sym::test)))
+        }
+        ast::Meta::CfgAttrMeta(_)
+        | ast::Meta::KeyValueMeta(_)
+        | ast::Meta::TokenTreeMeta(_)
+        | ast::Meta::UnsafeMeta(_) => None,
+    }
+}
+
+fn holds(build: &CfgOptions, condition: Option<CfgExpr>) -> bool {
+    condition.is_none_or(|condition| build.check(&condition) != Some(false))
+}

@@ -1,0 +1,154 @@
+use super::dependencies::{Dependencies, Sources, incomplete};
+use super::disallowed::{Policy, Rules};
+use super::read_sources::RustTexts;
+use crate::structural_lint::architecture::contract_rules::{Dependency, Relation};
+use crate::structural_lint::architecture::rust_semantics::{
+    Embedded, Link, Meaning, Place, Project, understand,
+};
+use crate::structural_lint::rule_identities::Settings;
+use crate::system_access::fs_with_context as fs;
+use anyhow::{Result, ensure};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
+
+pub(super) struct RustProject<'a> {
+    pub asked: Sources<'a>,
+    pub read: &'a RustTexts,
+    pub settings: &'a Settings,
+    pub rules: Rules<'a>,
+}
+
+struct Known<'a> {
+    named: BTreeSet<String>,
+    roots: Vec<PathBuf>,
+    absent: Vec<&'a PathBuf>,
+}
+
+impl<'a> Known<'a> {
+    fn of(settings: &'a Settings, read: &RustTexts) -> Self {
+        let mut known = Self {
+            named: Policy::paths(&settings.disallowed),
+            roots: Vec::new(),
+            absent: Vec::new(),
+        };
+        for root in &settings.rust_roots {
+            match read.texts.contains_key(root) {
+                true => known.roots.push(root.clone()),
+                false => known.absent.push(root),
+            }
+        }
+        known
+    }
+}
+
+impl RustProject<'_> {
+    // DECISION: D304
+    pub fn measure<T>(&self, told: impl FnOnce(&Meaning<'_>, Dependencies) -> T) -> Result<T> {
+        let known = Known::of(self.settings, self.read);
+        let meaning = understand(Project {
+            texts: &self.read.texts,
+            roots: &known.roots,
+            crates: &self.settings.rust_crates,
+            external: &self.settings.external.rust,
+            named: &known.named,
+        })?;
+        let mut dependencies = self.dependencies(&meaning);
+        for root in known.absent {
+            let reason = "the crate root is absent from source inventory";
+            dependencies
+                .incomplete
+                .insert(incomplete(root, None, reason));
+        }
+        Ok(told(&meaning, dependencies))
+    }
+
+    fn dependencies(&self, meaning: &Meaning<'_>) -> Dependencies {
+        let mut found = Dependencies::default();
+        let local = self.settings.rust_crates.keys().cloned();
+        found.used.rust.extend(local);
+        self.links(&meaning.uses, Relation::Use, &mut found);
+        self.links(&meaning.declarations, Relation::Declaration, &mut found);
+        for embedded in meaning.embedded.iter().filter(|it| self.asks(&it.place)) {
+            let Embedded { place, path } = embedded;
+            match self.resource(path) {
+                Ok(()) => found.edges.push(self.edge(*place, path, Relation::Use)),
+                Err(error) => {
+                    let gap = incomplete(place.file, Some(place.line), error);
+                    found.incomplete.insert(gap);
+                }
+            }
+        }
+        for named in meaning.outside.iter().filter(|it| self.asks(&it.place)) {
+            let place = named.place;
+            let owner = named.text.split("::").next().unwrap_or_default();
+            found.used.rust.insert(owner.to_owned());
+            // DECISION: D105
+            let judged = |path: &str| self.rules.policy.check(place.file, place.line, path);
+            let speaks = judged(&named.named).is_none();
+            if speaks {
+                found.violations.extend(judged(&named.text));
+            }
+        }
+        for gap in meaning.gaps.iter().filter(|it| self.asks(&it.place)) {
+            let gap = incomplete(gap.place.file, Some(gap.place.line), &gap.text);
+            found.incomplete.insert(gap);
+        }
+        self.of_each_file(meaning, &mut found);
+        found
+    }
+
+    fn of_each_file(&self, meaning: &Meaning<'_>, found: &mut Dependencies) {
+        let sources = self.read.sources.iter();
+        for (path, source) in sources.filter(|(path, _)| self.asked.scope.contains(*path)) {
+            let calls = &source.facts.propagated_calls;
+            found
+                .violations
+                .extend(self.rules.policy.methods(path, calls));
+            found.incomplete.extend(source.malformed.clone());
+            let read = meaning.read.contains(path.as_path());
+            let unknown = source.facts.names_others && !read;
+            if unknown {
+                let reason = "source has no successfully analyzed Rust crate root";
+                found.incomplete.insert(incomplete(path, None, reason));
+            }
+        }
+    }
+
+    fn links(&self, links: &BTreeSet<Link<'_>>, relation: Relation, found: &mut Dependencies) {
+        let links = links.iter().filter(|link| self.asks(&link.place));
+        let edges = links.map(|link| self.edge(link.place, link.target, relation));
+        found.edges.extend(edges);
+    }
+
+    fn asks(&self, place: &Place<'_>) -> bool {
+        self.asked.scope.contains(place.file)
+    }
+
+    // DECISION: D146
+    fn edge(&self, place: Place<'_>, target: &Path, relation: Relation) -> Dependency {
+        let mut tests = self.read.sources[place.file].facts.test_code.iter();
+        let in_a_test = tests.any(|range| range.contains(&place.offset));
+        Dependency {
+            source: place.file.into(),
+            target: target.into(),
+            line: place.line,
+            relation,
+            test: in_a_test || self.rules.test_code.is_match(place.file),
+        }
+    }
+
+    fn resource(&self, path: &Path) -> Result<()> {
+        let shown = path.display();
+        let known = self.asked.files.contains(path);
+        ensure!(
+            known,
+            "embedded resource is absent from source inventory: {shown}"
+        );
+        let real = fs::canonicalize(self.asked.root.join(path))?;
+        let inside = real.starts_with(self.asked.root);
+        ensure!(inside, "dependency target escapes project root: {shown}");
+        Ok(())
+    }
+}

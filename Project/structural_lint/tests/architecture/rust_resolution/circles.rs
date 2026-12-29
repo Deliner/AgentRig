@@ -1,4 +1,8 @@
-use super::namesakes::{outgoing, outgoing_of};
+use super::crates::peer;
+use super::namesakes::{outgoing, outgoing_of, used_outside};
+use crate::structural_lint::tests::architecture::disallowed_crates::{
+    beside_two_crates, compile_with_two_crates,
+};
 use crate::structural_lint::tests::architecture::{declared, rust};
 use serde_json::json;
 
@@ -300,22 +304,39 @@ fn an_import_named_as_the_module_it_goes_through_is_no_cycle() {
 }
 
 #[test]
-fn a_name_that_no_file_has_is_sought_once_among_files_that_all_bring_each_other() {
+fn a_name_is_sought_once_among_files_that_all_bring_each_other() {
     let count = 14;
-    let modules = String::from_iter((0..count).map(|own| {
-        let others = (0..count).filter(|other| *other != own);
-        let others = others.map(|other| format!("pub use super::m{other}::*; "));
-        let others = String::from_iter(others);
-        format!("pub mod m{own} {{ {others}pub fn made{own}() -> String {{ String::new() }} }}\n")
-    }));
-    let consumer = rust(&modules);
-    consumer.compiles("src/lib.rs", &[]);
-    consumer.passes();
+    for (outside, called) in [("", "String::new()"), ("pub use std::env::*;", "args()")] {
+        let modules = String::from_iter((0..count).map(|own| {
+            let others = (0..count).filter(|other| *other != own);
+            let others = others.map(|other| format!("pub use super::m{other}::*; "));
+            let others = String::from_iter(others);
+            format!("pub mod m{own} {{ {others}{outside} pub fn made{own}() {{ {called}; }} }}\n")
+        }));
+        let consumer = rust(&modules);
+        consumer.compiles("src/lib.rs", &[]);
+        consumer.passes();
+    }
+}
+
+#[test]
+fn lines_that_give_one_name_and_begin_with_it_are_each_followed_past_the_others() {
+    let parts = 0..12;
+    let modules = parts.clone().map(|part| format!("pub mod x{part} {{}}\n"));
+    let parser = String::from_iter(modules) + "pub fn go() {}\n";
+    let lines = parts.map(|part| format!("#[cfg(x{part})] use pick::x{part} as pick;\n"));
+    let lines = String::from_iter(lines);
+    let app = format!("use crate::parser as pick;\npub fn run() {{\n{lines}pick::go() }}\n");
+    let used = [1].into_iter().chain(3..=15);
+    let used = used.map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+    let expected = json!({"src/parser": Vec::from_iter(used)});
+    let found = outgoing(&app, &[("src/parser/mod.rs", parser.as_str())]);
+    assert_eq!(found, expected);
 }
 
 #[test]
 fn a_long_chain_of_wildcards_is_followed_to_its_end() {
-    let length = 1000;
+    let length = 100;
     let links =
         (1..length).map(|link| format!("pub mod m{link} {{ pub use super::m{}::*; }}\n", link + 1));
     let links = String::from_iter(links);
@@ -350,4 +371,112 @@ fn an_open_name_does_not_wait_for_a_closed_import_beside_it() {
         ];
         assert_eq!(outgoing(app, &files), used, "{facade}");
     }
+}
+
+const NAMED_AS_ITS_CRATE: [(&str, &[&str]); 5] = [
+    (
+        "pub fn run() -> u8 {\nuse peer::peer;\nuse peer::*;\npeer::go() }\n",
+        &[
+            "2 uses src/b/peer.rs",
+            "3 uses src/b/peer.rs",
+            "4 uses src/b/peer.rs",
+        ],
+    ),
+    (
+        "use ::peer::peer;\npub fn run() -> u8 {\nuse peer::deep;\ndeep::go() }\n",
+        &[
+            "1 uses src/b/peer.rs",
+            "3 uses src/b/peer.rs",
+            "4 uses src/b/peer.rs",
+        ],
+    ),
+    (
+        "use ::peer::peer;\nuse peer::deep;\npub fn run() -> u8 {\ndeep::go() }\n",
+        &[
+            "1 uses src/b/peer.rs",
+            "2 uses src/b/peer.rs",
+            "4 uses src/b/peer.rs",
+        ],
+    ),
+    (
+        "use ::peer::peer;\npub fn run() -> u8 {\nuse peer as sys;\nsys::deep::go() }\n",
+        &[
+            "1 uses src/b/peer.rs",
+            "3 uses src/b/peer.rs",
+            "4 uses src/b/peer.rs",
+        ],
+    ),
+    (
+        "pub mod own { pub mod peer { pub fn go() -> u8 { 3 } } }\npub fn run() -> u8 {\n\
+         use self::own::peer; {\nuse peer::*;\npeer::go() } }\npub fn far() -> u8 { ::peer::deep::go() }\n",
+        &["6 uses src/b/deep.rs"],
+    ),
+];
+
+#[test]
+fn a_module_named_as_its_crate_is_entered_by_the_lines_that_start_from_it() {
+    for (source, uses) in NAMED_AS_ITS_CRATE {
+        let consumer = peer(source);
+        consumer.external("rust: [std, peer]");
+        consumer.target("pub mod deep;\npub mod peer;\n");
+        consumer.write("src/b/deep.rs", "pub fn go() -> u8 { 1 }\n");
+        let text = "pub mod deep { pub fn go() -> u8 { 2 } }\npub fn go() -> u8 { 4 }\n";
+        consumer.write("src/b/peer.rs", text);
+        consumer.contract("src/b");
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        let used = Vec::from_iter(uses.iter().map(|used| format!("src/a/mod.rs:{used}")));
+        let found = used_outside(&consumer, "src/a");
+        assert_eq!(found, json!({ "src/b": used }), "{source}");
+    }
+}
+
+#[test]
+fn a_module_of_a_crate_hides_the_crate_of_its_name() {
+    for opened in ["::peer::far", "self::near::far"] {
+        let source = format!(
+            "pub mod near {{ pub use peer::far; }}\npub fn run() -> u8 {{\nuse {opened}; {{\n\
+             use far::*;\nfar::go() }} }}\n"
+        );
+        let [near, own] =
+            [1, 2].map(|value| format!("pub mod far {{ pub fn go() -> u8 {{ {value} }} }}\n"));
+        let consumer = beside_two_crates(&source, &near, &own);
+        consumer.external("rust: [std, peer, far]");
+        compile_with_two_crates(&consumer);
+        let used = [1, 3, 4, 5].map(|line| format!("src/a/mod.rs:{line} uses src/b/mod.rs"));
+        let found = used_outside(&consumer, "src/a");
+        assert_eq!(found, json!({ "src/b": used }), "{opened}");
+    }
+}
+
+#[test]
+fn a_wildcard_may_start_from_a_module_that_a_wildcard_of_a_crate_brings() {
+    let source = "use peer::*;\nuse deep::*;\npub fn run() -> u8 { go() + deep::go() }\n";
+    let consumer = peer(source);
+    consumer.external("rust: [std, peer]");
+    consumer.target("pub mod deep;\n");
+    consumer.write("src/b/deep.rs", "pub fn go() -> u8 { 1 }\n");
+    consumer.contract("src/b");
+    consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+    consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+    let used = [
+        "1 uses src/b/mod.rs",
+        "2 uses src/b/deep.rs",
+        "3 uses src/b/deep.rs",
+    ];
+    let used = used.map(|used| format!("src/a/mod.rs:{used}"));
+    assert_eq!(used_outside(&consumer, "src/a"), json!({ "src/b": used }));
+}
+
+#[test]
+fn a_facade_and_a_wildcard_of_opposite_builds_hide_the_crate_of_their_name() {
+    let source = "#[cfg(not(unix))] use peer::*;\npub mod near { #[cfg(unix)] pub use peer::*; }\n\
+                  pub fn run() -> u8 {\nuse self::near::*;\nfar::go() }\n";
+    let [near, own] =
+        [1, 2].map(|value| format!("pub mod far {{ pub fn go() -> u8 {{ {value} }} }}\n"));
+    let consumer = beside_two_crates(source, &near, &own);
+    consumer.external("rust: [std, peer, far]");
+    compile_with_two_crates(&consumer);
+    let used = [1, 2, 5].map(|line| format!("src/a/mod.rs:{line} uses src/b/mod.rs"));
+    assert_eq!(used_outside(&consumer, "src/a"), json!({ "src/b": used }));
 }

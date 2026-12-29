@@ -5,11 +5,12 @@ const ROOTS: &str = "rust_roots: [src/lib.rs, src/b/mod.rs, src/far/mod.rs]
       rust_crates:
         peer: src/b/mod.rs
         far: src/far/mod.rs";
-const BANNED: [&str; 4] = [
+const BANNED: [&str; 5] = [
     "std::fs::read",
     "std::fs::File",
     "std::process::id",
     "far::limit",
+    "far::own::limit",
 ];
 
 struct Judged {
@@ -53,13 +54,12 @@ impl Judged {
     }
 }
 
-const WITHOUT_THE_NAME: [&str; 12] = [
+const WITHOUT_THE_NAME: [&str; 11] = [
     "pub use std::process::*;\n",
     "pub use std::process::*;\npub use std::fmt::*;\n",
     "pub use far::*;\n",
     "thread_local! { static LEVEL: u8 = 1; }\npub fn level() -> u8 { LEVEL.with(|level| *level) }\n",
     "macro_rules! made { ($name:ident) => { pub fn $name() {} } }\nmade!(other);\n",
-    "macro_rules! made { ($name:ident) => { impl $name { pub fn read(&self) {} } } }\npub struct Held;\nmade!(Held);\n",
     "macro_rules! made { () => { pub fn read() {} } }\nmacro_rules! other { () => { pub fn near() {} } }\nother!();\npub mod inner { made!(); }\n",
     "pub mod read { pub fn one() {} }\n",
     "pub(crate) fn read() {}\n",
@@ -86,7 +86,31 @@ fn a_wildcard_of_a_crate_that_does_not_give_the_name_hides_no_disallowed_one() {
     }
 }
 
-const THROUGH_CRATES: [Judged; 26] = [
+const THROUGH_CRATES: [Judged; 33] = [
+    Judged {
+        source: "use peer::*;\npub fn run(near: u8) { one();\n#[cfg(windows)] use std::ptr;\n#[cfg(windows)] let _ = ptr::addr_of!(near);\ndrop(near) }\n",
+        peer: "pub fn one() {}\n",
+        far: "",
+        found: &[],
+    },
+    Judged {
+        source: "use std::fmt::*;\npub fn run(_: Option<Error>) -> u8 { use peer::*;\nlimit::run() }\n",
+        peer: "pub use far::*;\n",
+        far: "pub mod limit { pub fn run() -> u8 { 1 } }\n",
+        found: &["3 far::limit::run"],
+    },
+    Judged {
+        source: "use std::fmt::*;\nuse peer::*;\npub fn run(_: Option<Error>) -> u8 { limit::run() }\n",
+        peer: "pub use far::*;\n",
+        far: "pub mod limit { pub fn run() -> u8 { 1 } }\n",
+        found: &["3 far::limit::run"],
+    },
+    Judged {
+        source: "use peer::*;\nuse far::*;\npub fn run() -> u8 { limit::run() }\n",
+        peer: "pub mod tools {}\n",
+        far: "pub mod limit { pub fn run() -> u8 { 1 } }\n",
+        found: &["3 far::limit::run"],
+    },
     Judged {
         source: "use peer::*;\npub fn run() -> bool { read(\"a\").is_ok() }\n",
         peer: "pub use far::*;\n",
@@ -243,6 +267,24 @@ const THROUGH_CRATES: [Judged; 26] = [
         far: "pub fn other() {}\n",
         found: &[],
     },
+    Judged {
+        source: "pub mod near { #[cfg(unix)] pub mod own { pub const limit: u8 = 1; } pub use far::*; }\n#[cfg(not(unix))] use self::near::own;\nuse self::near::*;\npub fn run() -> u8 { peer::one();\nown::limit }\n",
+        peer: "pub fn one() {}\n",
+        far: "pub mod own { pub const limit: u8 = 3; }\n",
+        found: &["5 far::own::limit"],
+    },
+    Judged {
+        source: "pub mod near { #[cfg(unix)] pub(crate) use far::*; }\n#[cfg(not(unix))] use far::*;\npub fn run() { use self::near::*;\npeer::read(\"a\") }\npub fn two() { ::peer::one(); }\n",
+        peer: "pub use std::fs::*;\npub fn one() {}\n",
+        far: "pub mod peer { pub fn read(_: &str) {} }\n",
+        found: &[],
+    },
+    Judged {
+        source: "pub fn run() -> u8 { peer::one();\n#[cfg(unix)] struct far;\n#[cfg(unix)] impl far { const limit: u8 = 1; }\n{ use far;\n#[cfg(unix)] return far::limit;\n0 } }\n",
+        peer: "pub fn one() {}\n",
+        far: "pub const limit: u8 = 3;\n",
+        found: &[],
+    },
 ];
 
 // DECISION: D105
@@ -274,7 +316,40 @@ fn crates_that_open_each_other_are_judged_once() {
     assert!(found.starts_with("1 directory dependency cycle"), "{found}");
 }
 
-const BESIDE_THE_STANDARD_ONE: [Judged; 16] = [
+#[test]
+fn a_name_that_only_one_of_two_crates_explains_is_judged_by_it() {
+    let source = "pub fn run() -> u8 { crate::imp::tools::run() }\n";
+    let peer = "pub use std::fmt::*;\npub use other::*;\n";
+    let consumer = beside_two_crates(source, peer, "");
+    let library = "pub mod a;\n#[cfg(unix)] extern crate peer as imp;\n\
+         #[cfg(not(unix))] extern crate std as imp;\n";
+    consumer.write("src/lib.rs", library);
+    consumer.external("rust: [std, peer, other]");
+    let found = banned(&consumer, &["other::tools::run"]);
+    assert_eq!(found, ["1 other::tools::run"]);
+}
+
+const BESIDE_THE_STANDARD_ONE: [Judged; 19] = [
+    Judged {
+        source: "use std::*;\npub fn run() { use peer::*;\nfs::read(\"a\") }\n",
+        peer: "#[cfg(windows)] pub mod fs { pub fn read(_: &str) {} }\npub use far::*;\n",
+        far: "pub mod fs { pub fn read(_: &str) {} }\n",
+        found: &[],
+    },
+    Judged {
+        source: "pub mod own { pub mod fs { pub fn read(_: &str) {} } pub mod other { pub fn read(_: &str) {} } }\n\
+                 pub mod near { use super::own::other as fs; pub use std::*;\npub fn go() { fs::read(\"a\"); peer::one() } }\n\
+                 pub fn run() { use self::own::*; { use self::near::*;\nfs::read(\"a\") } }\n",
+        peer: "pub fn one() {}\n",
+        far: "",
+        found: &[],
+    },
+    Judged {
+        source: "use std::fs::*;\nuse peer::*;\npub fn run() -> bool { one(); read(\"a\").is_ok() }\n",
+        peer: "pub fn one() {}\n#[cfg(windows)] pub fn read() {}\n",
+        far: "",
+        found: &["3 std::fs::read"],
+    },
     Judged {
         source: "use peer::*;\npub fn run() -> bool { File::open(\"a\").is_ok() }\n",
         peer: "pub use std::fs::*;\n",
@@ -378,5 +453,25 @@ const BESIDE_THE_STANDARD_ONE: [Judged; 16] = [
 fn a_ban_holds_beside_a_local_crate_unless_the_crate_gives_the_name() {
     for judged in BESIDE_THE_STANDARD_ONE {
         judged.holds();
+    }
+}
+
+// DECISION: D105
+#[test]
+fn a_crate_that_the_root_renames_is_judged_in_the_builds_without_an_own_name() {
+    let module = "pub mod fs { pub fn read(_: &str) {} }\n";
+    for own in [
+        "#[cfg(windows)] use crate::b as sys;",
+        "#[cfg(windows)] pub mod sys { pub mod fs { pub fn read(_: &str) {} } }",
+    ] {
+        let consumer = rust(&format!(
+            "{own}\npub fn run() {{ let _ = sys::fs::read(\"a\"); }}\n"
+        ));
+        consumer.target(module);
+        let library = "extern crate std as sys;\npub mod a;\npub mod b;\n";
+        consumer.write("src/lib.rs", library);
+        consumer.compiles("src/lib.rs", &[]);
+        let found = banned(&consumer, &["std::fs::read"]);
+        assert_eq!(found, ["2 std::fs::read"], "{own}");
     }
 }

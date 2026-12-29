@@ -6,8 +6,62 @@ const ID: &str = "std::process::id";
 const NEW: &str = "std::vec::Vec::new";
 const OPEN: &str = "std::fs::File::open";
 const MAX: &str = "std::u8::MAX";
+const ARC: &str = "std::sync::Arc::new";
+const FILE: &str = "std::fs::File";
 
-const IN_SOME_BUILDS: [(&str, &str, &[usize]); 20] = [
+const IN_SOME_BUILDS: [(&str, &str, &[usize]); 31] = [
+    (
+        "std::mem::drop",
+        "pub mod near { #[cfg(windows)] pub mod std { pub mod mem { pub fn drop(_: u8) {} } } }\n\
+         pub mod far { pub mod std { pub mod mem { pub fn drop(_: u8) {} } } }\n\
+         #[cfg(not(windows))] use self::far::std;\npub fn run() { use self::near::*; std::mem::drop(1) }",
+        &[],
+    ),
+    (
+        "std::mem::drop",
+        "pub mod own { pub mod std { pub mod mem { pub fn drop(_: u8) {} } } }\n#[cfg(windows)] use self::own::std;\n\
+         pub fn run() { #[cfg(not(windows))] use std;\nstd::mem::drop(1) }",
+        &[4],
+    ),
+    (
+        "std::collections::hash_map::new",
+        "pub mod own { pub mod hash_map { pub fn new() {} } }\n#[cfg(windows)] use std::collections::*;\n\
+         #[cfg(not(windows))] use self::own::*;\npub fn run() { #[cfg(windows)] use self::own::*;\nhash_map::new() }",
+        &[],
+    ),
+    (
+        "std::collections::hash_map::RandomState::new",
+        "pub mod own { pub mod hash_map { pub struct RandomState; } }\n\
+         pub fn run() { use crate::a::own::*; { use std::collections::*;\n\
+         #[cfg(windows)] use std::collections::hash_map;\n\
+         let _ = hash_map::RandomState::new(); } }",
+        &[4],
+    ),
+    (
+        ARC,
+        "pub fn run() { #[cfg(windows)] use crate::b as sync; #[cfg(not(windows))] use std::sync;\n\
+         drop(sync::Arc::new(1)); }",
+        &[2],
+    ),
+    (
+        NOW,
+        "use std::time::*;\n#[cfg(windows)] pub struct Instant;\n\
+         #[cfg(windows)] impl Instant { pub fn now() {} }\npub fn run() { let _ = Instant::now(); }",
+        &[4],
+    ),
+    (
+        NOW,
+        "pub mod low { pub struct Instant; impl Instant { pub fn now() {} } }\n\
+         #[cfg(unix)] use std::time::*;\n#[cfg(not(unix))] use self::low::*;\n\
+         pub fn run() { let _ = Instant::now(); }",
+        &[4],
+    ),
+    (
+        FILE,
+        "#[cfg(unix)] use std::fs::*;\n#[cfg(not(unix))] pub struct File;\n\
+         #[cfg(not(unix))] impl File { pub fn one() {} }\n#[cfg(unix)] pub fn run(_: File) {}",
+        &[4],
+    ),
     (
         NOW,
         "use std::time::Instant;\npub fn run() { #[cfg(windows)] struct Instant;\n\
@@ -120,6 +174,26 @@ const IN_SOME_BUILDS: [(&str, &str, &[usize]); 20] = [
          impl File { fn open(_: &str) {} }\nFile::open(\"a\"); }",
         &[],
     ),
+    (
+        FILE,
+        "pub fn run() { use std::fs::*;\n#[cfg(windows)] struct File;\n\
+         #[cfg(windows)] impl File { fn one() {} }\n#[cfg(windows)] File::one();\n\
+         #[cfg(not(windows))] let _: Option<File> = None; }",
+        &[5],
+    ),
+    (
+        ID,
+        "pub fn run() -> u32 { use std::process::*;\n#[cfg(windows)] fn id() -> u32 { 1 }\n\
+         #[cfg(windows)] return id();\n#[cfg(not(windows))] return id(); }",
+        &[4],
+    ),
+    (
+        ID,
+        "use std::process::*;\npub mod low { #[cfg(windows)] pub fn id() -> u32 { 1 } }\n\
+         pub mod far { pub fn id() -> u32 { 2 } }\npub fn run() -> u32 {\n\
+         #[cfg(windows)] use self::low::*; #[cfg(not(windows))] use self::far::*;\nid() }",
+        &[],
+    ),
 ];
 
 // DECISION: D105
@@ -169,9 +243,8 @@ const GIVEN_BY_TWO_CRATES: [(&str, usize); 6] = [
 
 // DECISION: D105
 #[test]
-fn a_prelude_name_imported_in_some_builds_is_judged_for_both_crates() {
+fn a_prelude_name_imported_in_some_builds_is_judged_by_either_crate() {
     let paths = ["alloc", "std"].map(|owner| format!("{owner}::vec::Vec::from"));
-    let [alloc, std] = &paths;
     for (source, line) in GIVEN_BY_TWO_CRATES {
         let consumer = declared("[std, alloc]", &format!("{source}\n"));
         consumer.write(
@@ -183,8 +256,8 @@ fn a_prelude_name_imported_in_some_builds_is_judged_for_both_crates() {
              made!(LEVEL);\npub fn value() {}\n",
         );
         consumer.compiles("src/lib.rs", &[]);
-        let expected = paths.iter().map(|path| format!("{line} {path}"));
-        let expected = Vec::from_iter(expected);
+        let [alloc, std] = &paths;
+        let expected = [format!("{line} {alloc}")];
         assert_eq!(banned(&consumer, &[alloc, std]), expected, "{source}");
     }
 }
@@ -197,23 +270,26 @@ fn a_crate_named_std_in_some_builds_is_judged_beside_std() {
     let consumer = declared("[std, core]", source);
     consumer.write(
         "src/lib.rs",
-        "#[cfg(windows)]\nextern crate core as std;\npub mod a;\npub mod b;\n",
+        "#[cfg(windows)]\nextern crate core as std;\npub mod a;\npub mod b;\nuse std::mem;\n\
+         pub fn run(value: [u8; 2]) { mem::forget(value) }\n",
     );
     consumer.compiles("src/lib.rs", &[]);
-    let paths = ["core::mem::forget", "std::mem::forget"];
-    let expected = ["1", "3"].map(|line| paths.map(|path| format!("{line} {path}")));
-    assert_eq!(banned(&consumer, &paths), expected.concat());
+    let found = banned(&consumer, &["core::mem::forget", "std::mem::forget"]);
+    assert_eq!(
+        found,
+        [1, 3, 6].map(|line| format!("{line} core::mem::forget"))
+    );
 }
 
 // DECISION: D105
 #[test]
-fn a_macro_of_a_crate_that_builds_name_apart_is_judged_for_both() {
+fn a_macro_of_a_crate_that_builds_name_apart_is_judged_by_either() {
     let source = "pub fn run() { #[cfg(unix)] use std as own; #[cfg(windows)] use core as own;\n\
          own::panic!() }\n";
     let consumer = declared("[std, core]", source);
     consumer.compiles("src/lib.rs", &[]);
     let found = banned(&consumer, &["core::panic", "std::panic"]);
-    assert_eq!(found, ["2 core::panic", "2 std::panic"]);
+    assert_eq!(found, ["2 core::panic"]);
 }
 
 const AMONG_ARGUMENTS: [(&str, &[usize]); 11] = [
@@ -264,27 +340,42 @@ fn a_constant_among_type_arguments_is_judged_by_what_gives_it() {
     }
 }
 
-const NAMED_AS_ITS_CRATE: [&str; 4] = [
+const ZEROED: &str = "alloc::alloc::alloc_zeroed";
+const NAMED_AS_ITS_CRATE: [&str; 7] = [
+    "use alloc::alloc;\npub unsafe fn run(layout: Layout) { use alloc::alloc_zeroed; alloc_zeroed(layout); }",
+    "use alloc::alloc;\npub unsafe fn run(layout: Layout) { use alloc::*; alloc_zeroed(layout); }",
     "use alloc::alloc;\npub unsafe fn run(layout: Layout) { alloc::alloc_zeroed(layout); }",
     "\npub unsafe fn run(layout: Layout) { use alloc::alloc; alloc::alloc_zeroed(layout); }",
     "use alloc::alloc::{self};\npub unsafe fn run(layout: Layout) { alloc::alloc_zeroed(layout); }",
     "use alloc::{alloc};\npub unsafe fn run(layout: Layout) { alloc::alloc_zeroed(layout); }",
+    "use alloc::alloc::alloc;\npub unsafe fn run(layout: Layout) { alloc(layout); alloc::alloc::alloc_zeroed(layout); }",
 ];
 
 // DECISION: D105
 #[test]
-fn a_module_named_as_its_crate_is_judged_as_the_module_and_as_the_crate() {
+fn a_module_named_as_its_crate_takes_the_place_of_the_crate() {
     for source in NAMED_AS_ITS_CRATE {
-        for path in ["alloc::alloc::alloc_zeroed", "alloc::alloc_zeroed"] {
-            let source = format!("{source}\npub type Layout = std::alloc::Layout;\n");
-            let consumer = declared("[std, alloc]", &source);
-            let library = "extern crate alloc;\npub mod a;\npub mod b;\n";
-            consumer.write("src/lib.rs", library);
-            consumer.compiles("src/lib.rs", &[]);
-            let found = banned(&consumer, &[path]);
-            assert_eq!(found, [format!("2 {path}")], "{source}");
-        }
+        let source = format!("{source}\npub type Layout = std::alloc::Layout;\n");
+        let consumer = declared("[std, alloc]", &source);
+        let library = "extern crate alloc;\npub mod a;\npub mod b;\n";
+        consumer.write("src/lib.rs", library);
+        consumer.compiles("src/lib.rs", &[]);
+        let found = banned(&consumer, &["alloc::alloc_zeroed", ZEROED]);
+        assert_eq!(found, [format!("2 {ZEROED}")], "{source}");
     }
+}
+
+// DECISION: D105
+#[test]
+fn a_crate_is_told_from_a_module_of_its_name_that_names_another_crate() {
+    let source = "pub fn run() -> usize { ::core::alloc::Layout::new::<u8>().size() }\n";
+    let consumer = declared("[std, core, alloc]", source);
+    let library = "pub mod a;\npub mod b;\npub mod core { extern crate alloc;\n\
+         pub fn one() -> alloc::vec::Vec<u8> { alloc::vec::Vec::new() } }\n";
+    consumer.write("src/lib.rs", library);
+    consumer.compiles("src/lib.rs", &[]);
+    let found = banned(&consumer, &["core::alloc"]);
+    assert_eq!(found, ["1 core::alloc::Layout::new"]);
 }
 
 const BESIDE_THE_VARIANTS: [(&str, &str, &[&str]); 11] = [
@@ -362,7 +453,12 @@ fn a_ban_on_a_whole_place_speaks_at_its_wildcard_and_not_at_each_name_below() {
     }
 }
 
-const MADE_ELSEWHERE: [(&str, &str); 4] = [
+const MADE_ELSEWHERE: [(&str, &str); 5] = [
+    (
+        "use std::fs::*;\nmacro_rules! made { () => { fn read(_: &str) -> u8 { 1 } } }\n\
+         include!(\"made.rs\");\npub fn run() -> u8 { read(\"a\") }",
+        "",
+    ),
     (
         "use std::fs::*;\nmacro_rules! made { ($name:ident) => { fn $name(_: &str) -> u8 { 1 } } }\n\
          include!(\"made.rs\");\npub fn run() -> u8 { read(\"a\") }",
@@ -392,7 +488,11 @@ fn a_name_that_another_file_makes_is_no_disallowed_one() {
         consumer.target(target);
         let included = source.contains("include!");
         if included {
-            consumer.write("src/a/made.rs", "made!(read);\n");
+            let handed = match source.contains("$name") {
+                true => "read",
+                false => "",
+            };
+            consumer.write("src/a/made.rs", &format!("made!({handed});\n"));
             consumer.contract("src/a");
         }
         consumer.compiles("src/lib.rs", &[]);
@@ -400,4 +500,17 @@ fn a_name_that_another_file_makes_is_no_disallowed_one() {
         let found = banned(&consumer, &paths);
         assert_eq!(found, [""; 0], "{source}");
     }
+}
+
+// DECISION: D105
+#[test]
+fn an_included_file_makes_only_the_names_of_the_macro_that_it_calls() {
+    let source = "use std::fs::*;\nmacro_rules! far { () => { fn read() {} } }\n\
+         macro_rules! made { () => { fn near() {} } }\ninclude!(\"made.rs\");\n\
+         pub fn run() -> bool { read(\"a\").is_ok() }\n";
+    let consumer = rust(source);
+    consumer.write("src/a/made.rs", "made!();\n");
+    consumer.contract("src/a");
+    consumer.compiles("src/lib.rs", &[]);
+    assert_eq!(banned(&consumer, &["std::fs::read"]), ["5 std::fs::read"]);
 }

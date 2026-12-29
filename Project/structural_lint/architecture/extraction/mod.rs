@@ -1,16 +1,13 @@
+mod parsed_text;
 mod python;
-pub mod references;
+mod references;
 mod rust;
+mod rust_source;
 mod source_walk;
 #[cfg(test)]
 mod tests;
 
-pub use references::{
-    Access, BareName, BlockNames, Brought, MacroBody, MacroCall, Made, MadeName, Namespace,
-    Opening, PathEnd, PlacedCall, PropagatedCall, Reference, References, RustImport, RustItem,
-    RustMacro, Target, WrittenIn, both_conditions, made_names,
-};
-pub use rust::{
-    any_of, in_every_build, name_shared_with_its_crate, prelude_origin, standard_macro,
-};
+pub use references::{References, Target};
+pub use rust::PropagatedCall;
+pub use rust_source::RustSource;
 pub use source_walk::extract;

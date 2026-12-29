@@ -1,15 +1,10 @@
-purpose: Extract Rust module and item dependencies with language-specific path normalization
+purpose: "Tell what the text of one Rust source shows by itself, without the meaning of its names"
 files:
-  mod.rs: Table of contents of the directory
-  attributes.rs: Dependency-bearing attributes, attribute macros and explicit unsupported attribute findings
-  calls.rs: Record bare method calls whose error result is propagated directly, the bare names a file writes and calls, and the structs whose name builds a value
-  macros.rs: Supported macro reference extraction and incomplete expansion findings
-  prelude.rs: What the blocks around a name bring or declare under it, and whether a name is left to the standard prelude
-  recording.rs: Record normalized Rust path references and module-level imports with their test context
-  declared_only.rs: Whether a Rust source holds nothing but module declarations without a body
-  items.rs: Record the modules, items, imports, second names of crates and qualified paths of a Rust syntax node
-  visibility.rs: How open an item, an import or the constructor of a struct is, plain pub outside test code, and each visibility that names a path
-directories:
-  macro_text: Read the text of a macro in one pass and tell which of its words are called, declared or handed to a macro
-  standard_library: Name what the standard library and the tools of Rust define, without reading a syntax tree
-  syntax: Read Rust paths, attributes, use trees, scopes and cfg predicates from syntax without recording
+  mod.rs: Offer the facts of a source and their reading
+  facts.rs: "The facts: test code, calls that pass an error on, visibilities by a path and a source that only declares modules"
+  reading.rs: Walk the syntax tree of a source and collect its facts
+  calls.rs: Method calls without arguments whose error is passed on, in code and in the text of a macro
+  test_code.rs: The parts of a source that a test marker decorates
+  visibility.rs: Visibilities of working code that name a directory by its path
+  declared_only.rs: Whether a source holds only declarations of modules
+directories: {}

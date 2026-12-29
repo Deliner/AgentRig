@@ -1,4 +1,7 @@
-use super::namesakes::{outgoing, outgoing_of};
+use super::namesakes::{outgoing, outgoing_of, used_outside};
+use crate::structural_lint::tests::architecture::dependency_rules::measured;
+use crate::structural_lint::tests::architecture::disallowed::banned;
+use crate::structural_lint::tests::architecture::{Consumer, Language};
 use serde_json::json;
 
 const GIVEN: [(&str, &str); 2] = [
@@ -10,13 +13,13 @@ const GIVEN: [(&str, &str); 2] = [
     ),
 ];
 const GIVEN_BY_ENTRY: &str = "src/app/mod.rs:1 uses src/parser/mod.rs";
-const GIVEN_BY_FILE: &str = "src/app/mod.rs:3 uses src/parser/lexer.rs";
+const CALLED_IN_ENTRY: &str = "src/app/mod.rs:3 uses src/parser/mod.rs";
 
-fn checked(cases: &[(&str, &str)], by_file: Option<&str>) {
+fn checked(cases: &[(&str, &str)], called: Option<&str>) {
     for (declared, used) in cases {
         let app =
             format!("use crate::parser::*;\n{declared}\n{used} pub fn run() {{ other(); }}\n");
-        let expected = [Some(GIVEN_BY_ENTRY), by_file].into_iter().flatten();
+        let expected = [Some(GIVEN_BY_ENTRY), called].into_iter().flatten();
         let expected = json!({ "src/parser": Vec::from_iter(expected) });
         assert_eq!(outgoing(&app, &GIVEN), expected, "{app}");
     }
@@ -45,7 +48,7 @@ const NOT_BUILT_BY_NAME: &[(&str, &str)] = &[
 #[test]
 fn a_struct_that_its_name_builds_stands_before_a_function_of_a_wildcard() {
     checked(BUILT_BY_NAME, None);
-    checked(NOT_BUILT_BY_NAME, Some(GIVEN_BY_FILE));
+    checked(NOT_BUILT_BY_NAME, Some(CALLED_IN_ENTRY));
 }
 
 const SIZED: &str = "#[derive(Clone, Copy)] pub struct token { size: u8 }";
@@ -74,7 +77,7 @@ fn a_path_in_the_place_of_a_type_means_no_function() {
     checked(TYPES, None);
     checked(
         &[(GENERIC_MADE, "fn size() -> u8 { self::made::<u8>() }")],
-        Some(GIVEN_BY_FILE),
+        Some(CALLED_IN_ENTRY),
     );
 }
 
@@ -200,7 +203,7 @@ const VALUES_IN_TEXT: &[(&str, &str)] = &[
 #[test]
 fn signs_around_a_path_in_macro_text_tell_a_type() {
     checked(TYPES_IN_TEXT, None);
-    checked(VALUES_IN_TEXT, Some(GIVEN_BY_FILE));
+    checked(VALUES_IN_TEXT, Some(CALLED_IN_ENTRY));
 }
 
 #[test]
@@ -368,10 +371,12 @@ fn a_line_of_a_block_starts_from_the_lines_of_that_block() {
         "src/lexer": [
             "src/app/mod.rs:1 uses src/lexer/mod.rs",
             "src/app/mod.rs:2 uses src/lexer/mod.rs",
+            "src/app/mod.rs:2 uses src/lexer/parse.rs",
         ],
         "src/parser": [
             "src/app/mod.rs:4 uses src/parser/mod.rs",
             "src/app/mod.rs:5 uses src/parser/mod.rs",
+            "src/app/mod.rs:5 uses src/parser/parse.rs",
             "src/app/mod.rs:6 uses src/parser/parse.rs",
         ],
     });
@@ -398,4 +403,117 @@ fn a_variant_is_known_behind_the_other_name_of_its_enum() {
             assert_eq!(outgoing_of(library, app, &modules), used, "{kinds}{app}");
         }
     }
+}
+
+const NAMED_AS_AN_EXTERNAL_FUNCTION: [&str; 5] = [
+    "use crate::parser::swap;\npub fn run() -> u8 { use crate::own::*;\nswap::run() }\n",
+    "use crate::parser::swap;\npub fn run() -> u8 { use crate::own::swap;\nswap::run() }\n",
+    "use crate::parser::*;\npub fn run() -> u8 { use std::mem::swap;\nswap::run() }\n",
+    "use crate::parser::*;\nuse std::mem::swap;\npub fn run() -> u8 { swap::run() }\n",
+    "use crate::parser::swap;\npub fn run() -> u8 { #[cfg(not(unix))] use crate::own::far::swap; { #[cfg(not(unix))] use std::mem::swap;\nswap::run() } }\n",
+];
+
+const OWN: &str = "pub use std::mem::swap;\n\
+                   pub mod far { pub mod swap { pub fn run() -> u8 { 2 } } }\n";
+
+const BESIDE_AN_OWN: &str = "pub mod app;\npub mod own;\npub mod parser;\n";
+
+#[test]
+fn an_external_name_that_may_be_a_function_hides_no_module_of_its_name() {
+    let directories = [
+        ("src/own/mod.rs", OWN),
+        ("src/parser/mod.rs", "pub mod swap;\n"),
+        ("src/parser/swap.rs", "pub fn run() -> u8 { 1 }\n"),
+    ];
+    for app in NAMED_AS_AN_EXTERNAL_FUNCTION {
+        let found = outgoing_of(BESIDE_AN_OWN, app, &directories);
+        let found = found["src/parser"].as_array().unwrap();
+        let used = json!("src/app/mod.rs:3 uses src/parser/swap.rs");
+        assert_eq!(found.last(), Some(&used), "{app}");
+    }
+}
+
+#[test]
+fn an_external_module_is_not_sought_in_an_own_one_of_its_name_that_lacks_the_item() {
+    let entry = "macro_rules! made { ($name:ident) => { pub struct $name; } }\nmade!(Held);\n";
+    let app = "use crate::parser::*;\npub mod hash_map { use super::*;\npub fn run() -> Held {\n\
+         use std::collections::hash_map;\nlet _ = hash_map::RandomState::new();\nHeld } }\n";
+    let used = ["src/app/mod.rs:1 uses src/parser/mod.rs"];
+    let found = outgoing(app, &[("src/parser/mod.rs", entry)]);
+    assert_eq!(found, json!({ "src/parser": used }));
+}
+
+const PROVEN_TO_BE_A_MODULE: [&str; 3] = [
+    "use crate::parser::*;\nuse std::sync::atomic;\npub fn run() {\ndrop(atomic::AtomicU8::new(1)); }\n",
+    "use crate::parser::*;\npub fn run() { use std::sync::*;\n#[cfg(not(unix))] use std::sync::atomic;\ndrop(atomic::AtomicU8::new(1)); }\n",
+    "use crate::parser::*;\npub fn run() { use std::sync::atomic; {\n#[cfg(not(unix))] use core::sync::atomic;\ndrop(atomic::AtomicU8::new(1)); } }\n",
+];
+
+const NEW_ATOMIC: &str = "std::sync::atomic::AtomicU8::new";
+
+fn beside_an_own_atomic(app: &str) -> Consumer {
+    let own = "pub struct AtomicU8;\nimpl AtomicU8 { pub fn new(_: u8) {} }\n";
+    let files = [
+        ("src/lib.rs", "pub mod app; pub mod parser;\n"),
+        ("src/app/mod.rs", app),
+        ("src/parser/mod.rs", "pub mod atomic;\n"),
+        ("src/parser/atomic.rs", own),
+    ];
+    let consumer = measured(Language::Rust, "file-cycle", &files);
+    consumer.external("rust: [std, core]");
+    consumer.compiles("src/lib.rs", &[]);
+    let found = banned(&consumer, &[NEW_ATOMIC]);
+    assert_eq!(found, [format!("4 {NEW_ATOMIC}")], "{app}");
+    consumer
+}
+
+// DECISION: D105
+#[test]
+fn an_external_name_that_a_ban_proves_a_module_hides_an_own_one() {
+    for app in PROVEN_TO_BE_A_MODULE {
+        let consumer = beside_an_own_atomic(app);
+        let used = json!({ "src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"] });
+        assert_eq!(used_outside(&consumer, "src/app"), used, "{app}");
+    }
+}
+
+// DECISION: D105
+#[test]
+fn a_wildcard_starts_from_each_module_that_a_condition_gives_the_name() {
+    let app = "pub fn run() { #[cfg(not(unix))] use std::sync as words;\n\
+               #[cfg(unix)] use crate::parser as words;\nuse words::*;\n\
+               drop(atomic::AtomicU8::new(1)); }\n";
+    let used = used_outside(&beside_an_own_atomic(app), "src/app");
+    let last = json!("src/app/mod.rs:4 uses src/parser/atomic.rs");
+    assert_eq!(used["src/parser"].as_array().unwrap().last(), Some(&last));
+}
+
+#[test]
+fn a_module_of_the_standard_library_is_no_function() {
+    let app = "use std::mem;\nuse crate::parser::*;\npub fn run() {\n\
+               mem::swap(&mut 1, &mut 2); }\n";
+    let directory = [
+        ("src/parser/mod.rs", "pub mod mem;\n"),
+        (
+            "src/parser/mem.rs",
+            "pub fn swap(_: &mut i32, _: &mut i32) {}\n",
+        ),
+    ];
+    let used = json!({ "src/parser": ["src/app/mod.rs:2 uses src/parser/mod.rs"] });
+    assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_facade_that_gives_a_name_in_every_build_hides_a_farther_one() {
+    let app = "use crate::parser::*;\npub fn run() -> u8 { use crate::own::*;\nswap::run() }\n";
+    let own = "#[cfg(unix)] pub mod swap { pub fn run() -> u8 { 2 } }\n\
+               #[cfg(not(unix))] pub use std::mem::*;\n";
+    let directories = [
+        ("src/own/mod.rs", own),
+        ("src/parser/mod.rs", "pub mod swap;\n"),
+        ("src/parser/swap.rs", "pub fn run() -> u8 { 1 }\n"),
+    ];
+    let found = outgoing_of(BESIDE_AN_OWN, app, &directories);
+    let used = [2, 3].map(|line| format!("src/app/mod.rs:{line} uses src/own/mod.rs"));
+    assert_eq!(found["src/own"], json!(used));
 }

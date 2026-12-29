@@ -1,4 +1,5 @@
-use super::namesakes::outgoing;
+use super::crates::peer;
+use super::namesakes::{outgoing, used_outside};
 use crate::structural_lint::tests::architecture::{INCOMPLETE, messages, rust};
 use serde_json::json;
 
@@ -106,7 +107,7 @@ fn a_name_that_two_external_wildcards_may_bring_stays_unknown() {
          pub fn run() -> usize { HashMap::<u8, u8>::new().len() }",
     );
     consumer.compiles("src/lib.rs", &[]);
-    consumer.rejects("unresolved Rust name a::HashMap");
+    consumer.rejects("unresolved Rust name HashMap::new");
 }
 
 #[test]
@@ -484,4 +485,27 @@ fn a_function_from_a_file_with_generated_code_does_not_hide_a_module_behind_a_wi
     let app = "pub fn run() -> u8 { crate::parser::facade::tools::run() }\n";
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/lexer.rs"]});
     assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_wildcard_of_a_local_crate_may_bring_a_name_of_the_prelude() {
+    for (peer_text, called) in [
+        (
+            "pub type Result<T> = std::result::Result<T, u8>;\n",
+            "pub fn run() -> Result<u8> {\nResult::Ok(1) }",
+        ),
+        (
+            "pub struct Vec;\nimpl Vec { pub fn size() -> u8 { 1 } }\n",
+            "pub fn run(_: Vec) -> u8 {\nVec::size() }",
+        ),
+    ] {
+        let consumer = peer(&format!("use peer::*;\n{called}\n"));
+        consumer.external("rust: [std, peer]");
+        consumer.target(peer_text);
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        let used = [1, 3].map(|line| format!("src/a/mod.rs:{line} uses src/b/mod.rs"));
+        let found = used_outside(&consumer, "src/a");
+        assert_eq!(found, json!({ "src/b": used }), "{called}");
+    }
 }

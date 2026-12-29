@@ -15,7 +15,8 @@ const OWNERS: [&str; 3] = [
     "structural_lint/source_parsers/tree-sitter-rust",
     "structural_lint/source_parsers/tests",
 ];
-const IO_ERROR_KINDS: [&str; 6] = [
+const TYPED_KINDS: [&str; 7] = [
+    "structural_lint/architecture/rust_semantics/",
     "system_access/atomic_files/replaced_file.rs",
     "command_runner/sandbox/program_run.rs",
     "command_runner/jobs/streams.rs",
@@ -31,12 +32,12 @@ fn node_and_field_names_are_read_only_through_the_checked_types() {
     let mut found = Vec::new();
     for file in sources(project) {
         let relative = file.strip_prefix(project).unwrap().to_str().unwrap();
-        let io_errors = IO_ERROR_KINDS.contains(&relative);
+        let typed = TYPED_KINDS.iter().any(|place| relative.starts_with(place));
         let text = std::fs::read_to_string(&file).unwrap();
         for (index, line) in text.lines().enumerate() {
             let around = UNCHECKED
                 .iter()
-                .filter(|form| !(io_errors && **form == ".kind()"))
+                .filter(|form| !(typed && **form == ".kind()"))
                 .any(|form| line.contains(form));
             if around {
                 found.push(format!("{relative}:{}: {}", index + 1, line.trim()));

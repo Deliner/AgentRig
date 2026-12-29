@@ -60,7 +60,7 @@ pub(super) struct CargoTests<'a> {
     tests: BTreeMap<PathBuf, Vec<Test>>,
 }
 
-// DECISION: D144
+// DECISION: D304
 impl<'a> CargoTests<'a> {
     pub fn collect(root: &'a Path, files: &'a [PathBuf], command: &Command) -> Result<Self> {
         let modules = architecture::cargo_modules(root, files, &command.argv, &command.cwd)?;

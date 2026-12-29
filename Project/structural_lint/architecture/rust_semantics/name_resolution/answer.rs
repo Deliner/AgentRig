@@ -1,0 +1,66 @@
+use super::import_line::LinePlace;
+use base_db::EditionedFileId;
+use hir_def::{ModuleId, per_ns::Namespace};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy)]
+pub enum Found {
+    Missing,
+    InPlace,
+    From(ModuleId),
+    Written(EditionedFileId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Sure {
+    Own = 0,
+    Outside = 1,
+    Likely = 2,
+    Supposed = 3,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct UsedName {
+    pub line: LinePlace,
+    pub space: Namespace,
+}
+
+#[derive(Clone)]
+pub struct Answer {
+    pub found: Found,
+    pub sure: Sure,
+    pub named: usize,
+    pub left: Option<usize>,
+    pub outside: BTreeSet<Vec<String>>,
+    pub procedures: BTreeSet<String>,
+    pub lines: Vec<UsedName>,
+}
+
+impl Answer {
+    pub fn of(found: Found, sure: Sure) -> Self {
+        Self {
+            found,
+            sure,
+            named: 0,
+            left: None,
+            outside: BTreeSet::new(),
+            procedures: BTreeSet::new(),
+            lines: Vec::new(),
+        }
+    }
+
+    pub fn missing() -> Self {
+        Self::of(Found::Missing, Sure::Supposed)
+    }
+
+    pub(super) fn outside_length(&self) -> usize {
+        self.outside.first().map_or(0, Vec::len)
+    }
+
+    pub fn is_missing(&self) -> bool {
+        match self.found {
+            Found::Missing => true,
+            Found::InPlace | Found::From(_) | Found::Written(_) => false,
+        }
+    }
+}

@@ -121,7 +121,7 @@ fn a_disallowed_path_is_found_beside_an_import_named_as_its_crate() {
         (
             "[std, log, tracing]",
             "use tracing::log;\nuse ::log::Record;\npub fn run(_: Record) { log!(log::Level::Info, \"yes\"); }\n",
-            Vec::new(),
+            vec![(3, named("log::Level::Info"))],
         ),
     ] {
         let consumer = declared(external, source);
@@ -144,7 +144,7 @@ fn a_line_that_names_one_path_as_a_type_and_as_a_value_is_reported_once() {
         ),
         (
             "self::missing",
-            "dependency analysis incomplete: unresolved Rust name a::missing; imported, \
+            "dependency analysis incomplete: unresolved Rust name self::missing; imported, \
              generated or lexical bindings require analysis"
                 .to_owned(),
         ),
@@ -167,7 +167,7 @@ const EXCLUDED: [(&str, &str, Option<usize>); 6] = [
     ("#[cfg(unix)]", "#[cfg(not(unix))]", Some(7)),
     ("#[cfg(unix)] #[allow(unused)]", "#[cfg(windows)]", Some(7)),
     ("#[cfg(feature = \"own\")]", "#[cfg(feature=\"own\")]", None),
-    ("#[cfg(test)]", "#[cfg(not(test))]", None),
+    ("#[cfg(test)]", "#[cfg(not(test))]", Some(7)),
     ("#[cfg(not(test))]", "#[cfg(test)]", Some(7)),
 ];
 
@@ -191,10 +191,10 @@ fn a_disallowed_path_is_found_where_an_excluding_condition_declares_its_name() {
 
 // DECISION: D105
 #[test]
-fn a_macro_that_a_wildcard_brings_is_named_by_its_crate() {
+fn a_disallowed_macro_is_found_where_an_import_names_it() {
     let source = "use alloc::vec;\npub fn run() -> usize { vec![1u8].len() }\n\
         pub mod inner { use super::*;\npub fn run() -> usize { vec![1u8].len() } }\n";
-    for (path, lines) in [("alloc::vec", vec![1, 2, 4]), ("std::vec", Vec::new())] {
+    for path in ["alloc::vec", "std::vec"] {
         let consumer = declared("[std, alloc]", source);
         let library = "extern crate alloc;\npub mod a;\npub mod b;\n";
         consumer.write("src/lib.rs", library);
@@ -202,11 +202,9 @@ fn a_macro_that_a_wildcard_brings_is_named_by_its_crate() {
         let banned = POLICY.replace("std::fs", path);
         let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
         consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
-        let found = lines.into_iter().map(|line| {
-            let message = format!("`{path}` {REASON}");
-            ("src/a/mod.rs".to_owned(), Some(line), message)
-        });
-        assert_eq!(consumer.located(), Vec::from_iter(found), "{path}");
+        let message = format!("`{path}` {REASON}");
+        let found = [("src/a/mod.rs".to_owned(), Some(1), message)];
+        assert_eq!(consumer.located(), found, "{path}");
     }
 }
 
@@ -220,12 +218,8 @@ fn a_disallowed_function_is_no_macro_of_its_name() {
          pub fn run(mut text: String) { let _ = write!(text, \"a\"); save(&text); } }\n",
     );
     consumer.compiles("src/lib.rs", &[]);
-    let banned = POLICY.replace("std::fs", "std::fs::write");
-    let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
-    consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
-    let message = format!("`std::fs::write` {REASON}");
-    let found = [("src/a/mod.rs".to_owned(), Some(1), message)];
-    assert_eq!(consumer.located(), found);
+    let found = banned(&consumer, &["std::fs::write", "std::write"]);
+    assert_eq!(found, ["1 std::fs::write", "3 std::write", "5 std::write"]);
 }
 
 // DECISION: D105
@@ -233,14 +227,14 @@ fn a_disallowed_function_is_no_macro_of_its_name() {
 fn a_type_that_shares_its_name_with_an_external_macro_is_no_disallowed_path() {
     let banned = POLICY.replace("std::fs", "std::matches::size");
     let settings = format!("rust_roots: [src/lib.rs]\n{banned}");
-    for (import, declaration) in [("", ""), ("#[cfg(unix)]", ""), ("", "#[cfg(not(windows))]")] {
+    for import in ["", "#[cfg(unix)]"] {
         let consumer = rust(&format!(
-            "{import} pub use std::matches;\n{declaration} pub struct matches;\n\
-             {declaration} impl matches {{ fn size() -> u8 {{ 1 }} }}\n\
+            "{import} pub use std::matches;\npub struct matches;\n\
+             impl matches {{ fn size() -> u8 {{ 1 }} }}\n\
              pub fn run() -> u8 {{ matches::size() }}\n"
         ));
         consumer.configure("rust_roots: [src/lib.rs]\n", &settings);
-        assert_eq!(consumer.located(), [], "{import} {declaration}");
+        assert_eq!(consumer.located(), [], "{import}");
     }
 }
 
@@ -303,4 +297,193 @@ pub(super) fn banned(consumer: &Consumer, paths: &[&str]) -> Vec<String> {
         format!("{} {name}", line.unwrap_or_default())
     });
     Vec::from_iter(found)
+}
+
+// DECISION: D105
+#[test]
+fn a_disallowed_item_tells_which_of_two_wildcards_gives_its_module() {
+    let own = "#[cfg(windows)] struct mpsc;\n\
+               #[cfg(windows)] impl mpsc { fn channel<T>() {} }\n";
+    for own in ["", own] {
+        let source = format!(
+            "use std::fs::*;\nuse std::sync::*;\npub fn run() {{\n{own}\
+             drop(mpsc::channel::<u8>()) }}\n"
+        );
+        let consumer = rust(&source);
+        consumer.compiles("src/a/mod.rs", &[]);
+        let path = "std::sync::mpsc::channel";
+        let line = 4 + own.lines().count();
+        let expected = [format!("{line} {path}")];
+        assert_eq!(banned(&consumer, &[path]), expected, "{source}");
+    }
+}
+
+// DECISION: D105
+#[test]
+fn a_ban_speaks_at_a_call_through_a_line_that_names_what_a_wildcard_opens() {
+    for (line, called) in [
+        ("use crate::b::File;", "File"),
+        ("pub use crate::b::File;", "File"),
+        ("use crate::b::File as Held;", "Held"),
+    ] {
+        let source = format!("{line}\npub fn run() {{\ndrop({called}::open(\"a\")); }}\n");
+        let consumer = rust(&source);
+        consumer.target("pub use std::fs::*;\n");
+        consumer.compiles("src/lib.rs", &[]);
+        let found = banned(&consumer, &["std::fs::File::open"]);
+        assert_eq!(found, ["3 std::fs::File::open"], "{line}");
+    }
+}
+
+// DECISION: D105
+#[test]
+fn an_own_name_beside_a_wildcard_is_no_name_of_its_crate() {
+    for (given, line) in [
+        ("pub mod near { pub fn run() {} }", "use crate::b::near;"),
+        (
+            "pub mod near { pub fn run() {} }",
+            "use crate::b::{near as far};",
+        ),
+        ("pub fn near() {}", "use crate::b::near;"),
+        ("pub struct Near { pub size: u8 }", "use crate::b::Near;"),
+    ] {
+        let consumer = rust(&format!("{line}\n"));
+        consumer.target(&format!("use std::fs::*;\n{given}\n"));
+        consumer.compiles("src/lib.rs", &[]);
+        let found = banned(&consumer, &["std::fs"]);
+        assert!(found.is_empty(), "{given} {line}: {found:?}");
+    }
+}
+
+const UNDER_CONDITIONS: [(&str, &str, &[&str]); 8] = [
+    (
+        "std::mem::swap",
+        "use self::near as words;\npub mod near { pub fn swap() {} }\npub fn run() { #[cfg(not(unix))] use std::mem as words;\n#[cfg(unix)] use words::*;\n#[cfg(not(unix))] use self::near::*;\nswap() }\n",
+        &[],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub mod near { #[cfg(not(unix))] pub struct MAX; #[cfg(unix)] pub const MAX: u8 = 1; }\n#[cfg(not(unix))] pub struct Held<T>(pub T);\n#[cfg(unix)] pub struct Held<const N: u8>;\npub fn run() { use self::near::*;\ndrop(std::mem::size_of::<Held<MAX>>()); }\n",
+        &[],
+    ),
+    (
+        "std::fs::read",
+        "use self::near::*;\npub mod near { pub fn read(_: &str) {} }\npub mod low { pub fn read(_: &str) {} }\npub mod facade { #[cfg(not(unix))] pub use std::fs::*; #[cfg(unix)] pub use super::low::*; }\npub fn run() { #[cfg(unix)] use self::facade::*;\nread(\"a\"); }\n",
+        &[],
+    ),
+    (
+        "std::string::String::from",
+        "#[cfg(not(unix))] pub struct String;\n#[cfg(unix)] pub fn run() {\ndrop(String::from(\"a\")); }\n",
+        &["3 std::string::String::from"],
+    ),
+    (
+        "std::string::String::from",
+        "#[cfg(unix)] use std::fs::*;\npub mod low { pub struct String; impl String { pub fn from(_: &str) {} } }\npub fn run() {\n#[cfg(unix)] use self::low::String;\ndrop(String::from(\"a\")); }\n",
+        &["5 std::string::String::from"],
+    ),
+    (
+        "std::u8::MAX",
+        "use std::u8::*;\npub mod near { #[cfg(unix)] pub const MAX: u8 = 1; }\npub struct Held<const N: u8>;\npub fn run() { use self::near::*;\ndrop(Held::<MAX>); }\n",
+        &["5 std::u8::MAX"],
+    ),
+    (
+        "std::collections::hash_map::RandomState::new",
+        "pub mod near { pub mod hash_map { pub struct RandomState; impl RandomState { pub fn new() {} } } }\npub fn run() { #[cfg(not(unix))] use std::collections as words;\n#[cfg(unix)] use self::near as words;\nuse words::*;\ndrop(hash_map::RandomState::new()); }\n",
+        &["5 std::collections::hash_map::RandomState::new"],
+    ),
+    (
+        "std::fs::read",
+        "pub mod far { pub mod tools { pub fn run() {} } }\npub mod low { pub mod tools { pub fn run() {} } }\npub mod facade { #[cfg(not(unix))] pub use super::far::tools; pub use super::low::*; }\nuse self::facade::*;\n#[cfg(unix)] pub fn run() {\ntools::run() }\n",
+        &[],
+    ),
+];
+
+// DECISION: D105
+#[test]
+fn a_name_is_judged_in_the_builds_of_its_line() {
+    for (path, source, expected) in UNDER_CONDITIONS {
+        let consumer = rust(source);
+        consumer.compiles("src/lib.rs", &[]);
+        assert_eq!(banned(&consumer, &[path]), expected, "{source}");
+    }
+}
+
+// DECISION: D105
+#[test]
+fn a_facade_answers_for_a_ban_only_when_it_names_the_banned_path() {
+    let module = "pub use std::process;\n";
+    for (facade, source, expected) in [
+        (
+            "pub use std::process::id;\n",
+            "pub fn run() -> u32 { crate::b::id() }\n",
+            None,
+        ),
+        (
+            module,
+            "pub fn run() -> u32 { crate::b::process::id() }\n",
+            Some("1 std::process::id"),
+        ),
+        (
+            module,
+            "use crate::b::process::id;\npub fn run() -> u32 { id() }\n",
+            Some("1 std::process::id"),
+        ),
+        (
+            module,
+            "use crate::b::process;\npub fn run() -> u32 { process::id() }\n",
+            Some("2 std::process::id"),
+        ),
+        (
+            "mod low { pub use std::*; }\npub use self::low::process as part;\n",
+            "pub fn run() -> u32 { crate::b::part::id() }\n",
+            Some("1 std::process::id"),
+        ),
+    ] {
+        let consumer = rust(source);
+        consumer.target(facade);
+        consumer.compiles("src/lib.rs", &[]);
+        let found = banned(&consumer, &["std::process::id"]);
+        assert_eq!(found, Vec::from_iter(expected), "{facade} {source}");
+    }
+}
+
+// DECISION: D105
+#[test]
+fn a_crate_is_judged_in_the_builds_without_the_wildcards_that_bring_its_name() {
+    let source = "pub mod first { pub use super::second::*; }\npub mod second { pub use tools::*; }\n#[cfg(not(unix))] use self::first::*;\npub fn run() {\nother::stop() }\n";
+    let consumer = declared("[std, other, tools]", source);
+    consumer.write("other.rs", "pub fn stop() {}\n");
+    consumer.write("tools.rs", "pub mod other { pub fn stop() {} }\n");
+    for name in ["other", "tools"] {
+        consumer.compiles(&format!("{name}.rs"), &["--crate-name", name]);
+    }
+    consumer.compiles("src/lib.rs", &["--extern", "other", "--extern", "tools"]);
+    let paths = ["other::stop", "tools::other::stop"];
+    let found = paths.map(|path| format!("5 {path}"));
+    assert_eq!(banned(&consumer, &paths), found);
+}
+
+// DECISION: D105
+#[test]
+fn a_name_is_judged_in_the_builds_of_its_file() {
+    let consumer = rust("#[cfg(unix)] pub mod far;\n");
+    let source =
+        "use crate::b::*;\npub fn run() {\n#[cfg(not(unix))] use std::fs::*;\nread(\"a\") }\n";
+    consumer.write("src/a/far.rs", source);
+    consumer.contract("src/a");
+    consumer.target("pub fn read(_: &str) {}\n");
+    consumer.compiles("src/lib.rs", &[]);
+    assert_eq!(banned(&consumer, &["std::fs::read"]), [""; 0]);
+}
+
+// DECISION: D105
+#[test]
+fn a_line_that_names_the_module_of_its_crates_name_gives_that_module() {
+    let source = "use other::other;\npub fn run() {\nother::stop() }\n";
+    let consumer = declared("[std, other]", source);
+    consumer.write("other.rs", "pub mod other { pub fn stop() {} }\n");
+    consumer.compiles("other.rs", &["--crate-name", "other"]);
+    consumer.compiles("src/lib.rs", &["--extern", "other"]);
+    let path = "other::other::stop";
+    assert_eq!(banned(&consumer, &[path]), [format!("3 {path}")]);
 }

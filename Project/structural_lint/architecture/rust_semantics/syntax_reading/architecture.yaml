@@ -1,0 +1,7 @@
+purpose: Read the words of the text of a macro and the attributes that hold in one build
+files:
+  mod.rs: Offer the words, the attributes and their conditions
+  listed_paths.rs: The paths in the text of a macro, a name of a list with the path before the list
+  macro_words.rs: The words of the text of a macro and the names they declare or list
+  written_condition.rs: "The attributes that hold in one build, and whether they leave their item in it"
+directories: {}

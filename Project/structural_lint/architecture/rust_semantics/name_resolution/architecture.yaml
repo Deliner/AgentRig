@@ -1,0 +1,16 @@
+purpose: "Tell which module a written path takes its name from and which names of other crates it means"
+files:
+  mod.rs: Offer the question about a path and its answer
+  question.rs: "A path with the place it is asked from, and whether its first name is a local one"
+  type_bounds.rs: The traits that bound a type parameter and the item that declares the bounds
+  seen_name.rs: "What the analyzer sees under one name in a module or at a place, and the line that brought it"
+  import_line.rs: The import line behind a name and the whole path it writes
+  answer.rs: "Where a name comes from, how sure that is and what was met on the way"
+  following.rs: The path followed name by name to its answer
+  line_answer.rs: "What the import lines give for a name, and which of several answers holds"
+  steps.rs: "The import lines followed so far, what each gave and which of them wait for each other"
+  hidden_names.rs: The names that a macro known only by its name may declare
+  unseen_names.rs: Whether a macro or a wildcard of another crate may bring a name that is not found
+  module_file.rs: The file a module or a macro is written in
+  module_lines.rs: The import lines of each module, read once
+  outside_path.rs: The names that lead to a module and the full path of a definition of another crate

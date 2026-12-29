@@ -1,15 +1,16 @@
 use crate::structural_lint::architecture::contract_rules::Issue;
 use crate::structural_lint::architecture::extraction::PropagatedCall;
+use crate::structural_lint::architecture::rust_semantics::shown_owner;
 use crate::structural_lint::rule_identities::Disallowed;
 use anyhow::Result;
 use globset::GlobSet;
 use std::{collections::BTreeSet, path::Path};
 
-// DECISION: D105
 #[derive(Clone, Copy)]
-pub(super) enum Proof {
-    Named,
-    Entered,
+pub(super) struct Rules<'a> {
+    pub policy: &'a Policy<'a>,
+    // DECISION: D146
+    pub test_code: &'a GlobSet,
 }
 
 // DECISION: D105
@@ -26,42 +27,18 @@ impl<'a> Policy<'a> {
         Ok(Self { entries })
     }
 
-    pub fn last_names(entries: &[Disallowed]) -> BTreeSet<String> {
-        let names = entries
-            .iter()
-            .filter_map(|entry| entry.path.rsplit("::").next());
-        names.map(str::to_owned).collect()
-    }
-
-    pub fn proves(&self, external: &str, proof: Proof) -> bool {
-        let path = external.trim_start_matches("::");
-        let name = path.rsplit("::").next().unwrap_or(path);
-        self.entries.iter().any(|(entry, _)| {
-            let inner = entry.path.strip_prefix(path);
-            match (proof, inner) {
-                (_, None) => false,
-                (Proof::Named, Some(inner)) => inner.is_empty(),
-                (Proof::Entered, Some("")) => name.starts_with(char::is_uppercase),
-                (Proof::Entered, Some(inner)) => inner.starts_with("::"),
-            }
-        })
-    }
-
-    pub fn names_within(&self, external: &str, length: usize) -> bool {
-        let path = external.trim_start_matches("::");
-        let whole = path.split("::").count();
-        self.entries.iter().any(|(entry, _)| {
-            let named = entry.path.split("::").count();
-            names(entry, path) && named + length > whole
-        })
+    pub fn paths(entries: &[Disallowed]) -> BTreeSet<String> {
+        entries.iter().map(|entry| entry.path.clone()).collect()
     }
 
     pub fn check(&self, file: &Path, line: usize, external: &str) -> Option<Issue> {
-        let path = external.trim_start_matches("::");
-        let (entry, _) = self
-            .entries
-            .iter()
-            .find(|(entry, allowed)| names(entry, path) && !allowed.is_match(file))?;
+        let external = external.trim_start_matches("::");
+        let mut entries = self.entries.iter();
+        let (entry, path) = entries.find_map(|(entry, allowed)| {
+            let banned = !allowed.is_match(file);
+            let path = banned.then(|| named_by(entry, external)).flatten()?;
+            Some((entry, path))
+        })?;
         Some(Issue {
             path: file.into(),
             line: Some(line),
@@ -97,7 +74,12 @@ impl<'a> Policy<'a> {
     }
 }
 
-fn names(entry: &Disallowed, path: &str) -> bool {
-    path.strip_prefix(entry.path.as_str())
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+fn named_by(entry: &Disallowed, external: &str) -> Option<String> {
+    let owner = entry.path.split("::").next()?;
+    let mut owners = [owner, shown_owner(owner)].into_iter();
+    let below = owners.find_map(|owner| external.strip_prefix(owner))?;
+    let path = format!("{owner}{below}");
+    let rest = path.strip_prefix(&entry.path)?;
+    let banned = rest.is_empty() || rest.starts_with("::");
+    banned.then_some(path)
 }

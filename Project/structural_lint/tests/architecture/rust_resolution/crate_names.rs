@@ -1,0 +1,278 @@
+use super::{
+    crates::peer,
+    namesakes::{outgoing, outgoing_of, used_outside},
+};
+use crate::structural_lint::tests::architecture::{
+    Language, declared, dependency_rules::measured, disallowed::banned,
+};
+use serde_json::json;
+
+#[test]
+fn a_crate_is_told_from_a_module_or_a_function_of_its_name() {
+    let library =
+        "extern crate alloc;\npub mod app; pub mod facade; pub mod words;\npub fn alloc() {}\n";
+    let facade = "pub use crate::words::core;\npub fn std() -> u8 { 1 }\n";
+    let words = "pub mod core { pub mod level { pub fn own() -> u8 { 1 } } }\n";
+    let directories = [("src/facade/mod.rs", facade), ("src/words/mod.rs", words)];
+    let of_facade = |line: usize| format!("src/app/mod.rs:{line} uses src/facade/mod.rs");
+    let of_words = |line: usize| format!("src/app/mod.rs:{line} uses src/words/mod.rs");
+    for (app, used) in [
+        (
+            "pub fn run() -> usize { crate::alloc::vec::Vec::<u8>::new().len() }\n",
+            json!({}),
+        ),
+        (
+            "use crate::facade::*;\nuse std::cmp::max;\npub fn run() -> u8 { max(self::std(), 1) }\n",
+            json!({ "src/facade": [of_facade(1), of_facade(3)] }),
+        ),
+        (
+            "use crate::facade::*;\nuse std as noted;\npub fn run() -> u8 { noted() }\n",
+            json!({ "src/facade": [of_facade(1), of_facade(2)] }),
+        ),
+        (
+            "use core::level;\nuse crate::facade::core;\npub fn run() -> u8 { level::own() }\n",
+            json!({ "src/words": [of_words(1), of_words(2), of_words(3)] }),
+        ),
+    ] {
+        assert_eq!(outgoing_of(library, app, &directories), used, "{app}");
+    }
+}
+
+#[test]
+fn a_crate_is_known_by_the_name_its_root_gives_it() {
+    let library = "extern crate self as own;\npub mod app;\npub mod parser;\n";
+    let parser = [("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n")];
+    for app in [
+        "pub fn run() -> u8 { own::parser::run() }\n",
+        "pub fn run() -> u8 { ::own::parser::run() }\n",
+        "pub fn run() -> u8 { crate::own::parser::run() }\n",
+        "pub use own::parser::run;\n",
+        "pub fn run() -> u8 { assert!(own::parser::run() > 0); 1 }\n",
+    ] {
+        let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+        assert_eq!(outgoing_of(library, app, &parser), used, "{app}");
+    }
+    let used = json!({"src/parser": ["src/app/mod.rs:2 uses src/parser/mod.rs"]});
+    let library = "pub mod app;\npub mod parser;\n";
+    for app in [
+        "extern crate self as own;\npub fn run() -> u8 { own::parser::run() }\n",
+        "pub fn run() -> u8 { extern crate self as own;\nown::parser::run() }\n",
+    ] {
+        assert_eq!(outgoing_of(library, app, &parser), used, "{app}");
+    }
+}
+
+#[test]
+fn a_line_that_names_a_crate_gives_its_module_the_name() {
+    let value = "string::String::new().len()";
+    let parser = [("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n")];
+    for (named, path) in [
+        ("extern crate alloc;", "crate::alloc"),
+        ("extern crate alloc as heap;", "crate::heap"),
+        ("extern crate alloc as heap;", "heap"),
+        ("extern crate alloc as heap;", "::heap"),
+        ("pub extern crate std as heap;", "crate::heap"),
+        (
+            "#[cfg(unix)] extern crate alloc as heap; #[cfg(windows)] extern crate std as heap;",
+            "crate::heap",
+        ),
+    ] {
+        let library = format!("{named}\npub mod app;\npub mod parser;\n");
+        let app = format!("pub fn run() -> usize {{ {path}::{value} }}\n");
+        assert_eq!(outgoing_of(&library, &app, &parser), json!({}), "{named}");
+    }
+}
+
+#[test]
+fn a_crate_of_the_language_is_linked_where_the_program_leaves_it_out() {
+    let parser = [("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n")];
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    for (named, inside) in [
+        ("extern crate std as _;", ""),
+        ("extern crate std as own;", "pub use crate::own::mem::take;"),
+        ("", "extern crate std; pub use self::std::mem::take;"),
+    ] {
+        let library = format!("#![no_std]\n{named}\npub mod app;\npub mod parser;\n");
+        let app = format!("pub fn run() -> u8 {{ crate::parser::run() }}\n{inside}\n");
+        assert_eq!(
+            outgoing_of(&library, &app, &parser),
+            used,
+            "{named}{inside}"
+        );
+    }
+}
+
+#[test]
+fn a_crate_and_a_module_of_one_name_behind_two_wildcards_are_disputed() {
+    let parser = "mod words { use super::reader::*; pub use super::lexer::*; }\n\
+        mod reader { pub extern crate std as token; }\nmod lexer;\n\
+        pub mod facade { pub use super::words::*; pub use super::third::*; }\n\
+        mod third { pub extern crate core as token; }\n";
+    let lexer = "pub mod token { pub mod mem { pub fn size_of<T>() -> usize { 2 } } }\n";
+    let directory = [
+        ("src/parser/mod.rs", parser),
+        ("src/parser/lexer.rs", lexer),
+    ];
+    let app = "pub fn run() -> usize { crate::parser::facade::token::mem::size_of::<u8>() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    assert_eq!(outgoing(app, &directory), used);
+}
+
+#[test]
+fn a_crate_outside_the_configured_ones_stays_unknown_under_another_name() {
+    let source = "extern crate other as heap;\npub fn run() -> u8 { heap::mem::take(&mut 1) }\n";
+    declared("[std]", source).rejects("unresolved Rust name heap::mem::take");
+}
+
+#[test]
+fn a_crate_name_is_told_from_one_that_begins_like_it() {
+    let source = "\npub fn run(value: [u8; 2]) { own_affinity::mem::forget(value) }\n";
+    let consumer = declared("[std, core]", source);
+    let library = "extern crate core as own;\n#[cfg(unix)] extern crate std as own_affinity;\n\
+        #[cfg(not(unix))] extern crate core as own_affinity;\npub mod a;\npub mod b;\n";
+    consumer.write("src/lib.rs", library);
+    consumer.compiles("src/lib.rs", &[]);
+    let banned = banned(
+        &consumer,
+        &["core_affinity::mem::forget", "std::mem::forget"],
+    );
+    assert_eq!(banned, ["2 std::mem::forget"]);
+}
+
+const TOOLS: &str = "pub mod tools { pub fn run() -> u8 { 1 } }\n";
+const NAMED_BESIDE: [&str; 5] = [
+    "pub use crate::parser::tools;\npub fn one() -> u8 { extern crate alloc as tools; 1 }\n",
+    "pub use self::part::*;\npub use crate::parser::*;\nmod part;\n",
+    "#[cfg(windows)] extern crate alloc as tools;\npub use crate::parser::*;\n",
+    "#[cfg(windows)] extern crate alloc as tools;\n\
+     #[cfg(not(windows))] pub use crate::parser::tools;\n",
+    "#[cfg(windows)] include!(\"part.rs\");\npub use crate::parser::*;\n",
+];
+
+#[test]
+fn a_crate_name_that_is_closed_or_absent_hides_no_open_module() {
+    let library = "pub mod app;\npub mod facade;\npub mod parser;\n";
+    let app = "pub fn run() -> u8 { crate::facade::tools::run() }\n";
+    let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/mod.rs"]});
+    for facade in NAMED_BESIDE {
+        let directories = [
+            ("src/parser/mod.rs", TOOLS),
+            ("src/facade/mod.rs", facade),
+            ("src/facade/part.rs", "extern crate alloc as tools;\n"),
+        ];
+        assert_eq!(outgoing_of(library, app, &directories), used, "{facade}");
+    }
+}
+
+#[test]
+fn a_function_of_a_local_crate_hides_no_module_of_its_name() {
+    let consumer = peer(
+        "use peer::one;\nuse self::near::*;\nmod near { pub mod one { pub fn run() {} } }\npub fn run() { one::run() }\n",
+    );
+    consumer.target("pub fn one() {}\n");
+    consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+    consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+    consumer.passes();
+}
+
+#[test]
+fn a_module_behind_a_wildcard_is_no_crate_of_its_name() {
+    let library = "extern crate alloc as tools;\npub mod app;\npub mod parser;\n";
+    let app = "use crate::parser::*;\npub fn run() -> u8 { tools::run() }\n";
+    let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/parser/mod.rs"));
+    let found = outgoing_of(library, app, &[("src/parser/mod.rs", TOOLS)]);
+    assert_eq!(found, json!({ "src/parser": used }));
+}
+
+#[test]
+fn a_line_of_a_block_over_another_name_of_a_crate_is_entered_in_macro_text() {
+    let consumer = peer(
+        "macro_rules! call { ($one:expr) => { $one } }\npub fn run() -> u8 {\n\
+         use peer as words;\nuse words::parse;\ncall!(parse::load()) }\n",
+    );
+    consumer.target("pub mod parse;\npub fn parse() -> u8 { 1 }\n");
+    consumer.write("src/b/parse.rs", "pub fn load() -> u8 { 1 }\n");
+    consumer.contract("src/b");
+    let used = json!({"src/b": [
+        "src/a/mod.rs:3 uses src/b/mod.rs",
+        "src/a/mod.rs:4 uses src/b/parse.rs",
+        "src/a/mod.rs:5 uses src/b/parse.rs",
+    ]});
+    assert_eq!(used_outside(&consumer, "src/a"), used);
+}
+
+struct CalledBare {
+    root: &'static str,
+    external: &'static str,
+    app: &'static str,
+}
+
+const BROUGHT_BY_THE_ROOT: [CalledBare; 3] = [
+    CalledBare {
+        root: "#[macro_use] extern crate custom;",
+        external: "[std, custom]",
+        app: "pub fn run() { made!(1); }",
+    },
+    CalledBare {
+        root: "#[macro_use(made)] extern crate custom;",
+        external: "[std, custom]",
+        app: "pub fn run() { made!(1); }",
+    },
+    CalledBare {
+        root: "#[macro_use] extern crate serde;",
+        external: "[std, serde]",
+        app: "#[derive(Serialize)] pub struct Value;",
+    },
+];
+const NOT_BROUGHT_BY_THE_ROOT: [CalledBare; 4] = [
+    CalledBare {
+        root: "extern crate custom;",
+        external: "[std, custom]",
+        app: "pub fn run() { made!(1); }",
+    },
+    CalledBare {
+        root: "#[macro_use(other)] extern crate custom;",
+        external: "[std, custom]",
+        app: "pub fn run() { made!(1); }",
+    },
+    CalledBare {
+        root: "#[macro_use] extern crate std;",
+        external: "[std]",
+        app: "pub fn run() { made!(1); }",
+    },
+    CalledBare {
+        root: "#[macro_use] extern crate custom;",
+        external: "[std, custom]",
+        app: "pub fn run() { self::made!(1); }",
+    },
+];
+
+#[test]
+fn a_crate_under_macro_use_brings_the_macros_that_nothing_nearer_brings() {
+    let project = |called: &CalledBare| {
+        let CalledBare {
+            root,
+            external,
+            app,
+        } = called;
+        let root = format!("{root}\npub mod app;\n");
+        let files = [("src/lib.rs", root.as_str()), ("src/app/mod.rs", app)];
+        let consumer = measured(Language::Rust, "file-cycle", &files);
+        consumer.external(&format!("rust: {external}"));
+        consumer
+    };
+    for called in &BROUGHT_BY_THE_ROOT {
+        project(called).passes();
+    }
+    for called in &NOT_BROUGHT_BY_THE_ROOT {
+        project(called).fails("made; imported");
+    }
+}
+
+#[test]
+fn a_macro_behind_a_wildcard_hides_no_crate_of_its_name() {
+    let source = "use custom::prelude::*;\ncustom! { one }\npub fn run() { custom::part::run() }\n";
+    let consumer = declared("[std, custom]", source);
+    let found = banned(&consumer, &["custom::part"]);
+    assert_eq!(found, ["3 custom::part::run"]);
+}

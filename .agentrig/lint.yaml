@@ -1170,13 +1170,22 @@ rules:
       rust:
       - alloc
       - anyhow
+      - base_db
+      - cfg
       - core
       - fs2
       - globset
       - grammar_names
+      - hir
+      - hir_def
+      - hir_expand
+      - ide_db
+      - intern
       - libc
       - name_macros
+      - paths
       - proc_macro
+      - semver
       - serde
       - serde_json
       - serde_path_to_error
@@ -1184,13 +1193,16 @@ rules:
       - sha2
       - shell_words
       - signal_hook
+      - span
       - std
+      - syntax
       - tempfile
       - toml
       - tree_sitter
       - tree_sitter_bash
       - tree_sitter_python
       - tree_sitter_rust
+      - triomphe
       - yaml_rust2
       python:
       - __future__

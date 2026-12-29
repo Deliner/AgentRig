@@ -342,7 +342,7 @@ const THROUGH_A_LINE_OF_A_BLOCK: [(&str, &[(usize, &str)]); 10] = [
     ),
     (
         "use crate::parser::parse;\npub fn run() -> u8 { use crate::parser::parse;\nparse() }",
-        &[(1, ENTRY), (2, ENTRY)],
+        &[(1, ENTRY), (1, BODY), (2, ENTRY)],
     ),
 ];
 
@@ -379,7 +379,12 @@ fn a_name_that_a_block_gives_again_is_followed_once() {
     assert_eq!(outgoing(&beside, PARSE_TWICE), on(&[(2, ENTRY), (3, BODY)]));
 }
 
-const BESIDE_A_BLOCK: [(&str, &[&str]); 3] = [
+const BESIDE_A_BLOCK: [(&str, &[&str]); 4] = [
+    (
+        "pub enum deep { One }\npub fn run() -> u8 { use deep::*;\nlet _ = One;\nfn inner() -> u8 {\n\
+         use peer::*;\ndeep::run() }\ninner() }\n",
+        &["5 uses src/b/mod.rs", "6 uses src/b/deep.rs"],
+    ),
     (
         "use std::collections::*;\npub fn run() -> usize { use peer::*; HashMap::<u8, u8>::new().len() }\n",
         &["2 uses src/b/mod.rs"],
@@ -436,4 +441,28 @@ fn a_block_with_many_wildcards_is_read_in_one_pass() {
     let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses {ENTRY}"));
     let found = outgoing(&app, &[(ENTRY, parser)]);
     assert_eq!(found, json!({ "src/parser": used }));
+}
+
+#[test]
+fn a_nested_block_that_opens_its_own_module_sees_the_names_of_the_file_first() {
+    let files = [
+        (ENTRY, "pub mod far;\npub mod near;\n"),
+        (FAR, "pub mod text { pub fn run() -> u8 { 1 } }\n"),
+        (NEAR, "pub mod text { pub fn run() -> u8 { 2 } }\n"),
+    ];
+    for outer in [
+        "use crate::parser::far::*;",
+        "use crate::parser::far::text;",
+    ] {
+        let app = format!(
+            "use crate::parser::near::text;\npub fn run() -> u8 {{ {outer}\n\
+             {{ use self::*;\ntext::run() }} }}\n"
+        );
+        let used = json!({ "src/parser": [
+            format!("src/app/mod.rs:1 uses {NEAR}"),
+            format!("src/app/mod.rs:2 uses {FAR}"),
+            format!("src/app/mod.rs:4 uses {NEAR}"),
+        ] });
+        assert_eq!(outgoing(&app, &files), used, "{app}");
+    }
 }

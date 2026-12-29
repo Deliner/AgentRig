@@ -1,0 +1,12 @@
+purpose: "Go through the files of one copy of a crate and ask about every name they write"
+files:
+  mod.rs: Offer the walk
+  walk.rs: The files of a crate and the kinds of code each node leads to
+  code_paths.rs: Paths in code and patterns of one name
+  import_lines.rs: The use lines and extern crate lines, each counted by the meanings used
+  macro_calls.rs: "Calls of macros: expanded, included, embedding a file or known only by their text"
+  macro_text.rs: Paths written in the text of a macro
+  attribute_words.rs: The words of the text of a macro without the names that attributes of the language give
+  attributes.rs: Attributes, their conditions and the derives they name
+  serde_keys.rs: The keys of a serde attribute
+  module_lines.rs: The lines that declare modules and the modules without a source

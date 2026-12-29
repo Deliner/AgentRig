@@ -1,0 +1,99 @@
+use super::walk::Walk;
+use crate::structural_lint::architecture::rust_semantics::{
+    crate_database::linked_owner,
+    meaning::Link,
+    name_asking::{Offer, Passed, Reply, SPACES, Source, WhenMissing, Written},
+    name_resolution::{LinePlace, names_itself, use_path, written_context},
+};
+use hir::HirFileId;
+use hir_def::per_ns::Namespace;
+use hir_expand::{
+    mod_path::{ModPath, PathKind},
+    name::{AsName, Name},
+};
+use syntax::{AstNode, TextRange, ast};
+
+impl<'a> Walk<'_, 'a> {
+    pub fn use_line(&mut self, file: HirFileId, line: &ast::Use) {
+        let node = line.syntax();
+        let trees = node.descendants().filter_map(ast::UseTree::cast);
+        for tree in trees.filter(|tree| tree.use_tree_list().is_none()) {
+            let context = &mut |range| written_context(self.db, file, range);
+            let Some(path) = use_path(self.db, &tree, context) else {
+                continue;
+            };
+            let wildcard = tree.star_token().is_some();
+            let names_a_place = wildcard || names_itself(&tree);
+            let range = tree.syntax().text_range();
+            let written = Written {
+                file,
+                node,
+                range: shown_range(file, &tree),
+                path,
+                spaces: if names_a_place {
+                    &[Namespace::Types]
+                } else {
+                    &SPACES
+                },
+                line: Some(LinePlace { file, range }),
+            };
+            let reply = match (self.asker.ask(&written), wildcard) {
+                (Reply::Found(sources), false) => {
+                    self.offered(&written, range, sources);
+                    Reply::Found(Vec::new())
+                }
+                (Reply::Found(sources), true) => Reply::Found(sources),
+                (Reply::Missing, _) => Reply::Missing,
+            };
+            self.asker.conclude(&written, reply, WhenMissing::Report);
+        }
+    }
+
+    fn offered(&mut self, written: &Written<'_>, line: TextRange, sources: Vec<Source<'a>>) {
+        let place = self.asker.place(written.file, written.range);
+        let line = self.asker.place(written.file, line);
+        let Some((place, line)) = place.zip(line) else {
+            return;
+        };
+        for Source { space, file, sure } in sources {
+            let link = Link {
+                place,
+                target: file,
+            };
+            let passed = Passed { line, space };
+            let offer = Offer { passed, link, sure };
+            self.asker.records().imports.offer(offer);
+        }
+    }
+
+    pub fn named_crate(&mut self, file: HirFileId, line: &ast::ExternCrate) {
+        let name = line.name_ref();
+        let Some(name) = name.filter(|name| name.self_token().is_none()) else {
+            return;
+        };
+        let owner = name.as_name();
+        let owner = Name::new_root(linked_owner(owner.as_str()));
+        let written = Written {
+            file,
+            node: line.syntax(),
+            range: name.syntax().text_range(),
+            path: ModPath::from_segments(PathKind::Abs, [owner]),
+            spaces: &[Namespace::Types],
+            line: None,
+        };
+        let reply = match self.asker.ask(&written) {
+            Reply::Missing => Reply::Missing,
+            Reply::Found(_) => Reply::Found(Vec::new()),
+        };
+        self.asker.conclude(&written, reply, WhenMissing::Report);
+    }
+}
+
+fn shown_range(file: HirFileId, tree: &ast::UseTree) -> TextRange {
+    let around = tree.syntax().ancestors().filter_map(ast::UseTree::cast);
+    let mut paths = around.filter_map(|tree| tree.path());
+    let expanded = file.macro_file().is_some();
+    let path = if expanded { paths.last() } else { paths.next() };
+    let shown = path.map(|path| path.syntax().text_range());
+    shown.unwrap_or(tree.syntax().text_range())
+}

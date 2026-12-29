@@ -2,34 +2,38 @@
 
 ## Focus
 
-RIG-252 (Plan): a closed name hides no open one. Twentieth VAC: repair what the nineteenth review proved, together
-with the rest of the drafts RIG-284, RIG-285, RIG-286, RIG-287. Last card of the set; the other six are merged.
+RIG-252 (Plan): a closed name hides no open one. Twenty-first VAC, by the user's word: rust-analyzer as a library
+resolves the names of Rust instead of the rig's own resolver (D304). Last card of the set; the other six are merged.
 
 ## Workspace
 
 - Branch: feature/RIG-252-resolve-private-namesakes
-- Revision: ad95e1e91223824b0ec60b6e7bb96fb775cbdd52
+- Revision: 9ec0cc6cbf7b1de7a39bb06602f947ff582351cc
 - Branch point: 77a3e03f77325d330a95e72a781b309ee8ee9cd6
 
 ## Progress
 
-- Every place that may give a name is one reading with its strength (`resolution/resolved/readings.rs`); a ban and an
-  edge ask the same readings, so the order of two `*` and the alphabet no longer decide.
-- A ban on a whole module or enum speaks at the `use` line where a block and the file both only guess the name.
-- A name given in some builds only, in a block or a file, leaves the standard one judged too, also one named as a crate.
-- `use tools::tools;` in a function, `extern crate core as std;` and crate names beside modules mean what rustc takes.
-- A macro makes the names its rules write; long lists in macro text are read once.
-- `extraction/rust` is split into `syntax/`, `standard_library/` and `macro_text/`.
-- Known limits: two `*` of crates in one block or file, `#[cfg]` branches of one name; RIG-287 AC2 waits for RIG-274.
+- `architecture/rust_semantics` reads the project through `ra_ap_*` 0.0.373; `resolution/` and the resolving part of
+  `extraction/rust` are deleted, Python keeps its own in `python_resolution/`.
+- D304 replaces the two decisions on the own resolver. I069 replaces the invariant of a module whose `path` has a
+  condition: both of its files are read now.
+- Names of `std` and of other crates come from the paths the project and the bans write, learnt in repeated rounds.
+- The former tests check the new engine; expectations changed only where the former engine differed from `rustc` or
+  where a facade by `pub use …::*` counts itself. New tests hold what the run over real crates showed.
+- After the small projects were read: a facade answers for a ban only when it names the banned path; lines of one
+  name and modules that open each other are followed once; a function of `std` hides no macro of the language.
+- The external list of `.agentrig/lint.yaml` got 12 names of new packages; the gate may ask for `! just approve`.
+- By the drafts' criteria done: RIG-264, 267, 269, 270, 271, 273, 275, 276, 278, 279, 280, 282, 283, 285, 286; done
+  with a remark: 277, 284, 287; still open: 265, 268, 272, 274, 281 (.tmp/RIG-252/STATUS-32.md).
 
 ## Verification
 
-- 329 architecture tests pass on the copy the change grew in; one row and one test came after, their files pass.
-- 517 crates of the local registry: no crash; refusals 397117 before the branch, 308683 at ad95e1e, 308677 now, none
-  new against ad95e1e.
-- Random crates that rustc accepts: the wrong answers seen come from known limits, mostly `#[cfg]` branches.
-- Unfinished: a run of about 400 breaks of the changed places. So far each unnoticed one changes no crate that
-  compiles or only the words of a refusal, or got a test row; the last rows are not yet run against their breaks.
+- The whole suite passes on this change (`just test`).
+- 517 crates of the local registry: no crash; refusals 308748 at 9ec0cc6, about 28000 now; 65 dependencies that both
+  the former engine and the trial have are absent, each cause is known (.tmp/RIG-252/STATUS-34.md).
+- 1927 small projects: 1611 answers as both former engines gave, the differences are read; none runs too long.
+- The candidate lints AgentRig and TinyWings without a finding. `lint` of TinyWings: 2.8 s and 82 MB before, 14.1 s
+  and 2.05 GB now; `lint-edges` of AgentRig: 0.33 s and 32 MB before, 4.2 s and 576 MB now.
 
 ## Blockers
 
@@ -37,5 +41,5 @@ None.
 
 ## Next action
 
-Commit, then a new review of the whole branch by four new agents (.tmp/RIG-252/review20/), by the user's word. Clean:
-acceptance, archive with the four drafts, pin, merge. A finding: repair it with a test and review again.
+Commit, then a new review of the whole branch by four new agents (.tmp/RIG-252/review22/), by the user's word. Clean:
+acceptance, archive with the drafts done, pin, merge. A finding: repair it with a test and review again.

@@ -1,5 +1,7 @@
+use super::namesakes::{outgoing, used_outside};
 use crate::structural_lint::tests::architecture::{Consumer, INCOMPLETE, Language, rust};
 use crate::tests::{git, invoke};
+use serde_json::json;
 
 const CYCLE: &str = "directory dependency cycle";
 const INCLUDES: [(&str, &str, Option<&str>); 4] = [
@@ -56,7 +58,6 @@ fn module_declaration_does_not_invent_use_cycles() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn source_includes_compose_the_including_module() {
     for (include, usage, expected) in INCLUDES {
@@ -156,4 +157,81 @@ fn ignored_resource_targets_are_incomplete() {
     let result = invoke(&consumer.root, &["lint", "--config", "lint.yaml", "--json"]);
     assert_eq!(result.code, Some(1), "{}", result.output());
     assert!(result.stdout.contains(INCOMPLETE), "{}", result.stdout);
+}
+
+#[test]
+fn an_included_file_may_hold_one_expression() {
+    let parser = ("src/parser/mod.rs", "pub fn run() -> u8 { 1 }\n");
+    let value = ("src/app/value.rs", "// the value\ncrate::parser::run()\n");
+    let used = json!({"src/parser": ["src/app/value.rs:2 uses src/parser/mod.rs"]});
+    for included in [
+        "include!(\"value.rs\")",
+        "::std::include!(\"value.rs\")",
+        "vec![include!(\"value.rs\")][0]",
+    ] {
+        let app = format!("pub fn run() -> u8 {{ {included} }}\n");
+        assert_eq!(outgoing(&app, &[parser, value]), used, "{included}");
+    }
+}
+
+#[test]
+fn a_project_that_needs_too_many_builds_is_incomplete() {
+    for (systems, incomplete) in [(8, false), (40, true)] {
+        let one = |number| format!("#[cfg(target_os = \"s{number}\")] pub fn run() {{}}\n");
+        let consumer = rust(&String::from_iter((0..systems).map(one)));
+        consumer.compiles("src/lib.rs", &[]);
+        match incomplete {
+            true => consumer.rejects("Rust conditional expansion is not analyzed"),
+            false => consumer.passes(),
+        }
+    }
+}
+
+#[test]
+fn a_closed_module_behind_a_wildcard_is_known_only_to_the_files_beside_it() {
+    let beside = "pub fn go() -> u8 { crate::part::words::run() }\n";
+    for (root, far) in [
+        ("mod a;\npub mod b;\npub use a::*;\n", ""),
+        ("mod a;\npub mod b;\npub use a::*;\n", beside),
+        ("mod a;\npub mod b;\npub use a::part;\n", ""),
+        ("mod a;\npub mod b;\npub use a::part;\n", beside),
+    ] {
+        let consumer = rust("pub mod part;\n");
+        consumer.write("src/lib.rs", root);
+        consumer.write("src/a/part/mod.rs", "mod words;\npub mod lexer;\n");
+        consumer.write("src/a/part/words.rs", "pub fn run() -> u8 { 1 }\n");
+        consumer.write("src/a/part/lexer/mod.rs", beside);
+        consumer.target(far);
+        for directory in ["src/a", "src/a/part", "src/a/part/lexer"] {
+            consumer.contract(directory);
+        }
+        let open = far.is_empty();
+        if open {
+            consumer.compiles("src/lib.rs", &[]);
+            consumer.passes();
+        } else {
+            consumer.rejects("unresolved Rust name crate::part::words::run");
+        }
+        let used = ["src/a/part/lexer/mod.rs:1 uses src/a/part/words.rs"];
+        let found = used_outside(&consumer, "src/a/part/lexer");
+        assert_eq!(found, json!({ "src/a/part": used }), "{root}");
+    }
+}
+
+#[test]
+fn an_outside_crate_that_the_root_opens_counts_on_the_root() {
+    for (root, app) in [
+        ("pub use std as own;", "use crate::own::fmt::Debug;"),
+        ("pub use std::fmt as own;", "use crate::own::Debug;"),
+        (
+            "#[cfg(unix)] extern crate core as own; #[cfg(windows)] use std as own;",
+            "use crate::own::fmt::Debug;",
+        ),
+    ] {
+        let consumer = rust(&format!("{app}\npub fn run(_: &dyn Debug) {{}}\n"));
+        consumer.write("src/lib.rs", &format!("{root}\npub mod a;\npub mod b;\n"));
+        consumer.compiles("src/lib.rs", &[]);
+        let used = json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]});
+        assert_eq!(used_outside(&consumer, "src/a"), used, "{root}");
+    }
 }

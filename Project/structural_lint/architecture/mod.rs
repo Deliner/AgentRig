@@ -3,7 +3,8 @@ mod cargo_manifest;
 mod contract_check;
 mod contract_rules;
 pub mod extraction;
-pub mod resolution;
+mod python_resolution;
+mod rust_semantics;
 
 pub use cargo_crates::{
     Layout as CargoLayout, Programs, cargo_modules, layout as cargo_layout,
@@ -17,4 +18,4 @@ pub use contract_check::{
 pub use contract_rules::Rooted;
 // DECISION: D229
 pub use extraction::Target;
-pub use resolution::python::Python;
+pub use python_resolution::Python;

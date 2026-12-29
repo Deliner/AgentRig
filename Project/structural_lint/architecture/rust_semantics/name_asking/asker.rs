@@ -1,0 +1,331 @@
+use super::{
+    import_meanings::Passed,
+    records::{Arm, OfAnArm, Records},
+    scopes::Scopes,
+};
+use crate::structural_lint::architecture::rust_semantics::{
+    meaning::{LineTable, Link, Noted, Outside, Place},
+    name_resolution::{
+        Answer, Bound, Following, Found, LinePlace, ModuleLines, Question, Sure, UsedName,
+        is_one_word, is_plain, module_file, written_context,
+    },
+};
+use base_db::EditionedFileId;
+use hir::{HirFileId, InFile, Semantics};
+use hir_def::{
+    expr_store::HygieneId,
+    per_ns::Namespace,
+    resolver::{HasResolver, Resolver},
+};
+use hir_expand::mod_path::ModPath;
+use ide_db::RootDatabase;
+use span::FileId;
+use std::{
+    collections::{BTreeSet, HashMap},
+    mem::{replace, take},
+    path::Path,
+};
+use syntax::{SyntaxNode, TextRange};
+
+pub const SPACES: [Namespace; 3] = [Namespace::Types, Namespace::Values, Namespace::Macros];
+
+#[derive(Clone, Copy)]
+pub enum WhenMissing {
+    Report,
+    StaySilent,
+}
+
+pub struct Written<'n> {
+    pub file: HirFileId,
+    pub node: &'n SyntaxNode,
+    pub range: TextRange,
+    pub path: ModPath,
+    pub spaces: &'n [Namespace],
+    pub line: Option<LinePlace>,
+}
+
+pub struct Source<'a> {
+    pub space: Namespace,
+    pub file: &'a Path,
+    pub sure: Sure,
+}
+
+pub enum Reply<'a> {
+    Missing,
+    Found(Vec<Source<'a>>),
+}
+
+struct Heard {
+    space: Namespace,
+    answer: Answer,
+    lacking: BTreeSet<Vec<String>>,
+}
+
+impl Heard {
+    fn is_missing(&self) -> bool {
+        self.answer.is_missing()
+    }
+
+    fn is_certain(&self) -> bool {
+        !self.is_missing() && self.answer.sure < Sure::Likely
+    }
+}
+
+pub struct Sources<'d, 'a> {
+    pub database: &'d RootDatabase,
+    pub files: &'d HashMap<FileId, &'a Path>,
+    pub lines: &'d LineTable<'a>,
+}
+
+pub struct Asker<'d, 'a> {
+    db: &'d RootDatabase,
+    semantics: Semantics<'d, RootDatabase>,
+    scopes: Scopes<'d>,
+    module_lines: ModuleLines,
+    files: &'d HashMap<FileId, &'a Path>,
+    lines: &'d LineTable<'a>,
+    records: Records<'a>,
+}
+
+impl<'d, 'a> Asker<'d, 'a> {
+    pub fn new(sources: &Sources<'d, 'a>) -> Self {
+        let db = sources.database;
+        Self {
+            db,
+            semantics: Semantics::new(db),
+            scopes: Scopes::new(db),
+            module_lines: ModuleLines::default(),
+            files: sources.files,
+            lines: sources.lines,
+            records: Records::default(),
+        }
+    }
+
+    pub fn semantics(&self) -> &Semantics<'d, RootDatabase> {
+        &self.semantics
+    }
+
+    pub fn records(&mut self) -> &mut Records<'a> {
+        &mut self.records
+    }
+
+    pub fn into_records(self) -> Records<'a> {
+        self.records
+    }
+
+    pub fn file(&self, file: EditionedFileId) -> Option<&'a Path> {
+        self.files.get(&file.file_id(self.db)).copied()
+    }
+
+    pub fn place(&self, file: HirFileId, range: TextRange) -> Option<Place<'a>> {
+        let (file, offset) = match file {
+            HirFileId::FileId(real) => (real, range.start()),
+            HirFileId::MacroFile(call) => {
+                let span = call.expansion_span_map(self.db).span_at(range.start());
+                let place = hir_expand::resolve_span(self.db, span);
+                (place.file_id, place.range.start())
+            }
+        };
+        Some(self.lines.place(self.file(file)?, offset.into()))
+    }
+
+    pub fn arm(&self, rules: InFile<&SyntaxNode>, index: usize) -> Option<Arm<'a>> {
+        let rules = self.place(rules.file_id, rules.value.text_range())?;
+        Some(Arm { rules, index })
+    }
+
+    pub fn set_apart(&mut self) -> Records<'a> {
+        take(&mut self.records)
+    }
+
+    pub fn of_the_arm(&mut self, arm: Arm<'a>, before: Records<'a>) {
+        let told = replace(&mut self.records, before);
+        self.records.uncalled.push(OfAnArm { arm, told });
+    }
+
+    pub fn note(&mut self, place: Place<'a>, text: String) {
+        self.records.gap(Noted { place, text });
+    }
+
+    pub fn tell(&mut self, written: &Written<'_>, missing: WhenMissing) {
+        let reply = self.ask(written);
+        self.conclude(written, reply, missing);
+    }
+
+    pub fn conclude(&mut self, written: &Written<'_>, reply: Reply<'a>, missing: WhenMissing) {
+        let Some(place) = self.place(written.file, written.range) else {
+            return;
+        };
+        let text = written.path.display_verbatim(self.db).to_string();
+        let asked = Noted { place, text };
+        match reply {
+            Reply::Missing => match missing {
+                WhenMissing::Report => {
+                    self.records.missed.insert(asked);
+                }
+                WhenMissing::StaySilent => {}
+            },
+            Reply::Found(sources) => {
+                self.records.found.insert(asked);
+                for Source { file: target, .. } in sources {
+                    self.records.uses(Link { place, target });
+                }
+            }
+        }
+    }
+
+    pub fn foreign(&mut self, written: &Written<'_>) -> Option<String> {
+        let resolver = self.resolver(written)?;
+        let question = Question {
+            resolver: &resolver,
+            path: written.path.clone(),
+            space: Namespace::Macros,
+            hygiene: self.hygiene(written),
+            line: None,
+            last_writers: &[],
+        };
+        let Heard {
+            answer, lacking, ..
+        } = self.hear(&question);
+        self.records.lacking.extend(lacking);
+        let path = answer.outside.into_iter().next()?;
+        Some(path.join("::"))
+    }
+
+    fn hygiene(&self, written: &Written<'_>) -> HygieneId {
+        let context = written_context(self.db, written.file, written.range);
+        HygieneId::new(context.opaque_and_semiopaque(self.db))
+    }
+
+    pub fn resolver(&mut self, written: &Written<'_>) -> Option<Resolver<'d>> {
+        let node = InFile::new(written.file, written.node);
+        self.scopes.resolver(&self.semantics, node)
+    }
+
+    pub fn ask(&mut self, written: &Written<'_>) -> Reply<'a> {
+        let heard = self.heard(written);
+        let certain = heard.iter().any(Heard::is_certain);
+        let missing = heard.iter().all(Heard::is_missing);
+        let mut sources = Vec::new();
+        for heard in heard {
+            let holds = !certain || heard.is_certain();
+            let offered = holds || written.line.is_some();
+            if offered {
+                sources.extend(self.source(written, &heard));
+            }
+            if holds {
+                self.record(written, heard);
+            }
+        }
+        match missing {
+            true => Reply::Missing,
+            false => Reply::Found(sources),
+        }
+    }
+
+    fn heard(&mut self, written: &Written<'_>) -> Vec<Heard> {
+        let Some(resolver) = self.resolver(written) else {
+            return Vec::new();
+        };
+        let mut question = Question {
+            resolver: &resolver,
+            path: written.path.clone(),
+            space: Namespace::Types,
+            hygiene: self.hygiene(written),
+            line: written.line,
+            last_writers: &[],
+        };
+        let mut heard = Vec::new();
+        for space in written.spaces {
+            question.space = *space;
+            heard.push(self.hear(&question));
+        }
+        for Bound { owner, path } in question.bounds(self.db) {
+            heard.push(self.hear(&Question {
+                resolver: &owner.resolver(self.db),
+                path,
+                hygiene: HygieneId::ROOT,
+                ..question
+            }));
+        }
+        let in_code = written.line.is_none() && only_types(written.spaces);
+        let may_be_a_value = in_code && heard.iter().all(Heard::is_missing);
+        if may_be_a_value {
+            question.space = Namespace::Values;
+            heard.push(self.hear(&question));
+        }
+        heard
+    }
+
+    fn hear(&mut self, question: &Question<'_, '_>) -> Heard {
+        let asking = question.resolver.module();
+        let mut following = Following::new(self.db, asking, &mut self.module_lines);
+        let answer = following.follow(question);
+        Heard {
+            space: question.space,
+            answer,
+            lacking: following.into_lacking(),
+        }
+    }
+
+    fn record(&mut self, written: &Written<'_>, heard: Heard) {
+        let Heard {
+            answer, lacking, ..
+        } = heard;
+        self.records.lacking.extend(lacking);
+        let Some(place) = self.place(written.file, written.range) else {
+            return;
+        };
+        let guessed = answer.sure >= Sure::Likely && !answer.lines.is_empty();
+        if guessed {
+            self.records.lacking.extend(answer.outside.iter().cloned());
+        }
+        let outside = answer.outside.into_iter().map(|path| Outside {
+            place,
+            text: path.join("::"),
+            named: path.get(..answer.named).unwrap_or_default().join("::"),
+        });
+        self.records.meaning.outside.extend(outside);
+        let in_line = written.line.is_some();
+        if in_line {
+            return;
+        }
+        for UsedName { line, space } in answer.lines {
+            if let Some(line) = self.place(line.file, line.range) {
+                self.records.imports.pass(Passed { line, space });
+            }
+        }
+        for name in answer.procedures {
+            let text = format!("local crate macro expansion is not analyzed: {name}");
+            self.note(place, text);
+        }
+    }
+
+    fn source(&self, written: &Written<'_>, heard: &Heard) -> Option<Source<'a>> {
+        let given_here = is_one_word(&written.path) && written.line.is_none();
+        let file = match heard.answer.found {
+            Found::Missing | Found::InPlace => return None,
+            Found::From(_) if given_here => return None,
+            Found::From(module) => module_file(self.db, module)?,
+            Found::Written(file) => file,
+        };
+        let own = written.file.original_file_respecting_includes(self.db);
+        let expanded = written.file.macro_file().is_some();
+        let of_the_caller = expanded && is_plain(&written.path) && file == own;
+        if of_the_caller {
+            return None;
+        }
+        Some(Source {
+            space: heard.space,
+            file: self.file(file)?,
+            sure: heard.answer.sure,
+        })
+    }
+}
+
+fn only_types(spaces: &[Namespace]) -> bool {
+    match spaces {
+        [Namespace::Types] => true,
+        [Namespace::Values | Namespace::Macros] | [] | [_, _, ..] => false,
+    }
+}

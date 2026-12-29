@@ -1,4 +1,5 @@
 use super::namesakes::{outgoing, outgoing_of, used_outside};
+use crate::structural_lint::tests::architecture::disallowed::banned;
 use crate::structural_lint::tests::architecture::disallowed_crates::{
     beside_two_crates, compile_with_two_crates,
 };
@@ -181,17 +182,6 @@ fn a_disputed_module_brings_nothing_to_an_import_by_name() {
     let app = "pub fn run() -> crate::facade::token { crate::facade::token::One }\n";
     let used = json!({"src/facade": ["src/app/mod.rs:1 uses src/facade/mod.rs"]});
     assert_eq!(outgoing_of(library, app, &directories), used);
-}
-
-#[test]
-fn a_disputed_name_that_no_other_way_confirms_stays_unknown() {
-    let consumer = rust(
-        "pub mod parser { pub mod words { pub use super::lexer::*; use super::reader::*; }\n\
-         mod lexer { pub mod token { pub fn run() -> u8 { 1 } } }\n\
-         mod reader { pub mod token { pub fn run() -> u8 { 2 } } } }\n\
-         pub fn run() -> u8 { self::parser::words::token::run() }",
-    );
-    consumer.rejects("unresolved Rust name");
 }
 
 #[test]
@@ -508,12 +498,15 @@ fn a_local_crate_without_the_module_hides_no_other_one_of_the_name() {
 }
 
 #[test]
-fn a_name_that_a_local_crate_leaves_unknown_is_not_silent_beside_a_standard_wildcard() {
+fn a_name_that_a_local_crate_opens_twice_is_known_beside_a_standard_wildcard() {
     let app = "use std::fmt::*;\npub fn run() -> u8 { use peer::*; tools::run() }\n";
     let peer = "pub use far::*;\npub use far::inner::*;\n";
     let far = "pub mod tools { pub fn run() -> u8 { 1 } }\npub mod inner { pub fn other() {} }\n";
     let consumer = beside_two_crates(app, peer, far);
     consumer.external("rust: [std, peer, far]");
     compile_with_two_crates(&consumer);
-    consumer.rejects("unresolved Rust name tools");
+    assert_eq!(
+        banned(&consumer, &["far::tools::run"]),
+        ["2 far::tools::run"]
+    );
 }

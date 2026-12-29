@@ -1,9 +1,10 @@
+use super::namesakes::{outgoing_of, used_outside};
 use crate::structural_lint::tests::architecture::dependency_rules::measured;
 use crate::structural_lint::tests::architecture::{
     Consumer, INCOMPLETE, Language, declared, messages, rust,
 };
+use serde_json::json;
 
-// DECISION: D136
 #[test]
 fn attributes_keep_the_dependencies_they_name_or_guard() {
     let checks = "mod checks { pub fn run() -> i32 { crate::b::value() } }";
@@ -168,6 +169,21 @@ fn only_reports(consumer: &Consumer, expected: &str) {
     assert!(only.contains(expected), "{only}");
 }
 
+#[test]
+fn a_foreign_derive_knows_the_helper_attribute_beside_it() {
+    for attributes in [
+        "#[derive(custom::Error)] #[error(\"x\")]",
+        "#[error(\"x\")] #[derive(custom::Error)]",
+        "#[cfg_attr(unix, derive(custom::Error))] #[cfg_attr(unix, error(\"x\"))]",
+    ] {
+        let consumer = declared("[std, custom]", &format!("{attributes} pub struct Own;"));
+        only_reports(
+            &consumer,
+            "Rust derive expansion is not analyzed: custom::Error",
+        );
+    }
+}
+
 // INVARIANT: I057
 #[test]
 fn a_standard_attribute_is_not_a_name_of_the_project() {
@@ -198,9 +214,9 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
         "#[unsafe(strange)] pub fn a() {}",
         "pub struct Value { #[strange] x: u8 }",
     ] {
-        rust(unknown).fails("unresolved Rust name a::strange;");
+        rust(unknown).fails("unresolved Rust name strange;");
     }
-    rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name a::rustfmt;");
+    rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name rustfmt;");
     let consumer = Consumer::new(Language::Rust);
     consumer.write("src/lib.rs", "#![strange]\npub mod a; pub mod b;\n");
     consumer.fails("unresolved Rust name strange;");
@@ -227,7 +243,6 @@ fn with_a_closed_tree(module: &str, caller: String) -> Consumer {
     measured(Language::Rust, "entry-bypass", &files)
 }
 
-// DECISION: D136
 #[test]
 fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_tool() {
     for module in TOOLS.into_iter().chain(["reports"]) {
@@ -239,7 +254,6 @@ fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_to
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_standard_name_in_a_macro_is_no_module_of_the_project_called_the_same() {
     for (module, attribute) in [
@@ -261,7 +275,6 @@ fn a_standard_name_in_a_macro_is_no_module_of_the_project_called_the_same() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_standard_name_in_tokens_given_to_a_macro_is_no_name_of_the_project() {
     for attribute in [
@@ -276,7 +289,6 @@ fn a_standard_name_in_tokens_given_to_a_macro_is_no_name_of_the_project() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_name_like_a_tool_elsewhere_in_a_macro_is_a_name_of_the_project() {
     for tokens in [
@@ -294,7 +306,7 @@ fn a_name_like_a_tool_elsewhere_in_a_macro_is_a_name_of_the_project() {
         "#[doc = clippy::run] struct Value;",
     ] {
         let source = format!("pub fn made() {{ tool::marked!({tokens}); }}");
-        declared("[std, tool]", &source).fails("unresolved Rust name a::clippy;");
+        declared("[std, tool]", &source).fails("unresolved Rust name clippy::run;");
     }
 }
 
@@ -324,7 +336,6 @@ const CALLED: [&str; 3] = [
      #[cfg_attr(unix #(, custom::checked(crate::b::value, #text))*)] struct Value; ); }",
 ];
 
-// DECISION: D136
 #[test]
 fn no_place_in_an_attribute_of_a_macro_hides_a_dependency() {
     let bodies = MARKED.map(|(matched, attribute)| {
@@ -341,16 +352,18 @@ fn no_place_in_an_attribute_of_a_macro_hides_a_dependency() {
     }
 }
 
-// INVARIANT: I058
+const STANDARD_UNDER_A_CONDITION: [&str; 5] = [
+    "#[cfg_attr(test, derive(Debug))] pub struct Value;",
+    "#[cfg_attr(all(unix, docsrs), inline, must_use)] pub fn a() -> u8 { 1 }",
+    "#[cfg_attr(unix, unsafe(no_mangle))] pub extern \"C\" fn a() {}",
+    "#[cfg_attr(unix, cfg(test))] pub struct Value;",
+    "#[cfg_attr(unix, cfg_attr(test, derive(Debug), rustfmt::skip))] pub struct Value;",
+];
+
+// INVARIANT: I069
 #[test]
 fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
-    for kept in [
-        "#[cfg_attr(test, derive(Debug))] pub struct Value;",
-        "#[cfg_attr(all(unix, docsrs), inline, must_use)] pub fn a() -> u8 { 1 }",
-        "#[cfg_attr(unix, unsafe(no_mangle))] pub extern \"C\" fn a() {}",
-        "#[cfg_attr(unix, cfg(test))] pub struct Value;",
-        "#[cfg_attr(unix, cfg_attr(test, derive(Debug), rustfmt::skip))] pub struct Value;",
-    ] {
+    for kept in STANDARD_UNDER_A_CONDITION {
         let consumer = rust(kept);
         consumer.compiles("src/lib.rs", &[]);
         consumer.passes();
@@ -367,21 +380,92 @@ fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
         "#[cfg_attr(test, strange)] pub struct Value;",
         "#[cfg_attr(unix, cfg_attr(test, inline, strange))] pub struct Value;",
     ] {
-        rust(unknown).fails("unresolved Rust name a::strange;");
+        rust(unknown).fails("unresolved Rust name strange;");
     }
     declared(
         "[std, custom]",
         "#[cfg_attr(test, derive(custom::Debug))] pub struct Value;",
     )
     .fails("custom::Debug");
-    rust("#[cfg_attr(unix, cfg(docsrs))] pub struct Value;")
-        .fails("Rust conditional expansion is not analyzed");
+    let checked = "#[cfg_attr(unix, cfg(windows))] pub fn run() { crate::missing::run() }";
+    rust(checked).fails("unresolved Rust name crate::missing::run;");
+    rust(&format!("#[cfg(unix)] {checked}")).passes();
 
     for path in ["path = \"a.rs\"", "cfg_attr(test, path = \"a.rs\")"] {
         let consumer = rust(&format!("#[cfg_attr(unix, {path})] mod system;"));
-        consumer.write("src/a/a.rs", "");
-        consumer.write("src/a/system.rs", "");
+        for file in ["src/a/a.rs", "src/a/system.rs"] {
+            consumer.write(file, "pub fn run() -> i32 { crate::b::value() }\n");
+        }
         consumer.contract("src/a");
-        consumer.fails("the path of a Rust module file is set under a condition");
+        consumer.passes();
+        let used = ["a", "system"].map(|name| format!("src/a/{name}.rs:1 uses src/b/mod.rs"));
+        assert_eq!(used_outside(&consumer, "src/a"), json!({ "src/b": used }));
     }
+}
+
+const OPENED_IN_ITS_BUILDS: &str = "pub mod low { pub mod swap { pub fn run() -> u8 { 2 } } }\n\
+                                    pub mod far { pub mod swap { pub fn run() -> u8 { 3 } } }\n";
+const ASKED_IN_THE_BUILDS_OF_ITS_LINE: [(&str, &str); 3] = [
+    (
+        "#[cfg(not(unix))] pub use crate::parser::swap;\npub use self::low::*;\n",
+        "#[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\npub fn run() -> u8 {\nswap::run() }\n",
+    ),
+    (
+        "#[cfg(not(unix))] pub use crate::parser::swap;\npub use self::low::*;\n",
+        "use crate::parser::*;\npub fn run() -> u8 { #[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\nswap::run() }\n",
+    ),
+    (
+        "#[cfg(not(unix))] pub use std::mem::*;\n#[cfg(unix)] pub use self::low::*;\n",
+        "use crate::parser::*;\npub fn run() -> u8 { #[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\nswap::run() }\n",
+    ),
+];
+
+#[test]
+fn a_facade_is_asked_in_the_builds_of_the_line_that_opens_it() {
+    let library = "pub mod app;\npub mod own;\npub mod parser;\n";
+    let parser = "pub mod swap { pub fn run() -> u8 { 1 } }\n";
+    for (facade, app) in ASKED_IN_THE_BUILDS_OF_ITS_LINE {
+        let own = format!("{facade}{OPENED_IN_ITS_BUILDS}");
+        let directories = [("src/own/mod.rs", &*own), ("src/parser/mod.rs", parser)];
+        let found = outgoing_of(library, app, &directories);
+        let called = json!("src/app/mod.rs:4 uses src/own/mod.rs");
+        assert_eq!(
+            found["src/own"].as_array().unwrap().last(),
+            Some(&called),
+            "{app}"
+        );
+        let found = found["src/parser"].to_string();
+        assert!(!found.contains("mod.rs:4"), "{app}{found}");
+    }
+}
+
+#[test]
+fn an_attribute_is_named_in_the_scope_around_its_item() {
+    for item in [
+        "extern \"C\" { fn now(); }",
+        "mod inner {}",
+        "use crate::b::value as other;",
+        "struct Value;",
+        "fn other() {}",
+    ] {
+        for source in [
+            format!("use custom::*; #[made] {item}"),
+            format!("pub fn run() {{ use custom::*; #[made] {item} }}"),
+        ] {
+            declared("[std, custom]", &source).passes();
+        }
+    }
+}
+
+#[test]
+fn a_test_beside_the_code_is_read_as_the_test_build_has_it() {
+    for inside in [
+        "struct Level; impl Level { fn one() -> i32 { 1 } } Level::one();",
+        "#[derive(Clone)] enum Level { One } let _ = Level::One;",
+        "use crate::b as other; other::value();",
+    ] {
+        rust(&format!("#[test] fn run() {{ {inside} }}")).passes();
+    }
+    rust("#[test] fn run() { crate::b::absent::value(); }")
+        .rejects("unresolved Rust name crate::b::absent::value");
 }

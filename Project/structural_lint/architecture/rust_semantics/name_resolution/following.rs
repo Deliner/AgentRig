@@ -1,0 +1,231 @@
+use super::{
+    answer::{Answer, Found, Sure},
+    module_file::{Route, macro_file, module_file},
+    module_lines::ModuleLines,
+    outside_path::{certainty, is_outside, module_path, outside_path, own_procedure, shown},
+    question::{Question, Start, is_one_word},
+    seen_name::{SeenName, Stand, Wanted},
+    steps::Steps,
+    unseen_names::{Asked, Brought, UnseenNames, from_used_crates, scopes},
+};
+use base_db::EditionedFileId;
+use hir_def::{HasModule, MacroId, ModuleDefId, ModuleId, per_ns::Namespace};
+use hir_expand::mod_path::PathKind;
+use ide_db::RootDatabase;
+use std::collections::BTreeSet;
+
+enum Next {
+    Into(ModuleId),
+    Done(Answer),
+}
+
+pub struct Following<'l, 'd> {
+    pub(super) db: &'d RootDatabase,
+    pub(super) lines: &'l mut ModuleLines,
+    pub(super) own: Option<EditionedFileId>,
+    pub(super) steps: Steps,
+    pub(super) lacking: BTreeSet<Vec<String>>,
+}
+
+impl<'l, 'd> Following<'l, 'd> {
+    pub fn new(db: &'d RootDatabase, asking: ModuleId, lines: &'l mut ModuleLines) -> Self {
+        Self {
+            db,
+            lines,
+            own: module_file(db, asking),
+            steps: Steps::default(),
+            lacking: BTreeSet::new(),
+        }
+    }
+
+    pub fn into_lacking(self) -> BTreeSet<Vec<String>> {
+        self.lacking
+    }
+
+    pub fn follow(&mut self, question: &Question<'_, '_>) -> Answer {
+        let answer = self.followed(question);
+        let primitive = answer.is_missing() && question.names_a_primitive();
+        match primitive {
+            true => Answer::of(Found::InPlace, Sure::Own),
+            false => answer,
+        }
+    }
+
+    fn followed(&mut self, question: &Question<'_, '_>) -> Answer {
+        let db = self.db;
+        let mut module = match question.start(db) {
+            Start::Nowhere => return Answer::missing(),
+            Start::AnyName if question.names_local(db) => {
+                return Answer::of(Found::InPlace, Sure::Own);
+            }
+            Start::AnyName => None,
+            Start::Module(module) => Some(module),
+        };
+        let mut left = None;
+        let mut names = question.path.segments();
+        while let Some((name, rest)) = names.split_first() {
+            let space = match rest {
+                [] => question.space,
+                [_, ..] => Namespace::Types,
+            };
+            let next = self.next(Stand {
+                question,
+                module,
+                wanted: Wanted { name, rest, space },
+                left,
+            });
+            match next {
+                Next::Done(answer) => return answer,
+                Next::Into(inner) => {
+                    let outside = is_outside(db, inner.krate(db));
+                    left = left.or(outside.then_some(rest.len()));
+                    module = Some(inner);
+                    names = rest;
+                }
+            }
+        }
+        module.map_or_else(Answer::missing, |module| {
+            let whole = self.whole(question, module);
+            Answer { left, ..whole }
+        })
+    }
+
+    fn whole(&self, question: &Question<'_, '_>, module: ModuleId) -> Answer {
+        let db = self.db;
+        let asking = question.resolver.module();
+        let outside = outside_path(db, asking, module.into(), &[]);
+        Answer {
+            outside: outside.into_iter().collect(),
+            ..Answer::of(Found::From(module), certainty(db, module.into()))
+        }
+    }
+
+    fn next(&mut self, stand: Stand<'_, '_>) -> Next {
+        let db = self.db;
+        let Some(seen) = stand.seen(db) else {
+            return Next::Done(self.missing(stand));
+        };
+        let open = seen.is_open_to(db, stand.asking());
+        let SeenName {
+            definition, line, ..
+        } = seen;
+        Next::Done(match (line, open, definition) {
+            (Some(line), true, _) => self.through(stand, &line),
+            (Some(line), false, _) => self.past(stand, &line),
+            (None, false, _) => self.missing(stand),
+            (None, true, ModuleDefId::ModuleId(inner)) => return Next::Into(inner),
+            (None, true, _) => self.item(stand, definition),
+        })
+    }
+
+    fn item(&self, stand: Stand<'_, '_>, definition: ModuleDefId) -> Answer {
+        let db = self.db;
+        let asking = stand.question.resolver.module();
+        let around = stand.module.or_else(|| definition.module(db));
+        let found = match (definition, stand.module) {
+            (ModuleDefId::MacroId(called), None) => Found::Written(macro_file(db, called)),
+            (ModuleDefId::MacroId(called @ MacroId::MacroRulesId(_)), Some(_)) => {
+                let declaring = called.module(db);
+                Found::From(Route { declaring, asking }.entered(db))
+            }
+            _ => around.map_or(Found::InPlace, Found::From),
+        };
+        let outside = outside_path(db, asking, definition, stand.wanted.rest);
+        Answer {
+            left: stand.left(),
+            outside: outside.into_iter().collect(),
+            procedures: own_procedure(db, definition).into_iter().collect(),
+            ..Answer::of(found, certainty(db, definition))
+        }
+    }
+
+    pub(super) fn missing(&mut self, stand: Stand<'_, '_>) -> Answer {
+        let db = self.db;
+        let question = stand.question;
+        let foreign = stand
+            .module
+            .and_then(|module| Some((module, module_path(db, module)?)));
+        if let Some((module, path)) = foreign {
+            return self.outside(stand, module, path);
+        }
+        let modules = match (stand.module, question.path.kind) {
+            (Some(module), _) => vec![module],
+            (None, PathKind::Plain) if !stays_silent(question) => {
+                scopes(db, question.resolver.module())
+            }
+            (None, _) => Vec::new(),
+        };
+        for module in &modules {
+            if let Some(given) = self.given(stand, *module) {
+                return given;
+            }
+        }
+        self.brought(stand, modules)
+    }
+
+    fn outside(&mut self, stand: Stand<'_, '_>, module: ModuleId, mut path: Vec<String>) -> Answer {
+        let Wanted { name, rest, .. } = stand.wanted;
+        path.extend([name].into_iter().chain(rest).cloned().map(shown));
+        let in_a_line = stand.question.line.is_some();
+        let (sure, proven) = match certainty(self.db, module.into()) {
+            Sure::Own => (Sure::Own, false),
+            Sure::Outside => (Sure::Outside, in_a_line),
+            Sure::Likely | Sure::Supposed => (Sure::Supposed, false),
+        };
+        if proven {
+            self.lacking.insert(path.clone());
+        }
+        Answer {
+            left: stand.left(),
+            outside: BTreeSet::from([path]),
+            ..Answer::of(Found::From(module), sure)
+        }
+    }
+
+    fn brought(&mut self, stand: Stand<'_, '_>, modules: Vec<ModuleId>) -> Answer {
+        let Wanted { name, rest, space } = stand.wanted;
+        let asking = stand.asking();
+        let asked = modules.into_iter().map(|module| Asked {
+            module,
+            asking,
+            name: name.clone(),
+        });
+        let here = stand.module.map_or(Found::InPlace, Found::From);
+        let supposed = Answer {
+            left: stand.left(),
+            ..Answer::of(here, Sure::Supposed)
+        };
+        let bare = Asked {
+            module: stand.question.resolver.module(),
+            asking,
+            name: name.clone(),
+        };
+        let brought = match UnseenNames::brought(self.db, self.lines, asked, space) {
+            Brought::Nothing if stand.module.is_none() => from_used_crates(self.db, &bare, space),
+            brought @ (Brought::Nothing | Brought::ByAMacro | Brought::FromOutside(_)) => brought,
+        };
+        match brought {
+            Brought::Nothing => Answer::missing(),
+            Brought::ByAMacro => supposed,
+            Brought::FromOutside(mut path) => {
+                path.extend(rest.iter().cloned().map(shown));
+                self.lacking.insert(path.clone());
+                Answer {
+                    outside: BTreeSet::from([path]),
+                    ..supposed
+                }
+            }
+        }
+    }
+
+    pub fn is_own(&self, module: ModuleId) -> bool {
+        module_file(self.db, module) == self.own
+    }
+}
+
+fn stays_silent(question: &Question<'_, '_>) -> bool {
+    match (question.space, question.line) {
+        (Namespace::Types | Namespace::Values, None) => is_one_word(&question.path),
+        (Namespace::Macros, _) | (_, Some(_)) => false,
+    }
+}

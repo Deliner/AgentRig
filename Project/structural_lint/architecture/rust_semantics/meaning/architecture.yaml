@@ -1,0 +1,7 @@
+purpose: "Define what the module is asked about a Rust project and what it answers"
+files:
+  mod.rs: Offer the question, the answer and the places it names
+  project.rs: "The question: texts, crate roots, names of crates and the paths of other crates the caller asks about"
+  answer.rs: "The answer: uses, declarations, embedded files, names of other crates, gaps and names no entry opens"
+  line_table.rs: The line of each offset of a text
+  project_path.rs: The one spelling of a path inside the project and the names of an entry file

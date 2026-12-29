@@ -61,13 +61,19 @@ fn a_rust_name_that_no_place_surely_gives_cannot_pass() {
 
 #[test]
 fn an_included_file_expands_macros_as_its_module_does() {
-    for part in [
-        "pub fn run() -> u8 { unknown!() }\n",
-        "#[derive(Unknown)] pub struct Own;\n",
+    for (part, unknown) in [
+        (
+            "pub fn run() -> u8 { unknown!() }\n",
+            "unresolved Rust name unknown;",
+        ),
+        (
+            "#[derive(Unknown)] pub struct Own;\n",
+            "unresolved Rust name Unknown;",
+        ),
     ] {
         let consumer = rust("include!(\"part.rs\");\n");
         consumer.write("src/a/part.rs", part);
-        consumer.fails("source has no successfully analyzed Rust crate root");
+        consumer.fails(unknown);
     }
 }
 
@@ -96,7 +102,7 @@ fn every_crate_root_is_reported_with_its_own_reason() {
         "rust_roots: [src/one.rs, src/lib.rs, src/two.rs]\n",
     );
     let found = consumer.located();
-    let reasons = found.iter().filter(|(_, line, _)| line.is_none());
+    let reasons = found.iter().filter(|(_, line, _)| *line == Some(1));
     let reasons = reasons.map(|(root, _, reason)| {
         let missing = ["first", "second"].map(|name| reason.contains(&format!("module {name}:")));
         (root.as_str(), missing)

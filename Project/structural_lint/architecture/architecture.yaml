@@ -7,5 +7,6 @@ files:
 directories:
   contract_check: Execute architecture analysis over configured scope and convert measured contract findings into lint diagnostics
   contract_rules: Load directory contracts and check them, cycles, fan-out and entries over resolved dependencies
-  extraction: Extract located dependency references from supported source languages before module resolution
-  resolution: Resolve extracted language references into project files or explicitly declared external modules
+  extraction: Read what one source says by itself, the imports of a Python source and the facts of a Rust source
+  python_resolution: Resolve Python imports through regular packages, namespace packages and modules under the configured root
+  rust_semantics: "Tell what the names in the Rust files of a project mean: the files they lead to and the outside paths they name"

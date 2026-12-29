@@ -352,7 +352,28 @@ const RUNS: &str =
 const OWN: &str =
     "#[cfg(unix)] pub mod tools { pub fn run() -> u8 { 2 } }\npub fn run() -> u8 { 3 }\n";
 const MADE: &str = "macro_rules! made { () => { pub fn two() -> u8 { 2 } } }\nmade!();\n";
-const BEHIND_A_CONDITIONAL_NAME: [(&str, &[&str]); 9] = [
+const BEHIND_A_CONDITIONAL_NAME: [(&str, &[&str]); 15] = [
+    (
+        "use crate::parser::near::tools;\npub fn run() -> u8 {\n\
+         #[cfg(unix)] use crate::parser::far::tools;\n\
+         { #[cfg(unix)] use crate::parser::own::tools;\ntools::run() } }",
+        &["near", "own"],
+    ),
+    (
+        "pub fn run() -> u8 {\n#[cfg(unix)] use crate::parser::near as sys;\n\
+         #[cfg(windows)] use crate::parser::far as sys;\nsys::one() }",
+        &["far", "near"],
+    ),
+    (
+        "use crate::parser::far as sys;\npub fn run() -> u8 {\n\
+         #[cfg(unix)] use crate::parser::near as sys;\nsys::one() }",
+        &["far", "near"],
+    ),
+    (
+        "use std::fmt::*;\nuse std::ptr::*;\npub fn run(_: Option<Error>) -> u8 {\n\
+         #[cfg(not(windows))] use crate::parser::near::tools;\ntools::run() }",
+        &["near"],
+    ),
     (
         "use crate::parser::near::tools as sys;\npub fn run() -> u8 {\n\
          #[cfg(unix)] use crate::parser::far::tools as sys;\nsys::run() }",
@@ -399,6 +420,18 @@ const BEHIND_A_CONDITIONAL_NAME: [(&str, &[&str]); 9] = [
          pub fn run() -> usize { let all: std::vec::Vec<u8> = Vec::new(); all.len() }",
         &["near"],
     ),
+    (
+        "use crate::parser::near::tools;\npub fn run() -> u8 {\n\
+         #[cfg(unix)] use crate::parser::own::*;\n\
+         #[cfg(not(unix))] use crate::parser::far::*;\ntools::run() }",
+        &["far", "own"],
+    ),
+    (
+        "pub fn run() -> u8 {\nuse crate::parser::near::*;\n#[cfg(windows)] struct tools;\n\
+         #[cfg(windows)] impl tools { fn run() -> u8 { 1 } }\n#[cfg(not(windows))] return 1;\n\
+         #[cfg(windows)] return tools::run(); }",
+        &[],
+    ),
 ];
 
 #[test]
@@ -414,5 +447,75 @@ fn a_name_of_the_file_stays_possible_behind_a_conditional_one_of_a_block() {
         let used = used.filter_map(|edge| edge.as_str()?.strip_prefix(&calling));
         let expected = expected.iter().map(|name| format!("src/parser/{name}.rs"));
         assert_eq!(Vec::from_iter(used), Vec::from_iter(expected), "{app}");
+    }
+}
+
+const ASKED_IN_ONE_BUILD: [(&str, &[usize]); 10] = [
+    (
+        "#[cfg(not(unix))] use self::own::process;\nuse std::*;\n\
+         #[cfg(unix)] pub fn run() -> u32 { process::id() }",
+        &[3],
+    ),
+    (
+        "#[cfg(not(unix))] use std::process;\nuse self::own::*;\n\
+         #[cfg(unix)] pub fn run() -> u32 { process::id() }",
+        &[],
+    ),
+    (
+        "#[cfg(not(unix))] use std::*;\n#[cfg(unix)] use self::own::*;\n\
+         #[cfg(unix)] pub fn run() -> u32 { process::id() }",
+        &[],
+    ),
+    (
+        "#[cfg(unix)] pub mod low {\n#[cfg(not(unix))] use std::*;\nuse super::own::*;\n\
+         pub fn run() -> u32 { process::id() } }",
+        &[],
+    ),
+    (
+        "#[cfg(unix)] #[inline] pub fn run() -> u32 {\n#[cfg(not(unix))] use std::process;\n\
+         use self::own::process;\nprocess::id() }",
+        &[],
+    ),
+    (
+        "#[cfg(unix)] pub fn run() -> u32 {\n#[cfg(not(unix))] use self::own::process;\n\
+         use std::process;\nprocess::id() }",
+        &[4],
+    ),
+    (
+        "pub fn run() -> u32 {\n#[cfg(not(unix))] use std::*;\n#[cfg(unix)] use self::own::*;\n\
+         match 1 { #[cfg(unix)] _ => process::id(), #[cfg(not(unix))] _ => 0 } }",
+        &[],
+    ),
+    (
+        "use self::own::process;\n#[cfg(unix)] pub fn run() -> u32 {\n\
+         #[cfg(not(unix))] use std::*;\nprocess::id() }",
+        &[],
+    ),
+    (
+        "#[cfg(unix)] pub fn run() -> u32 {\n#[cfg(not(unix))] use std::process::*;\n\
+         use self::own::process::*;\nid() }",
+        &[],
+    ),
+    (
+        "#[cfg(unix)] pub fn run() -> u32 {\n#[cfg(not(unix))] use std::process::id;\n\
+         use self::own::process::id;\nid() }",
+        &[],
+    ),
+];
+
+#[test]
+fn a_name_asked_in_one_build_does_not_see_the_lines_of_the_other() {
+    let own = "pub mod own { pub mod process { pub fn id() -> u32 { 1 } } }";
+    for (source, lines) in ASKED_IN_ONE_BUILD {
+        let consumer = rust(&format!("{source}\n{own}\n"));
+        consumer.contract("src/a");
+        consumer.compiles("src/lib.rs", &[]);
+        let expected = lines.iter().map(|line| format!("{line} std::process::id"));
+        let expected = Vec::from_iter(expected);
+        assert_eq!(
+            banned(&consumer, &["std::process::id"]),
+            expected,
+            "{source}"
+        );
     }
 }

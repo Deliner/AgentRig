@@ -123,7 +123,6 @@ fn rust_init_derives_workspace_member_roots() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn rust_init_adds_target_roots_build_script_and_dependency_externals() {
     let (_temp, root) = consumer();

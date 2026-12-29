@@ -41,7 +41,6 @@ pub fn run(sources: Sources<'_>, rule: &Rule) -> Result<Checked> {
         root,
         scope,
         settings,
-        mut issues,
         analyzed,
         open,
         visibility,
@@ -50,7 +49,7 @@ pub fn run(sources: Sources<'_>, rule: &Rule) -> Result<Checked> {
         return Ok(Checked::default());
     };
     let loaded: Loaded = Contracts::load(&root, &scope.directories);
-    issues.extend(loaded.issues);
+    let mut issues = loaded.issues;
     let contracts = loaded.contracts;
     issues.extend(contracts.check_inventory(&root, &scope.inventory));
     issues.extend(contracts.check_descriptions());

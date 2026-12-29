@@ -2,7 +2,7 @@
 
 The choices in force. Read a record with `just decision DNNN`.
 
-Next: D304
+Next: D305
 
 | ID | Решение | Область | Мотив |
 | --- | --- | --- | --- |
@@ -41,10 +41,8 @@ Next: D304
 | D129 | Rule kind Display reuses the serde name and drops the impossible error | модель данных | простота |
 | D133 | Rule kinds are family enums under an untagged wrapper | структура | цена для агента |
 | D134 | A kind name is parsed by the family enums, not by the shipped list | алгоритм | корректность |
-| D136 | Architecture analysis measures macros, includes and globs without expansion | алгоритм | качество результата |
 | D141 | Keep incomplete-analysis issues apart from violations; absence claims run only on complete analysis | модель данных | корректность |
 | D142 | One function yields the coupling edges that budgets, findings and edge listings all use | структура | корректность |
-| D144 | Take a test file's module path from a tolerant walk of the declared module tree, not the resolver | алгоритм | корректность |
 | D146 | Flag test edges when built and filter in the budget, instead of dropping them at extraction | модель данных | корректность |
 | D148 | Find panics in macro_rules bodies by token patterns, not by re-parsing them as Rust | алгоритм | корректность |
 | D150 | Commit one runtime per platform behind a constant POSIX launcher | хранение | кроссплатформенность |
@@ -123,3 +121,4 @@ Next: D304
 | D300 | The directory of the project skills may be missing and is then held absent, not created | исполнение | цена для агента |
 | D302 | Clippy's denied profile is capped at warnings, and its two messages that reject the visibility unopened-pub asks for are dropped | алгоритм | корректность |
 | D303 | The root .gitignore that Git stores hides .tmp/, beside the ignore file that feature-start writes | хранение | корректность |
+| D304 | rust-analyzer as a linked library tells what the names in Rust files mean, without running project code | зависимость | корректность |

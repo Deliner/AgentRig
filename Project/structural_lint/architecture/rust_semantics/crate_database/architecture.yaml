@@ -1,0 +1,10 @@
+purpose: "Load a Rust project into a rust-analyzer database without Cargo, build scripts or sources of other crates"
+files:
+  mod.rs: Offer the loaded database, the chosen builds and the names written of other crates
+  loading.rs: One copy of each crate root in each chosen build, joined with the crates it names
+  crate_graph.rs: The files and crates handed to the database
+  outside_crates.rs: The crates that stand in for the language and the external crates
+  reached_files.rs: The files a crate root may reach
+directories:
+  build_conditions: "Choose the builds in which every written condition of a project holds once"
+  outside_names: "Make a crate that is known only by the names the project writes of it"

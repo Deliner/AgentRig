@@ -1,0 +1,135 @@
+use crate::structural_lint::architecture::rust_semantics::syntax_reading::plain;
+use hir_expand::inert_attr_macro::find_builtin_attr_idx;
+use intern::Symbol;
+use syntax::{NodeOrToken, SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
+
+const TOOLS: [&str; 6] = [
+    "clippy",
+    "diagnostic",
+    "miri",
+    "rust_analyzer",
+    "rustdoc",
+    "rustfmt",
+];
+const INSTRUCTIONS: &str = "arm";
+const OF_RUSTFMT: &str = "rustfmt_skip";
+
+#[derive(Clone, Copy)]
+enum Slot {
+    Text,
+    Attributes,
+    Lints,
+    Instructions,
+}
+
+impl Slot {
+    fn knows(self, names: &[&str]) -> bool {
+        let tool = |tool: &&str| TOOLS.contains(tool);
+        match (self, names) {
+            (Self::Attributes, _) => is_standard(names),
+            (Self::Lints, [first, _, ..]) => tool(first),
+            (Self::Instructions, [first, _, ..]) => *first == INSTRUCTIONS,
+            (Self::Text | Self::Lints | Self::Instructions, _) => false,
+        }
+    }
+
+    fn opened_by(names: &[&str]) -> Self {
+        match names {
+            ["cfg_attr" | "unsafe"] => Self::Attributes,
+            ["allow" | "deny" | "expect" | "forbid" | "warn"] => Self::Lints,
+            ["instruction_set"] => Self::Instructions,
+            _ => Self::Text,
+        }
+    }
+}
+
+pub(super) fn is_standard(names: &[&str]) -> bool {
+    match names {
+        [OF_RUSTFMT] => true,
+        [only] => find_builtin_attr_idx(&Symbol::intern(only)).is_some(),
+        [tool, ..] => TOOLS.contains(tool),
+        [] => false,
+    }
+}
+
+pub(super) fn own_words(tree: &SyntaxNode) -> Vec<SyntaxToken> {
+    let mut words = Vec::new();
+    collect(tree, Slot::Text, &mut words);
+    words
+}
+
+fn collect(tree: &SyntaxNode, slot: Slot, words: &mut Vec<SyntaxToken>) {
+    let parts = tree.children_with_tokens();
+    let parts = Vec::from_iter(parts.filter(|part| !part.kind().is_trivia()));
+    let mut opened = Slot::Text;
+    let mut at = 0;
+    while let Some(part) = parts.get(at) {
+        let (before, rest) = parts.split_at(at);
+        let path = match part {
+            NodeOrToken::Node(group) => {
+                collect(group, entered(before, group, slot).unwrap_or(opened), words);
+                opened = Slot::Text;
+                at += 1;
+                continue;
+            }
+            NodeOrToken::Token(_) => path(rest),
+        };
+        let names = path
+            .iter()
+            .filter(|token| token.kind() != SyntaxKind::COLON);
+        let names = Vec::from_iter(names.map(plain));
+        let standard = starts_an_entry(before) && slot.knows(&names);
+        at += path.len();
+        match standard {
+            true => opened = Slot::opened_by(&names),
+            false => {
+                opened = Slot::Text;
+                words.extend(path);
+            }
+        }
+    }
+}
+
+fn entered(before: &[SyntaxElement], group: &SyntaxNode, slot: Slot) -> Option<Slot> {
+    let opening = group.first_token().map(|token| token.kind());
+    let kinds = Vec::from_iter(before.iter().rev().take(2).map(|part| part.kind()));
+    match (opening, kinds.as_slice()) {
+        (Some(SyntaxKind::L_PAREN), [SyntaxKind::POUND | SyntaxKind::DOLLAR, ..]) => Some(slot),
+        (Some(SyntaxKind::L_BRACK), [SyntaxKind::POUND, ..])
+        | (Some(SyntaxKind::L_BRACK), [SyntaxKind::BANG, SyntaxKind::POUND]) => {
+            Some(Slot::Attributes)
+        }
+        _ => None,
+    }
+}
+
+fn starts_an_entry(before: &[SyntaxElement]) -> bool {
+    let repeated = match before {
+        [.., NodeOrToken::Node(group), NodeOrToken::Token(sign)] => {
+            let ends = group.last_token().and_then(|last| last.prev_token());
+            sign.kind() == SyntaxKind::STAR
+                && ends.is_some_and(|end| end.kind() == SyntaxKind::COMMA)
+        }
+        _ => false,
+    };
+    repeated
+        || before.last().is_none_or(|part| {
+            matches!(
+                part.kind(),
+                SyntaxKind::L_PAREN | SyntaxKind::L_BRACK | SyntaxKind::L_CURLY | SyntaxKind::COMMA
+            )
+        })
+}
+
+fn path(parts: &[SyntaxElement]) -> Vec<SyntaxToken> {
+    let tokens = parts.iter().map_while(|part| part.as_token().cloned());
+    let tokens = Vec::from_iter(tokens);
+    let kinds = Vec::from_iter(tokens.iter().map(|token| token.kind()));
+    let mut length = 1;
+    while let Some([SyntaxKind::COLON, SyntaxKind::COLON, SyntaxKind::IDENT]) =
+        kinds.get(length..length + 3)
+    {
+        length += 3;
+    }
+    tokens.into_iter().take(length).collect()
+}

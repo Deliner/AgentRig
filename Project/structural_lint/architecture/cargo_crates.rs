@@ -1,6 +1,5 @@
 use super::cargo_manifest::{Manifest, PackageDirectory, Workspace};
-use super::extraction;
-use super::resolution::rust::Rust;
+use crate::structural_lint::architecture::rust_semantics::{Project, module_paths};
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result};
 use globset::Glob;
@@ -15,7 +14,6 @@ pub struct Layout {
     pub manifest: String,
     pub roots: Vec<String>,
     pub crates: BTreeMap<String, String>,
-    // DECISION: D136
     pub externals: BTreeSet<String>,
 }
 
@@ -40,8 +38,8 @@ pub fn layout(root: &Path, source: &str) -> Result<Layout> {
     manifest_layout(root, &manifest)
 }
 
-// DECISION: D144
 // DECISION: D238
+// DECISION: D304
 pub fn cargo_modules(
     root: &Path,
     files: &[PathBuf],
@@ -58,19 +56,26 @@ pub fn cargo_modules(
     let mut sources = BTreeMap::new();
     for path in files.iter().filter(rust) {
         let text = fs::read_to_string(root.join(path))?;
-        sources.insert(
-            path.clone(),
-            extraction::extract(path, &text, &BTreeSet::new())?,
-        );
+        sources.insert(path.clone(), text);
     }
     let layout = manifest_layout(root, &manifest.to_string_lossy())?;
-    let mut modules = Modules::new();
-    for crate_root in &layout.roots {
-        for (file, bases) in Rust::modules(Path::new(crate_root), &sources) {
-            modules.entry(file).or_default().extend(bases);
-        }
-    }
-    Ok(modules)
+    let roots = layout.roots.iter().map(PathBuf::from);
+    let roots = Vec::from_iter(roots.filter(|root| sources.contains_key(root)));
+    let crates = layout.crates.into_iter();
+    let crates = crates.map(|(name, root)| (name, PathBuf::from(root)));
+    let crates = BTreeMap::from_iter(crates);
+    let named = BTreeSet::new();
+    let paths = module_paths(Project {
+        texts: &sources,
+        roots: &roots,
+        crates: &crates,
+        external: &layout.externals,
+        named: &named,
+    })?;
+    let paths = paths.into_iter();
+    Ok(paths
+        .map(|(file, paths)| (file.to_path_buf(), Vec::from_iter(paths)))
+        .collect())
 }
 
 pub struct Programs {
@@ -118,7 +123,6 @@ fn manifest(root: &Path, argv: &[String], cwd: &str) -> Result<Option<PathBuf>> 
     Ok(Some(inside.to_path_buf()))
 }
 
-// DECISION: D144
 fn manifest_layout(root: &Path, manifest: &str) -> Result<Layout> {
     let directory = Path::new(manifest).parent().unwrap_or(Path::new(""));
     let parsed = Manifest::read(&root.join(manifest))?;
@@ -152,7 +156,6 @@ impl PackageDirectory<'_> {
                 .crates
                 .insert(package.name.replace('-', "_"), path.clone());
         }
-        // DECISION: D136
         let build = match &package.build {
             None | Some(toml::Value::Boolean(true)) => Some("build.rs"),
             Some(toml::Value::String(path)) => Some(path.as_str()),
@@ -197,7 +200,6 @@ impl PackageDirectory<'_> {
     }
 }
 
-// DECISION: D136
 fn dependency_names(manifest: &Manifest) -> impl Iterator<Item = String> + '_ {
     std::iter::once(&manifest.dependencies)
         .chain(manifest.target.values())

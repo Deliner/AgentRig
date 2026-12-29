@@ -183,10 +183,6 @@ I057:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::architecture::rust_resolution::attributes::a_standard_attribute_is_not_a_name_of_the_project
-I058:
-  check: rust-test
-  runner: cargo
-  target: structural_lint::tests::architecture::rust_resolution::attributes::an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it
 I063:
   check: rust-test
   runner: cargo
@@ -203,3 +199,7 @@ I068:
   check: rust-test
   runner: cargo
   target: structural_lint::tests::architecture::rust_resolution::namesakes::an_open_module_does_not_hide_a_function_of_its_name
+I069:
+  check: rust-test
+  runner: cargo
+  target: structural_lint::tests::architecture::rust_resolution::attributes::an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it

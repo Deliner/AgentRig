@@ -174,10 +174,10 @@ fn a_closed_item_does_not_hide_an_open_one_of_its_name() {
     let used = json!({"src/parser/lexer": ["src/app/mod.rs:1 uses src/parser/lexer/tools.rs"]});
     assert_eq!(outgoing(app, TOOLS_APART), used);
     for (caller, words, unknown) in [
-        (PARSE, CLOSED_MODULE, "facade::parse"),
-        (TAKE_PARSE, CLOSED_MODULE, "facade::parse"),
-        (RUN, CLOSED_TOOLS, "facade::tools"),
-        (TAKE, CLOSED_TOOLS, "facade::tools"),
+        (PARSE, CLOSED_MODULE, "super::facade::parse"),
+        (TAKE_PARSE, CLOSED_MODULE, "super::facade::parse"),
+        (RUN, CLOSED_TOOLS, "super::facade::tools::run"),
+        (TAKE, CLOSED_TOOLS, "super::facade::tools"),
     ] {
         let nothing_open = reexported([caller, FORWARD, words, NOTHING_CLOSED, READER]);
         measured(Language::Rust, CYCLES, &nothing_open).fails(&format!(

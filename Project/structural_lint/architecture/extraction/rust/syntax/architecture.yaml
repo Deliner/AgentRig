@@ -1,7 +1,0 @@
-purpose: Read Rust paths, attributes, use trees, scopes and cfg predicates from syntax without recording
-files:
-  mod.rs: Table of contents of the directory
-  conditions.rs: Read the cfg predicates of an item or a whole file without their comments and recognize the test and target-platform ones analyzed as unconditional code
-  path_syntax.rs: Read Rust paths, attributes, use trees, string literals, bounds, the type of Self and module scope from syntax without recording
-directories:
-  tests: Verify which Rust cfg predicates the extraction analyzes as unconditional code

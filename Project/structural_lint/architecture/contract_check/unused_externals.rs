@@ -1,4 +1,4 @@
-use super::analysis;
+use super::dependencies::Externals;
 use super::scope::Scope;
 use crate::structural_lint::architecture::contract_rules::Issue;
 use crate::structural_lint::rule_identities::{PYTHON_SEED, RUST_SEED, Settings};
@@ -11,7 +11,7 @@ use std::{
 pub(super) fn unused_externals(
     settings: &Settings,
     scope: &Scope,
-    used: Option<&analysis::Externals>,
+    used: Option<&Externals>,
 ) -> Vec<Issue> {
     let Some(used) = used else {
         return Vec::new();

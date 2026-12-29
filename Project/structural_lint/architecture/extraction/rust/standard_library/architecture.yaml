@@ -1,6 +1,0 @@
-purpose: Name what the standard library and the tools of Rust define, without reading a syntax tree
-files:
-  mod.rs: Table of contents of the directory
-  attributes.rs: Names of the attributes that Rust and its tools define
-  names.rs: Names of the standard prelude with the modules that own them, and the standard macros
-directories: {}

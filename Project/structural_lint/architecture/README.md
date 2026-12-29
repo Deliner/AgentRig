@@ -26,9 +26,10 @@ Resolution uses Git's tracked and unignored files, or regular files outside Git,
 `architecture` and `extensions` are required. `python_root` defaults to the project root. `rust_roots` lists the crate
 roots (`[]` without Rust); `rust_crates` maps further local crate names to roots also listed there. External names are
 literal module or package prefixes (Rust: `std`, `core` and `alloc` by default); none hides a local path. `disallowed`
-entries (`path`, `reason`, `replacement`, `allow` globs, optional `methods`) flag, outside `allow`, references to the
-path or a `::` subpath, also a used name that a `*` brings, and bare calls of listed methods whose result goes to `?` or
-`.map_err(Into::into)`, by name. `warning` only reports; `error` exits 1, configuration errors 2.
+entries (`path`, `reason`, `replacement`, `allow` globs, optional `methods`) flag, outside `allow`, uses of the path or
+a `::` subpath, also under an alias, behind a `*` or in a macro, where a `use` that names the path answers for its
+users, and bare calls of listed methods whose result goes to `?` or `.map_err(Into::into)`, by name. `warning` only
+reports; `error` exits 1, configuration errors 2.
 
 ## Directory contracts
 
@@ -57,29 +58,25 @@ use source files in at most `fan_out` (default 10) other project directories; cr
 
 `unopened-pub` reads the same modules. It reports a `pub` item at the top level of a Rust file when the entry `mod.rs`
 or `lib.rs` of that file's directory opens it with no `pub use`, its own or that of a `pub mod` written inside it, and
-every `pub(in path)`. A name opens every item it stands for, also one that a nearer item of the same name shadows. Items
-of a nested `mod`, of a macro call, an `extern` block or a file taken by `include!` are not checked. A directory is
-skipped when its entry opens names by an import that is not resolved, or by a path through a name that `*` or a macro
-there may bring as a module, unless the file declares it or imports it from the crate.
+every `pub(in path)`. A name opens every item it stands for. Items of a nested `mod`, of a macro call, an `extern` block
+or a file taken by `include!` are not checked, nor is a directory whose entry has an unresolved import.
 
 ## Analysis limits
 
-Tree-sitter extracts references without executing project code. Malformed syntax, unresolved references and unsupported
-forms are incomplete-analysis findings at the configured level; this is not a compiler.
+No project code runs. Malformed syntax, unresolved references and unsupported forms are incomplete-analysis findings at
+the configured level; this is not a compiler.
 
-- Rust 2018+: modules, literal `#[path]`, imports, aliases, globs and `Self`; paths in macro arguments and
-  `macro_rules!` bodies, literal `include!` and resource includes, standard derives, serde callbacks and external
-  attribute macros. A name means what the asking code sees, the nearest block first, a type parameter its bounds: before
-  `::` or as a type no function, last in another path a function first, in a `use` a module first, unless its scope
-  calls the bare name or passes it to a call; a closed `use` its scope never writes is a module only when a path below
-  goes through it; macro text has to call the name and name nothing else so, where a path is a type only by a sign
-  beside it. The line `extern crate` counts on no file. Attributes of Rust and names after `clippy::`, `diagnostic::` or
-  `rustfmt::` are no references. An attribute in `cfg_attr` counts as without it, but a `path` there is incomplete and a
-  test mark marks no test. `OUT_DIR` includes and macro calls among items leave names of a module unresolved. `#[cfg]`
-  over tests, platforms and features keeps each branch: a closed name there hides no open one, a `use` precedes a type
-  or value under another, two `use` or modules of one name fail. In macro text metavariable paths and one-word
-  attributes are unseen; in `#[…]` names after these tools, lints in `allow(…)` and `arm::…` in `instruction_set` are no
-  references. Unresolved macros, local attribute macros, computed includes and other `#[cfg]` are incomplete.
+- Rust: rust-analyzer resolves names in this process as edition 2021 and expands `macro_rules!`. A path counts on the
+  file of the module it takes its item from, so a facade that opens the item with `pub use` counts itself, and a macro
+  on the file that writes it. A `use` whose name has several meanings counts on those the file uses, else on each; a
+  bare name in code and an `extern crate` line count on none. `#[cfg]` is read in at most 16 builds that
+  together hold and leave out each conditional line; a project that needs more is incomplete. Procedural macros are not
+  expanded: an attribute of another crate leaves its item as written, while local ones and derives other than the
+  standard and serde ones are incomplete. Other crates and `std` are known by the names the project writes, so an
+  unknown name behind their `*`, beside code included from `OUT_DIR`, or in a module among whose items a macro of
+  another crate is called, counts on no file. Imports by `*` in a circle and a closed import that hides a name from a
+  `*` may mean another module than for `rustc`; a chain of more than 100 `*` is an error. Several imports that only
+  name each other, which `rustc` rejects, may take very long.
 - Python: one import root, absolute and relative imports, package initializers, namespace submodules and literal runtime
   imports. Ambiguous members, wildcard exports, namespace-only imports and loader aliases fail or are incomplete. `.pyi`
   is parsed but is not a runtime target.

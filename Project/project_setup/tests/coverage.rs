@@ -407,7 +407,6 @@ fn config_check_refuses_a_check_entry_that_selects_nothing_unless_marked() {
     }
 }
 
-// DECISION: D144
 #[test]
 fn cargo_targets_follow_the_declared_module_tree() {
     for (index, case) in MODULE_TREE.iter().enumerate() {
