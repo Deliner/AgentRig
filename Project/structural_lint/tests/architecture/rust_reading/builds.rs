@@ -4,7 +4,15 @@ use crate::structural_lint::tests::architecture::disallowed::banned;
 const ID: &str = "std::process::id";
 const UNIX: &str = "#[cfg(unix)] pub fn run() -> u32 { std::process::id() }\n";
 const ALWAYS: &str = "pub fn run() -> u32 { std::process::id() }\n";
-const CONDITIONS: [(&str, &str); 11] = [
+const CONDITIONS: [(&str, &str); 14] = [
+    (
+        "pub fn run() -> u32 { cfg_select! { unix => unsafe { 1 } windows => std::process::id(), _ => 0, } }\npub mod part;\n",
+        "",
+    ),
+    (
+        "pub fn run() -> u32 { cfg_select! { unix => if true { 1 } else { 2 } windows => match 1 { one => one }.max(2), target_os = \"none\" => loop { break 1 } _ => std::process::id(), } }\npub mod part;\n",
+        "",
+    ),
     (
         "macro_rules! same { ($one:item) => { $one } }\nsame! { pub mod part; }\n",
         UNIX,
@@ -37,6 +45,10 @@ const CONDITIONS: [(&str, &str); 11] = [
     ),
     (
         "pub fn run() -> fn(u32, u32) -> u32 { cfg_select! { unix => |a, b| a + b, windows => |a, b| a + b + std::process::id(), _ => |a, _| a } }\npub mod part;\n",
+        "",
+    ),
+    (
+        "pub fn run() -> u32 { cfg_select! { /* one */ windows => { 1 } /* two */ , unix => { 2 }, /* three */ _ /* four */ => std::process::id(), } }\npub mod part;\n",
         "",
     ),
     (

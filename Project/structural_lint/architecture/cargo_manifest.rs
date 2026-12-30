@@ -1,6 +1,6 @@
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use std::{
     collections::BTreeMap,
     path::{Component, Path, PathBuf},
@@ -10,7 +10,7 @@ use std::{
 #[serde(default)]
 pub(super) struct Manifest {
     pub package: Option<Package>,
-    pub lib: Target,
+    pub lib: Option<Target>,
     pub bin: Vec<Target>,
     pub example: Vec<Target>,
     pub test: Vec<Target>,
@@ -25,12 +25,37 @@ pub(super) struct Manifest {
 pub(super) struct Package {
     pub name: String,
     pub build: Option<toml::Value>,
-    #[serde(default = "discovered_by_default")]
-    pub autobins: bool,
+    #[serde(default)]
+    pub autobins: Discovery,
+    #[serde(default)]
+    pub autolib: Discovery,
+    pub workspace: Option<String>,
 }
 
-fn discovered_by_default() -> bool {
-    true
+#[derive(Clone, Copy, Default)]
+pub(super) enum Discovery {
+    #[default]
+    OfFiles,
+    OnlyDeclared,
+}
+
+impl<'de> Deserialize<'de> for Discovery {
+    fn deserialize<D: Deserializer<'de>>(written: D) -> Result<Self, D::Error> {
+        let finds_files = bool::deserialize(written)?;
+        Ok(match finds_files {
+            true => Self::OfFiles,
+            false => Self::OnlyDeclared,
+        })
+    }
+}
+
+impl Discovery {
+    fn finds_files(self) -> bool {
+        match self {
+            Self::OfFiles => true,
+            Self::OnlyDeclared => false,
+        }
+    }
 }
 
 type Needed = BTreeMap<String, toml::Value>;
@@ -39,9 +64,9 @@ type Needed = BTreeMap<String, toml::Value>;
 #[serde(default)]
 pub(super) struct Dependencies {
     pub dependencies: Needed,
-    #[serde(rename = "dev-dependencies")]
+    #[serde(rename = "dev-dependencies", alias = "dev_dependencies")]
     pub development: Needed,
-    #[serde(rename = "build-dependencies")]
+    #[serde(rename = "build-dependencies", alias = "build_dependencies")]
     pub build: Needed,
 }
 
@@ -57,6 +82,8 @@ pub(super) struct Target {
 pub(super) struct Workspace {
     pub members: Vec<String>,
     pub exclude: Vec<String>,
+    #[serde(rename = "default-members")]
+    pub default_members: Option<Vec<String>>,
     pub dependencies: Needed,
 }
 
@@ -84,7 +111,13 @@ pub struct PackageDirectory<'a> {
 
 impl PackageDirectory<'_> {
     pub(super) fn library(self, manifest: &Manifest) -> Option<String> {
-        self.existing(manifest.lib.path.as_deref().unwrap_or("src/lib.rs"))
+        let written = manifest.lib.as_ref();
+        let package = manifest.package.as_ref();
+        let is_built =
+            written.is_some() || package.is_none_or(|package| package.autolib.finds_files());
+        let path = written.and_then(|written| written.path.as_deref());
+        let path = is_built.then_some(path.unwrap_or("src/lib.rs"));
+        path.and_then(|path| self.existing(path))
     }
 
     pub(super) fn programs(self, manifest: &Manifest, package: &Package) -> Result<Vec<String>> {
@@ -92,7 +125,8 @@ impl PackageDirectory<'_> {
         let mut found: Vec<String> = declared
             .filter_map(|target| self.declared_program(target, package))
             .collect();
-        if package.autobins {
+        let finds_files = package.autobins.finds_files();
+        if finds_files {
             found.extend(self.discovered_programs()?);
         }
         Ok(found)

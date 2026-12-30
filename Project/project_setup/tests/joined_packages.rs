@@ -5,6 +5,7 @@ use std::fs;
 type Finding = (&'static str, &'static str);
 
 struct Joined {
+    argv: &'static [&'static str],
     top: &'static str,
     one: &'static str,
     two: &'static str,
@@ -17,13 +18,15 @@ const ONE: &str = "[package]\nname = \"one\"\nversion = \"0.1.0\"\n";
 const TWO: &str = "[package]\nname = \"two\"\nversion = \"0.1.0\"\n";
 const RUNS: &str = "#[test]\nfn runs() {}\n";
 const LOW: &str = "pub fn go() {}\n#[test]\nfn stays() {}\n";
-const MAKES: &str = "#[macro_export] macro_rules! make { () => { mod low; } }\n";
+const MAKES: &str = "mod known;\n#[macro_export] macro_rules! make { () => { mod low; } }\n";
 const BOTH: &str = "[workspace]\nmembers = [\"one\", \"two\"]\n";
 const LAZY: &str = "mod known;\npub fn run() { #[path = \"low.rs\"] mod low; low::go(); }\n";
 const FAR: &str =
     "mod known;\npub fn run() { #[path = \"../../far/low.rs\"] mod low; low::go(); }\n";
 const UNREAD: &str = "the reading is incomplete at two/src/lib.rs:2: file of a Rust module";
+const WHOLE: &[&str] = &["cargo", "test", "--workspace", "--lib", "--"];
 const PLAIN: Joined = Joined {
+    argv: WHOLE,
     top: BOTH,
     one: "",
     two: "",
@@ -31,7 +34,154 @@ const PLAIN: Joined = Joined {
     low: "two/src/low.rs",
     findings: &[("two/src/low.rs", UNSELECTED)],
 };
-const JOINED: [Joined; 9] = [
+const NAMED: [Joined; 17] = [
+    Joined {
+        argv: &["cargo", "test", "-p", "two", "--lib", "--"],
+        top: "[workspace]\nmembers = [\"one\"]\nexclude = [\"two\"]\n",
+        one: "[dependencies]\ntwo = {path = \"../two\"}\n",
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "--workspace",
+            "--lib",
+            "--",
+        ],
+        top: "",
+        one: "workspace = \"../two\"\n",
+        two: "[workspace]\nmembers = [\"../one\"]\n",
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "--workspace",
+            "--lib",
+            "--",
+        ],
+        top: "[workspace]\nmembers = [\"two\"]\nexclude = [\"one\"]\n",
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "--workspace",
+            "--lib",
+            "--",
+        ],
+        top: "",
+        one: "[workspace]\n[dependencies]\ntwo = {path = \"../two\"}\n",
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        top: "[workspace]\nmembers = [\"one\", \"two\"]\nexclude = [\"two\"]\n",
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "--workspace",
+            "--lib",
+            "--",
+        ],
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path=one/Cargo.toml",
+            "--lib",
+            "--",
+        ],
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        two: "autolib = false\n",
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        two: "autolib = false\n[lib]\nname = \"two\"\n",
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "two/Cargo.toml",
+            "--lib",
+            "--",
+        ],
+        top: "[workspace]\nexclude = [\"one\", \"two\"]\n",
+        two: "[dependencies]\nother = {path = \"../one\", package = \"one\"}\n",
+        library: "mod known;\nother::make!();\n",
+        ..PLAIN
+    },
+    Joined {
+        argv: LIB,
+        top: "[package]\nname = \"top\"\nversion = \"0.1.0\"\n[workspace]\nmembers = [\"one\", \"two\"]\n",
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: LIB,
+        top: "[package]\nname = \"top\"\nversion = \"0.1.0\"\n[workspace]\nmembers = [\"one\", \"two\"]\ndefault-members = [\"t*\"]\n",
+        ..PLAIN
+    },
+    Joined { argv: LIB, ..PLAIN },
+    Joined {
+        argv: &["cargo", "test", "-p", "one", "--lib", "--"],
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "--package=t*@0.1.0", "--lib", "--"],
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "--all", "--exclude", "two", "--lib", "--"],
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: LIB,
+        top: "[package]\nname = \"top\"\nversion = \"0.1.0\"\n[dependencies]\ntwo = {path = \"two\"}\n",
+        library: LAZY,
+        low: "src/low.rs",
+        findings: &[],
+        ..PLAIN
+    },
+];
+const LIB: &[&str] = &["cargo", "test", "--lib", "--"];
+const JOINED: [Joined; 11] = [
+    Joined {
+        top: "[workspace]\nmembers = [\"one\"]\n",
+        one: "[dev_dependencies]\ntwo = {path = \"../two\"}\n",
+        ..PLAIN
+    },
+    Joined {
+        top: "[workspace]\nmembers = [\"one\"]\n",
+        one: "[build_dependencies]\ntwo = {path = \"../two\"}\n",
+        ..PLAIN
+    },
     Joined {
         top: "[workspace]\nmembers = [\"./two\"]\n",
         library: LAZY,
@@ -85,25 +235,39 @@ const JOINED: [Joined; 9] = [
 
 #[test]
 fn config_check_reads_the_packages_of_a_workspace_as_cargo_joins_and_names_them() {
-    for joined in &JOINED {
+    each(&JOINED);
+}
+
+#[test]
+fn config_check_reads_the_packages_whose_tests_the_command_runs() {
+    each(&NAMED);
+}
+
+fn each(cases: &[Joined]) {
+    for joined in cases {
         let [one, two] = [ONE.to_owned() + joined.one, TWO.to_owned() + joined.two];
+        let is_a_package = joined.top.contains("[package]");
+        let own = if is_a_package { RUNS } else { "" };
         let sources = [
             ("Cargo.toml", joined.top),
-            ("src/lib.rs", ""),
+            ("src/lib.rs", "mod known;\n"),
+            ("src/known.rs", own),
             ("one/Cargo.toml", &one),
             ("one/src/lib.rs", MAKES),
+            ("one/src/known.rs", RUNS),
             ("two/Cargo.toml", &two),
             ("two/src/lib.rs", joined.library),
             ("two/src/known.rs", RUNS),
             (joined.low, LOW),
         ];
         let case = Case {
-            argv: &["cargo", "test", "--workspace", "--lib", "--"],
+            argv: joined.argv,
             groups: &[(&["**"], &["known::"])],
             findings: joined.findings,
             ..RUST
         };
-        verify(joined.top, &sources, &case);
+        let name = format!("{:?} {}{}", joined.argv, joined.top, joined.two);
+        verify(&name, &sources, &case);
     }
 }
 

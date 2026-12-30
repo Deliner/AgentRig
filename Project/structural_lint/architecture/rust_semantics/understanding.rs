@@ -34,7 +34,7 @@ pub fn understand(project: Project<'_>) -> Result<Meaning<'_>> {
         imports.add(take(&mut records.imports));
         meaning.add(records.finished());
     }
-    meaning.uses.extend(imports.links());
+    meaning.uses.extend(imports.links(project.test_code));
     meaning.uses.retain(|link| link.place.file != link.target);
     Ok(meaning)
 }

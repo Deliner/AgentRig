@@ -1,6 +1,8 @@
+mod cargo_command;
 mod cargo_crates;
 mod cargo_layout;
 mod cargo_manifest;
+mod cargo_workspace;
 mod contract_check;
 mod contract_rules;
 pub mod extraction;

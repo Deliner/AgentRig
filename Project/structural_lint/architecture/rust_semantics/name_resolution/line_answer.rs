@@ -63,9 +63,15 @@ impl Following<'_, '_> {
         let goes_on = !rest.is_empty() && !stand.is_of_the_line(line);
         let ends = missing && goes_on && !line.begins_with_its_own(name);
         let lines = ends.then(|| self.lines.of(self.db, line.module()));
-        let alone = lines.is_some_and(|lines| other_lines(stand, &lines).count() == 1);
-        let begins = alone.then(|| line.listed(self.db)).flatten();
-        begins.is_some_and(|first| match first {
+        let alone = lines.is_some_and(|lines| {
+            let givers = other_lines(stand, &lines);
+            givers.filter(|line| self.gives_a_module(line)).count() == 1
+        });
+        alone && self.gives_a_module(line)
+    }
+
+    fn gives_a_module(&self, line: &ImportLine) -> bool {
+        line.listed(self.db).is_some_and(|given| match given {
             ModuleDefId::ModuleId(module) => !is_outside(self.db, module.krate(self.db)),
             ModuleDefId::FunctionId(_)
             | ModuleDefId::AdtId(_)
@@ -385,6 +391,7 @@ impl Following<'_, '_> {
 
     fn judged(&self, stand: Stand<'_, '_>, line: &ImportLine, answer: &mut Answer) {
         let used = UsedName {
+            module: line.module(),
             line: line.place(),
             space: stand.wanted.space,
         };

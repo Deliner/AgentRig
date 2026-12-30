@@ -1,9 +1,11 @@
-use super::cargo_manifest::{Manifest, PackageDirectory, Workspace, within};
-use crate::system_access::fs_with_context as fs;
+use super::{
+    cargo_command::Tested,
+    cargo_manifest::PackageDirectory,
+    cargo_workspace::{Found, Package, Packages},
+};
 use anyhow::Result;
-use globset::Glob;
 use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -41,197 +43,188 @@ pub fn layout(root: &Path, source: &str) -> Result<Layout> {
     let Some(manifest) = found else {
         return Ok(Layout::fallback(source));
     };
-    manifest_layout(root, &manifest)
-}
-
-pub(super) fn manifest_layout(root: &Path, manifest: &str) -> Result<Layout> {
-    let base = Path::new(manifest).parent().unwrap_or(Path::new(""));
-    let workspace = Manifest::read(&root.join(manifest))?.workspace;
-    let mut waiting = VecDeque::from([base.to_path_buf()]);
-    if let Some(workspace) = &workspace {
-        let directory = base;
-        waiting.extend(PackageDirectory { root, directory }.members(workspace)?);
-    }
-    let mut reading = Reading {
-        base: PackageDirectory {
-            root,
-            directory: base,
-        },
-        workspace,
-        layout: Layout::of(manifest.to_owned()),
-        libraries: BTreeMap::new(),
-        aliases: Vec::new(),
+    let asked = Asked {
+        tested: Tested::AllBut(Vec::new()),
+        code: Code::Joined,
     };
-    let mut seen = BTreeSet::new();
-    while let Some(directory) = waiting.pop_front() {
-        let fresh = seen.insert(directory.clone());
-        let package = root.join(&directory).join("Cargo.toml");
-        let unread = fresh && package.is_file();
-        if unread {
-            waiting.extend(reading.package(&directory, &Manifest::read(&package)?)?);
-        }
+    manifest_layout(root, &manifest, &asked)
+}
+
+pub(super) enum Code {
+    Joined,
+    Reached,
+}
+
+pub(super) struct Asked {
+    pub tested: Tested,
+    pub code: Code,
+}
+
+pub(super) fn manifest_layout(root: &Path, manifest: &str, asked: &Asked) -> Result<Layout> {
+    let directory = Path::new(manifest).parent().unwrap_or(Path::new(""));
+    let packages = Packages::around(PackageDirectory { root, directory })?;
+    let found = packages.found()?;
+    let mut layout = Layout::of(manifest.to_owned());
+    for package in packages.tested(&asked.tested, &found)? {
+        layout.add(root, package)?;
     }
-    Ok(reading.finished())
+    let Found { joined, beside } = found;
+    let code = match asked.code {
+        Code::Joined => Vec::from_iter(&joined),
+        Code::Reached => Vec::from_iter(joined.iter().chain(&beside)),
+    };
+    let all = Vec::from_iter(joined.iter().chain(&beside));
+    let Names { crates, externals } = Names::of(&code, &libraries(root, &all));
+    layout.crates = crates;
+    layout.externals = externals;
+    Ok(layout)
 }
 
-struct Neighbour {
-    directory: PathBuf,
-    alias: Option<String>,
-}
-
-struct Reading<'r> {
-    base: PackageDirectory<'r>,
-    workspace: Option<Workspace>,
-    layout: Layout,
-    libraries: BTreeMap<PathBuf, String>,
-    aliases: Vec<Neighbour>,
-}
-
-impl Reading<'_> {
-    fn package(&mut self, directory: &Path, manifest: &Manifest) -> Result<Vec<PathBuf>> {
-        let root = self.base.root;
-        let own = PackageDirectory { root, directory };
-        if let Some(library) = own.add(manifest, &mut self.layout)? {
-            self.libraries.insert(directory.to_path_buf(), library);
-        }
-        let needed = manifest.needed();
-        let beside = needed.filter_map(|(name, needed)| self.beside(directory, name, needed));
-        let beside = Vec::from_iter(beside);
-        let members = beside.iter().map(|neighbour| neighbour.directory.clone());
-        let members = Vec::from_iter(members.filter(|member| self.is_a_member(member)));
-        self.aliases.extend(beside);
-        Ok(members)
-    }
-
-    fn beside(&self, directory: &Path, name: &str, needed: &toml::Value) -> Option<Neighbour> {
-        let inherited = needed.get("workspace").is_some();
-        let (needed, directory) = match inherited {
-            true => (
-                self.workspace.as_ref()?.dependencies.get(name)?,
-                self.base.directory,
-            ),
-            false => (needed, directory),
+impl Layout {
+    fn add(&mut self, root: &Path, package: &Package) -> Result<()> {
+        let manifest = &package.manifest;
+        let Some(built) = &manifest.package else {
+            return Ok(());
         };
-        let path = needed.get("path")?.as_str()?;
-        let renamed = needed.get("package").is_some();
-        Some(Neighbour {
-            directory: within(&directory.join(path))?,
-            alias: renamed.then(|| crate_name(name)),
-        })
-    }
-
-    fn is_a_member(&self, member: &Path) -> bool {
-        let inside = member.starts_with(self.base.directory);
-        let workspace = self.workspace.as_ref();
-        inside && workspace.is_some_and(|workspace| !self.base.excludes(workspace, member))
-    }
-
-    fn finished(mut self) -> Layout {
-        for Neighbour { directory, alias } in self.aliases {
-            let library = self.libraries.get(&directory);
-            if let (Some(alias), Some(library)) = (alias, library) {
-                let crates = self.layout.crates.entry(alias);
-                crates.or_insert_with(|| library.clone());
-            }
-        }
-        self.layout
-    }
-}
-
-impl PackageDirectory<'_> {
-    fn add(self, manifest: &Manifest, layout: &mut Layout) -> Result<Option<String>> {
-        let Some(package) = &manifest.package else {
-            return Ok(None);
-        };
-        layout.packages.insert(self.directory.to_path_buf());
-        let library = self.library(manifest);
-        if let Some(path) = &library {
-            let name = manifest.lib.name.as_ref().unwrap_or(&package.name);
-            layout.crates.insert(crate_name(name), path.clone());
-        }
-        let build = match &package.build {
+        let directory = place(root, package);
+        self.packages.insert(package.directory.clone());
+        let build = match &built.build {
             None | Some(toml::Value::Boolean(true)) => Some("build.rs"),
             Some(toml::Value::String(path)) => Some(path.as_str()),
             Some(_) => None,
         };
-        let programs = self.programs(manifest, package)?;
+        let library = directory.library(manifest);
+        let programs = directory.programs(manifest, built)?;
         let others = [&manifest.example, &manifest.test, &manifest.bench]
             .into_iter()
             .flatten()
             .filter_map(|target| target.path.as_deref())
             .chain(build)
-            .filter_map(|path| self.existing(path));
-        for path in library.iter().cloned().chain(programs).chain(others) {
-            let fresh = !layout.roots.contains(&path);
+            .filter_map(|path| directory.existing(path));
+        for path in library.into_iter().chain(programs).chain(others) {
+            let fresh = !self.roots.contains(&path);
             if fresh {
-                layout.roots.push(path);
+                self.roots.push(path);
             }
         }
-        let externals = manifest.needed().map(|(name, _)| crate_name(name));
-        layout.externals.extend(externals);
-        Ok(library)
+        Ok(())
     }
+}
 
-    fn members(self, workspace: &Workspace) -> Result<Vec<PathBuf>> {
-        let mut found = Vec::new();
-        for pattern in &workspace.members {
-            let mut paths = vec![self.directory.to_path_buf()];
-            for segment in pattern.split('/') {
-                paths = expand(self.root, &paths, segment)?;
+struct Names {
+    crates: BTreeMap<String, String>,
+    externals: BTreeSet<String>,
+}
+
+struct Library {
+    name: String,
+    file: String,
+}
+
+type Libraries<'p> = BTreeMap<&'p Path, Library>;
+
+fn libraries<'p>(root: &Path, packages: &[&'p Package]) -> Libraries<'p> {
+    let built = packages.iter().filter_map(|package| {
+        let manifest = &package.manifest;
+        let lib = manifest.lib.as_ref();
+        let named = lib.and_then(|lib| lib.name.as_ref());
+        let name = named.or(manifest.package.as_ref().map(|built| &built.name))?;
+        let library = Library {
+            name: crate_name(name),
+            file: place(root, package).library(manifest)?,
+        };
+        Some((package.directory.as_path(), library))
+    });
+    built.collect()
+}
+
+#[derive(Default)]
+struct Meanings {
+    files: BTreeMap<String, BTreeSet<String>>,
+    own: BTreeSet<String>,
+    outside: BTreeSet<String>,
+}
+
+impl Names {
+    fn of(code: &[&Package], libraries: &Libraries<'_>) -> Self {
+        let places = code.iter().map(|package| package.directory.as_path());
+        let places = BTreeSet::from_iter(places);
+        let mut meanings = Meanings::default();
+        for package in code {
+            if let Some(library) = libraries.get(package.directory.as_path()) {
+                meanings.own.insert(library.name.clone());
+                meanings.give(library.name.clone(), library);
             }
-            found.extend(paths.iter().filter_map(|path| within(path)));
+            for neighbour in &package.neighbours {
+                let directory = neighbour.directory.as_path();
+                let library = libraries.get(directory);
+                let named = library.map(|library| &library.name);
+                let name = neighbour.alias.as_ref().or(named);
+                let name = crate_name(name.unwrap_or(&neighbour.name));
+                match library.filter(|_| places.contains(directory)) {
+                    Some(library) => meanings.give(name, library),
+                    None => {
+                        meanings.outside.insert(name);
+                    }
+                }
+            }
+            meanings.outside.extend(package.outside());
         }
-        found.retain(|member| !self.excludes(workspace, member));
-        Ok(found)
+        meanings.settled()
+    }
+}
+
+impl Meanings {
+    fn give(&mut self, name: String, library: &Library) {
+        let files = self.files.entry(name).or_default();
+        files.insert(library.file.clone());
     }
 
-    fn excludes(self, workspace: &Workspace, member: &Path) -> bool {
-        let skipped = workspace.exclude.iter();
-        let mut skipped = skipped.filter_map(|skip| within(&self.directory.join(skip)));
-        skipped.any(|skip| member.starts_with(skip))
+    fn settled(self) -> Names {
+        let Self {
+            files,
+            own,
+            mut outside,
+        } = self;
+        let mut crates = BTreeMap::new();
+        for (name, files) in files {
+            let is_own = own.contains(&name) || !outside.contains(&name);
+            let mut files = files.into_iter();
+            match (files.next(), files.next()) {
+                (Some(only), None) if is_own => {
+                    outside.remove(&name);
+                    crates.insert(name, only);
+                }
+                _ => {
+                    outside.insert(name);
+                }
+            }
+        }
+        Names {
+            crates,
+            externals: outside,
+        }
+    }
+}
+
+impl Package {
+    fn outside(&self) -> impl Iterator<Item = String> {
+        let needed = self.manifest.needed().map(|(name, _)| name);
+        let outside = needed.filter(|name| {
+            let mut neighbours = self.neighbours.iter();
+            !neighbours.any(|neighbour| neighbour.name == **name)
+        });
+        outside.map(|name| crate_name(name))
+    }
+}
+
+fn place<'p>(root: &'p Path, package: &'p Package) -> PackageDirectory<'p> {
+    PackageDirectory {
+        root,
+        directory: &package.directory,
     }
 }
 
 fn crate_name(written: &str) -> String {
     written.replace('-', "_")
-}
-
-fn expand(root: &Path, paths: &[PathBuf], segment: &str) -> Result<Vec<PathBuf>> {
-    let recursive = segment == "**";
-    if recursive {
-        return descendants(root, paths);
-    }
-    let literal = !segment.contains(['*', '?', '[']);
-    if literal {
-        return Ok(paths.iter().map(|path| path.join(segment)).collect());
-    }
-    let matcher = Glob::new(segment)?.compile_matcher();
-    let mut expanded = Vec::new();
-    for path in paths {
-        let directory = root.join(path);
-        let Some(entries) = fs::present(fs::read_dir(&directory))? else {
-            continue;
-        };
-        for entry in entries {
-            let name = entry?.file_name();
-            let selected = matcher.is_match(&name) && directory.join(&name).is_dir();
-            if selected {
-                expanded.push(path.join(name));
-            }
-        }
-    }
-    expanded.sort();
-    Ok(expanded)
-}
-
-fn descendants(root: &Path, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    let mut level = paths.to_vec();
-    while !level.is_empty() {
-        let children = expand(root, &level, "*")?;
-        found.append(&mut level);
-        level = children;
-    }
-    found.sort();
-    Ok(found)
 }

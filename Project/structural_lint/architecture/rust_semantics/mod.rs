@@ -10,5 +10,5 @@ mod understanding;
 
 pub use crate_database::{STANDARD, is_language};
 pub use crate_survey::{ModulePaths, module_paths};
-pub use meaning::{Embedded, Link, Meaning, Noted, Outside, Place, Project, Unopened};
+pub use meaning::{Embedded, Link, Meaning, Noted, Outside, Place, Project, TestCode, Unopened};
 pub use understanding::understand;

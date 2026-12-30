@@ -8,7 +8,7 @@ struct Case {
     expected: &'static [&'static str],
 }
 
-const CASES: [Case; 44] = [
+const CASES: [Case; 46] = [
     Case {
         ban: "std::fmt::Debug",
         source: "use fore::shown::*;\npub struct A;\nimpl Debug for A {}",
@@ -28,6 +28,16 @@ const CASES: [Case; 44] = [
         ban: "std::fmt::Debug",
         source: "use std::fmt::*;\n#[derive(Debug)] pub struct A;\npub fn run(_: &dyn Debug) {}",
         expected: &["2 std::fmt::Debug", "3 std::fmt::Debug"],
+    },
+    Case {
+        ban: "std::fmt::Debug",
+        source: "#[::core::prelude::v1::derive(Clone, Debug)] pub struct A;",
+        expected: &["1 std::fmt::Debug"],
+    },
+    Case {
+        ban: "std::fmt::Debug",
+        source: "use std::prelude::v1::derive as make;\n#[make(Debug)] pub struct A;",
+        expected: &["2 std::fmt::Debug"],
     },
     Case {
         ban: "std::fmt::Debug",

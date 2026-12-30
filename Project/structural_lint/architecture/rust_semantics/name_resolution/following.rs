@@ -45,6 +45,12 @@ pub struct Followed {
     pub rivals_of: Vec<LinePlace>,
 }
 
+pub enum Told {
+    Nothing,
+    Unsurely,
+    Item(ModuleDefId),
+}
+
 impl<'l, 'd> Following<'l, 'd> {
     pub fn new(db: &'d RootDatabase, asking: ModuleId, lines: &'l mut ModuleLines) -> Self {
         Self {
@@ -83,9 +89,20 @@ impl<'l, 'd> Following<'l, 'd> {
     }
 
     pub fn definition(self, question: &Question<'_, '_>) -> Option<ModuleDefId> {
+        match self.told(question) {
+            Told::Item(item) => Some(item),
+            Told::Nothing | Told::Unsurely => None,
+        }
+    }
+
+    pub fn told(self, question: &Question<'_, '_>) -> Told {
         let Followed { answer, .. } = self.ended(question);
-        let certain = !answer.is_missing() && answer.sure < Sure::Likely;
-        answer.definition.filter(|_| certain)
+        let certain = answer.sure < Sure::Likely;
+        match (answer.is_missing(), answer.definition) {
+            (true, _) => Told::Nothing,
+            (false, Some(item)) if certain => Told::Item(item),
+            (false, _) => Told::Unsurely,
+        }
     }
 
     pub(super) fn follow(&mut self, question: &Question<'_, '_>) -> Answer {

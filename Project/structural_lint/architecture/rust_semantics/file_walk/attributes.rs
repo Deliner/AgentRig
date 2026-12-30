@@ -16,6 +16,7 @@ use hir_expand::mod_path::ModPath;
 use syntax::{AstNode, SyntaxNode, ast};
 
 const APPLIED: [Namespace; 1] = [Namespace::Macros];
+const SERDE: &str = "serde";
 
 struct Applied {
     path: ast::Path,
@@ -48,11 +49,50 @@ impl Applied {
 
 impl Walk<'_, '_> {
     pub fn attributes(&mut self, owner: InFile<&SyntaxNode>, metas: &[ast::Meta]) {
-        let applied = metas.iter().filter_map(Applied::of);
-        let (derives, others): (Vec<_>, Vec<_>) = applied.partition(Applied::derives);
-        for applied in derives.into_iter().chain(others) {
+        let applied = Vec::from_iter(metas.iter().filter_map(Applied::of));
+        let (derives, others): (Vec<_>, Vec<_>) = applied
+            .into_iter()
+            .partition(|applied| applied.derives() || self.leads_to_derive(owner, applied));
+        for applied in derives {
+            let is_by_a_path = !applied.derives();
+            if is_by_a_path {
+                self.applied(owner, &applied.path);
+            }
+            if let Some(tokens) = &applied.tokens {
+                self.derived(owner.file_id, tokens.syntax());
+            }
+        }
+        for applied in others {
             self.attribute(owner, &applied);
         }
+    }
+
+    fn leads_to_derive(&mut self, owner: InFile<&SyntaxNode>, applied: &Applied) -> bool {
+        let is_serde = applied.path.syntax().text() == SERDE;
+        let is_plain = is_serde || applied.tokens.is_none() || is_known(&applied.path);
+        if is_plain {
+            return false;
+        }
+        let around = around(owner);
+        let written = self.written(owner.file_id, &around, &applied.path);
+        let foreign = written.and_then(|written| self.asker.foreign(&written));
+        foreign.is_some_and(|path| {
+            let ends = path.rsplit("::").next();
+            path.starts_with("std::") && ends.is_some_and(|name| DERIVES.contains(&name))
+        })
+    }
+
+    fn written<'n>(
+        &self,
+        file: HirFileId,
+        around: &'n SyntaxNode,
+        path: &ast::Path,
+    ) -> Option<Written<'n>> {
+        let whole = self.whole(file, path)?;
+        Some(Written {
+            range: path.syntax().text_range(),
+            ..named(file, around, whole)
+        })
     }
 
     fn attribute(&mut self, owner: InFile<&SyntaxNode>, applied: &Applied) {
@@ -63,8 +103,7 @@ impl Walk<'_, '_> {
         let name = applied.path.syntax().text().to_string();
         let tokens = applied.tokens.as_ref().map(ast::TokenTree::syntax);
         match (name.as_str(), tokens) {
-            (_, Some(tokens)) if applied.derives() => self.derived(file, tokens),
-            ("serde", Some(tokens)) => self.serde(file, tokens),
+            (SERDE, Some(tokens)) => self.serde(file, tokens),
             _ if is_known(&applied.path) => {}
             (_, tokens) => {
                 self.applied(owner, &applied.path);
@@ -76,11 +115,11 @@ impl Walk<'_, '_> {
     }
 
     fn applied(&mut self, owner: InFile<&SyntaxNode>, path: &ast::Path) {
-        let file = owner.file_id;
-        let Some(whole) = self.whole(file, path) else {
+        let around = around(owner);
+        let Some(written) = self.written(owner.file_id, &around, path) else {
             return;
         };
-        let name = whole.as_ident();
+        let name = written.path.as_ident();
         let may_be_a_helper = name.is_some_and(|name| {
             let mut item_macros = self.item_macros.iter();
             item_macros.any(|applied| applied.may_own(name.as_str()))
@@ -88,12 +127,6 @@ impl Walk<'_, '_> {
         let missing = match may_be_a_helper {
             true => WhenMissing::StaySilent,
             false => WhenMissing::Report,
-        };
-        let around = owner.value.parent();
-        let around = around.filter(|_| ast::Item::can_cast(owner.value.kind()));
-        let written = Written {
-            range: path.syntax().text_range(),
-            ..named(file, around.as_ref().unwrap_or(owner.value), whole)
         };
         self.item_macro(&written, missing);
     }
@@ -157,6 +190,12 @@ impl Walk<'_, '_> {
             }
         }
     }
+}
+
+fn around(owner: InFile<&SyntaxNode>) -> SyntaxNode {
+    let around = owner.value.parent();
+    let around = around.filter(|_| ast::Item::can_cast(owner.value.kind()));
+    around.unwrap_or_else(|| owner.value.clone())
 }
 
 fn named(file: HirFileId, node: &SyntaxNode, path: ModPath) -> Written<'_> {

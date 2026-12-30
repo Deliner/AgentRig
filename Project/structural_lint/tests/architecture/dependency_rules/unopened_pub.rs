@@ -509,3 +509,23 @@ fn an_item_that_hides_the_name_of_a_wildcard_is_open_through_the_entry() {
     consumer.compiles("src/lib.rs", &[]);
     assert_eq!(listed(&consumer), [""; 0]);
 }
+
+#[test]
+fn a_closed_item_that_hides_a_name_behind_two_facades_closes_it_in_every_order() {
+    let hiding = "fn next_token() {}\npub use super::lexer::*;\n";
+    for modules in [
+        "mod a; mod lexer; mod c;",
+        "mod c; mod lexer; mod a;",
+        "mod lexer; mod a; mod c;",
+    ] {
+        let entry = format!("{modules}\npub use self::a::*;\n");
+        let files = [
+            ("src/lib.rs", LIB),
+            (PARSER, entry.as_str()),
+            ("src/parser/a.rs", "pub use super::c::*;\n"),
+            ("src/parser/c.rs", hiding),
+            (LEXER, "pub fn next_token() {}\npub fn far() {}\n"),
+        ];
+        assert_eq!(found(&files), [unopened(1, "next_token")], "{modules}");
+    }
+}

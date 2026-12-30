@@ -1,5 +1,5 @@
 use super::{
-    import_meanings::Passed,
+    import_meanings::{Passed, Used},
     records::{Arm, OfAnArm, Records},
     scopes::Scopes,
     unlisted_items::unlisted,
@@ -9,8 +9,8 @@ use crate::structural_lint::architecture::rust_semantics::{
     meaning::{Link, Noted, Outside, Place},
     name_resolution::{
         Answer, Bound, FirstName, Followed, Following, Found, ImportLine, LinePlace, ModuleLines,
-        Question, Sure, Taken, UsedName, Way, asks_the_caller, bounds, first_name, is_one_word,
-        line_by_a_crate, module_file, named_by, written_context,
+        Question, Sure, Taken, Told, UsedName, Way, asks_the_caller, bounds, first_name,
+        is_one_word, line_by_a_crate, module_file, named_by, written_context,
     },
 };
 use base_db::EditionedFileId;
@@ -258,7 +258,7 @@ impl<'d, 'a> Asker<'d, 'a> {
         self.scopes.resolver(&self.semantics, node)
     }
 
-    pub fn given_to(&mut self, given: &Given<'_>) -> Option<ModuleDefId> {
+    pub fn given_to(&mut self, given: &Given<'_>) -> Told {
         let Given {
             reader,
             module,
@@ -274,7 +274,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             last_writers: &[*reader],
         };
         let following = Following::new(self.db, *module, &mut self.module_lines);
-        following.definition(&question)
+        following.told(&question)
     }
 
     pub fn unlisted(&mut self, module: ModuleId) -> HashSet<ModuleDefId> {
@@ -427,14 +427,24 @@ impl<'d, 'a> Asker<'d, 'a> {
         if in_line {
             return;
         }
-        for UsedName { line, space } in answer.lines {
-            if let Some(line) = self.place(line.file, line.range) {
-                self.records.imports.pass(Passed { line, space });
-            }
-        }
+        self.pass(written, place, answer.lines);
         for name in answer.procedures {
             let text = format!("local crate macro expansion is not analyzed: {name}");
             self.note(place, text);
+        }
+    }
+
+    fn pass(&mut self, written: &Written<'_>, place: Place<'a>, lines: Vec<UsedName>) {
+        let asking = self.resolver(written).map(|resolver| resolver.module());
+        let around = successors(asking, |module| module.containing_module(self.db));
+        let around = Vec::from_iter(around);
+        let used = lines.into_iter();
+        for used in used.filter(|used| around.contains(&used.module)) {
+            let UsedName { line, space, .. } = used;
+            if let Some(line) = self.place(line.file, line.range) {
+                let passed = Passed { line, space };
+                self.records.imports.pass(Used { passed, at: place });
+            }
         }
     }
 

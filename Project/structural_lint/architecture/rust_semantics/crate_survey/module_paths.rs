@@ -10,7 +10,7 @@ use hir_expand::Lookup;
 use ide_db::RootDatabase;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 type Paths<'a> = BTreeMap<&'a Path, BTreeSet<Vec<String>>>;
@@ -21,13 +21,17 @@ pub struct ModulePaths<'a> {
 }
 
 // DECISION: D304
-pub fn module_paths(project: Project<'_>) -> Result<ModulePaths<'_>> {
+pub fn module_paths<'a>(
+    project: Project<'a>,
+    tested: &BTreeSet<PathBuf>,
+) -> Result<ModulePaths<'a>> {
     let lines = LineTable::of(project);
     let settled = Settling::of(project, &lines).settled(&WrittenNames::of(project))?;
     let loaded = &settled.loaded;
     let database = &loaded.database;
-    let own = loaded.copies.iter().map(|copy| copy.root);
-    let own = BTreeSet::from_iter(own);
+    let own = loaded.copies.iter();
+    let own = own.filter(|copy| tested.contains(copy.home));
+    let own = BTreeSet::from_iter(own.map(|copy| copy.root));
     let mut files = Paths::new();
     for krate in all_crates(database).iter() {
         let ours = own.contains(&krate.root_file_id(database).file_id(database));

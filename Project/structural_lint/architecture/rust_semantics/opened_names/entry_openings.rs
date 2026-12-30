@@ -2,6 +2,7 @@ use super::offered_items::Offered;
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::{Unopened, is_entry},
     name_asking::{Asker, Given},
+    name_resolution::Told,
 };
 use base_db::{Crate, all_crates};
 use hir_def::{
@@ -78,7 +79,7 @@ fn opened(
         for (name, names) in map[module].scope.entries() {
             for imported in imported(names) {
                 let space = imported.space;
-                let given = stranger.and_then(|reader| {
+                let told = stranger.map(|reader| {
                     asker.given_to(&Given {
                         reader,
                         module,
@@ -87,7 +88,11 @@ fn opened(
                     })
                 });
                 let public = is_public(imported.visibility);
-                opened.extend(given.or(public.then_some(imported.definition)));
+                opened.extend(match told {
+                    Some(Told::Item(item)) => Some(item),
+                    Some(Told::Nothing) => None,
+                    Some(Told::Unsurely) | None => public.then_some(imported.definition),
+                });
             }
             let types = names.types.filter(|item| is_public(item.vis));
             waiting.extend(types.and_then(|item| inline(map, item.def)));

@@ -3,13 +3,14 @@ use super::disallowed::{Named, Policy, Rules};
 use super::read_sources::RustTexts;
 use crate::structural_lint::architecture::contract_rules::{Dependency, Relation};
 use crate::structural_lint::architecture::rust_semantics::{
-    Embedded, Link, Meaning, Outside, Place, Project, is_language, understand,
+    Embedded, Link, Meaning, Outside, Place, Project, TestCode, is_language, understand,
 };
 use crate::structural_lint::rule_identities::Settings;
 use crate::system_access::fs_with_context as fs;
 use anyhow::{Result, ensure};
 use std::{
     collections::BTreeSet,
+    iter::once,
     path::{Path, PathBuf},
 };
 
@@ -47,12 +48,22 @@ impl RustProject<'_> {
     // DECISION: D304
     pub fn measure<T>(&self, told: impl FnOnce(&Meaning<'_>, Dependencies) -> T) -> Result<T> {
         let known = Known::of(self.settings, self.read);
+        let tests = self.read.sources.iter();
+        let tests = tests.map(|(path, source)| {
+            let ranges = match self.rules.test_code.is_match(path) {
+                true => Vec::from_iter(once(0..usize::MAX)),
+                false => source.facts.test_code.clone(),
+            };
+            (path.clone(), ranges)
+        });
+        let test_code = TestCode::from_iter(tests);
         let meaning = understand(Project {
             texts: &self.read.texts,
             roots: &known.roots,
             crates: &self.settings.rust_crates,
             external: &self.settings.external.rust,
             named: &known.named,
+            test_code: &test_code,
         })?;
         let mut dependencies = self.dependencies(&meaning);
         for root in known.absent {

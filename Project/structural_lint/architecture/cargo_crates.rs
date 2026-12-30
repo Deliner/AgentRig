@@ -1,12 +1,13 @@
 use super::{
-    cargo_layout::manifest_layout,
-    cargo_manifest::{Manifest, PackageDirectory},
+    cargo_command::{Tested, manifest},
+    cargo_layout::{Asked, Code, manifest_layout},
+    cargo_manifest::{Manifest, PackageDirectory, package_around},
 };
 use crate::structural_lint::architecture::rust_semantics::{
-    ModulePaths, Noted, Project, module_paths,
+    ModulePaths, Noted, Project, TestCode, module_paths,
 };
 use crate::system_access::fs_with_context as fs;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -31,28 +32,49 @@ pub fn cargo_modules(
         return Ok(CargoModules::default());
     };
     let sources = rust_texts(root, files)?;
-    let layout = manifest_layout(root, &manifest.to_string_lossy())?;
-    let roots = layout.roots.iter().map(PathBuf::from);
-    let roots = Vec::from_iter(roots.filter(|root| sources.contains_key(root)));
-    let crates = layout.crates.into_iter();
-    let crates = crates.map(|(name, root)| (name, PathBuf::from(root)));
-    let crates = BTreeMap::from_iter(crates);
+    let asked = Asked {
+        tested: Tested::of(argv)?,
+        code: Code::Reached,
+    };
+    let layout = manifest_layout(root, &manifest.to_string_lossy(), &asked)?;
+    let tested = BTreeSet::from_iter(layout.roots.iter().map(PathBuf::from));
+    let crates = root_files(layout.crates);
+    let roots = BTreeSet::from_iter(tested.iter().chain(crates.values()));
+    let roots = roots.into_iter().filter(|root| sources.contains_key(*root));
+    let roots = Vec::from_iter(roots.cloned());
     let named = BTreeSet::new();
-    let ModulePaths { files, gaps } = module_paths(Project {
+    let project = Project {
         texts: &sources,
         roots: &roots,
         crates: &crates,
         external: &layout.externals,
         named: &named,
-    })?;
+        test_code: &TestCode::new(),
+    };
+    let ModulePaths { files, gaps } = module_paths(project, &tested)?;
     let files = files.into_iter();
     Ok(CargoModules {
         files: files
             .map(|(file, paths)| (file.to_path_buf(), Vec::from_iter(paths)))
             .collect(),
+        gaps: gaps_in(root, &layout.packages, gaps),
         packages: layout.packages,
-        gaps: gaps.into_iter().map(located).collect(),
     })
+}
+
+fn root_files(crates: BTreeMap<String, String>) -> BTreeMap<String, PathBuf> {
+    let crates = crates.into_iter();
+    crates
+        .map(|(name, root)| (name, PathBuf::from(root)))
+        .collect()
+}
+
+fn gaps_in(root: &Path, packages: &BTreeSet<PathBuf>, gaps: BTreeSet<Noted<'_>>) -> Vec<String> {
+    let gaps = gaps.into_iter().filter(|gap| {
+        let package = package_around(root, gap.place.file);
+        package.is_none_or(|package| packages.contains(package))
+    });
+    gaps.map(located).collect()
 }
 
 fn rust_texts(root: &Path, files: &[PathBuf]) -> Result<BTreeMap<PathBuf, String>> {
@@ -91,27 +113,4 @@ pub fn programs(package: PackageDirectory<'_>) -> Result<Programs> {
             .map(PathBuf::from)
             .collect(),
     })
-}
-
-fn manifest(root: &Path, argv: &[String], cwd: &str) -> Result<Option<PathBuf>> {
-    let flag = argv.iter().position(|arg| arg == "--manifest-path");
-    let separate = flag
-        .and_then(|index| argv.get(index + 1))
-        .map(String::as_str);
-    let joined = argv
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--manifest-path="));
-    let named = root
-        .join(cwd)
-        .join(separate.or(joined).unwrap_or("Cargo.toml"));
-    let Some(manifest) = fs::present(fs::canonicalize(&named))? else {
-        return Ok(None);
-    };
-    let inside = manifest.strip_prefix(root).with_context(|| {
-        format!(
-            "cargo manifest {} lies outside the project",
-            named.display()
-        )
-    })?;
-    Ok(Some(inside.to_path_buf()))
 }

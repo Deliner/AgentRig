@@ -21,6 +21,7 @@ pub enum Sure {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct UsedName {
+    pub module: ModuleId,
     pub line: LinePlace,
     pub space: Namespace,
 }

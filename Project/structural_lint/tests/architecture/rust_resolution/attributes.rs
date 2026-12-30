@@ -121,6 +121,7 @@ fn unanalyzed_attributes_are_incomplete() {
         "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"<crate::b::Lost>::made\")] x: i32 }",
         "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"1\")] x: i32 }",
         "#[derive(custom::Debug)] pub struct Value;",
+        "#[std::prelude::v1::derive(custom::Debug)] pub struct Value;",
         "use custom::Debug; #[derive(Debug)] pub struct Value;",
         "#[crate::b::attribute] pub fn run() {}",
     ] {

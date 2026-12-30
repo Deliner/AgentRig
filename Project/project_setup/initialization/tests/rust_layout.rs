@@ -247,3 +247,35 @@ fn rust_init_skips_excluded_workspace_members() {
     let crates = "{a: crates/a/src/lib.rs}";
     assert_layout(&root, "[crates/a/src/lib.rs]", crates, ROOT_TESTS);
 }
+
+#[test]
+fn rust_init_leaves_a_name_that_two_packages_give_a_different_meaning_external() {
+    let (_temp, root) = consumer();
+    package(&root, "tool", "main.rs");
+    package(&root.join("two"), "two", "main.rs");
+    package(&root.join("parts/a"), "a", "lib.rs");
+    package(&root.join("parts/b"), "b", "lib.rs");
+    let parts = [
+        (
+            "",
+            "[workspace]\nmembers = [\"two\"]\n[dependencies]\na = {path = \"parts/a\"}\n\
+             short = {path = \"parts/a\", package = \"a\"}\nlog = {path = \"parts/a\", package = \"a\"}\n",
+        ),
+        (
+            "two",
+            "[dependencies]\nlog = \"1\"\nown = \"1\"\nshort = {path = \"../parts/b\", package = \"b\"}\n",
+        ),
+        ("parts/a", "[lib]\nname = \"own\"\n"),
+    ];
+    for (directory, more) in parts {
+        let manifest = root.join(directory).join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + more;
+        fs::write(&manifest, text).unwrap();
+    }
+    rust(&root, &[]);
+    let settings = architecture(&root);
+    let crates = flow("{b: parts/b/src/lib.rs, own: parts/a/src/lib.rs}");
+    assert_eq!(settings["rust_crates"], crates);
+    let external = flow("{rust: [alloc, core, log, short, std]}");
+    assert_eq!(settings["external"], external);
+}

@@ -218,3 +218,114 @@ fn a_macro_that_an_unknown_crate_should_give_is_told_with_its_line() {
     let consumer = written(&[("src/lib.rs", "use lost::mac;\nmac! {}\n")]);
     consumer.fails(INCOMPLETE);
 }
+
+fn used_by_the_hub(hub: &str, ask: &str) -> Value {
+    let tested = (
+        "src/hub/tests/mod.rs",
+        "pub fn run() { super::count::deep() }\n",
+    );
+    let files = [
+        ("src/lib.rs", "pub mod mid; pub mod hub; pub mod ask;\n"),
+        ("src/mid/mod.rs", "pub mod count;\npub use count::count;\n"),
+        ("src/mid/count.rs", "pub fn count() {}\npub fn deep() {}\n"),
+        ("src/hub/mod.rs", hub),
+        ("src/ask/mod.rs", ask),
+    ];
+    let has_a_file = hub.contains("mod tests;");
+    let files = files.into_iter().chain(has_a_file.then_some(tested));
+    used(&Vec::from_iter(files), "src/hub")
+}
+
+#[test]
+fn a_line_of_two_meanings_counts_by_no_code_of_another_module_or_a_test() {
+    let facade = "pub use crate::mid::count;\n";
+    let own = "pub use crate::mid::count;\npub fn run() { count() }\n";
+    let own_test = "pub use crate::mid::count;\npub fn run() { count() }\n\
+        #[cfg(test)] mod tests { #[test] fn run() { super::count::deep() } }\n";
+    let of_a_test = "pub use crate::mid::count;\n\
+        #[cfg(test)] mod tests { #[test] fn run() { super::count::deep() } }\n";
+    let of_a_file =
+        "pub use crate::mid::count;\npub fn run() { count() }\n#[cfg(test)] mod tests;\n";
+    let both: &[&str] = &["count.rs", "mod.rs"];
+    for (hub, ask, targets) in [
+        (facade, "", both),
+        (facade, "pub fn run() { crate::hub::count() }\n", both),
+        (facade, "pub fn run() { crate::hub::count::deep() }\n", both),
+        (
+            own,
+            "pub fn run() { crate::hub::count::deep() }\n",
+            &["mod.rs"],
+        ),
+        (own_test, "", &["mod.rs"]),
+        (of_a_test, "", both),
+        (of_a_file, "", &["mod.rs"]),
+    ] {
+        let found = used_by_the_hub(hub, ask);
+        let lines = targets
+            .iter()
+            .map(|target| format!("src/hub/mod.rs:1 uses src/mid/{target}"));
+        let expected = Vec::from_iter(lines);
+        assert_eq!(found, json!({ "src/mid": expected }), "{hub}{ask}");
+    }
+}
+
+#[test]
+fn a_function_imported_by_the_name_of_a_module_leaves_the_module_known() {
+    let top = "use crate::far::*;\nuse crate::low::pair;\nuse crate::low::go as pair;\npub use pair::go;\n";
+    let turned = "use crate::low::go as pair;\nuse crate::far::*;\nuse crate::low::pair;\npub use pair::go;\n";
+    let outside =
+        "use crate::far::*;\nuse crate::low::pair;\nuse fore::lone as pair;\npub use pair::go;\n";
+    for (top, of_low, of_far) in [
+        (top, &[2, 3, 4][..], &[1]),
+        (turned, &[1, 3, 4], &[2]),
+        (outside, &[2, 4], &[1]),
+    ] {
+        Lines {
+            low: LOW,
+            far: "pub mod pair { pub mod go {} }\n",
+            top,
+            of_low,
+            of_far,
+        }
+        .hold();
+    }
+}
+
+#[test]
+fn a_line_that_only_an_attribute_or_a_circle_of_lines_leads_to_is_counted() {
+    let text = "#[macro_export] macro_rules! text { () => { \"One\" } }\n";
+    let deep = "pub mod deep { pub fn run() {} }\n";
+    let circle = "pub use self::a::deep;\nmod a { pub use super::deep; pub use crate::low::*; }\n\
+        pub fn go() { deep::run() }\n";
+    all_hold(&[
+        Lines::of_low(
+            text,
+            "#[cfg_attr(windows, doc = crate::text!())] pub struct Near;\n",
+            &[1],
+        ),
+        Lines::of_low(
+            text,
+            "#[cfg_attr(windows, cfg_attr(target_pointer_width = \"64\", doc = crate::text!()))] pub struct Near;\n",
+            &[1],
+        ),
+        Lines::of_low(
+            "pub use std::prelude::v1::derive as make;\n",
+            "#[crate::low::make(Debug)] pub struct Near;\n",
+            &[1],
+        ),
+        Lines::of_low(deep, circle, &[1, 2, 3]),
+    ]);
+}
+
+#[test]
+fn a_line_counts_for_the_file_of_each_build_though_one_takes_the_item_from_outside() {
+    Lines {
+        low: "#[cfg(unix)] pub mod os { pub use std::os::unix::io::RawFd; }\n\
+            #[cfg(not(unix))] pub use crate::far as os;\n",
+        far: "pub type RawFd = i32;\n",
+        top: "pub use crate::low::os::RawFd;\n",
+        of_low: &[1],
+        of_far: &[1],
+    }
+    .hold();
+}

@@ -13,7 +13,7 @@ mod type_bounds;
 mod unseen_names;
 
 pub use answer::{Answer, Found, Sure, UsedName, Way};
-pub use following::{Followed, Following};
+pub use following::{Followed, Following, Told};
 pub use hidden_names::made_up;
 pub use import_line::{ImportLine, LinePlace, names_itself, use_path, written_context};
 pub use module_file::module_file;

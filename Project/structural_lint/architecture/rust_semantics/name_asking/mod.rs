@@ -5,5 +5,5 @@ mod scopes;
 mod unlisted_items;
 
 pub use asker::{Asker, Given, Hearing, Reply, SPACES, Source, WhenMissing, Written};
-pub use import_meanings::{ImportMeanings, Offer, Passed};
+pub use import_meanings::{ImportMeanings, Offer, Passed, Used};
 pub use records::{Arm, Called, OfAnArm, Records};

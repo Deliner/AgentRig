@@ -3,14 +3,15 @@ use crate::structural_lint::architecture::rust_semantics::{
     meaning::EDITION, syntax_reading::spaced,
 };
 use cfg::CfgExpr;
-use syntax::{NodeOrToken, SyntaxElement, SyntaxKind, SyntaxNode, ast};
+use syntax::{AstNode, NodeOrToken, SyntaxElement, SyntaxKind, SyntaxNode, ast};
 
 const ANY_BUILD: &str = "_";
+const UNREAD: [SyntaxKind; 2] = [SyntaxKind::R_CURLY, SyntaxKind::COMMENT];
 const ARROW: [SyntaxKind; 2] = [SyntaxKind::FAT_ARROW, SyntaxKind::R_ANGLE];
 
 pub(super) fn select_arms(tokens: &SyntaxNode) -> Vec<CfgExpr> {
     let parts = tokens.children_with_tokens().skip(1);
-    let parts = Vec::from_iter(parts.filter(|part| part.kind() != SyntaxKind::R_CURLY));
+    let parts = Vec::from_iter(parts.filter(|part| !UNREAD.contains(&part.kind())));
     let mut rest = parts.as_slice();
     let mut arms = Vec::new();
     while let Some(arrow) = rest.iter().position(|part| ARROW.contains(&part.kind())) {
@@ -28,20 +29,34 @@ fn behind_the_body(rest: &[SyntaxElement]) -> &[SyntaxElement] {
         Some(NodeOrToken::Node(group)) => group.text().char_at(0.into()) == Some('{'),
         Some(NodeOrToken::Token(_)) | None => false,
     };
-    let ends = rest.iter().enumerate();
-    let mut commas = ends.filter(|(_, part)| part.kind() == SyntaxKind::COMMA);
     let end = match block {
         true => start,
-        false => commas
-            .find(|(end, _)| is_an_expression(&rest[..*end]))
-            .map(|(end, _)| end),
+        false => comma_behind_an_expression(rest).or_else(|| last_block_of_an_expression(rest)),
     };
     end.and_then(|end| rest.get(end + 1..)).unwrap_or_default()
 }
 
+fn comma_behind_an_expression(rest: &[SyntaxElement]) -> Option<usize> {
+    let mut commas = places(rest, SyntaxKind::COMMA);
+    commas.find(|end| is_an_expression(&rest[..*end]))
+}
+
+fn last_block_of_an_expression(rest: &[SyntaxElement]) -> Option<usize> {
+    let mut groups = places(rest, SyntaxKind::TOKEN_TREE).rev();
+    groups.find(|end| is_an_expression(&rest[..=*end]))
+}
+
+fn places(rest: &[SyntaxElement], kind: SyntaxKind) -> impl DoubleEndedIterator<Item = usize> + '_ {
+    let parts = rest.iter().enumerate();
+    parts
+        .filter(move |(_, part)| part.kind() == kind)
+        .map(|(place, _)| place)
+}
+
 fn is_an_expression(parts: &[SyntaxElement]) -> bool {
     let read = ast::Expr::parse(&spaced(parts), EDITION);
-    read.errors().is_empty()
+    let is_whole = ast::Expr::can_cast(read.syntax_node().kind());
+    is_whole && read.errors().is_empty()
 }
 
 fn condition_in(written: &str) -> CfgExpr {
