@@ -13,6 +13,7 @@ use crate::structural_lint::architecture::rust_semantics::{
         Sure, Taken, Told, UsedName, Way, asks_the_caller, bounds, first_name, is_one_word,
         line_by_a_crate, module_file, written_context,
     },
+    syntax_reading::Opens,
 };
 use base_db::EditionedFileId;
 use hir::{HirFileId, InFile, Semantics};
@@ -197,6 +198,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             hygiene: self.hygiene(written),
             line: None,
             last_writers: &[],
+            judge: None,
         };
         let mut heard = self.answers(&question);
         let lacking = heard.iter_mut().flat_map(|heard| take(&mut heard.lacking));
@@ -230,6 +232,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             hygiene: HygieneId::ROOT,
             line: None,
             last_writers: &[*reader],
+            judge: None,
         };
         let following = Following::new(self.db, *module, &mut self.module_lines);
         following.told(&question)
@@ -275,6 +278,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             hygiene: self.hygiene(written),
             line: written.line,
             last_writers: &[],
+            judge: None,
         };
         let mut heard = Vec::new();
         for space in written.spaces {
@@ -340,6 +344,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             resolver: &bound.owner.resolver(self.db),
             path: bound.path,
             hygiene: HygieneId::ROOT,
+            judge: Some(question.judge()),
             ..*question
         })
     }
@@ -427,11 +432,46 @@ impl<'d, 'a> Asker<'d, 'a> {
         }
     }
 
+    pub fn sources(
+        &mut self,
+        written: &Written<'_>,
+        heard: Vec<Hearing>,
+        opens: Opens,
+    ) -> Vec<Source<'a>> {
+        let mut sources = Vec::new();
+        for hearing in heard {
+            match opens {
+                Opens::Everything => sources.extend(self.opened(written, &hearing)),
+                Opens::NamedItems => {}
+            }
+            if let Reply::Found(found) = self.reply(written, hearing) {
+                sources.extend(found);
+            }
+        }
+        sources
+    }
+
+    fn opened(&mut self, written: &Written<'_>, hearing: &Hearing) -> Vec<Source<'a>> {
+        self.learn_opened(written);
+        let heard = hearing.0.iter();
+        heard
+            .filter_map(|heard| self.source_of(written, heard))
+            .collect()
+    }
+
     fn source(&mut self, written: &Written<'_>, heard: &Heard) -> Option<Source<'a>> {
         let given_here = is_one_word(&written.path) && written.line.is_none();
+        match heard.answer.found {
+            Found::From(_) if given_here => None,
+            Found::Missing | Found::InPlace | Found::From(_) | Found::Written(_) => {
+                self.source_of(written, heard)
+            }
+        }
+    }
+
+    fn source_of(&mut self, written: &Written<'_>, heard: &Heard) -> Option<Source<'a>> {
         let file = match heard.answer.found {
             Found::Missing | Found::InPlace => return None,
-            Found::From(_) if given_here => return None,
             Found::From(module) => module_file(self.db, module)?,
             Found::Written(file) => file,
         };
@@ -466,6 +506,7 @@ impl<'d, 'a> Asker<'d, 'a> {
                 hygiene: self.hygiene(written),
                 line: written.line,
                 last_writers: &[],
+                judge: None,
             },
             &mut self.module_lines,
         );

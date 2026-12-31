@@ -9,13 +9,18 @@ use crate::structural_lint::architecture::rust_semantics::{
     meaning::EDITION,
     name_asking::{Reply, WhenMissing, Written},
     name_resolution::written_context,
-    syntax_reading::{MACRO_RULES, MacroWords, WrittenPath, written_paths},
+    syntax_reading::{MACRO_RULES, MacroWords, Opens, WrittenPath, written_paths},
 };
 use hir::{HirFileId, InFile};
 use hir_def::per_ns::Namespace;
-use hir_expand::mod_path::{ModPath, PathKind};
-use syntax::{AstNode, Direction, NodeOrToken, SourceFile, SyntaxKind, SyntaxNode, TextRange, ast};
+use hir_expand::mod_path::{ModPath, PathKind, resolve_crate_root};
+use std::iter::successors;
+use syntax::{
+    AstNode, Direction, NodeOrToken, SourceFile, SyntaxKind, SyntaxNode, SyntaxToken, TextRange,
+    ast,
+};
 
+const OF_THE_MACRO: &str = "$crate";
 const CALLED: [Namespace; 1] = [Namespace::Macros];
 const LEADS: [Namespace; 1] = [Namespace::Types];
 const PLAIN: [Namespace; 2] = [Namespace::Values, Namespace::Types];
@@ -32,6 +37,7 @@ pub(super) struct TokenPath {
     pub group: SyntaxNode,
     pub range: TextRange,
     pub spaces: &'static [Namespace],
+    pub opens: Opens,
 }
 
 impl Walk<'_, '_> {
@@ -88,6 +94,7 @@ impl Walk<'_, '_> {
             group,
             range,
             spaces,
+            opens,
         } = found;
         let written = Written {
             file,
@@ -109,12 +116,7 @@ impl Walk<'_, '_> {
             TextMeaning::OfTheText => Vec::new(),
             TextMeaning::Heard(heard) => heard,
         };
-        let mut sources = Vec::new();
-        for hearing in heard {
-            if let Reply::Found(found) = self.asker.reply(&written, hearing) {
-                sources.extend(found);
-            }
-        }
+        let sources = self.asker.sources(&written, heard, opens);
         self.asker
             .conclude(&written, Reply::Found(sources), missing);
     }
@@ -200,22 +202,39 @@ impl Walk<'_, '_> {
         let words = &written.words;
         let first = words.first()?.text_range();
         let range = first.cover(words.last()?.text_range());
-        let path = self.read_path(file, &written.text(), range)?;
+        let path = self.read_path(file, written, range)?;
         Some(TokenPath {
             path,
             group: words.first()?.parent()?,
             range,
             spaces,
+            opens: written.opens,
         })
     }
 
-    fn read_path(&self, file: HirFileId, text: &str, range: TextRange) -> Option<ModPath> {
-        let line = SourceFile::parse(&format!("use {text};"), EDITION).tree();
+    fn read_path(
+        &self,
+        file: HirFileId,
+        written: &WrittenPath,
+        range: TextRange,
+    ) -> Option<ModPath> {
+        let line = format!("use {text};", text = written.text());
+        let line = SourceFile::parse(&line, EDITION).tree();
         let path = line.syntax().descendants().find_map(ast::Path::cast)?;
         let context = written_context(self.db, file, range);
         let path = ModPath::from_src(self.db, path, &mut |_| context)?;
         let itself = path.segments().is_empty();
-        (!itself).then_some(path)
+        let kind = self.crate_of_the_macro(file, written).unwrap_or(path.kind);
+        (!itself).then(|| ModPath::from_segments(kind, path.segments().iter().cloned()))
+    }
+
+    fn crate_of_the_macro(&self, file: HirFileId, written: &WrittenPath) -> Option<PathKind> {
+        let begins = written.text().starts_with(OF_THE_MACRO);
+        let first = begins.then(|| written.words.first().cloned()).flatten();
+        let mut words = successors(first, SyntaxToken::prev_token);
+        let word = words.find(|word| word.text() == OF_THE_MACRO)?;
+        let context = written_context(self.db, file, word.text_range());
+        resolve_crate_root(self.db, context).map(PathKind::DollarCrate)
     }
 }
 

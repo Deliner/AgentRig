@@ -8,4 +8,4 @@ mod outside_names;
 pub use copy_reading::{Sources, each_copy};
 pub use loading::{CrateCopy, Known, Loaded, load};
 pub use named_files::{AskedFile, NamedFiles};
-pub use outside_names::{STANDARD, WrittenNames, is_language, only_named};
+pub use outside_names::{EVERYTHING, STANDARD, WrittenNames, is_language, only_named};

@@ -18,6 +18,7 @@ pub struct Question<'r, 'd> {
     pub hygiene: HygieneId,
     pub line: Option<LinePlace>,
     pub last_writers: &'r [ModuleId],
+    pub judge: Option<Crate>,
 }
 
 pub(super) enum Start {
@@ -27,13 +28,13 @@ pub(super) enum Start {
 }
 
 impl Question<'_, '_> {
-    pub(super) fn judge(&self) -> Crate {
-        match self.path.kind {
+    pub fn judge(&self) -> Crate {
+        self.judge.unwrap_or_else(|| match self.path.kind {
             PathKind::DollarCrate(owner) => owner,
             PathKind::Plain | PathKind::Super(_) | PathKind::Crate | PathKind::Abs => {
                 self.resolver.krate()
             }
-        }
+        })
     }
 
     pub(super) fn asking(&self, left: usize) -> ModuleId {

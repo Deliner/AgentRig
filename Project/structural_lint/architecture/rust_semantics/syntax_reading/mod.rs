@@ -5,7 +5,7 @@ mod text_groups;
 mod type_parameters;
 mod written_condition;
 
-pub use listed_paths::{WrittenPath, written_paths};
+pub use listed_paths::{Opens, WrittenPath, written_paths};
 pub use macro_words::{MACRO_RULES, MacroWords, plain, spaced, string, written};
 pub use standard_attributes::{is_a_tool, is_standard, tells_of_names};
 pub use text_groups::{

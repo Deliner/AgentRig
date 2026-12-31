@@ -62,9 +62,8 @@ impl WrittenLines {
 
     pub fn giving(&self, name: &Name, space: Namespace) -> impl Iterator<Item = &ImportLine> {
         let named = self.named.get(name).into_iter().flatten();
-        let mut places = Vec::from_iter(named.chain(&self.wildcards).copied());
-        places.sort_unstable();
-        let lines = places.into_iter().filter_map(|at| self.all.get(at));
+        let places = named.chain(&self.wildcards);
+        let lines = places.filter_map(|at| self.all.get(*at));
         lines.filter(move |line| line.may_give(name, space))
     }
 }

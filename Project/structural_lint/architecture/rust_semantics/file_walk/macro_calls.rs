@@ -9,7 +9,7 @@ use crate::structural_lint::architecture::rust_semantics::{
 use hir::{HirFileId, InFile};
 use hir_def::per_ns::Namespace;
 use hir_expand::{Lookup, MacroCallId, MacroDefKind};
-use syntax::{AstNode, SyntaxNode, ast};
+use syntax::{AstNode, SyntaxNode, SyntaxToken, ast};
 
 pub(super) const EMBEDDING: [&str; 2] = ["include_bytes", "include_str"];
 
@@ -110,11 +110,13 @@ impl<'a> Walk<'_, 'a> {
     }
 
     pub fn resource(&mut self, file: HirFileId, tokens: &SyntaxNode) {
-        let Some(place) = self.asker.place(file, tokens.text_range()) else {
+        let words = MacroWords::of(tokens);
+        let name = words.only_word().map(SyntaxToken::text_range);
+        let Some(place) = self.asker.place(file, name.unwrap_or(tokens.text_range())) else {
             return;
         };
         let own = file.original_file_respecting_includes(self.db);
-        let literal = MacroWords::of(tokens).literal();
+        let literal = words.literal();
         match literal.zip(self.asker.file(own)) {
             Some((path, own)) => {
                 let path = normal(&folder(own).join(path));

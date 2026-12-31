@@ -6,7 +6,7 @@ use super::{
     walk::Walk,
 };
 use crate::structural_lint::architecture::rust_semantics::{
-    name_asking::{Reply, WhenMissing, Written},
+    name_asking::{WhenMissing, Written},
     name_resolution::written_context,
     syntax_reading::is_standard,
 };
@@ -136,10 +136,7 @@ impl Walk<'_, '_> {
         let applied = ItemMacro {
             foreign: self.asker.foreign(written),
         };
-        match &reply {
-            Reply::Found(_) => self.item_macros.push(applied.clone()),
-            Reply::Missing => {}
-        }
+        self.item_macros.push(applied.clone());
         self.asker.conclude(written, reply, missing);
         applied
     }

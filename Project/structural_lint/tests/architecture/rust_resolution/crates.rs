@@ -429,3 +429,52 @@ fn a_ban_holds_for_each_crate_that_a_condition_gives_one_name() {
         }
     }
 }
+
+#[test]
+fn a_macro_hands_a_foreign_one_the_names_of_its_own_crate() {
+    let told = [
+        "pub mod deep { pub fn go() {} }\n\
+         #[macro_export] macro_rules! tell { () => { fore::pass!($crate::deep::go()) } }\n",
+        "#[macro_export] macro_rules! deep { () => { () } }\n\
+         #[macro_export] macro_rules! tell { () => { fore::pass!($crate::deep!()) } }\n",
+    ];
+    for target in told {
+        for near in ["", "pub mod deep;\n"] {
+            let consumer = peer("pub fn run() { peer::tell!(); }\n");
+            consumer.target(target);
+            consumer.write("src/lib.rs", &format!("{near}pub mod a;\n"));
+            consumer.write("src/deep/mod.rs", "pub fn go() {}\n");
+            consumer.contract("src/deep");
+            consumer.contract("src");
+            consumer.write(
+                "fore.rs",
+                "#[macro_export] macro_rules! pass { ($($text:tt)*) => { $($text)* } }\n",
+            );
+            consumer.external("rust: [std, peer, fore]");
+            consumer.compiles("fore.rs", &[]);
+            consumer.compiles(
+                "src/b/mod.rs",
+                &["--crate-name", "peer", "--extern", "fore"],
+            );
+            consumer.compiles("src/lib.rs", &["--extern", "peer", "--extern", "fore"]);
+            consumer.passes();
+            let used = json!({"src/b": ["src/a/mod.rs:1 uses src/b/mod.rs"]});
+            assert_eq!(used_outside(&consumer, "src/a"), used, "{near}{target}");
+            assert_eq!(
+                used_outside(&consumer, "src/b"),
+                json!({}),
+                "{near}{target}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_attribute_macro_that_a_crate_opens_under_a_feature_knows_its_helper_attributes() {
+    for condition in ["", "#[cfg(feature = \"made\")] "] {
+        let consumer = peer("#[peer::made] pub struct Own { #[word(skip)] pub value: u8 }\n");
+        consumer.target(&format!("{condition}pub use outer::made;\n"));
+        consumer.external("rust: [std, peer, outer]");
+        consumer.passes();
+    }
+}

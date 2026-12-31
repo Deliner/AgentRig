@@ -29,13 +29,15 @@ impl<'a> Walk<'_, 'a> {
                 node,
                 range: shown_range(file, &tree),
                 path,
-                spaces: if names_a_place {
-                    &[Namespace::Types]
-                } else {
-                    &SPACES
+                spaces: match names_a_place {
+                    true => &[Namespace::Types],
+                    false => &SPACES,
                 },
                 line: Some(LinePlace { file, range }),
             };
+            if wildcard {
+                self.asker.learn_opened(&written);
+            }
             let reply = match (self.asker.ask(&written), wildcard) {
                 (Reply::Found(sources), false) => {
                     let words = LineWords::of(&tree, &written.path);

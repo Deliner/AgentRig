@@ -1,6 +1,8 @@
 mod asker;
+mod earlier_lets;
 mod hearing;
 mod import_meanings;
+mod opened_places;
 mod records;
 mod scopes;
 mod unlisted_items;

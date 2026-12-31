@@ -1,4 +1,4 @@
-use super::project::{compiled, library};
+use super::project::{compiled, library, used};
 use crate::structural_lint::tests::architecture::disallowed::banned;
 use crate::structural_lint::tests::architecture::rust_resolution::used_outside;
 use serde_json::json;
@@ -182,4 +182,128 @@ fn a_module_in_macro_text_does_not_see_the_imports_around_it() {
         "src/low": ["src/app/mod.rs:1 uses src/low/mod.rs", "src/app/mod.rs:2 uses src/low/mod.rs"],
     });
     assert_eq!(used_outside(&consumer, "src/app"), expected);
+}
+
+const BESIDE_ANOTHER: [(&str, &[&str]); 6] = [
+    (
+        "use std::process; pub mod near { mod process {} pub fn go() {} }\n\
+         pub fn run() { fore::same! { use near::*; } go(); process::id(); }",
+        &["2 std::process::id"],
+    ),
+    (
+        "use std::process; pub mod near { pub fn process() {} }\n\
+         pub fn run() { fore::same! { use crate::near::process; } process(); process::id(); }",
+        &["2 std::process::id"],
+    ),
+    (
+        "use std::process; pub mod near { pub mod process { pub fn id() {} } }\n\
+         pub mod inner { use super::*; fore::same! { use crate::near::process; }\n\
+         pub fn run() { process::id(); } }",
+        &[],
+    ),
+    (
+        "pub mod near { pub mod process { pub fn id() {} } }\n\
+         pub fn run() { use self::near::*; fore::same! { use std::process; } process::id(); }",
+        &["2 std::process::id"],
+    ),
+    (
+        "fore::same! { use std::*; }\nfore::same! { pub mod process { pub fn id() {} } }\n\
+         pub fn run() { process::id(); }",
+        &[],
+    ),
+    (
+        "pub fn run() { fore::same! { use std::*; }\n\
+         fore::same! { pub mod process { pub fn id() {} } } process::id(); }",
+        &[],
+    ),
+];
+
+#[test]
+fn an_import_in_macro_text_closes_what_the_same_line_of_code_closes() {
+    for (source, expected) in BESIDE_ANOTHER {
+        assert_eq!(banned(&library(source), &[ID]), expected, "{source}");
+    }
+}
+
+#[test]
+fn a_wildcard_in_macro_text_counts_on_the_module_it_opens() {
+    for import in ["use far::*;", "use far::{*};", "use self::far::*;"] {
+        let app =
+            format!("use crate::far;\nfore::same! {{ {import} }}\npub fn run() {{ help() }}\n");
+        let consumer = compiled(&[
+            ("src/lib.rs", "pub mod app;\npub mod far;\n"),
+            ("src/app/mod.rs", &app),
+            ("src/far/mod.rs", "pub fn help() {}\n"),
+        ]);
+        consumer.passes();
+        let used = [1, 2].map(|line| format!("src/app/mod.rs:{line} uses src/far/mod.rs"));
+        assert_eq!(
+            used_outside(&consumer, "src/app"),
+            json!({ "src/far": used }),
+            "{import}"
+        );
+    }
+}
+
+struct Opened {
+    one: &'static str,
+    two: &'static str,
+    top: &'static str,
+    lines_of_one: &'static [u8],
+    lines_of_two: &'static [u8],
+}
+
+const OPEN: &str = "pub mod own { pub fn go() {} }\n";
+const CLOSED: &str = "mod own { pub fn go() {} } pub fn word() { own::go() }\n";
+const PLAIN: &str = "pub fn go() {}\n";
+const OPENED: [Opened; 4] = [
+    Opened {
+        one: OPEN,
+        two: PLAIN,
+        top: "use crate::two as own;\npub fn run() { fore::same! { use T::*; use crate::one as T; }\nown::go() }\n",
+        lines_of_one: &[2, 3],
+        lines_of_two: &[1],
+    },
+    Opened {
+        one: CLOSED,
+        two: PLAIN,
+        top: "use crate::two as own;\npub fn run() { fore::same! { use T::*; } use crate::one as T;\nword(); own::go() }\n",
+        lines_of_one: &[2],
+        lines_of_two: &[1, 3],
+    },
+    Opened {
+        one: OPEN,
+        two: OPEN,
+        top: "fore::same! { use crate::two::*; }\npub fn run() { fore::same! { use crate::one::*; }\nown::go() }\n",
+        lines_of_one: &[2, 3],
+        lines_of_two: &[1],
+    },
+    Opened {
+        one: CLOSED,
+        two: OPEN,
+        top: "fore::same! { use crate::two::*; }\npub fn run() { fore::same! { use crate::one::*; }\nword(); own::go() }\n",
+        lines_of_one: &[2],
+        lines_of_two: &[1, 3],
+    },
+];
+
+#[test]
+fn a_wildcard_in_the_text_of_a_block_gives_what_its_module_opens() {
+    for opened in OPENED {
+        let files = [
+            ("src/lib.rs", "pub mod one;\npub mod two;\npub mod top;\n"),
+            ("src/one/mod.rs", opened.one),
+            ("src/two/mod.rs", opened.two),
+            ("src/top/mod.rs", opened.top),
+        ];
+        let lines = |lines: &[u8], file: &str| {
+            let lines = lines.iter();
+            Vec::from_iter(lines.map(|line| format!("src/top/mod.rs:{line} uses {file}")))
+        };
+        let expected = json!({
+            "src/one": lines(opened.lines_of_one, "src/one/mod.rs"),
+            "src/two": lines(opened.lines_of_two, "src/two/mod.rs"),
+        });
+        assert_eq!(used(&files, "src/top"), expected, "{top}", top = opened.top);
+    }
 }

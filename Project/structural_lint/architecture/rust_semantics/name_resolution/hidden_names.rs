@@ -9,7 +9,10 @@ use hir_expand::{
 };
 use ide_db::RootDatabase;
 use std::collections::HashSet;
-use syntax::{AstNode, SyntaxNode, ast};
+use syntax::{
+    AstNode, Direction, SyntaxKind, SyntaxNode,
+    ast::{self, HasName},
+};
 
 pub fn made_up(db: &RootDatabase, called: MacroDefId) -> bool {
     match called.kind {
@@ -71,6 +74,8 @@ impl MadeNames {
                     true => &mut made.values,
                     false => &mut made.listed,
                 };
+                let variables = variables_before(db, &text);
+                let listed = listed.filter(|word| !variables.contains(*word));
                 taking.extend(listed.map(str::to_owned));
                 made.closing.extend(items_in(&text.value));
                 made.items.extend(open_items(&text.value));
@@ -120,6 +125,21 @@ impl MadeNames {
             Makes::Anything => true,
         }
     }
+}
+
+fn variables_before(db: &RootDatabase, text: &InFile<SyntaxNode>) -> HashSet<String> {
+    let around = text.clone().ancestors_with_macros(db);
+    let around = around.take_while(|around| match ast::Item::cast(around.value.clone()) {
+        Some(item) => item.syntax().kind() == SyntaxKind::MACRO_CALL,
+        None => true,
+    });
+    let earlier = around.flat_map(|around| around.value.siblings(Direction::Prev).skip(1));
+    let declared = earlier.filter_map(ast::LetStmt::cast);
+    let patterns = declared.filter_map(|declared| declared.pat());
+    let names = patterns.flat_map(|pattern| pattern.syntax().descendants());
+    let names = names.filter_map(ast::IdentPat::cast);
+    let names = names.filter_map(|variable| variable.name());
+    names.map(|name| name.text().to_string()).collect()
 }
 
 fn makes_anything(db: &RootDatabase, module: ModuleId, call: MacroCallId) -> bool {

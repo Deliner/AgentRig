@@ -8,7 +8,52 @@ struct Case {
     expected: &'static [&'static str],
 }
 
-const CASES: [Case; 64] = [
+const CASES: [Case; 73] = [
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\npub async fn run() { let lone = 1; fore::none!(%lone); }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\npub fn run() { let _ = async { let lone = 1; fore::none!(%lone); }; }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\npub fn run() { const { let lone = 1; fore::none!(%lone); } }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\nmacro_rules! own { ($name:ident) => { let $name = 1; fore::none!(%$name); } }\npub fn run() { own!(lone); }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\nmacro_rules! own { ($name:ident) => { let $name = 1; } }\npub fn run() { own!(lone); fore::none!(%lone); }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\npub fn run() { let lone = 1; fore::none!(%lone); }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\npub fn run() { let lone = 1; let _ = lone; fore::none!(lone); }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\npub fn run() { fore::none!(%lone); let lone = 1; let _ = lone; }",
+        expected: &["2 fore::lone"],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "use fore::*;\npub fn run() {\nlet lone = lone(); fore::none!({}, lone); }",
+        expected: &["3 fore::lone"],
+    },
     Case {
         ban: "std::string::String",
         source: "fore::pass! { pub struct String; }\npub fn run(_: String) {}",

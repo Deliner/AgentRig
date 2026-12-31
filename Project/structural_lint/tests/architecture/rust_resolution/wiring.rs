@@ -1,5 +1,7 @@
 use super::namesakes::{outgoing, used_outside};
-use crate::structural_lint::tests::architecture::{Consumer, INCOMPLETE, Language, rust};
+use crate::structural_lint::tests::architecture::{
+    Consumer, INCOMPLETE, Language, dependency_rules::measured, rust,
+};
 use crate::tests::{git, invoke};
 use serde_json::json;
 
@@ -233,5 +235,74 @@ fn an_outside_crate_that_the_root_opens_counts_on_the_root() {
         consumer.compiles("src/lib.rs", &[]);
         let used = json!({"src": ["src/a/mod.rs:1 uses src/lib.rs"]});
         assert_eq!(used_outside(&consumer, "src/a"), used, "{root}");
+    }
+}
+
+#[test]
+fn a_closed_module_does_not_come_through_a_wildcard_with_the_function_of_its_name() {
+    for import in ["use crate::facade::own;", "use crate::facade::*;"] {
+        let ask = format!(
+            "use crate::far as own;\npub fn run() -> u8 {{\n{import}\nown() + own::go() }}\n"
+        );
+        let consumer = measured(
+            Language::Rust,
+            "file-cycle",
+            &[
+                (
+                    "src/lib.rs",
+                    "pub mod facade;\npub mod far;\npub mod low;\n",
+                ),
+                ("src/facade/mod.rs", "pub use crate::low::*;\n"),
+                ("src/far/mod.rs", "pub fn go() -> u8 { 1 }\n"),
+                (
+                    "src/low/mod.rs",
+                    "mod n;\npub mod ask;\npub use n as own;\npub fn n() -> u8 { 1 }\n",
+                ),
+                (
+                    "src/low/n.rs",
+                    "pub fn go() -> u16 { super::ask::run().into() }\n",
+                ),
+                ("src/low/ask.rs", &ask),
+            ],
+        );
+        consumer.compiles("src/lib.rs", &[]);
+        assert_eq!(summaries(&consumer), [CYCLE], "{import}");
+        let expected = json!({
+            "src/facade": ["src/low/ask.rs:3 uses src/facade/mod.rs"],
+            "src/far": ["src/low/ask.rs:1 uses src/far/mod.rs", "src/low/ask.rs:4 uses src/far/mod.rs"],
+        });
+        assert_eq!(used_outside(&consumer, "src/low"), expected, "{import}");
+    }
+}
+
+#[test]
+fn a_file_that_a_caller_names_to_an_own_macro_counts_at_the_call() {
+    let of_the_macro = "src/a/mod.rs:1 uses src/b/mod.rs";
+    for (name, file, used) in [
+        (
+            "data.txt",
+            "src/a/data.txt",
+            json!({"src/b": [of_the_macro]}),
+        ),
+        (
+            "../c/data.txt",
+            "src/c/data.txt",
+            json!({"src/b": [of_the_macro], "src/c": ["src/a/mod.rs:1 uses src/c/data.txt"]}),
+        ),
+    ] {
+        let consumer = rust(&format!(
+            "pub fn run() -> usize {{ text!(\"{name}\").len() }}\n"
+        ));
+        consumer.write("src/lib.rs", "#[macro_use] pub mod b;\npub mod a;\n");
+        consumer.target("macro_rules! text { ($name:literal) => { include_str!($name) } }\n");
+        consumer.write("src/c/data.txt", "");
+        consumer.write(file, "content");
+        for directory in ["src/c", "src/a", "src"] {
+            consumer.contract(directory);
+        }
+        consumer.compiles("src/lib.rs", &[]);
+        consumer.passes();
+        assert_eq!(used_outside(&consumer, "src/a"), used, "{name}");
+        assert_eq!(used_outside(&consumer, "src/b"), json!({}), "{name}");
     }
 }

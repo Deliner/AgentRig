@@ -323,3 +323,27 @@ fn the_order_of_the_bounds_of_a_type_does_not_decide_which_trait_is_counted() {
         assert_eq!(asked(&ask, &others), expected, "{bounds}");
     }
 }
+
+#[test]
+fn a_named_foreign_module_wins_over_an_own_one_even_when_only_a_wildcard_opens_it() {
+    for opening in [
+        "use fore::tools;\nuse tools::*;",
+        "use fore::{tools};\nuse tools::{*};",
+        "use fore::tools as tools;\nuse self::tools::*;",
+        "use fore::tools;\nfore::same! { use tools::*; }",
+    ] {
+        let top = format!("use crate::low::*;\n{opening}\npub fn run() {{ word(); go() }}\n");
+        let files = [
+            ("src/lib.rs", "pub mod low;\npub mod top;\n"),
+            (
+                "src/low/mod.rs",
+                "pub mod tools;\nmod words;\npub use words::*;\n",
+            ),
+            ("src/low/words.rs", "pub fn word() {}\n"),
+            ("src/low/tools.rs", "pub fn own() {}\n"),
+            ("src/top/mod.rs", &top),
+        ];
+        let expected = json!({ "src/low": ["src/top/mod.rs:1 uses src/low/mod.rs"] });
+        assert_eq!(used(&files, "src/top"), expected, "{opening}");
+    }
+}

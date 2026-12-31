@@ -261,6 +261,7 @@ impl Givers<'_, '_> {
             hygiene: HygieneId::ROOT,
             line: None,
             last_writers: &[],
+            judge: None,
         };
         let following = Following::new(db, resolver.module(), &mut *self.lines);
         let named = following.definition(&question)?;

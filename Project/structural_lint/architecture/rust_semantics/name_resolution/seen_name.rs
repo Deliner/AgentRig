@@ -127,10 +127,7 @@ impl Stand<'_, '_> {
         let is_absent = by_the_prelude
             && needs_a_prelude(db, item.def)
             && prelude_lacks(db, lines, self.start(), self.wanted.name);
-        if is_absent {
-            return None;
-        }
-        Some(SeenName {
+        (!is_absent).then_some(SeenName {
             definition: item.def,
             line,
             visibility: item.vis,
@@ -253,6 +250,7 @@ pub fn line_by_a_crate(
             hygiene: HygieneId::ROOT,
             line: Some(place),
             last_writers: &[],
+            judge: None,
         };
         match first_name(db, &question, lines) {
             FirstName::OfACrate => return Some(place),

@@ -19,7 +19,7 @@ pub use hidden_names::made_up;
 pub use import_line::{ImportLine, LinePlace, LineWords, names_itself, use_path, written_context};
 pub use module_file::module_file;
 pub use module_lines::{ModuleLines, WrittenLines, lines_of_text};
-pub use outside_path::{is_written_by_the_language, named_by, told_by_a_wildcard};
+pub use outside_path::{guessed_place, is_written_by_the_language, named_by, told_by_a_wildcard};
 pub use question::{Question, asks_the_caller, is_one_word};
 pub use seen_name::{FirstName, first_name, line_by_a_crate};
 pub use type_bounds::{Bound, Taken, bounds};

@@ -52,6 +52,7 @@ fn named(db: &RootDatabase, line: &ImportLine, lines: &mut ModuleLines) -> Vec<M
             hygiene: HygieneId::ROOT,
             line: Some(line.place()),
             last_writers: &[],
+            judge: None,
         };
         Following::new(db, line.module(), lines).definition(&question)
     });

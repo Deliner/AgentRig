@@ -1,6 +1,8 @@
 use hir_def::per_ns::Namespace;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+pub const EVERYTHING: &str = "*";
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Named {
     #[default]
@@ -26,7 +28,13 @@ impl NameTree {
     }
 
     pub fn add<'n>(&mut self, path: impl IntoIterator<Item = &'n str>) {
-        path.into_iter().fold(self, |tree, name| tree.inner(name));
+        let mut tree = self;
+        for name in path {
+            match name {
+                EVERYTHING => tree.open(),
+                name => tree = tree.inner(name),
+            }
+        }
     }
 
     pub fn inner(&mut self, name: &str) -> &mut Self {
@@ -43,7 +51,10 @@ impl NameTree {
 
     pub fn holds(&self, path: &[String]) -> bool {
         path.iter()
-            .try_fold(self, |tree, name| tree.names.get(name))
+            .try_fold(self, |tree, name| match name.as_str() {
+                EVERYTHING => tree.is_opened().then_some(tree),
+                name => tree.names.get(name),
+            })
             .is_some()
     }
 

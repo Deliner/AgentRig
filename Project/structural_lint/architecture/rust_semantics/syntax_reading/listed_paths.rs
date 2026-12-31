@@ -1,7 +1,14 @@
 use super::macro_words::MacroWords;
 use syntax::{SyntaxKind, SyntaxToken};
 
+#[derive(Clone, Copy)]
+pub enum Opens {
+    Everything,
+    NamedItems,
+}
+
 pub struct WrittenPath {
+    pub opens: Opens,
     pub before_list: String,
     pub words: Vec<SyntaxToken>,
     pub end: usize,
@@ -54,6 +61,10 @@ impl Reader<'_> {
         };
         let end = last + 1;
         let path = WrittenPath {
+            opens: match self.words.opens_everything(end) {
+                true => Opens::Everything,
+                false => Opens::NamedItems,
+            },
             before_list,
             words: self.words.words(places),
             end,

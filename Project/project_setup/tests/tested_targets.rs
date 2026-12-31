@@ -183,7 +183,14 @@ struct Placed {
 }
 
 const LOW: &[Finding] = &[("parts/low.rs", UNSELECTED)];
-const PLACED: [Placed; 8] = [
+const PLACED: [Placed; 9] = [
+    Placed {
+        settings: "[[bin]]\nname = \"spare\"\n",
+        flags: &[],
+        root: "src/main.rs",
+        beside: "src/lib.rs",
+        findings: LOW,
+    },
     Placed {
         settings: "[[bin]]\nname = \"tool\"\n",
         flags: &[],
@@ -261,6 +268,7 @@ fn config_check_finds_a_target_without_a_path_where_the_edition_places_it() {
             ("Cargo.toml", manifest.as_str()),
             (root, &source),
             (beside, &known),
+            ("src/spare.rs", ""),
             ("parts/low.rs", RUNS),
             ("parts/known.rs", RUNS),
         ];
@@ -417,4 +425,46 @@ fn config_check_tells_of_a_file_behind_a_procedural_macro_of_the_project() {
         ..RUST
     };
     verify("a procedural macro", &sources, &case);
+}
+
+#[test]
+fn config_check_finds_the_library_of_a_package_named_with_a_dash() {
+    let manifest = PACKAGE.replace("top", "my-lib") + "[lib]\ndoctest = false\n";
+    let sources = [
+        ("Cargo.toml", manifest.as_str()),
+        ("src/my_lib.rs", "mod known;\nmod low;\n"),
+        ("src/known.rs", RUNS),
+        ("src/low.rs", RUNS),
+    ];
+    let case = Case {
+        groups: &[(&["**"], &["known::"])],
+        findings: &[("src/low.rs", UNSELECTED)],
+        ..RUST
+    };
+    verify("a dash", &sources, &case);
+}
+
+#[test]
+fn config_check_reads_the_files_a_macro_of_the_tested_package_declares_in_another() {
+    let one = PACKAGE.replace("top", "one");
+    let two = PACKAGE.replace("top", "two") + "[dependencies]\none = {path = \"../one\"}\n";
+    let library = "mod known;\n\
+        #[macro_export] macro_rules! part { ($name:ident) => { mod $name; } }\n\
+        pub fn run() { #[path = \"low.rs\"] mod low; low::go(); }\n";
+    let sources = [
+        ("Cargo.toml", "[workspace]\nmembers = [\"one\", \"two\"]\n"),
+        ("one/Cargo.toml", &one),
+        ("one/src/lib.rs", library),
+        ("one/src/known.rs", RUNS),
+        ("one/src/low.rs", "pub fn go() {}\n"),
+        ("two/Cargo.toml", &two),
+        ("two/src/lib.rs", "one::part!(deep);\n"),
+        ("two/src/deep.rs", RUNS),
+    ];
+    let case = Case {
+        argv: &["cargo", "test", "-p", "one", "--"],
+        groups: &[(&["**"], &["known::"])],
+        ..RUST
+    };
+    verify("a macro of the tested package", &sources, &case);
 }

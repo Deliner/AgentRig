@@ -222,9 +222,11 @@ impl<'r> Packages<'r> {
     }
 
     fn excludes(&self, member: &Path) -> bool {
+        let top = self.root.join(&self.top);
+        let member = self.root.join(member);
         let under = |written: &[String]| {
-            let mut written = written.iter().map(|path| within(&self.top.join(path)));
-            written.any(|path| path.is_some_and(|path| member.starts_with(path)))
+            let mut written = written.iter().map(|path| top.join(path));
+            written.any(|path| member.starts_with(path))
         };
         let workspace = self.workspace.as_ref();
         workspace.is_some_and(|it| under(&it.exclude) && !under(&it.members))

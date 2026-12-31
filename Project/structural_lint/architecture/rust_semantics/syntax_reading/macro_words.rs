@@ -168,6 +168,19 @@ impl MacroWords {
         next.is_some_and(|next| self.kind(next) == Some(SyntaxKind::L_CURLY))
     }
 
+    pub(super) fn opens_everything(&self, end: usize) -> bool {
+        let Some(next) = self.behind_colons(end) else {
+            return false;
+        };
+        let listed = self.kind(next) == Some(SyntaxKind::L_CURLY);
+        let list = listed.then(|| self.0[next].parent());
+        let mut beside = (next..self.0.len()).filter(|at| match &list {
+            Some(list) => self.0[*at].parent() == *list,
+            None => *at == next,
+        });
+        beside.any(|at| self.kind(at) == Some(SyntaxKind::STAR))
+    }
+
     pub(super) fn follows_colons(&self, at: usize) -> bool {
         self.before_colons(at).is_some()
     }
@@ -178,13 +191,17 @@ impl MacroWords {
         !itself && before != Some(SyntaxKind::AS_KW)
     }
 
-    pub fn literal(&self) -> Option<String> {
+    pub fn only_word(&self) -> Option<&SyntaxToken> {
         let words = self.0.iter();
         let words = words.filter(|token| !AROUND.contains(&token.kind()));
         match Vec::from_iter(words).as_slice() {
-            [only] => string(only),
+            [only] => Some(only),
             _ => None,
         }
+    }
+
+    pub fn literal(&self) -> Option<String> {
+        self.only_word().and_then(string)
     }
 
     pub fn build_output(&self) -> bool {

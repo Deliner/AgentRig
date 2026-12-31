@@ -1,3 +1,4 @@
+use super::earlier_lets::{Place, last_let};
 use hir::{InFile, Semantics};
 use hir_def::{
     BlockId, ExpressionStoreOwnerId, GenericDefId, ModuleId,
@@ -51,27 +52,20 @@ impl<'d> Scopes<'d> {
         node: InFile<&SyntaxNode>,
     ) -> Option<Resolver<'d>> {
         let db = self.db;
-        let (store, places) = ExpressionStore::with_source_map(db, owner);
-        let scopes = ExprScopes::of(db, owner);
+        let (_, places) = ExpressionStore::with_source_map(db, owner);
         let mut at = node.cloned();
         loop {
             let expression = ast::Expr::cast(at.value.clone());
             let known = expression
                 .and_then(|expression| places.node_expr(InFile::new(at.file_id, &expression)))
                 .and_then(|known| known.as_expr());
-            if let Some(known) = known {
-                let around = at.value != *node.value;
-                let block = if let Expr::Block { id, .. } = &store[known] {
-                    *id
-                } else {
-                    None
-                };
-                if let (Some(block), true) = (block, around) {
-                    return Some(self.of_block(owner, block));
-                }
-                if let Some(scope) = scopes.scope_for(known) {
-                    return Some(resolver_for_scope(db, owner, Some(scope)));
-                }
+            let seen = known.and_then(|expression| {
+                let place = Place { expression, node };
+                self.seen_from(owner, &place, &at)
+            });
+            let found = seen.is_some();
+            if found {
+                return seen;
             }
             at = outward(db, &at)?;
             let kind = at.value.kind();
@@ -80,6 +74,31 @@ impl<'d> Scopes<'d> {
                 return None;
             }
         }
+    }
+
+    fn seen_from(
+        &mut self,
+        owner: ExpressionStoreOwnerId,
+        place: &Place<'_>,
+        at: &InFile<SyntaxNode>,
+    ) -> Option<Resolver<'d>> {
+        let db = self.db;
+        if let Some(scope) = last_let(db, owner, place) {
+            return Some(resolver_for_scope(db, owner, Some(scope)));
+        }
+        let around = at.value != *place.node.value;
+        let expression = &ExpressionStore::of(db, owner)[place.expression];
+        if let (
+            Expr::Block {
+                id: Some(block), ..
+            },
+            true,
+        ) = (expression, around)
+        {
+            return Some(self.of_block(owner, *block));
+        }
+        let scope = ExprScopes::of(db, owner).scope_for(place.expression)?;
+        Some(resolver_for_scope(db, owner, Some(scope)))
     }
 
     fn of_block(&mut self, owner: ExpressionStoreOwnerId, block: BlockId) -> Resolver<'d> {

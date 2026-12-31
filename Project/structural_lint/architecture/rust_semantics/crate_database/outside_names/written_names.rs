@@ -107,8 +107,8 @@ impl WrittenNames {
         for (at, token) in tokens.all.iter().enumerate() {
             let owner = match tokens.begins(at) {
                 Begins::Nothing => None,
-                Begins::AGlobalPath => Some(token.text()),
-                Begins::APath => owners.get(token.text()).map(String::as_str),
+                Begins::AGlobalPath => Some(word(token)),
+                Begins::APath => owners.get(word(token)).map(String::as_str),
             };
             if let Some(tree) = owner.and_then(|owner| self.tree(owner)) {
                 tokens.follow(tree, at + 1);
@@ -150,6 +150,18 @@ pub fn is_language(name: &str) -> bool {
 fn is_in_a_text(token: &SyntaxToken) -> bool {
     let around = token.parent();
     around.is_some_and(|around| around.kind() == SyntaxKind::TOKEN_TREE)
+}
+
+fn word(token: &SyntaxToken) -> &str {
+    token.text().trim_prefix("r#")
+}
+
+fn is_in_a_string(token: &SyntaxToken, name: &str) -> bool {
+    let may_name = token.kind() == SyntaxKind::STRING && is_in_a_text(token);
+    let mut words = token
+        .text()
+        .split(|letter: char| !letter.is_alphanumeric() && letter != '_');
+    may_name && words.any(|word| word == name)
 }
 
 enum Begins {
@@ -197,7 +209,8 @@ impl Tokens {
         self.all.iter().enumerate().any(|(at, token)| {
             let before = at.checked_sub(1).and_then(|before| self.kind(before));
             let declared = before.is_some_and(|before| DECLARING.contains(&before));
-            token.text() == name && !declared
+            let named = word(token) == name || is_in_a_string(token, name);
+            named && !declared
         })
     }
 

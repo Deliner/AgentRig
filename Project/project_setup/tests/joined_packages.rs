@@ -35,7 +35,12 @@ const PLAIN: Joined = Joined {
     low: "two/src/low.rs",
     findings: &[("two/src/low.rs", UNSELECTED)],
 };
-const NAMED: [Joined; 30] = [
+const NAMED: [Joined; 31] = [
+    Joined {
+        top: "[workspace]\nmembers = [\"one\", \"one/../two\"]\nexclude = [\"two\"]\n",
+        findings: &[],
+        ..PLAIN
+    },
     Joined {
         argv: &[
             "cargo",

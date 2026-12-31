@@ -1,10 +1,10 @@
 use super::{
     answer::{Answer, OpenedPath, Sure},
-    import_line::ImportLine,
+    import_line::{ImportLine, listed_items},
 };
-use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
+use crate::structural_lint::architecture::rust_semantics::crate_database::{EVERYTHING, STANDARD};
 use base_db::{Crate, CrateOrigin};
-use hir_def::{FunctionId, HasModule, Lookup, MacroId, ModuleDefId, ModuleId};
+use hir_def::{FunctionId, HasModule, Lookup, MacroId, ModuleDefId, ModuleId, resolver::Resolver};
 use hir_expand::{
     mod_path::{ModPath, PathKind},
     name::Name,
@@ -48,6 +48,19 @@ pub(super) fn certainty(db: &RootDatabase, definition: ModuleDefId) -> Sure {
 fn is_guessed(db: &RootDatabase, module: ModuleId) -> bool {
     let twin = twin_function(db, module).is_some();
     twin && module.def_map(db)[module].scope.entries().next().is_none()
+}
+
+pub fn guessed_place(
+    db: &RootDatabase,
+    resolver: &Resolver<'_>,
+    path: &ModPath,
+) -> Option<Vec<String>> {
+    let opened = listed_items(db, resolver, path).types?.def;
+    let ModuleDefId::ModuleId(module) = opened else {
+        return None;
+    };
+    let guessed = module_path(db, module).filter(|_| is_guessed(db, module));
+    guessed.map(|path| path.into_iter().chain([EVERYTHING.to_owned()]).collect())
 }
 
 fn twin_function(db: &RootDatabase, module: ModuleId) -> Option<FunctionId> {

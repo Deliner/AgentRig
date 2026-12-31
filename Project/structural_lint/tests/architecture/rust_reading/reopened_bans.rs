@@ -14,7 +14,21 @@ struct Reopened {
 const LOW: &str = "pub fn old() {}\npub struct Old;\nimpl Old { pub fn new() {} }\n";
 const EXPORTED: &str = "mod low { #[macro_export] macro_rules! shout { () => {} } }\n";
 
-const BY_ANOTHER_NAME: [Reopened; 25] = [
+const BY_ANOTHER_NAME: [Reopened; 27] = [
+    Reopened {
+        source: "pub fn run<T: peer::Up>() { T::go() }\n",
+        peer: "pub trait Go { fn go() {} }\npub trait Up: Go {}\n",
+        far: "",
+        banned: &["peer::Go::go"],
+        found: &["1 peer::Go::go"],
+    },
+    Reopened {
+        source: "pub fn run() { r#peer::old() }\n",
+        peer: "pub fn old() {}\n",
+        far: "",
+        banned: &["peer::old"],
+        found: &["1 peer::old"],
+    },
     Reopened {
         source: "use std::prelude::v1::*;\npub fn run(one: String) -> String { one }\n",
         peer: "",
@@ -209,4 +223,12 @@ fn a_ban_knows_the_name_under_which_an_own_crate_opens_a_thing() {
         let found = banned(&consumer, paths);
         assert_eq!(found, expected, "{source}{peer}{far}{paths:?}");
     }
+}
+
+#[test]
+fn a_crate_that_only_a_serde_attribute_names_is_known() {
+    let source = "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"peer::old\")] x: u8 }\n";
+    let consumer = beside_two_crates(source, "pub fn old() -> u8 { 1 }\n", "");
+    consumer.external("rust: [std, serde, peer]");
+    assert_eq!(banned(&consumer, &["peer::old"]), ["1 peer::old"]);
 }

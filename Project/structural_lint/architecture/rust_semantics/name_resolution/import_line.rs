@@ -218,10 +218,7 @@ impl ImportLine {
     pub fn is_declared_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
         let resolver = self.module.resolver(db);
         let taken = listed_items(db, &resolver, &self.path).types;
-        taken.is_none_or(|item| {
-            let declared = ModuleDef::from(item.def).visibility(db);
-            declared.is_visible_from(db, asking)
-        })
+        taken.is_none_or(|item| is_declared_open(db, item.def, asking))
     }
 
     pub fn is_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
@@ -238,6 +235,11 @@ impl ImportLine {
         let names = self.path.segments().iter().chain(brought).chain(rest);
         ModPath::from_segments(self.path.kind, names.cloned())
     }
+}
+
+fn is_declared_open(db: &RootDatabase, definition: ModuleDefId, asking: ModuleId) -> bool {
+    let declared = ModuleDef::from(definition).visibility(db);
+    declared.is_visible_from(db, asking)
 }
 
 pub(super) fn listed_items(db: &RootDatabase, resolver: &Resolver<'_>, path: &ModPath) -> PerNs {
