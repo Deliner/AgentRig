@@ -174,6 +174,129 @@ fn config_check_finds_no_more_targets_beside_those_the_first_edition_lists() {
     }
 }
 
+struct Placed {
+    settings: &'static str,
+    flags: Flags,
+    root: &'static str,
+    beside: &'static str,
+    findings: &'static [Finding],
+}
+
+const LOW: &[Finding] = &[("parts/low.rs", UNSELECTED)];
+const PLACED: [Placed; 8] = [
+    Placed {
+        settings: "[[bin]]\nname = \"tool\"\n",
+        flags: &[],
+        root: "src/tool.rs",
+        beside: "tests/it.rs",
+        findings: LOW,
+    },
+    Placed {
+        settings: "[[bin]]\nname = \"tool\"\n",
+        flags: &[],
+        root: "src/main.rs",
+        beside: "src/lib.rs",
+        findings: LOW,
+    },
+    Placed {
+        settings: "[[bin]]\nname = \"tool\"\n",
+        flags: &[],
+        root: "src/bin/main.rs",
+        beside: "src/lib.rs",
+        findings: LOW,
+    },
+    Placed {
+        settings: "[[bin]]\nname = \"top\"\n",
+        flags: &[],
+        root: "src/main.rs",
+        beside: "src/bin/top.rs",
+        findings: LOW,
+    },
+    Placed {
+        settings: "[lib]\nname = \"top\"\n",
+        flags: &[],
+        root: "src/top.rs",
+        beside: "tests/it.rs",
+        findings: LOW,
+    },
+    Placed {
+        settings: "[[bench]]\nname = \"bench\"\n",
+        flags: &["--benches"],
+        root: "src/bench.rs",
+        beside: "src/lib.rs",
+        findings: LOW,
+    },
+    Placed {
+        settings: "edition = \"2021\"\n[[bin]]\nname = \"tool\"\n",
+        flags: &["--bin", "tool"],
+        root: "src/bin/main.rs",
+        beside: "src/bin/tool.rs",
+        findings: &[],
+    },
+    Placed {
+        settings: "",
+        flags: &[],
+        root: "tests/.low.rs",
+        beside: "src/lib.rs",
+        findings: &[],
+    },
+];
+
+#[test]
+fn config_check_finds_a_target_without_a_path_where_the_edition_places_it() {
+    for Placed {
+        settings,
+        flags,
+        root,
+        beside,
+        findings,
+    } in PLACED
+    {
+        let above = "../".repeat(root.matches('/').count());
+        let source = format!("#[path = \"{above}parts/low.rs\"] mod low;\nfn main() {{}}\n");
+        let known = "../".repeat(beside.matches('/').count());
+        let known = format!("#[path = \"{known}parts/known.rs\"] mod known;\nfn main() {{}}\n");
+        let manifest = PACKAGE.to_owned() + settings;
+        let sources = [
+            ("Cargo.toml", manifest.as_str()),
+            (root, &source),
+            (beside, &known),
+            ("parts/low.rs", RUNS),
+            ("parts/known.rs", RUNS),
+        ];
+        let case = Case {
+            argv: [&["cargo", "test"], flags, &["--"]].concat().leak(),
+            groups: &[(&["**"], &["known::"])],
+            findings,
+            ..RUST
+        };
+        verify(&format!("{root} {settings}"), &sources, &case);
+    }
+}
+
+#[test]
+fn config_check_leaves_a_manifest_that_does_not_parse_to_its_own_package() {
+    let sources = [
+        ("Cargo.toml", PACKAGE),
+        (
+            "src/lib.rs",
+            "mod known;\npub fn run() { #[path = \"low.rs\"] mod low; low::go(); }\n",
+        ),
+        ("src/known.rs", RUNS),
+        ("src/low.rs", "pub fn go() {}\n"),
+        (
+            "template/Cargo.toml",
+            "[package]\nname = \"{{name}}\"\nversion = {{version}}\n",
+        ),
+        ("template/src/lib.rs", RUNS),
+    ];
+    let case = Case {
+        groups: &[(&["**"], &["known::"])],
+        ..RUST
+    };
+    verify("a template", &sources, &case);
+}
+
 #[test]
 fn config_check_reads_a_package_whose_table_has_its_old_name() {
     let manifest = PACKAGE.replace("[package]", "[project]");

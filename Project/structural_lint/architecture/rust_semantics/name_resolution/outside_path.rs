@@ -1,5 +1,5 @@
 use super::{
-    answer::{Answer, Sure},
+    answer::{Answer, OpenedPath, Sure},
     import_line::ImportLine,
 };
 use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
@@ -93,12 +93,12 @@ fn names_to(db: &RootDatabase, module: ModuleId) -> Vec<String> {
 
 pub(super) fn outside_path(
     db: &RootDatabase,
-    asking: ModuleId,
+    judge: Crate,
     definition: ModuleDefId,
     rest: &[Name],
 ) -> Option<Vec<String>> {
     let module = definition.module(db);
-    let module = module.filter(|module| module.krate(db) != asking.krate(db))?;
+    let module = module.filter(|module| module.krate(db) != judge)?;
     let mut path = whole_path(db, naming(db, definition, module))?;
     if let ModuleDefId::EnumVariantId(variant) = definition {
         let around = hir::Enum::from(variant.lookup(db).parent);
@@ -143,9 +143,22 @@ pub fn named_by(db: &RootDatabase, line: &ImportLine, answer: &Answer, behind: u
     named.unwrap_or_else(|| answer.outside_length().saturating_sub(behind))
 }
 
-pub fn named_within(db: &RootDatabase, line: &ImportLine, path: &[String]) -> Option<usize> {
+pub fn told_by_a_wildcard(
+    db: &RootDatabase,
+    line: &ImportLine,
+    opened: OpenedPath<'_>,
+    behind: usize,
+) -> usize {
+    let OpenedPath { path, left } = opened;
+    match left >= behind {
+        true => path.len().saturating_sub(behind),
+        false => named_within(db, line, path).unwrap_or(0),
+    }
+}
+
+fn named_within(db: &RootDatabase, line: &ImportLine, path: &[String]) -> Option<usize> {
     let opened = line.is_wildcard().then(|| line.listed(db)).flatten()?;
-    let opened = outside_path(db, line.module(), opened, &[])?;
+    let opened = outside_path(db, line.module().krate(db), opened, &[])?;
     let pairs = opened.iter().zip(path);
     Some(pairs.take_while(|(opened, named)| opened == named).count())
 }

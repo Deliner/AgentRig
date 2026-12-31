@@ -96,12 +96,13 @@ pub(super) fn tested_code(root: &Path, manifest: &str, asked: &Asked) -> Result<
     })
 }
 
-pub(super) fn every_root(package: PackageDirectory<'_>) -> Result<Vec<PathBuf>> {
-    let written = package.root.join(package.directory).join("Cargo.toml");
-    let manifest = Manifest::read(&written)?;
-    let built = package.built(&manifest)?;
+pub(super) fn every_root(
+    package: PackageDirectory<'_>,
+    manifest: &Manifest,
+) -> Result<Vec<PathBuf>> {
+    let built = package.built(manifest)?;
     let files = built.into_iter().map(|built| built.file);
-    let files = files.chain(package.build_script(&manifest));
+    let files = files.chain(package.build_script(manifest));
     Ok(files.map(PathBuf::from).collect())
 }
 

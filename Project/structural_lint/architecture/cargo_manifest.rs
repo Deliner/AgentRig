@@ -37,12 +37,15 @@ pub(super) struct Package {
 }
 
 impl Package {
-    pub fn finds_files(&self, asked: Option<Switch>, written: &[Target]) -> Switch {
-        let is_first_edition = match &self.edition {
+    pub fn is_of_the_first_edition(&self) -> bool {
+        match &self.edition {
             None => true,
             Some(edition) => edition.as_str() == Some("2015"),
-        };
-        let leaves_files = is_first_edition && !written.is_empty();
+        }
+    }
+
+    pub fn finds_files(&self, asked: Option<Switch>, written: &[Target]) -> Switch {
+        let leaves_files = self.is_of_the_first_edition() && !written.is_empty();
         asked.unwrap_or(match leaves_files {
             true => Switch::Off,
             false => Switch::On,
@@ -166,7 +169,15 @@ impl PackageDirectory<'_> {
         let is_built = written.is_some() || package.is_none_or(|package| package.autolib.is_on());
         let path = written.and_then(|written| written.path.as_deref());
         let path = is_built.then_some(path.unwrap_or("src/lib.rs"));
-        path.and_then(|path| self.existing(path))
+        let found = path.and_then(|path| self.existing(path));
+        found.or_else(|| self.old_library(written?, package?))
+    }
+
+    fn old_library(self, written: &Target, package: &Package) -> Option<String> {
+        let is_sought = written.path.is_none() && package.is_of_the_first_edition();
+        let name = written.name.as_ref().unwrap_or(&package.name);
+        let path = is_sought.then(|| format!("src/{}.rs", name.replace('-', "_")));
+        path.and_then(|path| self.existing(&path))
     }
 
     pub(super) fn build_script(self, manifest: &Manifest) -> Option<String> {

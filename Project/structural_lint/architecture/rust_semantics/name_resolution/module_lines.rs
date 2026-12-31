@@ -6,6 +6,7 @@ use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
     TextLine, applied_attributes, is_built, text_lines,
 };
 use base_db::Crate;
+use hir::{Adt, AssocItem, Impl, Type};
 use hir_def::{
     ModuleId, UseId,
     item_scope::{GlobId, ImportId, ImportOrExternCrate},
@@ -77,6 +78,15 @@ pub struct ModuleLines {
     pub(super) opened: HashMap<Opening, Option<ModuleId>>,
     pub(super) silent: HashMap<Unheard, bool>,
     pub(super) without_prelude: HashMap<ModuleId, bool>,
+    own_items: HashMap<Adt, Rc<OwnItems>>,
+}
+
+type OwnItems = HashMap<Name, Vec<OwnItem>>;
+
+#[derive(Clone, Copy)]
+pub(super) struct OwnItem {
+    pub block: Impl,
+    pub item: AssocItem,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -126,6 +136,16 @@ impl ModuleLines {
             .clone()
     }
 
+    pub(super) fn own_items(&mut self, db: &RootDatabase, subject: &Type<'_>) -> Rc<OwnItems> {
+        let Some(declared) = subject.as_adt() else {
+            return Rc::new(own_items(db, subject));
+        };
+        let known = self.own_items.entry(declared);
+        known
+            .or_insert_with(|| Rc::new(own_items(db, subject)))
+            .clone()
+    }
+
     pub(super) fn text_makes_a_macro(
         &mut self,
         db: &RootDatabase,
@@ -143,6 +163,19 @@ impl ModuleLines {
         let macros = self.macros.get(&own);
         macros.is_some_and(|macros| macros.contains(name.as_str()))
     }
+}
+
+fn own_items(db: &RootDatabase, subject: &Type<'_>) -> OwnItems {
+    let mut own = OwnItems::new();
+    let blocks = Impl::all_for_type(db, subject.clone()).into_iter();
+    for block in blocks.filter(|block| block.trait_(db).is_none()) {
+        for item in block.items(db) {
+            if let Some(name) = item.name(db) {
+                own.entry(name).or_default().push(OwnItem { block, item });
+            }
+        }
+    }
+    own
 }
 
 fn each_of(db: &RootDatabase, line: UseId) -> HashMap<ImportId, Option<Rc<ImportLine>>> {

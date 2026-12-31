@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 pub struct WrittenLine<'a> {
     pub place: Place<'a>,
     pub words: LineWords,
+    pub call: Option<Place<'a>>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]

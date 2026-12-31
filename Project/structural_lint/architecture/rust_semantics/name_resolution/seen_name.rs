@@ -1,6 +1,6 @@
 use super::{
     answer::{Answer, Found, Sure},
-    import_line::{ImportLine, LinePlace},
+    import_line::{ImportLine, LinePlace, listed_items},
     module_lines::ModuleLines,
     outside_path::is_outside,
     question::Question,
@@ -174,7 +174,7 @@ pub(super) fn named(
     path: &ModPath,
     space: Namespace,
 ) -> Option<Item<ModuleDefId, ImportOrExternCrate>> {
-    let named = resolver.resolve_module_path_in_items(db, path);
+    let named = listed_items(db, resolver, path);
     match space {
         Namespace::Types => named.types,
         Namespace::Values => named.values.map(|item| Item {

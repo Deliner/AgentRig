@@ -41,11 +41,12 @@ impl<'a> Policy<'a> {
         entries.iter().map(|entry| entry.path.clone()).collect()
     }
 
-    pub fn check(&self, file: &Path, line: usize, named: Named<'_>) -> Option<Issue> {
+    pub fn check(&self, file: &Path, line: usize, named: &[Named<'_>]) -> Option<Issue> {
         let mut entries = self.entries.iter();
         let (entry, path) = entries.find_map(|(entry, allowed)| {
             let banned = !allowed.is_match(file);
-            let path = banned.then(|| banned_by(entry, named)).flatten()?;
+            let mut paths = named.iter().filter_map(|named| banned_by(entry, *named));
+            let path = banned.then(|| paths.next()).flatten()?;
             Some((entry, path))
         })?;
         Some(Issue {

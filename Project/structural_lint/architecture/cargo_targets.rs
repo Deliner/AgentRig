@@ -43,6 +43,8 @@ impl Built {
 }
 
 struct Place<'m> {
+    manifest: &'m Manifest,
+    package: &'m Package,
     kind: Kind,
     folder: &'static str,
     main: Option<&'m str>,
@@ -53,6 +55,8 @@ struct Place<'m> {
 impl<'m> Place<'m> {
     fn programs(manifest: &'m Manifest, package: &'m Package) -> Self {
         Self {
+            manifest,
+            package,
             kind: Kind::Program,
             folder: "src/bin",
             main: Some(&package.name),
@@ -61,8 +65,10 @@ impl<'m> Place<'m> {
         }
     }
 
-    fn others(manifest: &'m Manifest, package: &Package) -> [Self; 3] {
+    fn others(manifest: &'m Manifest, package: &'m Package) -> [Self; 3] {
         let place = |kind, folder, written: &'m [Target], asked| Self {
+            manifest,
+            package,
             kind,
             folder,
             main: None,
@@ -84,8 +90,36 @@ impl<'m> Place<'m> {
             format!("{folder}/{name}.rs"),
             format!("{folder}/{name}/main.rs"),
         ];
-        let mut files = files.into_iter().chain(main.map(|_| MAIN.to_owned()));
-        files.find_map(|path| directory.existing(&path))
+        let files = files.into_iter().chain(main.map(|_| MAIN.to_owned()));
+        let mut files = files.filter_map(|path| directory.existing(&path));
+        let (first, second) = (files.next(), files.next());
+        let is_settled = first.is_some() && second.is_none();
+        if is_settled {
+            return first;
+        }
+        let old = self.old_places(directory, name).into_iter();
+        let mut old = old.filter_map(|path| directory.existing(&path));
+        old.next().or(first)
+    }
+
+    fn old_places(&self, directory: PackageDirectory<'_>, name: &str) -> Vec<String> {
+        let is_of_a_later_edition = !self.package.is_of_the_first_edition();
+        if is_of_a_later_edition {
+            return Vec::new();
+        }
+        match self.kind {
+            Kind::Program => {
+                let library = directory.library(self.manifest);
+                let by_name = library.is_none().then(|| format!("src/{name}.rs"));
+                let others = [MAIN, "src/bin/main.rs"].map(str::to_owned);
+                by_name.into_iter().chain(others).collect()
+            }
+            Kind::Bench => {
+                let is_old = name == "bench";
+                Vec::from_iter(is_old.then(|| "src/bench.rs".to_owned()))
+            }
+            Kind::Library | Kind::Example | Kind::Test => Vec::new(),
+        }
     }
 }
 
@@ -161,6 +195,7 @@ impl PackageDirectory<'_> {
         for entry in entries {
             names.push(entry?.file_name().to_string_lossy().into_owned());
         }
+        names.retain(|name: &String| !name.starts_with('.'));
         names.sort();
         found.extend(
             names

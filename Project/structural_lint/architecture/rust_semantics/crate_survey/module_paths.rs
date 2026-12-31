@@ -16,6 +16,7 @@ use std::{
 
 type Paths<'a> = BTreeMap<&'a Path, BTreeSet<Vec<String>>>;
 
+#[derive(Default)]
 pub struct ModulePaths<'a> {
     pub files: Paths<'a>,
     pub gaps: BTreeSet<Noted<'a>>,
@@ -26,6 +27,10 @@ pub fn module_paths<'a>(
     project: Project<'a>,
     tested: &BTreeMap<PathBuf, Edition>,
 ) -> Result<ModulePaths<'a>> {
+    let nothing_is_asked = tested.is_empty();
+    if nothing_is_asked {
+        return Ok(ModulePaths::default());
+    }
     let lines = LineTable::of(project);
     let settled = Settling::of(project, &lines).settled(&WrittenNames::of(project))?;
     let loaded = &settled.loaded;

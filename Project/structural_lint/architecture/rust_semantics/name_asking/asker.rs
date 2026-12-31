@@ -1,4 +1,5 @@
 use super::{
+    hearing::{Heard, Hearing},
     import_meanings::{Passed, Used, WrittenLine},
     records::{Arm, OfAnArm, Records},
     scopes::Scopes,
@@ -8,9 +9,9 @@ use crate::structural_lint::architecture::rust_semantics::{
     crate_database::Sources,
     meaning::{Link, Noted, Outside, Place},
     name_resolution::{
-        Answer, Bound, FirstName, Followed, Following, Found, ImportLine, LinePlace, ModuleLines,
-        Question, Sure, Taken, Told, UsedName, Way, asks_the_caller, bounds, first_name,
-        is_one_word, line_by_a_crate, module_file, named_by, named_within, written_context,
+        Bound, FirstName, Followed, Following, Found, ImportLine, LinePlace, ModuleLines, Question,
+        Sure, Taken, Told, UsedName, Way, asks_the_caller, bounds, first_name, is_one_word,
+        line_by_a_crate, module_file, written_context,
     },
 };
 use base_db::EditionedFileId;
@@ -27,7 +28,7 @@ use hir_expand::{
 };
 use ide_db::RootDatabase;
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::HashSet,
     iter::{once, successors},
     mem::{replace, take},
     path::Path,
@@ -71,57 +72,6 @@ pub enum Reply<'a> {
     Found(Vec<Source<'a>>),
 }
 
-struct Heard {
-    space: Namespace,
-    answer: Answer,
-    lacking: BTreeSet<Vec<String>>,
-}
-
-impl Heard {
-    fn is_missing(&self) -> bool {
-        self.answer.is_missing()
-    }
-
-    fn is_certain(&self) -> bool {
-        !self.is_missing() && self.answer.sure < Sure::Likely
-    }
-
-    fn is_a_guess(&self) -> bool {
-        match (self.space, self.answer.sure) {
-            (_, Sure::Likely) | (Namespace::Macros, Sure::Outside) => !self.is_missing(),
-            (_, Sure::Own | Sure::Supposed)
-            | (Namespace::Types | Namespace::Values, Sure::Outside) => false,
-        }
-    }
-
-    fn is_told(&self) -> bool {
-        !self.is_missing() && !self.is_a_guess()
-    }
-}
-
-pub struct Hearing(Vec<Heard>);
-
-impl Hearing {
-    pub fn is_missing(&self) -> bool {
-        self.0.iter().all(Heard::is_missing)
-    }
-
-    pub fn is_certain(&self) -> bool {
-        self.0.iter().any(Heard::is_certain)
-    }
-
-    pub fn behind(mut self, db: &RootDatabase, wildcard: &ImportLine, names: usize) -> Self {
-        for Heard { answer, .. } in &mut self.0 {
-            answer.named = named_by(db, wildcard, answer, names);
-            for (path, named) in &mut answer.opened {
-                let told = named_within(db, wildcard, path).unwrap_or(0);
-                *named = told.max(*named);
-            }
-        }
-        self
-    }
-}
-
 pub struct Asker<'d, 'a> {
     db: &'d RootDatabase,
     semantics: Semantics<'d, RootDatabase>,
@@ -162,6 +112,10 @@ impl<'d, 'a> Asker<'d, 'a> {
 
     pub fn place(&self, file: HirFileId, range: TextRange) -> Option<Place<'a>> {
         self.sources.place(file, range)
+    }
+
+    pub fn call_place(&self, file: HirFileId) -> Option<Place<'a>> {
+        self.sources.call_place(file)
     }
 
     pub fn arm(&self, rules: InFile<&SyntaxNode>, index: usize) -> Option<Arm<'a>> {
@@ -247,12 +201,7 @@ impl<'d, 'a> Asker<'d, 'a> {
         let mut heard = self.answers(&question);
         let lacking = heard.iter_mut().flat_map(|heard| take(&mut heard.lacking));
         self.records.lacking.extend(lacking);
-        let mut paths = heard.into_iter().flat_map(|heard| {
-            let Answer {
-                outside, opened, ..
-            } = heard.answer;
-            outside.into_iter().chain(opened.into_keys())
-        });
+        let mut paths = heard.into_iter().flat_map(|heard| heard.answer.outside);
         let path = paths.next()?;
         Some(path.join("::"))
     }
@@ -332,7 +281,14 @@ impl<'d, 'a> Asker<'d, 'a> {
             question.space = *space;
             heard.extend(self.answers(&question));
         }
-        heard.extend(self.answers_by_bounds(&question));
+        let mut in_code = written.spaces.iter().rev().filter(|space| match space {
+            Namespace::Types | Namespace::Values => true,
+            Namespace::Macros => false,
+        });
+        if let Some(space) = in_code.next() {
+            question.space = *space;
+            heard.extend(self.answers_by_bounds(&question));
+        }
         let in_code = written.line.is_none() && only_types(written.spaces);
         let may_be_a_value = in_code && heard.iter().all(Heard::is_missing);
         if may_be_a_value {
@@ -355,8 +311,8 @@ impl<'d, 'a> Asker<'d, 'a> {
             for Heard { answer, .. } in &mut given {
                 let bound = answer.outside_length().saturating_sub(below);
                 answer.named = answer.named.max(bound);
-                for (path, named) in &mut answer.opened {
-                    *named = path.len().saturating_sub(below).max(*named);
+                for (path, opened) in &mut answer.opened {
+                    opened.named = path.len().saturating_sub(below).max(opened.named);
                 }
                 if let Some(taken) = taken {
                     answer.take_at(taken);
@@ -413,6 +369,7 @@ impl<'d, 'a> Asker<'d, 'a> {
     }
 
     fn record(&mut self, written: &Written<'_>, heard: Heard) {
+        let names = heard.outside_names();
         let Heard {
             answer, lacking, ..
         } = heard;
@@ -424,12 +381,10 @@ impl<'d, 'a> Asker<'d, 'a> {
         if guessed {
             self.records.lacking.extend(answer.outside.iter().cloned());
         }
-        let outside = answer.outside.into_iter().map(|path| (path, answer.named));
-        let outside = outside.chain(answer.opened).map(|(path, named)| Outside {
+        let outside = (!names.is_empty()).then_some(Outside {
             place,
-            owner: answer.owner.clone(),
-            text: path.join("::"),
-            named: path.get(..named).unwrap_or_default().join("::"),
+            owner: answer.owner,
+            names,
         });
         match answer.way {
             Way::Name => self.records.meaning.outside.extend(outside),
@@ -464,6 +419,7 @@ impl<'d, 'a> Asker<'d, 'a> {
                 let line = WrittenLine {
                     place: place_of_the_line,
                     words,
+                    call: self.call_place(line.file),
                 };
                 let passed = Passed { line, space };
                 self.records.imports.pass(Used { passed, at: place });
@@ -513,7 +469,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             },
             &mut self.module_lines,
         );
-        let call = self.sources.call_place(written.file).unwrap_or(place);
+        let call = self.call_place(written.file).unwrap_or(place);
         match first {
             FirstName::Local => None,
             FirstName::InScope => Some(call),

@@ -334,3 +334,136 @@ fn a_macro_called_among_items_is_the_last_one_written_before_the_call() {
     });
     assert_eq!(used(&files), expected);
 }
+
+#[test]
+fn a_line_that_one_macro_body_makes_in_two_files_counts_for_the_item_of_each() {
+    for one in [
+        "names!(); pub fn go() { kit() }\n",
+        "names!(); pub fn go() {}\n",
+    ] {
+        let consumer = compiled(&[
+            (
+                "src/lib.rs",
+                "#[macro_use] pub mod tools; pub mod one; pub mod two;\n",
+            ),
+            (
+                "src/tools/mod.rs",
+                "macro_rules! names { () => { pub use super::kit; } }\n",
+            ),
+            (
+                "src/one/mod.rs",
+                "mod user; pub use user::go; pub fn kit() {}\n",
+            ),
+            ("src/one/user.rs", one),
+            (
+                "src/two/mod.rs",
+                "pub mod kit; mod user; pub use user::go;\n",
+            ),
+            (
+                "src/two/kit.rs",
+                "pub struct Item; pub fn back() { super::user::go() }\n",
+            ),
+            ("src/two/user.rs", "names!(); pub fn go() {}\n"),
+        ]);
+        consumer.fails("src/two/kit.rs -> src/two/user.rs");
+    }
+}
+
+#[test]
+fn a_use_of_what_one_call_gives_does_not_count_for_the_line_of_another_call() {
+    let consumer = compiled(&[
+        (
+            "src/lib.rs",
+            "#[macro_use] mod tools; pub mod low; pub mod one; pub mod two;\n",
+        ),
+        (
+            "src/tools/mod.rs",
+            "macro_rules! names { () => { use super::count; } }\n",
+        ),
+        ("src/low/mod.rs", "pub fn count() {}\n"),
+        (
+            "src/one/mod.rs",
+            "mod count; mod user; pub use crate::low::count; pub use user::go;\n",
+        ),
+        (
+            "src/one/count.rs",
+            "pub fn deep() {}\npub fn back() { super::user::go() }\n",
+        ),
+        ("src/one/user.rs", "names!();\npub fn go() { count() }\n"),
+        ("src/two/mod.rs", "mod count; mod user; pub use user::go;\n"),
+        ("src/two/count.rs", "pub fn deep() {}\n"),
+        (
+            "src/two/user.rs",
+            "names!();\npub fn go() { count::deep() }\n",
+        ),
+    ]);
+    consumer.passes();
+}
+
+#[test]
+fn a_wildcard_of_a_block_opens_what_the_line_beside_it_names() {
+    let who = "pub mod s { pub const WHO: usize = 1; }\n";
+    let library = "pub mod ask; pub mod far; pub mod one; pub mod two;\n";
+    for order in [
+        "use T::*; use crate::one as T;",
+        "use crate::one as T; use T::*;",
+    ] {
+        let ask = format!(
+            "use crate::two as s;\nuse crate::far::T;\npub const fn run() -> usize {{ {order}\ns::WHO }}\n"
+        );
+        let files = [
+            ("src/lib.rs", library),
+            ("src/one/mod.rs", who),
+            ("src/two/mod.rs", "pub const WHO: usize = 2;\n"),
+            ("src/far/mod.rs", "pub enum T { One }\n"),
+            (ASK, &*ask),
+        ];
+        let expected = json!({
+            "src/far": lines(&[2], "src/far/mod.rs"),
+            "src/one": lines(&[3, 4], "src/one/mod.rs"),
+            "src/two": lines(&[1], "src/two/mod.rs"),
+        });
+        assert_eq!(used(&files), expected, "{ask}");
+    }
+}
+
+#[test]
+fn a_line_in_the_text_of_a_block_hides_the_wildcard_in_a_text_around_it() {
+    let ask = "fore::same! { use crate::two::*; }\n\
+               pub fn run() -> usize { fore::same! { use crate::one::k; }\nk::WHO }\n";
+    let files = [
+        ("src/lib.rs", "pub mod ask; pub mod one; pub mod two;\n"),
+        (
+            "src/one/mod.rs",
+            "pub mod k { pub const WHO: usize = 1; }\n",
+        ),
+        (
+            "src/two/mod.rs",
+            "pub mod k { pub const WHO: usize = 2; }\n",
+        ),
+        (ASK, ask),
+    ];
+    let expected = json!({
+        "src/one": lines(&[2, 3], "src/one/mod.rs"),
+        "src/two": lines(&[1], "src/two/mod.rs"),
+    });
+    assert_eq!(used(&files), expected);
+}
+
+#[test]
+fn a_module_opened_by_a_wildcard_may_be_the_one_a_foreign_macro_beside_it_makes() {
+    let files = [
+        (
+            "src/lib.rs",
+            "pub mod ask; pub mod hub; pub mod system;\nfore::none!();\n",
+        ),
+        ("src/hub/mod.rs", "pub use crate::system;\n"),
+        (
+            "src/system/mod.rs",
+            "pub use fore::shown::*;\npub use fore::tools::*;\n",
+        ),
+        (ASK, "use crate::hub::*;\npub fn run() {\nsystem::go() }\n"),
+    ];
+    let expected = json!({ "src/hub": lines(&[1], "src/hub/mod.rs") });
+    assert_eq!(used(&files), expected);
+}

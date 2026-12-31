@@ -40,7 +40,8 @@ impl<'a> Walk<'_, 'a> {
                 (Reply::Found(sources), false) => {
                     let words = LineWords::of(&tree, &written.path);
                     if let Some(place) = self.asker.place(file, range) {
-                        self.offered(&WrittenLine { place, words }, sources);
+                        let call = self.asker.call_place(file);
+                        self.offered(&WrittenLine { place, words, call }, sources);
                     }
                     Reply::Found(Vec::new())
                 }

@@ -142,6 +142,17 @@ pub(super) fn unread_text(db: &RootDatabase, call: MacroCallId) -> Option<InFile
         return None;
     };
     let unread = made_up(db, called.def);
-    let tokens = unread.then(|| ast_id.to_node(db).token_tree()).flatten()?;
-    Some(InFile::new(ast_id.file_id, tokens.syntax().clone()))
+    let written = unread.then(|| ast_id.to_node(db))?;
+    let tokens = written.token_tree()?;
+    let text = tokens.syntax().clone();
+    let in_braces = tokens.l_curly_token().is_some();
+    let is_a_value = !in_braces && ends_a_block(&written);
+    (!is_a_value).then(|| InFile::new(ast_id.file_id, text))
+}
+
+fn ends_a_block(call: &ast::MacroCall) -> bool {
+    let value = call.syntax().parent();
+    let value = value.filter(|around| ast::MacroExpr::can_cast(around.kind()));
+    let around = value.and_then(|value| value.parent());
+    around.is_some_and(|around| ast::StmtList::can_cast(around.kind()))
 }

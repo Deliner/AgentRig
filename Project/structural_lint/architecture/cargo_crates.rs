@@ -53,7 +53,7 @@ pub fn cargo_modules(
     let crates = root_files(code.names.crates);
     let roots = BTreeSet::from_iter(code.roots.keys().chain(crates.values()));
     let roots = present(roots, &sources);
-    let project = Project {
+    let mut project = Project {
         texts: &sources,
         roots: &roots,
         crates: &crates,
@@ -69,42 +69,42 @@ pub fn cargo_modules(
             ..CargoModules::default()
         });
     }
-    let every = roots_around(root, &sources)?;
-    let roots = present(every.keys().collect(), &sources);
-    let project = Project {
-        roots: &roots,
-        ..project
-    };
-    let whole = module_paths(project, &every)?;
-    Ok(Readings { tested, whole }.compared(root, &code.packages))
+    let Surroundings { mut roots, unread } = Surroundings::of(root, &sources)?;
+    roots.retain(|root, _| !code.roots.contains_key(root));
+    let further = present(roots.keys().chain(crates.values()).collect(), &sources);
+    project.roots = &further;
+    let others = module_paths(project, &roots)?;
+    let mut modules = Readings { tested, others }.compared(root, &code.packages);
+    modules.elsewhere.unread.extend(unread);
+    Ok(modules)
 }
 
 struct Readings<'a> {
     tested: ModulePaths<'a>,
-    whole: ModulePaths<'a>,
+    others: ModulePaths<'a>,
 }
 
 impl Readings<'_> {
     fn compared(self, root: &Path, packages: &BTreeSet<PathBuf>) -> CargoModules {
-        let Self { tested, whole } = self;
+        let Self { tested, others } = self;
         let is_tested = |file: &Path| {
             let package = package_around(root, file);
             package.is_none_or(|package| packages.contains(package))
         };
-        let gaps = BTreeSet::from_iter(tested.gaps.into_iter().chain(whole.gaps));
-        let (gaps, others): (Vec<_>, Vec<_>) = gaps.into_iter().partition(|gap| {
+        let gaps = BTreeSet::from_iter(tested.gaps.into_iter().chain(others.gaps));
+        let (gaps, apart): (Vec<_>, Vec<_>) = gaps.into_iter().partition(|gap| {
             let file = gap.place.file;
-            let is_left = is_tested(file) && !whole.files.contains_key(file);
+            let is_left = is_tested(file) && !others.files.contains_key(file);
             tested.files.contains_key(file) || is_left
         });
-        let others = others.iter().map(|gap| gap.place.file);
-        let others = others.filter(|file| !is_tested(file));
-        let unread = others.filter_map(|file| package_around(root, file));
+        let apart = apart.iter().map(|gap| gap.place.file);
+        let apart = apart.filter(|file| !is_tested(file));
+        let unread = apart.filter_map(|file| package_around(root, file));
         CargoModules {
             gaps: gaps.into_iter().map(unread_place).collect(),
             elsewhere: Elsewhere {
                 unread: unread.map(Path::to_path_buf).collect(),
-                files: whole.files.into_keys().map(Path::to_path_buf).collect(),
+                files: others.files.into_keys().map(Path::to_path_buf).collect(),
             },
             files: owned(tested.files),
         }
@@ -117,17 +117,30 @@ fn present(roots: BTreeSet<&PathBuf>, sources: &BTreeMap<PathBuf, String>) -> Ve
     roots.cloned().collect()
 }
 
-fn roots_around(
-    root: &Path,
-    sources: &BTreeMap<PathBuf, String>,
-) -> Result<BTreeMap<PathBuf, Edition>> {
-    let packages = sources.keys().filter_map(|file| package_around(root, file));
-    let mut every = BTreeMap::new();
-    for directory in BTreeSet::from_iter(packages) {
-        let roots = every_root(PackageDirectory { root, directory })?;
-        every.extend(roots.into_iter().map(|root| (root, Edition::LATEST)));
+struct Surroundings {
+    roots: BTreeMap<PathBuf, Edition>,
+    unread: BTreeSet<PathBuf>,
+}
+
+impl Surroundings {
+    fn of(root: &Path, sources: &BTreeMap<PathBuf, String>) -> Result<Self> {
+        let packages = sources.keys().filter_map(|file| package_around(root, file));
+        let mut roots = BTreeMap::new();
+        let mut unread = BTreeSet::new();
+        for directory in BTreeSet::from_iter(packages) {
+            let package = PackageDirectory { root, directory };
+            match Manifest::read(&root.join(directory).join("Cargo.toml")) {
+                Ok(manifest) => {
+                    let built = every_root(package, &manifest)?.into_iter();
+                    roots.extend(built.map(|root| (root, Edition::LATEST)));
+                }
+                Err(_) => {
+                    unread.insert(directory.to_path_buf());
+                }
+            }
+        }
+        Ok(Self { roots, unread })
     }
-    Ok(every)
 }
 
 fn owned(files: BTreeMap<&Path, BTreeSet<Vec<String>>>) -> BTreeMap<PathBuf, Vec<Vec<String>>> {

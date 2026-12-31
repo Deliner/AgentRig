@@ -81,6 +81,11 @@ fn a_name_below_a_type_counts_where_a_bound_surely_takes_the_trait_that_has_it()
             "use crate::low::Low;\npub fn run<T: Low>() -> T {\nT::default() }\n",
             &[1, 3],
         ),
+        Lines::of_low(
+            MAKING,
+            "use crate::low::Low;\npub fn run<T: Low>() {\nfore::json!(T::make()); }\n",
+            &[1, 3],
+        ),
     ]);
 }
 

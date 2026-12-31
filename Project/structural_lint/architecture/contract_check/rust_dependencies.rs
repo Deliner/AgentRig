@@ -104,8 +104,11 @@ impl RustProject<'_> {
 
     fn outside(&self, named: &Outside<'_>, found: &mut Dependencies) {
         let place = named.place;
-        let first = named.text.split("::").next().unwrap_or_default();
-        found.used.rust.insert(first.to_owned());
+        let names = named.names.iter();
+        let crates = names
+            .clone()
+            .filter_map(|name| name.text.split("::").next());
+        found.used.rust.extend(crates.map(str::to_owned));
         let owner = named.owner.as_deref();
         let declared = |owner: &str| self.settings.external.rust.iter().any(|name| name == owner);
         if let Some(owner) = owner.filter(|owner| is_language(owner) && !declared(owner)) {
@@ -114,12 +117,12 @@ impl RustProject<'_> {
             found.incomplete.insert(gap);
         }
         // DECISION: D105
-        let named = Named::Rust {
+        let names = Vec::from_iter(names.map(|name| Named::Rust {
             owner,
-            path: &named.text,
-            told_before: &named.named,
-        };
-        let banned = self.rules.policy.check(place.file, place.line, named);
+            path: &name.text,
+            told_before: &name.told_before,
+        }));
+        let banned = self.rules.policy.check(place.file, place.line, &names);
         found.violations.extend(banned);
     }
 

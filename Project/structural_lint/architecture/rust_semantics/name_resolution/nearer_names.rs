@@ -5,7 +5,9 @@ use super::{
     seen_name::{SeenName, Stand, Wanted, named},
     unseen_names::{leads_inside, scopes},
 };
-use hir_def::{ModuleId, item_scope::ImportOrExternCrate, resolver::HasResolver};
+use hir_def::{
+    ModuleId, item_scope::ImportOrExternCrate, per_ns::Namespace, resolver::HasResolver,
+};
 
 impl Following<'_, '_> {
     pub(super) fn up_to(&self, stand: Stand<'_, '_>, last: ModuleId) -> Vec<ModuleId> {
@@ -20,8 +22,8 @@ impl Following<'_, '_> {
         match &further.line {
             _ if stand.surely_names_a_crate() => Vec::new(),
             Some(line) if line.is_wildcard() => self.up_to(stand, line.module()),
-            _ if stand.names_a_prelude(db, further.definition) => scopes(db, stand.start()),
             Some(line) => self.before(stand, line.module()),
+            None if stand.names_a_prelude(db, further.definition) => self.before_a_crate(stand),
             None => match around(db, further.definition) {
                 Some(module) => self.before(stand, module),
                 None => self.before_a_crate(stand),
@@ -54,6 +56,7 @@ impl Following<'_, '_> {
     pub(super) fn hiding(&mut self, stand: Stand<'_, '_>, further: &SeenName) -> Option<Answer> {
         for module in self.nearer(stand, further) {
             let written = self.hiding_line(stand, module);
+            let written = written.or_else(|| self.hiding_wildcard(stand, module));
             let hiding = written.or_else(|| match further.line {
                 Some(_) => None,
                 None => self.hiding_text(stand, module),
@@ -79,6 +82,38 @@ impl Following<'_, '_> {
             }
         }
         None
+    }
+
+    fn hiding_wildcard(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> Option<Answer> {
+        let db = self.db;
+        let Wanted { name, space, .. } = stand.wanted;
+        let listed = module.def_map(db)[module].scope.get(name);
+        let is_listed = match space {
+            Namespace::Types => listed.types.is_some(),
+            Namespace::Values => listed.values.is_some(),
+            Namespace::Macros => listed.macros.is_some(),
+        };
+        let may_be_overlooked = module.is_block_module(db) && !is_listed;
+        let lines = may_be_overlooked.then(|| self.lines.of(db, module))?;
+        for line in lines.wildcards().filter(|line| !line.is_in_a_text()) {
+            let gives = !stand.is_of_the_line(line) && self.brings_open(stand, line);
+            let given = gives.then(|| self.behind(stand, line));
+            let given = given.filter(|given| !given.is_missing());
+            let is_given = given.is_some();
+            if is_given {
+                return given;
+            }
+        }
+        None
+    }
+
+    pub(super) fn closes_further(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
+        let Wanted { name, space, .. } = stand.wanted;
+        let lines = self.lines.of(self.db, module);
+        let mut heard = lines
+            .giving(name, space)
+            .filter(|line| self.passed_over.contains(&line.place()));
+        heard.any(|line| !line.is_wildcard() || self.brings(stand, line))
     }
 
     fn hiding_text(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> Option<Answer> {
@@ -125,6 +160,18 @@ impl Following<'_, '_> {
                 };
                 wins && !stand.is_of_the_line(text)
             })
+    }
+
+    fn brings_open(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
+        let Wanted { name, space, .. } = stand.wanted;
+        let taker = line.module();
+        let given = named(
+            self.db,
+            &taker.resolver(self.db),
+            &line.path_to(name, &[]),
+            space,
+        );
+        given.is_some_and(|given| given.vis.is_visible_from(self.db, taker))
     }
 
     pub(super) fn brings(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {

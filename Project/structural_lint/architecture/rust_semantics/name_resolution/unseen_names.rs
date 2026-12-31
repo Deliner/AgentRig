@@ -1,6 +1,6 @@
 use super::{
     answer::Sure,
-    import_line::ImportLine,
+    import_line::{ImportLine, listed_items},
     module_lines::{ModuleLines, WrittenLines},
     outside_path::{certainty, is_language, is_outside, module_path, shown},
 };
@@ -207,7 +207,7 @@ fn reached<'p>(db: &RootDatabase, asking: ModuleId, path: &'p ModPath) -> Reache
 }
 
 fn type_at(db: &RootDatabase, resolver: &Resolver<'_>, path: &ModPath) -> Option<ModuleDefId> {
-    let named = resolver.resolve_module_path_in_items(db, path);
+    let named = listed_items(db, resolver, path);
     named.types.map(|item| item.def)
 }
 

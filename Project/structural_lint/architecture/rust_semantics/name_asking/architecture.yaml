@@ -2,6 +2,7 @@ purpose: "Ask what a written name means at its place and record the answer"
 files:
   mod.rs: Offer the asker with the names it is asked about and the records it keeps
   asker.rs: "The question about one written name, its place in the project and the files the name comes from"
+  hearing.rs: "What was heard about one name in each namespace, how sure it is and the names of other crates in it"
   scopes.rs: "What a place in a body, a block or an expansion sees"
   import_meanings.rs: The meanings each import line offers and which of them the code uses in any build
   unlisted_items.rs: The items a module opens by lines that the analyzer lists under no name

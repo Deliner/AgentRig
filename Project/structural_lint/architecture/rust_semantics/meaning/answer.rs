@@ -32,8 +32,13 @@ pub struct Noted<'a> {
 pub struct Outside<'a> {
     pub place: Place<'a>,
     pub owner: Option<String>,
+    pub names: Vec<OutsideName>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct OutsideName {
     pub text: String,
-    pub named: String,
+    pub told_before: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]

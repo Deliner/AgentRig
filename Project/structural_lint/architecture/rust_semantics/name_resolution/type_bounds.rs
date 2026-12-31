@@ -1,10 +1,14 @@
 use super::{
-    answer::Sure, following::Following, module_file::module_file, module_lines::ModuleLines,
-    outside_path::certainty, question::Question,
+    answer::Sure,
+    following::Following,
+    module_file::module_file,
+    module_lines::{ModuleLines, OwnItem},
+    outside_path::certainty,
+    question::Question,
 };
-use hir::{Adt, Impl};
+use hir::{Adt, HasVisibility as _, Impl, Type};
 use hir_def::{
-    GenericDefId, HasModule, ImplId, ModuleDefId, ModuleId, TraitId,
+    EnumId, GenericDefId, HasModule, ImplId, ModuleDefId, ModuleId, TraitId,
     expr_store::HygieneId,
     hir::{
         generics::{GenericParams, WherePredicate},
@@ -162,7 +166,7 @@ impl Givers<'_, '_> {
             subject,
             implemented,
         } = Header::of(self.db, written);
-        let by_the_type = its_type_gives(self.db, written, item);
+        let by_the_type = self.its_type_gives(written, item);
         let implemented = implemented.filter(|_| !by_the_type);
         let implemented = implemented.map(|path| Bound {
             owner,
@@ -182,6 +186,19 @@ impl Givers<'_, '_> {
             taken: Taken::Here,
         });
         found
+    }
+
+    fn its_type_gives(&mut self, written: ImplId, item: &Name) -> bool {
+        let db = self.db;
+        let subject = Impl::from(written).self_ty(db);
+        let own = self.lines.own_items(db, &subject);
+        let asking = hir::Module::from(self.asking);
+        let mut named = own.get(item).into_iter().flatten();
+        let is_taken = named.any(|OwnItem { block, item }| {
+            let fitting = block.self_ty(db).instantiate_with_errors(db);
+            subject.could_unify_with(db, &fitting) && item.is_visible_from(db, asking)
+        });
+        is_taken || has_variant(db, &subject, item)
     }
 
     fn weigh(&mut self, mut written: Vec<Bound>, item: &Name) {
@@ -296,19 +313,14 @@ fn itself() -> Name {
     Name::new_symbol_root(sym::Self_)
 }
 
-fn its_type_gives(db: &RootDatabase, written: ImplId, item: &Name) -> bool {
-    let subject = Impl::from(written).self_ty(db);
-    let is_a_variant = match subject.as_adt() {
+fn has_variant(db: &RootDatabase, subject: &Type<'_>, item: &Name) -> bool {
+    match subject.as_adt() {
         Some(Adt::Enum(subject)) => {
-            let mut variants = subject.variants(db).into_iter();
-            variants.any(|variant| variant.name(db) == *item)
+            let variants = EnumId::from(subject).enum_variants(db);
+            variants.variant(item).is_some()
         }
         Some(Adt::Struct(_) | Adt::Union(_)) | None => false,
-    };
-    let blocks = Impl::all_for_type(db, subject).into_iter();
-    let own = blocks.filter(|block| block.trait_(db).is_none());
-    let mut names = own.flat_map(|block| block.items(db));
-    is_a_variant || names.any(|given| given.name(db).as_ref() == Some(item))
+    }
 }
 
 fn declares(db: &RootDatabase, owner: GenericDefId, item: &Name) -> Declares {

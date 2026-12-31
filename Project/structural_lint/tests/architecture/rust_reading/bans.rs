@@ -8,7 +8,57 @@ struct Case {
     expected: &'static [&'static str],
 }
 
-const CASES: [Case; 54] = [
+const CASES: [Case; 64] = [
+    Case {
+        ban: "std::string::String",
+        source: "fore::pass! { pub struct String; }\npub fn run(_: String) {}",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "pub mod low { ::fore::pass! { pub mod fore { pub fn lone() {} } } }\npub mod near { ::fore::pass! { use crate::low::fore; }\npub fn run() {\nfore::lone() } }",
+        expected: &[],
+    },
+    Case {
+        ban: "fore::shown::Hash::given",
+        source: "pub mod kind { pub struct Kind; impl Kind { fn given() {} pub fn own() { Self::given() } } }\nimpl fore::shown::Hash for kind::Kind { fn run(&self) {\nSelf::given() } }",
+        expected: &["3 fore::shown::Hash::given"],
+    },
+    Case {
+        ban: "std::process::Command::new",
+        source: "pub struct Command;\npub fn run() {\nlet _ = Command::new(\"a\");\nfore::same! { use std::process::Command; } }",
+        expected: &["3 std::process::Command::new"],
+    },
+    Case {
+        ban: "std::default::Default::default",
+        source: "pub fn run<T: Default>() {\nfore::json!(T::default()); }",
+        expected: &["2 std::default::Default::default"],
+    },
+    Case {
+        ban: "fore::shown::Hash::given",
+        source: "pub struct Of<T>(pub T);\nimpl Of<u8> { pub fn given() {} }\nimpl fore::shown::Hash for Of<u16> { fn run(&self) {\nSelf::given() } }",
+        expected: &["4 fore::shown::Hash::given"],
+    },
+    Case {
+        ban: "fore::lone",
+        source: "fore::same! { use crate::far as near; }\npub mod far { pub fn lone() {} }\npub fn run() { extern crate fore as near;\nnear::lone(); }",
+        expected: &["4 fore::lone"],
+    },
+    Case {
+        ban: "std::process::Command::new",
+        source: "pub mod made { fore::same! { pub struct Command; } }\nuse made::Command;\npub fn go(_: Command) {}\npub fn run() { use std::process::Command;\nlet _ = Command::new(\"a\"); }",
+        expected: &["5 std::process::Command::new"],
+    },
+    Case {
+        ban: "std::process::Command::new",
+        source: "pub struct Command;\nimpl Command { pub fn new() {} }\npub fn run() {\nCommand::new();\nfore::json!(use std::process::Command;) }",
+        expected: &[],
+    },
+    Case {
+        ban: "core::MAX",
+        source: "pub mod one { pub mod core { pub const MAX: usize = 2; } }\nuse one::*;\npub fn run() {\nlet _ = fore::json!(core::MAX); }",
+        expected: &[],
+    },
     Case {
         ban: "std::println",
         source: "#![no_std]\n#[macro_use] extern crate std;\npub fn run() { println!(); }",

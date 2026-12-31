@@ -1,11 +1,11 @@
 use super::{
-    answer::{Answer, Found, Sure, UsedName, Way},
+    answer::{Answer, Found, OpenedPath, Sure, UsedName, Way},
     following::{Following, Openings, stays_silent},
     import_line::ImportLine,
     module_lines::{Opening, Unheard, WrittenLines},
-    outside_path::{certainty, is_outside, named_by, named_within},
+    outside_path::{certainty, is_outside, named_by, told_by_a_wildcard},
     question::Question,
-    seen_name::{SeenName, Stand, Wanted},
+    seen_name::{SeenName, Stand, Wanted, named},
     steps::Step,
 };
 use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
@@ -53,23 +53,43 @@ impl Following<'_, '_> {
         if settled {
             return first;
         }
-        self.best(stand, line, first)
+        let ends = line.is_wildcard() && self.is_lost_inside(stand, line, &first);
+        let ends = ends && self.opens_a_module(stand, line);
+        match ends {
+            true => self.missing(stand),
+            false => self.best(stand, line, first),
+        }
     }
 
-    fn ends_inside(&mut self, stand: Stand<'_, '_>, line: &ImportLine, first: &Answer) -> bool {
+    fn is_lost_inside(&self, stand: Stand<'_, '_>, line: &ImportLine, first: &Answer) -> bool {
         let Wanted { name, rest, .. } = stand.wanted;
         let missing = first.is_missing() && !self.steps.is_in_a_circle();
         let goes_on = !rest.is_empty() && !stand.is_of_the_line(line);
-        let ends = missing && goes_on && !line.begins_with_its_own(name);
-        let lines = ends.then(|| self.lines.of(self.db, line.module()));
+        missing && goes_on && !line.begins_with_its_own(name)
+    }
+
+    fn ends_inside(&mut self, stand: Stand<'_, '_>, line: &ImportLine, first: &Answer) -> bool {
+        let lost = self.is_lost_inside(stand, line, first);
+        let lines = lost.then(|| self.lines.of(self.db, line.module()));
         lines.is_some_and(|lines| {
             let givers = other_lines(stand, &lines);
-            givers.filter(|line| self.gives_a_module(line)).count() == 1
+            let givers = givers.filter_map(|line| line.listed(self.db));
+            givers.filter(|given| self.is_an_own_module(*given)).count() == 1
         })
     }
 
-    fn gives_a_module(&self, line: &ImportLine) -> bool {
-        line.listed(self.db).is_some_and(|given| match given {
+    fn opens_a_module(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
+        let resolver = line.module().resolver(self.db);
+        let path = line.path_to(stand.wanted.name, &[]);
+        let given = named(self.db, &resolver, &path, Namespace::Types);
+        given.is_some_and(|given| {
+            let open = given.vis.is_visible_from(self.db, stand.asking());
+            open && self.is_an_own_module(given.def)
+        })
+    }
+
+    fn is_an_own_module(&self, given: ModuleDefId) -> bool {
+        match given {
             ModuleDefId::ModuleId(module) => !is_outside(self.db, module.krate(self.db)),
             ModuleDefId::FunctionId(_)
             | ModuleDefId::AdtId(_)
@@ -80,7 +100,7 @@ impl Following<'_, '_> {
             | ModuleDefId::TypeAliasId(_)
             | ModuleDefId::BuiltinType(_)
             | ModuleDefId::MacroId(_) => false,
-        })
+        }
     }
 
     pub(super) fn past(&mut self, stand: Stand<'_, '_>, closed: &ImportLine) -> Answer {
@@ -129,9 +149,10 @@ impl Following<'_, '_> {
         let same = ways.into_iter();
         for way in same.filter(|way| way.sure == best.sure && way.outside == best.outside) {
             best.named = best.named.min(way.named);
-            for (path, named) in way.opened {
-                let least = best.opened.entry(path).or_insert(named);
-                *least = named.min(*least);
+            for (path, opened) in way.opened {
+                let least = best.opened.entry(path).or_insert(opened);
+                least.named = opened.named.min(least.named);
+                least.left = opened.left.min(least.left);
             }
         }
         best
@@ -430,21 +451,23 @@ impl Following<'_, '_> {
             Answering::OwnImport | Answering::OwnWildcard | Answering::Wildcard => answer.named,
         };
         answer.named = named;
-        for (path, named) in &mut answer.opened {
-            *named = self.names_told(line, path, names).max(*named);
+        for (path, opened) in &mut answer.opened {
+            let left = opened.left;
+            let told = self.names_told(line, OpenedPath { path, left }, names);
+            opened.named = told.max(opened.named);
+            opened.left = opened.left.min(names);
         }
         let elsewhere = stand.module.filter(|module| !self.is_own(*module));
-        let counts_here = taken_here;
-        if let (Some(module), true) = (elsewhere, counts_here) {
+        if let (Some(module), true) = (elsewhere, taken_here) {
             answer.found = Found::From(module);
         }
     }
 
-    fn names_told(&self, line: &ImportLine, path: &[String], names_behind: usize) -> usize {
+    fn names_told(&self, line: &ImportLine, opened: OpenedPath<'_>, names_behind: usize) -> usize {
         match self.answering(line) {
-            Answering::OwnImport if names_behind == 0 => path.len(),
-            Answering::Facade => path.len().saturating_sub(names_behind),
-            Answering::OwnWildcard => named_within(self.db, line, path).unwrap_or(0),
+            Answering::OwnImport if names_behind == 0 => opened.path.len(),
+            Answering::Facade => opened.path.len().saturating_sub(names_behind),
+            Answering::OwnWildcard => told_by_a_wildcard(self.db, line, opened, names_behind + 1),
             Answering::OwnImport | Answering::Wildcard => 0,
         }
     }

@@ -1,4 +1,5 @@
 use super::{import_line::LinePlace, unseen_names::scopes};
+use base_db::Crate;
 use hir_def::{
     ModuleDefId, ModuleId,
     builtin_type::BuiltinType,
@@ -26,6 +27,15 @@ pub(super) enum Start {
 }
 
 impl Question<'_, '_> {
+    pub(super) fn judge(&self) -> Crate {
+        match self.path.kind {
+            PathKind::DollarCrate(owner) => owner,
+            PathKind::Plain | PathKind::Super(_) | PathKind::Crate | PathKind::Abs => {
+                self.resolver.krate()
+            }
+        }
+    }
+
     pub(super) fn asking(&self, left: usize) -> ModuleId {
         let writer = self.last_writers.get(left).copied();
         writer.unwrap_or(self.resolver.module())

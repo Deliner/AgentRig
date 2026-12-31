@@ -14,7 +14,7 @@ struct Reopened {
 const LOW: &str = "pub fn old() {}\npub struct Old;\nimpl Old { pub fn new() {} }\n";
 const EXPORTED: &str = "mod low { #[macro_export] macro_rules! shout { () => {} } }\n";
 
-const BY_ANOTHER_NAME: [Reopened; 20] = [
+const BY_ANOTHER_NAME: [Reopened; 25] = [
     Reopened {
         source: "use std::prelude::v1::*;\npub fn run(one: String) -> String { one }\n",
         peer: "",
@@ -154,6 +154,41 @@ const BY_ANOTHER_NAME: [Reopened; 20] = [
         far: EXPORTED,
         banned: &["far::shout", "peer::shout"],
         found: &["1 peer::shout"],
+    },
+    Reopened {
+        source: "pub fn run() { peer::far::old() }\n",
+        peer: "pub extern crate far;\n",
+        far: LOW,
+        banned: &["peer::far::old"],
+        found: &["1 peer::far::old"],
+    },
+    Reopened {
+        source: "pub fn run() -> u32 { peer::own::process::id() }\n",
+        peer: "pub extern crate std as own;\n",
+        far: "",
+        banned: &["peer::own"],
+        found: &["1 peer::own::process::id"],
+    },
+    Reopened {
+        source: "pub fn run() { far::shout!(); }\n",
+        peer: "",
+        far: "#[macro_export] macro_rules! shout { () => { $crate::old() } }\npub fn old() {}\n",
+        banned: &["far::old"],
+        found: &[],
+    },
+    Reopened {
+        source: "pub fn run() { peer::old() }\n",
+        peer: "pub use far::*;\n",
+        far: LOW,
+        banned: &["far::old", "peer::old"],
+        found: &["1 far::old"],
+    },
+    Reopened {
+        source: "use peer::low::*;\npub fn run() { old(); new() }\n",
+        peer: "pub use far::low;\n",
+        far: "pub mod low { pub fn old() {} pub fn new() {} }\n",
+        banned: &["peer::low"],
+        found: &["1 peer::low"],
     },
 ];
 

@@ -35,6 +35,18 @@ pub enum Way {
     Prelude,
 }
 
+#[derive(Clone, Copy)]
+pub struct OpenedName {
+    pub named: usize,
+    pub left: usize,
+}
+
+#[derive(Clone, Copy)]
+pub struct OpenedPath<'p> {
+    pub path: &'p [String],
+    pub left: usize,
+}
+
 #[derive(Clone)]
 pub struct Answer {
     pub found: Found,
@@ -43,7 +55,7 @@ pub struct Answer {
     pub left: Option<usize>,
     pub owner: Option<String>,
     pub outside: BTreeSet<Vec<String>>,
-    pub opened: BTreeMap<Vec<String>, usize>,
+    pub opened: BTreeMap<Vec<String>, OpenedName>,
     pub procedures: BTreeSet<String>,
     pub lines: Vec<UsedName>,
     pub definition: Option<ModuleDefId>,

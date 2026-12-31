@@ -60,7 +60,7 @@ impl<'a> PythonSources<'a> {
                 let module = external.split('.').next().unwrap_or_default();
                 found.used.python.insert(module.to_owned());
                 // DECISION: D105
-                let banned = self.policy.check(path, line, Named::Python(external));
+                let banned = self.policy.check(path, line, &[Named::Python(external)]);
                 found.violations.extend(banned);
             }
             found.edges.extend(self.edges(path, line, resolved));

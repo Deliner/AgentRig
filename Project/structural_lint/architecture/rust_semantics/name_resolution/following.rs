@@ -1,5 +1,5 @@
 use super::{
-    answer::{Answer, Found, Sure, Way},
+    answer::{Answer, Found, OpenedName, Sure, Way},
     import_line::LinePlace,
     module_file::{Route, macro_file, module_file},
     module_lines::ModuleLines,
@@ -22,6 +22,19 @@ use std::{collections::BTreeSet, iter::once};
 enum Next {
     Into(ModuleId),
     Done(Answer),
+}
+
+struct Facade<'s, 'd> {
+    stand: Stand<'s, 'd>,
+    module: ModuleId,
+}
+
+impl<'s, 'd> Facade<'s, 'd> {
+    fn left(db: &RootDatabase, stand: Stand<'s, 'd>, inner: ModuleId) -> Option<Self> {
+        let module = stand.module?;
+        let leaves = module.krate(db) != inner.krate(db) && !is_outside(db, module.krate(db));
+        leaves.then_some(Self { stand, module })
+    }
 }
 
 pub struct Following<'l, 'd> {
@@ -130,46 +143,51 @@ impl<'l, 'd> Following<'l, 'd> {
         let db = self.db;
         let mut left = None;
         let mut owner = None;
+        let mut facades = Vec::new();
         let mut names = question.path.segments();
         while let Some((name, rest)) = names.split_first() {
             let space = match rest {
                 [] => question.space,
                 [_, ..] => Namespace::Types,
             };
-            let next = self.next(Stand {
+            let stand = Stand {
                 question,
                 module,
                 wanted: Wanted { name, rest, space },
                 left,
-            });
-            match next {
-                Next::Done(answer) => {
-                    let owner = owner.or(answer.owner);
-                    return Answer { owner, ..answer };
+            };
+            match self.next(stand) {
+                Next::Done(mut answer) => {
+                    answer.owner = owner.or(answer.owner);
+                    return self.by_the_facades(facades, answer);
                 }
                 Next::Into(inner) => {
                     let outside = is_outside(db, inner.krate(db));
                     left = left.or(outside.then_some(rest.len()));
                     owner = owner.or_else(|| entered_crate(db, inner));
+                    facades.extend(Facade::left(db, stand, inner));
                     module = Some(inner);
                     names = rest;
                 }
             }
         }
         module.map_or_else(Answer::missing, |module| {
-            let whole = self.whole(question, module);
-            Answer {
-                left,
-                owner,
-                ..whole
-            }
+            let mut whole = self.whole(question, module);
+            (whole.left, whole.owner) = (left, owner);
+            self.by_the_facades(facades, whole)
+        })
+    }
+
+    fn by_the_facades(&self, facades: Vec<Facade<'_, '_>>, given: Answer) -> Answer {
+        let facades = facades.into_iter();
+        facades.fold(given, |given, Facade { stand, module }| {
+            self.by_its_facade(stand, module, given)
         })
     }
 
     fn whole(&self, question: &Question<'_, '_>, module: ModuleId) -> Answer {
         let db = self.db;
-        let asking = question.resolver.module();
-        let outside = outside_path(db, asking, module.into(), &[]);
+        let outside = outside_path(db, question.judge(), module.into(), &[]);
         Answer {
             outside: outside.into_iter().collect(),
             definition: Some(module.into()),
@@ -212,7 +230,7 @@ impl<'l, 'd> Following<'l, 'd> {
     fn by_its_facade(&self, stand: Stand<'_, '_>, facade: ModuleId, given: Answer) -> Answer {
         let Wanted { name, rest, .. } = stand.wanted;
         let krate = facade.krate(self.db);
-        let is_another = krate != stand.question.resolver.krate();
+        let is_another = krate != stand.question.judge();
         let is_known = given.definition.is_some() || !given.outside.is_empty();
         let counts = is_another && is_known;
         let names = once(name).chain(rest).cloned();
@@ -221,7 +239,8 @@ impl<'l, 'd> Following<'l, 'd> {
             return given;
         };
         let mut given = given;
-        given.opened.insert(opened, 0);
+        let left = rest.len();
+        given.opened.insert(opened, OpenedName { named: 0, left });
         given
     }
 
@@ -237,7 +256,7 @@ impl<'l, 'd> Following<'l, 'd> {
             }
             _ => around.map_or(Found::InPlace, Found::From),
         };
-        let outside = outside_path(db, asking, definition, stand.wanted.rest);
+        let outside = outside_path(db, stand.question.judge(), definition, stand.wanted.rest);
         let declaring = definition.module(db);
         let foreign = declaring.is_some_and(|module| is_outside(db, module.krate(db)));
         Answer {
@@ -270,6 +289,10 @@ impl<'l, 'd> Following<'l, 'd> {
         for module in &modules {
             if let Some(given) = self.given(stand, *module) {
                 return self.by_its_facade(stand, *module, given);
+            }
+            let closed = self.closes_further(stand, *module);
+            if closed {
+                return Answer::missing();
             }
         }
         match standard(stand) {

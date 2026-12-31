@@ -1,8 +1,8 @@
 use hir::{HasVisibility as _, ModuleDef};
 use hir_def::{
     ModuleDefId, ModuleId,
-    per_ns::Namespace,
-    resolver::HasResolver,
+    per_ns::{Namespace, PerNs},
+    resolver::{HasResolver, Resolver},
     visibility::{Visibility, visibility_from_ast},
 };
 use hir_expand::{
@@ -205,19 +205,19 @@ impl ImportLine {
 
     pub fn listed(&self, db: &RootDatabase) -> Option<ModuleDefId> {
         let resolver = self.module.resolver(db);
-        let named = resolver.resolve_module_path_in_items(db, &self.path);
+        let named = listed_items(db, &resolver, &self.path);
         named.types.map(|item| item.def)
     }
 
     pub fn is_unresolved(&self, db: &RootDatabase) -> bool {
         let resolver = self.module.resolver(db);
-        let named = resolver.resolve_module_path_in_items(db, &self.path);
+        let named = listed_items(db, &resolver, &self.path);
         named.is_none()
     }
 
     pub fn is_declared_open_to(&self, db: &RootDatabase, asking: ModuleId) -> bool {
         let resolver = self.module.resolver(db);
-        let taken = resolver.resolve_module_path_in_items(db, &self.path).types;
+        let taken = listed_items(db, &resolver, &self.path).types;
         taken.is_none_or(|item| {
             let declared = ModuleDef::from(item.def).visibility(db);
             declared.is_visible_from(db, asking)
@@ -238,6 +238,21 @@ impl ImportLine {
         let names = self.path.segments().iter().chain(brought).chain(rest);
         ModPath::from_segments(self.path.kind, names.cloned())
     }
+}
+
+pub(super) fn listed_items(db: &RootDatabase, resolver: &Resolver<'_>, path: &ModPath) -> PerNs {
+    let as_a_whole = || resolver.resolve_module_path_in_items(db, path);
+    let (PathKind::Plain, [first, rest @ ..]) = (path.kind, path.segments()) else {
+        return as_a_whole();
+    };
+    let goes_on = !rest.is_empty();
+    let first = ModPath::from_segments(PathKind::Plain, [first.clone()]);
+    let first = goes_on.then(|| resolver.resolve_module_path_in_items(db, &first).types);
+    let Some(ModuleDefId::ModuleId(module)) = first.flatten().map(|item| item.def) else {
+        return as_a_whole();
+    };
+    let rest = ModPath::from_segments(PathKind::SELF, rest.iter().cloned());
+    module.resolver(db).resolve_module_path_in_items(db, &rest)
 }
 
 pub fn written_context(db: &RootDatabase, file: HirFileId, range: TextRange) -> SyntaxContext {
