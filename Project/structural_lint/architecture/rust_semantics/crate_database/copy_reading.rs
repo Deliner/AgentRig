@@ -5,7 +5,7 @@ use anyhow::Result;
 use base_db::{EditionedFileId, all_crates};
 use hir::{HirFileId, InFile};
 use hir_def::nameres::crate_def_map;
-use hir_expand::{Lookup, MacroCallKind};
+use hir_expand::{FileRange, Lookup, MacroCallKind};
 use ide_db::RootDatabase;
 use span::FileId;
 use std::{
@@ -69,17 +69,20 @@ impl<'a> Sources<'_, 'a> {
     }
 
     pub fn place(&self, file: HirFileId, range: TextRange) -> Option<Place<'a>> {
-        let (file, offset) = match file {
-            HirFileId::FileId(real) => (real, range.start()),
+        let FileRange { file_id, range } = self.written_at(file, range);
+        Some(self.lines.place(self.file(file_id)?, range.start().into()))
+    }
+
+    pub fn written_at(&self, file: HirFileId, range: TextRange) -> FileRange {
+        match file {
+            HirFileId::FileId(file_id) => FileRange { file_id, range },
             HirFileId::MacroFile(call) => {
                 let span = call
                     .expansion_span_map(self.database)
                     .span_at(range.start());
-                let place = hir_expand::resolve_span(self.database, span);
-                (place.file_id, place.range.start())
+                hir_expand::resolve_span(self.database, span)
             }
-        };
-        Some(self.lines.place(self.file(file)?, offset.into()))
+        }
     }
 
     pub fn call_place(&self, expansion: HirFileId) -> Option<Place<'a>> {

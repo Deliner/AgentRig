@@ -23,7 +23,8 @@ impl RecalledConditions {
 
     pub fn recall(&mut self, written: Written) -> Given {
         let given = self.of(written).cloned().unwrap_or_default();
-        self.answered.insert(written, given.clone());
+        let answered = self.answered.entry(written);
+        answered.or_insert_with(|| given.clone());
         given
     }
 

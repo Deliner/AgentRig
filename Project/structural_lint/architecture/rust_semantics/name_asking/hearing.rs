@@ -21,6 +21,13 @@ impl Heard {
         !self.is_missing() && self.answer.sure < Sure::Likely
     }
 
+    pub fn is_own(&self) -> bool {
+        match self.answer.sure {
+            Sure::Own => !self.is_missing(),
+            Sure::Outside | Sure::Likely | Sure::Supposed => false,
+        }
+    }
+
     pub fn is_a_guess(&self) -> bool {
         match (self.space, self.answer.sure) {
             (_, Sure::Likely) | (Namespace::Macros, Sure::Outside) => !self.is_missing(),

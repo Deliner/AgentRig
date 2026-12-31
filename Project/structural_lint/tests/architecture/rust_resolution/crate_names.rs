@@ -4,6 +4,7 @@ use super::{
 };
 use crate::structural_lint::tests::architecture::{
     Language, declared, dependency_rules::measured, disallowed::banned,
+    disallowed_crates::beside_two_crates,
 };
 use serde_json::json;
 
@@ -275,4 +276,69 @@ fn a_macro_behind_a_wildcard_hides_no_crate_of_its_name() {
     let consumer = declared("[std, custom]", source);
     let found = banned(&consumer, &["custom::part"]);
     assert_eq!(found, ["3 custom::part::run"]);
+}
+
+#[test]
+fn a_crate_that_only_the_macro_of_another_crate_names_is_known_at_the_call() {
+    for path in ["::low::go()", "low::go()", "{ use low::deep; deep::go() }"] {
+        let tell = format!("#[macro_export] macro_rules! tell {{ () => {{ {path} }} }}\n");
+        let low = "pub mod deep { pub fn go() -> u8 { 1 } }\npub fn go() -> u8 { 1 }\n";
+        let caller = "pub fn run() -> u8 { peer::tell!() }\n";
+        let consumer = beside_two_crates("pub fn run() -> u8 { 1 }\n", &tell, caller);
+        consumer.write("src/low/mod.rs", low);
+        consumer.contract("src");
+        consumer.contract("src/low");
+        consumer.configure("src/far/mod.rs]", "src/far/mod.rs, src/low/mod.rs]");
+        consumer.configure(
+            "        far: ",
+            "        low: src/low/mod.rs\n        far: ",
+        );
+        consumer.external("rust: [std]");
+        for (file, name, needs) in [
+            ("src/low/mod.rs", "low", &[][..]),
+            ("src/b/mod.rs", "peer", &["--extern", "low"]),
+            (
+                "src/far/mod.rs",
+                "far",
+                &["--extern", "low", "--extern", "peer"],
+            ),
+        ] {
+            consumer.compiles(file, &[&["--crate-name", name], needs].concat());
+        }
+        consumer.passes();
+        let used = json!({"src/low": ["src/b/mod.rs:1 uses src/low/mod.rs"]});
+        assert_eq!(used_outside(&consumer, "src/b"), used, "{path}");
+    }
+}
+
+#[test]
+fn a_path_from_the_crate_in_a_macro_counts_alike_whoever_calls_it() {
+    let library = "extern crate self as own;\npub mod low;\npub mod part;\npub mod app;\n";
+    let low = ("src/low/mod.rs", "pub fn go() -> u8 { 1 }\n");
+    let used = json!({"src/part": ["src/app/mod.rs:1 uses src/part/mod.rs"]});
+    for (app, call) in [
+        (
+            "macro_rules! tell { () => { crate::part::go() } }\npub(crate) use tell;\n",
+            "crate::app::tell!()",
+        ),
+        (
+            "macro_rules! tell { () => { ::own::part::go() } }\npub(crate) use tell;\n",
+            "crate::app::tell!()",
+        ),
+        (
+            "#[macro_export] macro_rules! tell { () => { $crate::part::go() } }\n",
+            "crate::tell!()",
+        ),
+    ] {
+        let part = format!("pub(crate) use crate::low::go;\npub fn run() -> u8 {{ {call} }}\n");
+        let files = [
+            ("src/lib.rs", library),
+            low,
+            ("src/part/mod.rs", &part),
+            ("src/app/mod.rs", app),
+        ];
+        let consumer = measured(Language::Rust, "file-cycle", &files);
+        consumer.compiles("src/lib.rs", &[]);
+        assert_eq!(used_outside(&consumer, "src/app"), used, "{app}");
+    }
 }

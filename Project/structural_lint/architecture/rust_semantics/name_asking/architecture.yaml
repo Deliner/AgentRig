@@ -1,6 +1,7 @@
 purpose: "Ask what a written name means at its place and record the answer"
 files:
   mod.rs: Offer the asker with the names it is asked about and the records it keeps
+  asked_names.rs: "A written name with its place, and the files that answer it"
   asker.rs: "The question about one written name, its place in the project and the files the name comes from"
   hearing.rs: "What was heard about one name in each namespace, how sure it is and the names of other crates in it"
   earlier_lets.rs: "The scope of the last variable a block declares before a call that nothing expands"

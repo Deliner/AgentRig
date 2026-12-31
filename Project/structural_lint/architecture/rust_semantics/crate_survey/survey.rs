@@ -210,6 +210,20 @@ impl<'a> Survey<'_, 'a> {
         self.recalled.recall(item)
     }
 
+    fn given_to(&mut self, definition: AstId<ast::Macro>, call: MacroCallId) -> Given {
+        let db = self.sources.database;
+        let call = call.lookup(db);
+        let of_this_crate = call.def.krate == call.krate;
+        if of_this_crate {
+            return self.given_at(definition);
+        }
+        let place = self
+            .sources
+            .place(definition.file_id, definition.to_range(db));
+        let given = place.map(|place| self.known.of_the_definition(place));
+        given.unwrap_or_default()
+    }
+
     fn remember(&mut self, file: HirFileId, node: &SyntaxNode) {
         let item = InFile::new(file, node.text_range());
         let given = self.given.clone();
@@ -218,6 +232,11 @@ impl<'a> Survey<'_, 'a> {
 
     fn defined(&mut self, file: HirFileId, definition: &ast::Macro) {
         self.remember(file, definition.syntax());
+        let place = self.sources.place(file, definition.syntax().text_range());
+        if let Some(place) = place {
+            let given = self.given.clone();
+            self.notes.conditions.define_at(place, given);
+        }
         let name = match definition {
             ast::Macro::MacroRules(rules) => rules.name(),
             ast::Macro::MacroDef(definition) => definition.name(),
@@ -432,7 +451,7 @@ impl<'a> Survey<'_, 'a> {
     fn chosen_by(&mut self, tokens: InFile<&SyntaxNode>, call: MacroCallId) {
         match call.lookup(self.sources.database).def.kind {
             MacroDefKind::Declarative(definition, _) => {
-                let given = self.given_at(definition);
+                let given = self.given_to(definition, call);
                 self.given = self.given.and(&given);
             }
             MacroDefKind::BuiltIn(_, expander) if expander == SELECT => {

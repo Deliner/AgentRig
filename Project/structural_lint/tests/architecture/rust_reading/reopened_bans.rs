@@ -14,7 +14,21 @@ struct Reopened {
 const LOW: &str = "pub fn old() {}\npub struct Old;\nimpl Old { pub fn new() {} }\n";
 const EXPORTED: &str = "mod low { #[macro_export] macro_rules! shout { () => {} } }\n";
 
-const BY_ANOTHER_NAME: [Reopened; 27] = [
+const BY_ANOTHER_NAME: [Reopened; 29] = [
+    Reopened {
+        source: "pub fn run<T: peer::up::Up>() { T::go() }\n",
+        peer: "pub trait Go { fn go() {} }\npub mod up { use super::Go; pub trait Up: Go {} }\n",
+        far: "",
+        banned: &["peer::Go::go"],
+        found: &["1 peer::Go::go"],
+    },
+    Reopened {
+        source: "pub fn run<T: peer::up::Up>() { T::go() }\n",
+        peer: "pub trait Go { fn go() {} }\npub mod up { use super::*; pub trait Up: Go {} }\n",
+        far: "",
+        banned: &["peer::Go::go"],
+        found: &["1 peer::Go::go"],
+    },
     Reopened {
         source: "pub fn run<T: peer::Up>() { T::go() }\n",
         peer: "pub trait Go { fn go() {} }\npub trait Up: Go {}\n",

@@ -165,6 +165,27 @@ impl Following<'_, '_> {
         None
     }
 
+    pub(super) fn closes_further(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
+        let mut opened = vec![Opened {
+            module,
+            giver: module,
+            taker: module,
+        }];
+        let mut at = 0;
+        while let Some(from) = opened.get(at).copied() {
+            let closes = self.closes_beyond(stand, from.module);
+            if closes {
+                return true;
+            }
+            let asked_again = !self.passed_over.is_empty();
+            if asked_again {
+                self.open_further(stand, from, &mut opened);
+            }
+            at += 1;
+        }
+        false
+    }
+
     fn open_further(&mut self, stand: Stand<'_, '_>, from: Opened, opened: &mut Vec<Opened>) {
         let db = self.db;
         for line in self.lines.of(db, from.module).wildcards() {
@@ -266,6 +287,7 @@ impl Following<'_, '_> {
         };
         let Wanted { name, space, .. } = stand.wanted;
         let closed = self.closes_its_wildcards(stand, module);
+        let mut doubtful = None;
         for line in self.lines.of(db, module).giving(name, space) {
             let is_closed = closed && line.is_wildcard();
             let is_kept_back = !line.is_wildcard() && !self.hands_on(stand, line, taker);
@@ -276,18 +298,24 @@ impl Following<'_, '_> {
             if has_rivals {
                 self.heard.push(line.place());
             }
-            if let Some(answer) = answer {
-                return Some(answer);
+            let Some(mut answer) = answer else {
+                continue;
+            };
+            answer.gives_way = self.is_doubtful(stand, line, &answer);
+            if answer.gives_way {
+                doubtful.get_or_insert(answer);
+                continue;
             }
+            return Some(answer);
         }
-        None
+        doubtful
     }
 
     fn may_give(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
         let names = match line.is_wildcard() {
             true if line.is_in_a_text() => self.brings(stand, line),
             true => self.is_hidden_behind(stand, line),
-            false => !stays_silent(stand.question),
+            false => !stays_silent(stand.question) || self.surely_gives_a_value(line),
         };
         names && !self.is_asked(stand, line) && line.is_open_to(self.db, stand.asking())
     }
@@ -397,7 +425,7 @@ impl Following<'_, '_> {
             hygiene: HygieneId::ROOT,
             line: Some(line.place()),
             last_writers: &writers,
-            judge: None,
+            judge: stand.question.judge,
         });
         let answered = !answer.is_missing();
         if answered {

@@ -60,6 +60,7 @@ pub struct Answer {
     pub lines: Vec<UsedName>,
     pub definition: Option<ModuleDefId>,
     pub way: Way,
+    pub gives_way: bool,
 }
 
 impl Answer {
@@ -76,6 +77,7 @@ impl Answer {
             lines: Vec::new(),
             definition: None,
             way: Way::Name,
+            gives_way: false,
         }
     }
 

@@ -1,6 +1,7 @@
 use super::condition_parts::{Condition, Given};
-use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
-    applied_attributes, applies, attributes_of,
+use crate::structural_lint::architecture::rust_semantics::{
+    meaning::Place,
+    syntax_reading::{applied_attributes, applies, attributes_of},
 };
 use cfg::CfgOptions;
 use hir::Semantics;
@@ -79,12 +80,26 @@ pub(super) struct Definition {
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
-pub(super) struct KnownMacros {
+pub(super) struct KnownMacros<'a> {
+    written: BTreeMap<Place<'a>, BTreeSet<Given>>,
     defined: BTreeMap<String, BTreeMap<ModulePath, BTreeSet<Definition>>>,
     taken: BTreeSet<String>,
 }
 
-impl KnownMacros {
+impl<'a> KnownMacros<'a> {
+    pub fn define_at(&mut self, place: Place<'a>, when: Given) {
+        let conditional = !when.conditions().is_empty();
+        if conditional {
+            self.written.entry(place).or_default().insert(when);
+        }
+    }
+
+    pub fn of_the_definition(&self, place: Place<'a>) -> Given {
+        let ways = self.written.get(&place).into_iter().flatten();
+        let fullest = ways.max_by_key(|given| given.conditions().len());
+        fullest.cloned().unwrap_or_default()
+    }
+
     pub fn define(&mut self, name: String, reach: ModulePath, when: Given) {
         let conditional = !when.conditions().is_empty();
         if conditional {
@@ -110,7 +125,15 @@ impl KnownMacros {
     }
 
     pub fn add(&mut self, other: &Self) {
-        let Self { defined, taken } = other;
+        let Self {
+            written,
+            defined,
+            taken,
+        } = other;
+        for (place, ways) in written {
+            let known = self.written.entry(*place).or_default();
+            known.extend(ways.iter().cloned());
+        }
         for (name, reaching) in defined {
             let known = self.defined.entry(name.clone()).or_default();
             for (reach, definitions) in reaching {

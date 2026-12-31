@@ -1,4 +1,5 @@
 use super::macro_words::MacroWords;
+use std::collections::HashSet;
 use syntax::{SyntaxKind, SyntaxToken};
 
 #[derive(Clone, Copy)]
@@ -23,41 +24,58 @@ impl WrittenPath {
 #[derive(Clone)]
 enum Around {
     Code,
-    ListOf(String),
+    ListOf { before_list: String, lead: usize },
     ListOfUnknown,
 }
 
 struct Reader<'w> {
     words: &'w MacroWords,
+    paths: Vec<WrittenPath>,
+    only_lead: HashSet<usize>,
     open: Vec<Around>,
-    before_brace: Option<String>,
+    before_brace: Option<Around>,
 }
 
 pub fn written_paths(words: &MacroWords) -> Vec<WrittenPath> {
     let mut reader = Reader {
         words,
+        paths: Vec::new(),
+        only_lead: HashSet::new(),
         open: Vec::new(),
         before_brace: None,
     };
-    let mut paths = Vec::new();
     for at in 0..words.len() {
         match words.path_at(at) {
-            Some(places) => paths.extend(reader.path(&places)),
+            Some(places) => reader.path(&places),
             None => reader.pass(at),
         }
     }
-    paths
+    let Reader {
+        paths, only_lead, ..
+    } = reader;
+    let paths = paths.into_iter().enumerate();
+    let paths = paths.filter(|(at, _)| !only_lead.contains(at));
+    paths.map(|(_, path)| path).collect()
 }
 
 impl Reader<'_> {
-    fn path(&mut self, places: &[usize]) -> Option<WrittenPath> {
-        let (start, last) = (*places.first()?, *places.last()?);
+    fn path(&mut self, places: &[usize]) {
+        let (Some(&start), Some(&last)) = (places.first(), places.last()) else {
+            return;
+        };
         let around = self.open.last().cloned().unwrap_or(Around::Code);
-        let (before_list, named) = match around {
-            Around::Code if self.words.is_global(start) => ("::".to_owned(), true),
-            Around::Code => (String::new(), true),
-            Around::ListOf(list) => (list, self.words.names_in_a_list(start)),
-            Around::ListOfUnknown => return None,
+        let before_list = match around {
+            Around::Code if self.words.is_global(start) => "::".to_owned(),
+            Around::Code => String::new(),
+            Around::ListOf { before_list, .. } if self.words.names_in_a_list(start) => before_list,
+            Around::ListOf { lead, .. } => {
+                let itself = self.words.kind(start) == Some(SyntaxKind::SELF_KW);
+                if itself {
+                    self.only_lead.remove(&lead);
+                }
+                return;
+            }
+            Around::ListOfUnknown => return,
         };
         let end = last + 1;
         let path = WrittenPath {
@@ -71,25 +89,48 @@ impl Reader<'_> {
         };
         let opens_a_list = self.words.opens_a_list(end);
         if opens_a_list {
-            self.before_brace = Some(format!("{}::", path.text()));
+            let lead = self.paths.len();
+            self.only_lead.insert(lead);
+            self.before_brace = Some(Around::ListOf {
+                before_list: format!("{}::", path.text()),
+                lead,
+            });
         }
-        named.then_some(path)
+        self.paths.push(path);
     }
 
     fn pass(&mut self, at: usize) {
         match self.words.kind(at) {
             Some(SyntaxKind::L_CURLY) => {
-                let path = self.before_brace.take().map(Around::ListOf);
                 let list = self.words.follows_colons(at);
-                self.open.push(match list {
-                    true => path.unwrap_or(Around::ListOfUnknown),
-                    false => Around::Code,
-                });
+                let around = match list {
+                    true => self.before_brace.take().unwrap_or(Around::ListOfUnknown),
+                    false => self.open.last().cloned().unwrap_or(Around::Code),
+                };
+                self.open.push(around);
             }
             Some(SyntaxKind::R_CURLY) => {
                 self.open.pop();
             }
+            Some(SyntaxKind::STAR) => self.whole_list(at, Opens::Everything),
+            Some(SyntaxKind::DOLLAR | SyntaxKind::POUND) => {
+                self.whole_list(at, Opens::NamedItems);
+            }
             _ => {}
+        }
+    }
+
+    fn whole_list(&mut self, at: usize, opens: Opens) {
+        let Some(Around::ListOf { lead, .. }) = self.open.last() else {
+            return;
+        };
+        let of_an_entry = self.words.follows_colons(at);
+        if of_an_entry {
+            return;
+        }
+        self.only_lead.remove(lead);
+        if let Opens::Everything = opens {
+            self.paths[*lead].opens = opens;
         }
     }
 }

@@ -1,3 +1,4 @@
+mod asked_names;
 mod asker;
 mod earlier_lets;
 mod hearing;
@@ -7,7 +8,8 @@ mod records;
 mod scopes;
 mod unlisted_items;
 
-pub use asker::{Asker, Given, Reply, SPACES, Source, WhenMissing, Written};
+pub use asked_names::{Given, Reply, SPACES, Source, WhenMissing, Written};
+pub use asker::Asker;
 pub use hearing::Hearing;
 pub use import_meanings::{ImportMeanings, Offer, Passed, Used, WrittenLine};
 pub use records::{Arm, Called, OfAnArm, Records};

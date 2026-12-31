@@ -1,5 +1,8 @@
 use super::project::{compiled, written};
 use crate::structural_lint::tests::architecture::disallowed::banned;
+use crate::structural_lint::tests::architecture::disallowed_crates::{
+    beside_two_crates, compile_with_two_crates,
+};
 use std::iter::once;
 
 const ID: &str = "std::process::id";
@@ -237,4 +240,49 @@ fn a_condition_stated_again_inside_a_macro_is_read_where_its_file_is_two_modules
     let low = "macro_rules! make { () => { #[cfg(feature = \"deep\")] pub fn made() {} } }\n\
                #[cfg(feature = \"deep\")]\npub mod inner { make!(); }\n";
     compiled(&[("src/lib.rs", &library), ("src/low/mod.rs", low)]).passes();
+}
+
+#[test]
+fn a_macro_called_from_two_files_is_read_under_its_condition_in_both() {
+    let macros = "macro_rules! put { () => { 0u32 } }\n#[cfg(feature = \"a\")]\n\
+                  macro_rules! put { () => {{ #[cfg(not(feature = \"b\"))]\nstd::process::id(); 1u32 }} }\n";
+    let library = "#[macro_use] mod macros;\npub mod part;\n\
+                   #[cfg(feature = \"c\")] pub fn one() -> u32 { put!() }\n";
+    let part = "#[cfg(not(feature = \"c\"))] pub fn two() -> u32 { put!() }\n\
+                pub fn three() -> u32 { put!() }\n";
+    let files = [
+        ("src/lib.rs", library),
+        ("src/macros/mod.rs", macros),
+        ("src/part/mod.rs", part),
+    ];
+    assert_eq!(banned(&compiled(&files), &[ID]), [format!("4 {ID}")]);
+}
+
+#[test]
+fn a_macro_of_another_crate_is_read_under_the_condition_it_stands_under_there() {
+    let source = "#[cfg(feature = \"far\")] far::put!();\n";
+    for far in [
+        "#[cfg(feature = \"a\")] #[macro_export] macro_rules! put { () => {\n\
+         #[cfg(not(feature = \"b\"))] pub fn go() -> u32 { std::process::id() } } }\n",
+        "#[cfg(feature = \"a\")] mod inner { #[macro_export] macro_rules! put { () => {\n\
+         #[cfg(not(feature = \"b\"))] pub fn go() -> u32 { std::process::id() } } } }\n",
+    ] {
+        let consumer = beside_two_crates(source, "", far);
+        consumer.external("rust: [std]");
+        compile_with_two_crates(&consumer);
+        assert_eq!(banned(&consumer, &[ID]), [format!("2 {ID}")], "{far}");
+    }
+}
+
+#[test]
+fn a_macro_made_by_a_macro_of_a_third_crate_is_read_under_the_condition_of_that_one() {
+    let far = "#[cfg(feature = \"a\")] #[macro_export] macro_rules! make { () => {\n\
+               #[macro_export] macro_rules! put { () => {\n\
+               #[cfg(not(feature = \"b\"))] pub fn go() -> u32 { std::process::id() } } } } }\n";
+    let peer = "#[cfg(feature = \"far\")] far::make!();\n";
+    let source = "#[cfg(feature = \"peer\")] peer::put!();\n";
+    let consumer = beside_two_crates(source, peer, far);
+    consumer.external("rust: [std]");
+    compile_with_two_crates(&consumer);
+    assert_eq!(banned(&consumer, &[ID]), [format!("3 {ID}")]);
 }

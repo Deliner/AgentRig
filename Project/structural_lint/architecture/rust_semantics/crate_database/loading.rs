@@ -43,6 +43,7 @@ struct Root<'l, 'a> {
     functions: Vec<SyntaxNode>,
 }
 
+#[derive(Clone, Copy)]
 struct Need<'a> {
     name: &'a str,
     root: &'a Path,
@@ -106,7 +107,15 @@ pub fn load<'a>(
         let root = Root::of(project, known, file);
         (root.file, root)
     });
-    let roots = BTreeMap::from_iter(roots);
+    let mut roots = BTreeMap::from_iter(roots);
+    let needs = roots
+        .keys()
+        .map(|file| (*file, needs_through(&roots, file)));
+    for (file, needs) in BTreeMap::from_iter(needs) {
+        if let Some(root) = roots.get_mut(file) {
+            root.needs = needs;
+        }
+    }
     let mut loading = Loading {
         project,
         roots: &roots,
@@ -123,6 +132,20 @@ pub fn load<'a>(
         copies: loading.copies,
         files: loading.files,
     })
+}
+
+fn needs_through<'a>(roots: &BTreeMap<&'a Path, Root<'_, 'a>>, file: &Path) -> Vec<Need<'a>> {
+    let mut needs = Vec::from_iter(roots[file].needs.iter().copied());
+    let mut at = 0;
+    while let Some(need) = needs.get(at).copied() {
+        at += 1;
+        for further in &roots[need.root].needs {
+            let known = needs.iter().any(|need| need.name == further.name);
+            let fresh = !known && further.root != file;
+            needs.extend(fresh.then_some(*further));
+        }
+    }
+    needs
 }
 
 impl<'l, 'a> Root<'l, 'a> {

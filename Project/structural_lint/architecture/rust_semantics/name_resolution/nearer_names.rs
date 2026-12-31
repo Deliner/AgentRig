@@ -1,5 +1,5 @@
 use super::{
-    answer::Answer,
+    answer::{Answer, Sure},
     following::{Following, Openings, Told, around},
     import_line::ImportLine,
     module_lines::WrittenLines,
@@ -81,6 +81,7 @@ impl Following<'_, '_> {
             let hides = written && !stand.is_of_the_line(line) && self.leads_unseen(stand, line);
             let given = hides.then(|| self.behind(stand, line));
             let given = given.filter(|given| !given.is_missing());
+            let given = given.filter(|given| !self.is_doubtful(stand, line, given));
             let is_given = given.is_some();
             if is_given {
                 return given;
@@ -119,16 +120,38 @@ impl Following<'_, '_> {
         let mut heard = lines
             .giving(name, space)
             .filter(|line| self.passed_over.contains(&line.place()));
-        made || heard.any(|line| !line.is_wildcard())
+        made || heard.any(|line| !line.is_wildcard()) || self.names_by_itself(stand, module)
     }
 
-    pub(super) fn closes_further(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
+    fn names_by_itself(&self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
+        let Wanted { name, space, .. } = stand.wanted;
+        let listed = module.def_map(self.db)[module].scope.get(name);
+        let by_a_wildcard = |import: Option<ImportOrExternCrate>| match import {
+            Some(ImportOrExternCrate::Glob(_)) => true,
+            Some(ImportOrExternCrate::Import(_) | ImportOrExternCrate::ExternCrate(_)) | None => {
+                false
+            }
+        };
+        let import = match space {
+            Namespace::Types => listed.types.map(|item| item.import),
+            Namespace::Values => listed
+                .values
+                .map(|item| item.import.map(ImportOrExternCrate::from)),
+            Namespace::Macros => listed.macros.map(|item| item.import),
+        };
+        import.is_some_and(|import| !by_a_wildcard(import))
+    }
+
+    pub(super) fn closes_beyond(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
         let Wanted { name, space, .. } = stand.wanted;
         let lines = self.lines.of(self.db, module);
-        let mut heard = lines
-            .giving(name, space)
-            .filter(|line| self.passed_over.contains(&line.place()));
-        heard.any(|line| !line.is_wildcard() || self.brings(stand, line))
+        lines.giving(name, space).any(|line| {
+            let heard = self.passed_over.contains(&line.place());
+            let named = heard && !line.is_wildcard();
+            let may_give = heard || line.is_in_a_text();
+            let brought = may_give && self.brings(stand, line);
+            named || brought
+        })
     }
 
     fn hiding_text(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> Option<Answer> {
@@ -142,7 +165,8 @@ impl Following<'_, '_> {
                 gives && !stand.is_of_the_line(text)
             });
         let given = hides.then(|| self.given(stand, module))?;
-        Some(given.unwrap_or_else(|| stand.made_here()))
+        let given = given.unwrap_or_else(|| stand.made_here());
+        (!given.gives_way).then_some(given)
     }
 
     fn leads_unseen(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
@@ -154,7 +178,39 @@ impl Following<'_, '_> {
         let mut around = self.up_to(stand, line.module()).into_iter();
         let module = around.find(|module| self.is_hidden_in(stand, line, *module))?;
         let given = self.given(stand, module);
-        Some(given.unwrap_or_else(|| stand.made_here()))
+        let given = given.unwrap_or_else(|| stand.made_here());
+        (!given.gives_way).then_some(given)
+    }
+
+    pub(super) fn is_doubtful(
+        &mut self,
+        stand: Stand<'_, '_>,
+        line: &ImportLine,
+        given: &Answer,
+    ) -> bool {
+        let supposed = match given.sure {
+            Sure::Supposed => true,
+            Sure::Own | Sure::Outside | Sure::Likely => false,
+        };
+        let goes_on = !line.is_wildcard() && !stand.wanted.rest.is_empty();
+        supposed && goes_on && self.surely_gives_a_value(line)
+    }
+
+    pub(super) fn surely_gives_a_value(&mut self, line: &ImportLine) -> bool {
+        let question = Question {
+            resolver: &line.module().resolver(self.db),
+            path: line.path().clone(),
+            space: Namespace::Values,
+            hygiene: HygieneId::ROOT,
+            line: Some(line.place()),
+            last_writers: &[],
+            judge: None,
+        };
+        let following = Following::new(self.db, line.module(), &mut *self.lines);
+        match following.with_listed_openings().told(&question) {
+            Told::Item(_) => true,
+            Told::Nothing | Told::Unsurely => false,
+        }
     }
 
     fn is_hidden_in(&mut self, stand: Stand<'_, '_>, line: &ImportLine, module: ModuleId) -> bool {
@@ -170,7 +226,8 @@ impl Following<'_, '_> {
         by_an_item
             || texts.any(|text| {
                 let wins = nearer || line.is_wildcard();
-                wins && self.gives(stand, text) && !stand.is_of_the_line(text)
+                let asked = stand.is_of_the_line(text) || !text.is_open_to(self.db, stand.asking());
+                wins && !asked && self.gives(stand, text)
             })
     }
 

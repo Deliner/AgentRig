@@ -52,7 +52,7 @@ pub struct Conditions<'a> {
     pub(super) left_out: Lines<'a>,
     pub(super) read: BTreeSet<Conditional<'a>>,
     mentioned: BTreeSet<CfgAtom>,
-    macros: KnownMacros,
+    macros: KnownMacros<'a>,
 }
 
 impl<'a> Conditions<'a> {
@@ -79,6 +79,14 @@ impl<'a> Conditions<'a> {
 
     pub fn define(&mut self, name: String, reach: Vec<String>, given: Given) {
         self.macros.define(name, reach, given);
+    }
+
+    pub fn define_at(&mut self, place: Place<'a>, given: Given) {
+        self.macros.define_at(place, given);
+    }
+
+    pub fn of_the_definition(&self, place: Place<'a>) -> Given {
+        self.macros.of_the_definition(place)
     }
 
     pub fn take(&mut self, name: String) {

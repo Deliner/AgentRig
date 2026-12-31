@@ -1,4 +1,4 @@
-use super::asker::{Asker, Written};
+use super::{asked_names::Written, asker::Asker};
 use crate::structural_lint::architecture::rust_semantics::name_resolution::guessed_place;
 
 impl Asker<'_, '_> {

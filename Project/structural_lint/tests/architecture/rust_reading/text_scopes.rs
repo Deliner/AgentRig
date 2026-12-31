@@ -5,7 +5,11 @@ use serde_json::json;
 
 const ID: &str = "std::process::id";
 const OWN: &str = "pub mod process { pub fn id() -> u8 { 1 } }\n";
-const GIVEN: [(&str, u8); 15] = [
+const GIVEN: [(&str, u8); 16] = [
+    (
+        "fore::same! { use std::{{process}, fs}; pub fn run() {\nprocess::id(); let _ = fs::read(\"a\"); } }",
+        2,
+    ),
     (
         "fore::same! { use std::process; pub fn run() {\nprocess::id(); } }",
         2,
@@ -242,6 +246,83 @@ fn a_wildcard_in_macro_text_counts_on_the_module_it_opens() {
             json!({ "src/far": used }),
             "{import}"
         );
+    }
+}
+
+const LISTS: [&str; 9] = [
+    "use crate::far::{deep::go};",
+    "use crate::far::{deep::*};",
+    "use crate::far::{{deep::go}};",
+    "use crate::{{far::help}, far::deep::go};",
+    "use crate::far::{self, deep::go};",
+    "use crate::far::{{self}, deep::go};",
+    "use crate::far::{*, deep::go};",
+    "use crate::far::{{*}, deep::go};",
+    "use crate::far::{deep::{self as low, go}};",
+];
+
+#[test]
+fn a_list_in_macro_text_counts_on_the_same_files_as_in_code() {
+    for import in LISTS {
+        let read = |line: &str| {
+            let top = format!("{line}\npub fn run() {{}}\n");
+            let files = [
+                ("src/lib.rs", "pub mod far;\npub mod top;\n"),
+                ("src/far/mod.rs", "pub mod deep;\npub fn help() {}\n"),
+                ("src/far/deep/mod.rs", "pub fn go() {}\n"),
+                ("src/top/mod.rs", &top),
+            ];
+            used(&files, "src/top")
+        };
+        let in_code = read(import);
+        assert_ne!(in_code, json!({}), "{import}");
+        assert_eq!(
+            read(&format!("fore::same! {{ {import} }}")),
+            in_code,
+            "{import}"
+        );
+    }
+}
+
+#[test]
+fn a_list_of_names_that_the_caller_gives_counts_on_the_module_before_it() {
+    let top = "macro_rules! made { ($name:ident) => { use crate::far::{$name}; } }\n";
+    let files = [
+        ("src/lib.rs", "pub mod far;\npub mod top;\n"),
+        ("src/far/mod.rs", "pub fn help() {}\n"),
+        ("src/top/mod.rs", top),
+    ];
+    let expected = json!({"src/far": ["src/top/mod.rs:1 uses src/far/mod.rs"]});
+    assert_eq!(used(&files, "src/top"), expected);
+}
+
+#[test]
+fn a_wildcard_right_behind_the_crate_or_a_parent_counts_as_in_code() {
+    for import in [
+        "use crate::*;",
+        "use crate::{*};",
+        "use super::super::*;",
+        "use super::{super::*};",
+        "use super::*;",
+    ] {
+        let read = |line: &str| {
+            let user = format!("{line}\npub fn run() {{}}\n");
+            let files = [
+                ("src/lib.rs", "pub mod far;\npub fn help() {}\n"),
+                ("src/far/mod.rs", "pub mod user;\npub fn near() {}\n"),
+                ("src/far/user/mod.rs", &user),
+            ];
+            used(&files, "src/far/user")
+        };
+        let in_code = read(import);
+        assert_ne!(in_code, json!({}), "{import}");
+        let own = import.replace("crate", "$crate");
+        for text in [
+            format!("fore::same! {{ {import} }}"),
+            format!("#[macro_export] macro_rules! made {{ () => {{ {own} }} }}"),
+        ] {
+            assert_eq!(read(&text), in_code, "{text}");
+        }
     }
 }
 

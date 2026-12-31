@@ -53,6 +53,12 @@ pub(super) enum Openings {
     AsListed,
 }
 
+#[derive(Clone, Copy)]
+pub enum OwnFile {
+    OfTheModule,
+    Written(EditionedFileId),
+}
+
 pub struct Followed {
     pub answer: Answer,
     pub lacking: BTreeSet<Vec<String>>,
@@ -77,6 +83,14 @@ impl<'l, 'd> Following<'l, 'd> {
             heard: Vec::new(),
             openings: Openings::Followed,
         }
+    }
+
+    pub fn written_in(self, own: OwnFile) -> Self {
+        let own = match own {
+            OwnFile::OfTheModule => self.own,
+            OwnFile::Written(file) => Some(file),
+        };
+        Self { own, ..self }
     }
 
     pub(super) fn with_listed_openings(self) -> Self {
@@ -286,20 +300,34 @@ impl<'l, 'd> Following<'l, 'd> {
             (None, PathKind::Plain) => scopes(db, question.resolver.module()),
             (None, _) => Vec::new(),
         };
-        for module in &modules {
-            if let Some(given) = self.given(stand, *module) {
-                return self.by_its_facade(stand, *module, given);
-            }
-            let closed = self.closes_further(stand, *module);
-            if closed {
-                return Answer::missing();
-            }
+        if let Some(given) = self.given_around(stand, &modules) {
+            return given;
         }
         match standard(stand) {
             Some(standard) => standard,
             None if stand.module.is_none() && stays_silent(question) => Answer::missing(),
             None => self.brought(stand, modules),
         }
+    }
+
+    fn given_around(&mut self, stand: Stand<'_, '_>, modules: &[ModuleId]) -> Option<Answer> {
+        let mut doubtful = None;
+        for module in modules {
+            if let Some(given) = self.given(stand, *module) {
+                let gives_way = given.gives_way;
+                let given = self.by_its_facade(stand, *module, given);
+                if gives_way {
+                    doubtful.get_or_insert(given);
+                    continue;
+                }
+                return Some(given);
+            }
+            let closed = self.closes_further(stand, *module);
+            if closed {
+                return doubtful.or_else(|| Some(Answer::missing()));
+            }
+        }
+        doubtful
     }
 
     fn outside(&mut self, stand: Stand<'_, '_>, module: ModuleId, mut path: Vec<String>) -> Answer {

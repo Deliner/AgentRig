@@ -223,9 +223,12 @@ impl Walk<'_, '_> {
         let path = line.syntax().descendants().find_map(ast::Path::cast)?;
         let context = written_context(self.db, file, range);
         let path = ModPath::from_src(self.db, path, &mut |_| context)?;
-        let itself = path.segments().is_empty();
+        let asks = match written.opens {
+            Opens::Everything => true,
+            Opens::NamedItems => !path.segments().is_empty(),
+        };
         let kind = self.crate_of_the_macro(file, written).unwrap_or(path.kind);
-        (!itself).then(|| ModPath::from_segments(kind, path.segments().iter().cloned()))
+        asks.then(|| ModPath::from_segments(kind, path.segments().iter().cloned()))
     }
 
     fn crate_of_the_macro(&self, file: HirFileId, written: &WrittenPath) -> Option<PathKind> {
