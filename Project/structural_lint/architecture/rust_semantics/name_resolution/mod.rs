@@ -23,3 +23,4 @@ pub use outside_path::{guessed_place, is_written_by_the_language, named_by, told
 pub use question::{Question, asks_the_caller, is_one_word};
 pub use seen_name::{FirstName, first_name, line_by_a_crate};
 pub use type_bounds::{Bound, Taken, bounds};
+pub use unseen_names::scopes;

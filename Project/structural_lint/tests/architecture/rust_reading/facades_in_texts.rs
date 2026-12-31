@@ -17,7 +17,7 @@ struct Twin {
     ask: &'static str,
 }
 
-const TWINS: [Twin; 26] = [
+const TWINS: [Twin; 29] = [
     Twin {
         one: "[[pub use crate::two::*;]]\n",
         two: "pub mod n { pub mod k { pub fn go() -> u8 { 1 } } } [[pub use crate::two::n::*;]]\n",
@@ -147,6 +147,21 @@ const TWINS: [Twin; 26] = [
         one: "[[pub use crate::two::n;]] pub fn n() {}\npub mod s { pub mod n {} pub fn n() {} }\nuse crate::one::s::*;\n",
         two: "pub mod n;\n",
         ask: "pub fn run() -> u8 {\nuse crate::one::n;\n[[n::go()]] }\n",
+    },
+    Twin {
+        one: "[[pub use crate::two::n;]]\npub use crate::two::s::*;\n",
+        two: "pub mod n; pub mod s { pub mod n { pub const W: u8 = 1; } }\n",
+        ask: "use crate::one::n;\npub fn run() -> u8 {\nn::go() }\n",
+    },
+    Twin {
+        one: "pub mod n;\n",
+        two: "pub mod n { pub mod go { pub const W: u8 = 1; } }\n",
+        ask: "[[use crate::two::*;]]\n[[use crate::one::n;]]\npub mod inner {\nuse super::n;\npub fn run() -> u8 {\n[[n::go()]] } }\n",
+    },
+    Twin {
+        one: "pub mod n { pub mod k { pub fn go() -> u8 { 1 } } }\n",
+        two: "pub mod n { pub mod k {} pub fn k() -> u8 { 1 } }\n",
+        ask: "use crate::one::n;\npub fn run() -> u8 {\nuse crate::two::*;\n[[n::k()]] }\npub fn far() -> u8 {\nn::k::go() }\n",
     },
 ];
 

@@ -48,22 +48,13 @@ impl MacroWords {
         Self(tokens)
     }
 
-    pub fn declared(&self) -> Vec<&str> {
-        let mut in_an_import = false;
-        let mut names = Vec::new();
-        for (at, word) in self.0.iter().enumerate() {
-            let goes_on = in_an_import && word.kind() != SyntaxKind::SEMICOLON;
-            in_an_import = goes_on || word.kind() == SyntaxKind::USE_KW;
+    pub fn declared(&self) -> impl Iterator<Item = &str> {
+        let names = self.0.iter().enumerate().filter(|(at, _)| {
             let before = at.checked_sub(1).and_then(|before| self.0.get(before));
             let declares = before.is_some_and(|before| DECLARING.contains(&before.text()));
-            let declared = declares && !self.points(at - 1);
-            let imported = in_an_import && self.ends_an_import(at + 1);
-            let gives_a_name = declared || imported;
-            if gives_a_name {
-                names.push(plain(word));
-            }
-        }
-        names
+            declares && !self.points(at - 1)
+        });
+        names.map(|(_, word)| plain(word))
     }
 
     fn points(&self, at: usize) -> bool {
@@ -99,13 +90,6 @@ impl MacroWords {
             kinds.eq(MODULE_ELSEWHERE)
         });
         lines.filter_map(|line| line.first())
-    }
-
-    fn ends_an_import(&self, at: usize) -> bool {
-        matches!(
-            self.kind(at),
-            Some(SyntaxKind::SEMICOLON | SyntaxKind::COMMA | SyntaxKind::R_CURLY)
-        )
     }
 
     pub fn listed(&self) -> impl Iterator<Item = &str> {

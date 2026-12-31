@@ -1,3 +1,4 @@
+use super::project::library;
 use crate::structural_lint::tests::architecture::disallowed::banned;
 use crate::structural_lint::tests::architecture::disallowed_crates::{
     beside_two_crates, compile_with_two_crates,
@@ -245,4 +246,30 @@ fn a_crate_that_only_a_serde_attribute_names_is_known() {
     let consumer = beside_two_crates(source, "pub fn old() -> u8 { 1 }\n", "");
     consumer.external("rust: [std, serde, peer]");
     assert_eq!(banned(&consumer, &["peer::old"]), ["1 peer::old"]);
+}
+
+#[test]
+fn an_own_item_of_another_meaning_leaves_the_disallowed_function_of_its_name() {
+    let module = "pub mod low { pub mod id { pub fn go() {} } }\n";
+    let structure = "pub mod low { pub struct id { pub at: u8 } }\n";
+    let function = "pub mod low { pub fn id() -> u32 { 1 } }\n";
+    let facade = "pub mod face { pub use crate::low::id; pub use std::process::*; }\n\
+                  use face::id;\npub fn run() -> u32 { id() }\n";
+    let in_code = "use std::process::*;\nuse crate::low::id;\npub fn run() -> u32 { id() }\n";
+    let nearer = "pub mod low { pub mod process { pub mod id {} } }\nuse low::process;\n\
+                  pub fn run() -> u32 {\nuse std::*;\nfore::pass! { process::id() } }\n";
+    let in_a_text = "use std::process::*;\nfore::same! { use crate::low::id; }\n\
+                     pub fn run() -> u32 { id() }\n";
+    for (own, uses, expected) in [
+        ("", nearer, vec!["5 std::process::id"]),
+        (module, facade, vec!["3 std::process::id"]),
+        (module, in_code, vec!["4 std::process::id"]),
+        (module, in_a_text, vec!["4 std::process::id"]),
+        (structure, in_a_text, vec!["4 std::process::id"]),
+        (function, in_a_text, vec![]),
+    ] {
+        let source = format!("#![allow(non_camel_case_types)] {own}{uses}");
+        let found = banned(&library(&source), &["std::process::id"]);
+        assert_eq!(found, expected, "{source}");
+    }
 }

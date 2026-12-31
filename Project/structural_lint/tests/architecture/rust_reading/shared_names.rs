@@ -322,6 +322,35 @@ fn an_import_of_an_outside_module_hides_the_own_one_that_a_wildcard_opens() {
 }
 
 #[test]
+fn a_name_of_two_meanings_counts_for_the_line_and_for_the_wildcard_that_give_them() {
+    let module_named = "pub use crate::parts::name;\npub use crate::calls::*;\n";
+    let function_named = "pub use crate::calls::name;\npub use crate::parts::*;\n";
+    let called = "use crate::face::name;\npub fn run() {\nname(); }\n";
+    let entered = "use crate::face::name;\npub fn run() {\nname::go(); }\n";
+    let to_the_function = json!({"src/face": lines(&[1], "src/face/mod.rs")});
+    let to_the_module = json!({"src/parts": lines(&[1, 3], "src/parts/name.rs")});
+    for (face, ask, expected) in [
+        (module_named, called, &to_the_function),
+        (module_named, entered, &to_the_module),
+        (function_named, called, &to_the_function),
+        (function_named, entered, &to_the_module),
+    ] {
+        let files = [
+            (
+                "src/lib.rs",
+                "pub mod ask; pub mod calls; pub mod face; pub mod parts;\n",
+            ),
+            ("src/calls/mod.rs", "pub fn name() {}\n"),
+            ("src/parts/mod.rs", "pub mod name;\n"),
+            ("src/parts/name.rs", "pub fn go() {}\n"),
+            ("src/face/mod.rs", face),
+            (ASK, ask),
+        ];
+        assert_eq!(&used(&files), expected, "{face}{ask}");
+    }
+}
+
+#[test]
 fn a_macro_called_among_items_is_the_last_one_written_before_the_call() {
     let go = "macro_rules! go { ($name:ident) => { pub struct $name; } }\n";
     let ask = "#[macro_use] #[path = \"../far/mod.rs\"] mod far;\ngo!(One);\n\

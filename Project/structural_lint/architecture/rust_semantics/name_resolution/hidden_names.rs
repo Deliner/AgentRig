@@ -79,8 +79,7 @@ impl MadeNames {
                 taking.extend(listed.map(str::to_owned));
                 made.closing.extend(items_in(&text.value));
                 made.items.extend(open_items(&text.value));
-                let declared = words.declared().into_iter();
-                made.declared.extend(declared.map(str::to_owned));
+                made.declared.extend(words.declared().map(str::to_owned));
                 made.macros.extend(words.macros().map(str::to_owned));
             }
         }

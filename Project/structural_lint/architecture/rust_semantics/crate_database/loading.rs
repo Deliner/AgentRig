@@ -1,6 +1,6 @@
 use super::{
     crate_graph::{Dependency, Described, Graph, Joined, Names, SourceText},
-    crate_mentions::CrateMentions,
+    crate_mentions::{CrateMentions, Mentioned},
     named_files::{AskedFile, NamedFile, NamedFiles},
     outside_crates::outside_crates,
     outside_names::WrittenNames,
@@ -45,19 +45,20 @@ struct Root<'l, 'a> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Reach {
-    Named = 0,
-    ThroughAnother = 1,
-}
-
-#[derive(Clone, Copy)]
 struct Need<'a> {
+    mentioned: Mentioned,
     name: &'a str,
     root: &'a Path,
-    reach: Reach,
 }
 
 impl<'a> Need<'a> {
+    fn leading_to(&self, further: Self) -> Self {
+        Self {
+            mentioned: self.mentioned.max(further.mentioned),
+            ..further
+        }
+    }
+
     fn met_by(&self, id: CrateBuilderId) -> Dependency<'a> {
         let names = Names::Alone;
         let name = self.name;
@@ -142,18 +143,16 @@ pub fn load<'a>(
 }
 
 fn needs_through<'a>(roots: &BTreeMap<&'a Path, Root<'_, 'a>>, file: &Path) -> Vec<Need<'a>> {
-    let mut needs = Vec::from_iter(roots[file].needs.iter().copied());
-    let mut at = 0;
-    while let Some(need) = needs.get(at).copied() {
-        at += 1;
-        for further in &roots[need.root].needs {
-            let known = needs.iter().any(|need| need.name == further.name);
-            let fresh = !known;
-            needs.extend(fresh.then_some(Need {
-                reach: Reach::ThroughAnother,
-                ..*further
-            }));
+    let mut waiting = BTreeSet::from_iter(roots[file].needs.iter().copied());
+    let mut needs: Vec<Need<'a>> = Vec::new();
+    while let Some(need) = waiting.pop_first() {
+        let known = needs.iter().any(|known| known.name == need.name);
+        if known {
+            continue;
         }
+        let further = roots[need.root].needs.iter();
+        waiting.extend(further.map(|further| need.leading_to(*further)));
+        needs.push(need);
     }
     needs
 }
@@ -163,11 +162,12 @@ impl<'l, 'a> Root<'l, 'a> {
         let reached = known.files.reached(project, file);
         let others = project.crates.iter();
         let others = others.filter(|(_, root)| *root != file && project.roots.contains(root));
-        let named = others.filter(|(name, _)| known.mentions.mention(&reached, name));
-        let needs = named.map(|(name, root)| Need {
-            name,
-            root,
-            reach: Reach::Named,
+        let needs = others.filter_map(|(name, root)| {
+            Some(Need {
+                mentioned: known.mentions.mention(&reached, name)?,
+                name,
+                root,
+            })
         });
         let needs = Vec::from_iter(needs);
         let written = SourceFile::parse(&project.texts[file], EDITION).syntax_node();
@@ -207,11 +207,19 @@ impl<'a> Loading<'_, 'a> {
                 cfg: cfg.clone(),
             });
         }
-        let circles = self.join(&read)?;
-        let twins = self.all_made(self.behind(&circles).into_iter(), cfg)?;
-        self.join(&twins)?;
-        for Wanted { user, need } in circles {
-            self.graph.depend(user, &need.met_by(twins[need.root].id))?;
+        let mut circles = self.join(&read)?;
+        let targets = BTreeSet::from_iter(circles.iter().map(|circle| circle.need.root));
+        for _ in targets {
+            let twins = self.all_made(self.behind(&circles).into_iter(), cfg)?;
+            let mut further = self.join(&twins)?;
+            for Wanted { user, need } in circles {
+                self.graph.depend(user, &need.met_by(twins[need.root].id))?;
+            }
+            further.retain(|circle| match circle.need.mentioned {
+                Mentioned::InWork => true,
+                Mentioned::InTestsOnly => false,
+            });
+            circles = further;
         }
         Ok(())
     }
@@ -236,7 +244,7 @@ impl<'a> Loading<'_, 'a> {
             })
         });
         let mut wanted = Vec::from_iter(wanted);
-        wanted.sort_by_key(|wanted| wanted.need.reach);
+        wanted.sort_by_key(|wanted| wanted.need.mentioned);
         let mut circles = Vec::new();
         for Wanted { user, need } in wanted {
             match self

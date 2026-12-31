@@ -1,6 +1,8 @@
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::OutsideName,
-    name_resolution::{Answer, ImportLine, OpenedPath, Sure, named_by, told_by_a_wildcard},
+    name_resolution::{
+        Answer, ImportLine, OpenedPath, Sure, UsedName, named_by, scopes, told_by_a_wildcard,
+    },
 };
 use hir_def::per_ns::Namespace;
 use ide_db::RootDatabase;
@@ -46,8 +48,12 @@ impl Heard {
         !self.is_missing() && !self.is_a_guess()
     }
 
+    fn first_name(&self) -> Option<&UsedName> {
+        self.answer.lines.last()
+    }
+
     fn begins_with(&self, beginning: Beginning) -> bool {
-        let first = self.answer.lines.last();
+        let first = self.first_name();
         let own_name = first.map(|line| line.words.own_name());
         match beginning {
             Beginning::ANamedLine => own_name.is_some_and(|name| name.is_some()),
@@ -75,12 +81,17 @@ impl Heard {
 pub struct Hearing(pub(super) Vec<Heard>);
 
 impl Hearing {
-    pub(super) fn of(mut heard: Vec<Heard>) -> Self {
-        let is_named = |heard: &Heard| heard.is_own() && heard.begins_with(Beginning::ANamedLine);
-        let named = heard.iter().any(is_named);
-        if named {
-            heard.retain(|heard| !heard.begins_with(Beginning::AWildcard));
-        }
+    pub(super) fn of(db: &RootDatabase, mut heard: Vec<Heard>) -> Self {
+        let is_named = |heard: &&Heard| heard.is_own() && heard.begins_with(Beginning::ANamedLine);
+        let named = heard.iter().filter(is_named).filter_map(Heard::first_name);
+        let named = Vec::from_iter(named.cloned());
+        heard.retain(|heard| {
+            let hidden = heard.first_name().is_some_and(|further| {
+                let mut nearer = named.iter().filter(|named| named.space == further.space);
+                nearer.any(|named| scopes(db, named.module).contains(&further.module))
+            });
+            !hidden || !heard.begins_with(Beginning::AWildcard)
+        });
         Self(heard)
     }
 

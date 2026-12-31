@@ -278,7 +278,7 @@ impl<'d, 'a> Asker<'d, 'a> {
         if guesses_yield {
             heard.retain(|heard| !heard.is_a_guess());
         }
-        Hearing::of(heard)
+        Hearing::of(self.db, heard)
     }
 
     pub(super) fn declared(&mut self, module: ModuleId) -> Rc<DeclaredItems> {

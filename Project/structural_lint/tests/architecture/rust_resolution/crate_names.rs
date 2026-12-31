@@ -373,6 +373,12 @@ struct Lowest {
     tests: &'static str,
 }
 
+const ALSO_IN_THE_MIDDLE: [&str; 4] = [
+    "",
+    "#[cfg(test)] mod checks { pub fn run() -> u8 { TOP::go() } }",
+    "pub fn own(TOP: u8) -> u8 { TOP }",
+    "pub mod TOP { pub fn own() -> u8 { 1 } } pub fn near() -> u8 { TOP::own() }",
+];
 const NAMING_THE_TOP: [Lowest; 5] = [
     Lowest {
         text: "#[cfg(test)] mod checks { pub fn run() -> u8 { TOP::go() } }",
@@ -408,11 +414,11 @@ fn file(name: &str) -> String {
     format!("src/{name}/mod.rs")
 }
 
-fn three_crates(lowest: &Lowest, names: [&str; 3]) -> Consumer {
+fn three_crates(lowest: &Lowest, beside: &str, names: [&str; 3]) -> Consumer {
     let [low, middle, top] = names;
     let named = |text: &str| text.replace("TOP", top);
     let low_text = named(lowest.text) + "\npub fn go() -> u8 { 1 }\n";
-    let middle_text = format!("pub use {low}::go;\n");
+    let middle_text = format!("pub use {low}::go;\n{}\n", named(beside));
     let top_text = format!("pub use {middle}::go;\npub fn own() -> u8 {{ {low}::go() }}\n");
     let consumer = measured(Language::Rust, "file-cycle", &[("src/lib.rs", "")]);
     for (name, text) in [(low, low_text), (middle, middle_text), (top, top_text)] {
@@ -457,8 +463,10 @@ fn uses_the_lower_crates(consumer: &Consumer, [low, middle, top]: [&str; 3]) {
 #[test]
 fn a_circle_of_three_crates_opens_at_the_tests_whatever_the_crates_are_called() {
     for lowest in &NAMING_THE_TOP {
-        for names in ORDERS {
-            uses_the_lower_crates(&three_crates(lowest, names), names);
+        for beside in ALSO_IN_THE_MIDDLE {
+            for names in ORDERS {
+                uses_the_lower_crates(&three_crates(lowest, beside, names), names);
+            }
         }
     }
 }

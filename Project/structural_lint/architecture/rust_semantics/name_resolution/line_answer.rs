@@ -6,7 +6,7 @@ use super::{
     nearer_names::other_lines,
     outside_path::{certainty, is_outside, named_by, told_by_a_wildcard},
     question::Question,
-    seen_name::{SeenName, Stand, Wanted},
+    seen_name::{Stand, Wanted},
     steps::Step,
 };
 use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
@@ -84,10 +84,19 @@ impl Following<'_, '_> {
             }
         }
         let best = self.best(stand, closed, Answer::missing());
-        Answer {
-            sure: Sure::Supposed,
-            ..best
+        let stays_sure = asks && !best.is_missing() && !self.is_disputed(stand, closed, &best);
+        match stays_sure {
+            true => best,
+            false => Answer {
+                sure: Sure::Supposed,
+                ..best
+            },
         }
+    }
+
+    fn is_disputed(&mut self, stand: Stand<'_, '_>, closed: &ImportLine, best: &Answer) -> bool {
+        let behind = self.behind(stand, closed);
+        !behind.is_missing() && behind.definition != best.definition
     }
 
     fn is_asked(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
@@ -305,7 +314,7 @@ impl Following<'_, '_> {
             ..stand
         };
         let Wanted { name, space, .. } = stand.wanted;
-        let closed = self.closes_its_wildcards(stand, module);
+        let mut closed = self.closes_its_wildcards(stand, module);
         let mut doubtful = None;
         for line in self.lines.of(db, module).giving(name, space) {
             let is_closed = closed && line.is_wildcard();
@@ -318,6 +327,7 @@ impl Following<'_, '_> {
                 self.heard.push(line.place());
             }
             let Some(mut answer) = answer else {
+                closed |= asked && self.holds_the_name(stand, line);
                 continue;
             };
             answer.gives_way = self.is_doubtful(stand, line, &answer);
@@ -334,36 +344,9 @@ impl Following<'_, '_> {
         let names = match line.is_wildcard() {
             true if line.is_in_a_text() => self.brings(stand, line),
             true => self.is_hidden_behind(stand, line),
-            false => !stays_silent(stand.question) || self.surely_gives_a_value(line),
+            false => !stays_silent(stand.question) || self.surely_gives(line, Namespace::Values),
         };
         names && !self.is_asked(stand, line) && line.is_open_to(self.db, stand.asking())
-    }
-
-    fn is_hidden_behind(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
-        let Some(module) = self.opened_by(line) else {
-            return false;
-        };
-        let inside = Stand {
-            module: Some(module),
-            ..stand
-        };
-        let Some(seen) = inside.seen(self.db, self.lines) else {
-            return false;
-        };
-        let mut readers = [stand.asking(), line.module()].into_iter();
-        match readers.all(|reader| seen.is_open_to(self.db, reader)) {
-            true => self.is_replaced(stand, line, &seen),
-            false => seen.is_by_a_wildcard(),
-        }
-    }
-
-    fn is_replaced(&mut self, stand: Stand<'_, '_>, line: &ImportLine, inner: &SeenName) -> bool {
-        let here = Stand {
-            module: Some(line.module()),
-            ..stand
-        };
-        let here = here.seen(self.db, self.lines);
-        here.is_none_or(|here| here.is_by_a_wildcard() && here.definition != inner.definition)
     }
 
     pub fn opened_by(&mut self, line: &ImportLine) -> Option<ModuleId> {

@@ -119,6 +119,42 @@ fn a_closed_item_that_hides_a_name_behind_two_facades_closes_it_in_every_order()
 }
 
 #[test]
+fn a_closed_wildcard_beside_the_open_one_of_the_same_module_leaves_its_items_open() {
+    let lines = ["use self::lexer::*;", "pub use self::lexer::*;"];
+    let modules = ["mod a;", "mod lexer;"];
+    for order in [
+        [modules[0], lines[0], lines[1], modules[1]],
+        [modules[0], lines[1], lines[0], modules[1]],
+        [modules[1], modules[0], lines[0], lines[1]],
+    ] {
+        let files = [
+            ("src/lib.rs", LIB),
+            (PARSER, &order.join("\n")),
+            (
+                "src/parser/a.rs",
+                "pub(super) struct Token;\npub(super) fn scan() {}\n",
+            ),
+            (LEXER, "pub struct Token;\npub(crate) use super::a::*;\n"),
+        ];
+        assert!(found(&files).is_empty(), "{order:?}");
+    }
+}
+
+#[test]
+fn a_closed_wildcard_that_gives_another_item_of_the_name_leaves_neither_open() {
+    let files = [
+        ("src/lib.rs", LIB),
+        (
+            PARSER,
+            "mod a;\nmod lexer;\nuse self::a::*;\npub use self::lexer::*;\n",
+        ),
+        ("src/parser/a.rs", "pub struct Token;\n"),
+        (LEXER, "pub struct Token;\n"),
+    ];
+    assert_eq!(found(&files).len(), 2);
+}
+
+#[test]
 fn an_item_whose_name_a_foreign_macro_may_make_beside_it_stays_open() {
     let facade = "pub use super::lexer::*;\next::make! { next_token }\n";
     let consumer = project(&[

@@ -2,8 +2,7 @@ use super::{asked_names::Written, asker::Asker, hearing::Heard};
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::Place,
     name_resolution::{
-        FirstName, ImportLine, LinePlace, OwnFile, Question, first_name, is_one_word,
-        line_by_a_crate,
+        FirstName, ImportLine, LinePlace, OwnFile, Question, first_name, line_by_a_crate,
     },
 };
 use base_db::EditionedFileId;
@@ -17,12 +16,8 @@ impl<'a> Asker<'_, 'a> {
         match written.path.kind {
             PathKind::Crate | PathKind::DollarCrate(_) | PathKind::Abs => OwnFile::Written(body),
             PathKind::Plain => {
-                let caller = written.file.original_file_respecting_includes(self.db);
-                let asks = body != caller && !is_one_word(&written.path);
-                let given = asks.then(|| self.file_of_the_first_name(written, body));
-                given
-                    .flatten()
-                    .map_or(OwnFile::OfTheModule, OwnFile::Written)
+                let given = self.file_of_the_first_name(written, body);
+                given.map_or(OwnFile::OfTheModule, OwnFile::Written)
             }
             PathKind::Super(_) => OwnFile::OfTheModule,
         }

@@ -72,14 +72,15 @@ impl Tokens {
         })
     }
 
-    pub fn mention(&self, name: &str) -> bool {
-        let mut words = self.all.iter().enumerate();
-        words.any(|(at, token)| {
+    pub fn mentions(&self, name: &str) -> impl Iterator<Item = usize> {
+        let words = self.all.iter().enumerate();
+        let named = words.filter(move |(at, token)| {
             let before = at.checked_sub(1).and_then(|before| self.kind(before));
             let declared = before.is_some_and(|before| DECLARING.contains(&before));
             let named = word(token) == name || is_in_a_string(token, name);
             named && !declared
-        })
+        });
+        named.map(|(_, token)| usize::from(token.text_range().start()))
     }
 
     fn kind(&self, at: usize) -> Option<SyntaxKind> {

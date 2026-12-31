@@ -146,14 +146,12 @@ impl Following<'_, '_> {
 
     fn comes_through_a_text(&mut self, stand: Stand<'_, '_>, given: &Answer) -> bool {
         let mut used = given.lines.iter();
-        let is_made_there = given.lines.is_empty();
-        is_made_there
-            || used.any(|used| {
-                let lines = self.lines.of(self.db, used.module);
-                let mut texts = lines.all().filter(|line| line.is_in_a_text());
-                let line = texts.find(|line| line.place() == used.line);
-                line.is_some_and(|line| !line.begins_with_its_own(stand.wanted.name))
-            })
+        used.any(|used| {
+            let lines = self.lines.of(self.db, used.module);
+            let mut texts = lines.all().filter(|line| line.is_in_a_text());
+            let line = texts.find(|line| line.place() == used.line);
+            line.is_some_and(|line| !line.begins_with_its_own(stand.wanted.name))
+        })
     }
 
     pub(super) fn closes_its_wildcards(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
@@ -219,7 +217,12 @@ impl Following<'_, '_> {
         let mut around = self.up_to(stand, line.module()).into_iter();
         let module = around.find(|module| self.is_hidden_in(stand, line, *module))?;
         let given = self.given(stand, module);
-        let given = given.unwrap_or_else(|| stand.made_here());
+        let passed = !self.passed_over.is_empty();
+        let closed = passed && self.closes_its_wildcards(stand, module);
+        let given = given.unwrap_or_else(|| match closed {
+            true => Answer::missing(),
+            false => stand.made_here(),
+        });
         (!given.gives_way).then_some(given)
     }
 
@@ -234,14 +237,22 @@ impl Following<'_, '_> {
             Sure::Own | Sure::Outside | Sure::Likely => false,
         };
         let goes_on = !line.is_wildcard() && !stand.wanted.rest.is_empty();
-        supposed && goes_on && self.surely_gives_a_value(line)
+        supposed && goes_on && self.surely_gives(line, Namespace::Values)
     }
 
-    pub(super) fn surely_gives_a_value(&mut self, line: &ImportLine) -> bool {
+    pub(super) fn holds_the_name(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
+        let goes_on = !line.is_wildcard() && !stand.wanted.rest.is_empty();
+        match self.openings {
+            Openings::AsListed => false,
+            Openings::Followed => goes_on && self.surely_gives(line, Namespace::Types),
+        }
+    }
+
+    pub(super) fn surely_gives(&mut self, line: &ImportLine, space: Namespace) -> bool {
         let question = Question {
             resolver: &line.module().resolver(self.db),
             path: line.path().clone(),
-            space: Namespace::Values,
+            space,
             hygiene: HygieneId::ROOT,
             line: Some(line.place()),
             last_writers: &[],
@@ -252,6 +263,33 @@ impl Following<'_, '_> {
             Told::Item(_) => true,
             Told::Nothing | Told::Unsurely => false,
         }
+    }
+
+    pub(super) fn is_hidden_behind(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
+        let Some(module) = self.opened_by(line) else {
+            return false;
+        };
+        let inside = Stand {
+            module: Some(module),
+            ..stand
+        };
+        let Some(seen) = inside.seen(self.db, self.lines) else {
+            return false;
+        };
+        let mut readers = [stand.asking(), line.module()].into_iter();
+        match readers.all(|reader| seen.is_open_to(self.db, reader)) {
+            true => self.is_replaced(stand, line, &seen),
+            false => seen.is_by_a_wildcard(),
+        }
+    }
+
+    fn is_replaced(&mut self, stand: Stand<'_, '_>, line: &ImportLine, inner: &SeenName) -> bool {
+        let here = Stand {
+            module: Some(line.module()),
+            ..stand
+        };
+        let here = here.seen(self.db, self.lines);
+        here.is_none_or(|here| here.is_by_a_wildcard() && here.definition != inner.definition)
     }
 
     fn is_hidden_in(&mut self, stand: Stand<'_, '_>, line: &ImportLine, module: ModuleId) -> bool {

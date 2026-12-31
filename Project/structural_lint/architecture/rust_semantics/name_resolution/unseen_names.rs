@@ -66,7 +66,7 @@ pub(super) struct Asked {
     pub space: Namespace,
 }
 
-pub(super) fn scopes(db: &RootDatabase, asking: ModuleId) -> Vec<ModuleId> {
+pub fn scopes(db: &RootDatabase, asking: ModuleId) -> Vec<ModuleId> {
     successors(Some(asking), |module| module.def_map(db).parent()).collect()
 }
 

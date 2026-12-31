@@ -6,6 +6,7 @@ use hir::{HasSource, HirFileId, InFile, ModuleDef};
 use hir_def::per_ns::Namespace;
 use hir_expand::name::Name;
 use ide_db::RootDatabase;
+use std::collections::HashMap;
 use syntax::{AstNode, SourceFile, SyntaxNode, ast};
 
 impl Asker<'_, '_> {
@@ -32,7 +33,7 @@ impl Asker<'_, '_> {
         lines: &[ImportLine],
     ) {
         let items = match lines {
-            [] => Vec::new(),
+            [] => HashMap::new(),
             [_, ..] => items_of(group),
         };
         for line in lines {
@@ -47,9 +48,9 @@ impl Asker<'_, '_> {
                 spaces: &[Namespace::Types, Namespace::Values],
                 line: Some(line.place()),
             };
-            for item in items.iter().filter(|item| declares(item, name.as_str())) {
+            for item in items.get(name.as_str()).into_iter().flatten() {
                 let hearing = self.hear(&written);
-                self.yield_to(item.syntax(), &hearing);
+                self.yield_to(item, &hearing);
             }
         }
     }
@@ -67,20 +68,18 @@ impl Asker<'_, '_> {
     }
 }
 
-fn items_of(group: &SyntaxNode) -> Vec<ast::Item> {
+fn items_of(group: &SyntaxNode) -> HashMap<String, Vec<SyntaxNode>> {
     let text = group.text().to_string();
     let inside = text.get(1..text.len().saturating_sub(1));
     let read = SourceFile::parse(inside.unwrap_or_default(), EDITION);
-    read.tree()
-        .syntax()
-        .children()
-        .filter_map(ast::Item::cast)
-        .collect()
-}
-
-fn declares(item: &ast::Item, name: &str) -> bool {
-    let mut names = item.syntax().children().filter_map(ast::Name::cast);
-    names.any(|own| own.text() == name)
+    let mut items: HashMap<String, Vec<SyntaxNode>> = HashMap::new();
+    for item in read.tree().syntax().children() {
+        for name in item.children().filter_map(ast::Name::cast) {
+            let named = items.entry(name.text().to_string());
+            named.or_default().push(item.clone());
+        }
+    }
+    items
 }
 
 fn source(db: &RootDatabase, item: ModuleDef) -> Option<SyntaxNode> {
