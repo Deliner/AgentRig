@@ -38,6 +38,10 @@ impl LineWords {
             own_name,
         }
     }
+
+    pub fn own_name(&self) -> Option<&Name> {
+        self.own_name.as_ref()
+    }
 }
 
 enum Brings {
@@ -91,6 +95,7 @@ pub struct ImportLine {
     path: ModPath,
     module: ModuleId,
     place: LinePlace,
+    parts: Vec<TextRange>,
     words: LineWords,
     brings: Brings,
 }
@@ -111,6 +116,7 @@ impl ImportLine {
         let path = use_path(db, tree, context)?;
         let line = tree.syntax().ancestors().find_map(ast::Use::cast)?;
         let visibility = InFile::new(file, line.visibility());
+        let parts = written_parts(tree);
         Some(Self {
             origin,
             visibility: visibility_from_ast(db, module, visibility),
@@ -122,6 +128,9 @@ impl ImportLine {
                 file,
                 range: written(tree.syntax().text_range()),
             },
+            parts: parts
+                .map(|part| written(part.syntax().text_range()))
+                .collect(),
         })
     }
 
@@ -138,6 +147,10 @@ impl ImportLine {
 
     pub fn place(&self) -> LinePlace {
         self.place
+    }
+
+    pub fn is_written_by(&self, word: TextRange) -> bool {
+        self.parts.iter().any(|part| part.contains_range(word))
     }
 
     pub fn words(&self) -> &LineWords {
@@ -266,14 +279,7 @@ pub fn use_path(
     tree: &ast::UseTree,
     context: &mut dyn FnMut(TextRange) -> SyntaxContext,
 ) -> Option<ModPath> {
-    let around = tree.syntax().ancestors().take_while(|node| {
-        ast::UseTree::can_cast(node.kind()) || ast::UseTreeList::can_cast(node.kind())
-    });
-    let mut parts = Vec::from_iter(
-        around
-            .filter_map(ast::UseTree::cast)
-            .filter_map(|tree| tree.path()),
-    );
+    let mut parts = Vec::from_iter(written_parts(tree));
     let first = parts.pop()?;
     let first = ModPath::from_src(db, first, context)?;
     parts.into_iter().rev().try_fold(first, |whole, part| {
@@ -289,6 +295,14 @@ pub fn use_path(
         let names = whole.segments().iter().chain(part.segments());
         Some(ModPath::from_segments(kind, names.cloned()))
     })
+}
+
+fn written_parts(tree: &ast::UseTree) -> impl Iterator<Item = ast::Path> {
+    let around = tree.syntax().ancestors().take_while(|node| {
+        ast::UseTree::can_cast(node.kind()) || ast::UseTreeList::can_cast(node.kind())
+    });
+    let trees = around.filter_map(ast::UseTree::cast);
+    trees.filter_map(|tree| tree.path())
 }
 
 pub fn names_itself(tree: &ast::UseTree) -> bool {

@@ -285,25 +285,34 @@ fn a_list_in_macro_text_counts_on_the_same_files_as_in_code() {
 }
 
 #[test]
-fn a_list_of_names_that_the_caller_gives_counts_on_the_module_before_it() {
-    let top = "macro_rules! made { ($name:ident) => { use crate::far::{$name}; } }\n";
-    let files = [
-        ("src/lib.rs", "pub mod far;\npub mod top;\n"),
-        ("src/far/mod.rs", "pub fn help() {}\n"),
-        ("src/top/mod.rs", top),
-    ];
+fn a_list_of_names_that_a_macro_fills_in_counts_on_the_module_before_it() {
     let expected = json!({"src/far": ["src/top/mod.rs:1 uses src/far/mod.rs"]});
-    assert_eq!(used(&files, "src/top"), expected);
+    for top in [
+        "macro_rules! made { ($name:ident) => { use crate::far::{$name}; } }\n",
+        "fore::none! { use crate::far::{#name}; }\n",
+    ] {
+        let files = [
+            ("src/lib.rs", "pub mod far;\npub mod top;\n"),
+            ("src/far/mod.rs", "pub fn help() {}\n"),
+            ("src/top/mod.rs", top),
+        ];
+        assert_eq!(used(&files, "src/top"), expected, "{top}");
+    }
 }
 
 #[test]
-fn a_wildcard_right_behind_the_crate_or_a_parent_counts_as_in_code() {
+fn a_wildcard_or_a_new_name_right_behind_the_crate_or_a_parent_counts_as_in_code() {
     for import in [
         "use crate::*;",
         "use crate::{*};",
         "use super::super::*;",
         "use super::{super::*};",
         "use super::*;",
+        "use crate as me;",
+        "use crate::{self as me};",
+        "use super as me;",
+        "use super::{self as me};",
+        "use super::super as me;",
     ] {
         let read = |line: &str| {
             let user = format!("{line}\npub fn run() {{}}\n");

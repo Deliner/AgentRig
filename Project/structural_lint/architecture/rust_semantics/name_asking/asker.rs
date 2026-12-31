@@ -10,9 +10,9 @@ use crate::structural_lint::architecture::rust_semantics::{
     crate_database::Sources,
     meaning::{Link, Noted, Outside, Place},
     name_resolution::{
-        Bound, FirstName, Followed, Following, Found, ImportLine, LinePlace, ModuleLines, OwnFile,
-        Question, Sure, Taken, Told, UsedName, Way, asks_the_caller, bounds, first_name,
-        is_one_word, line_by_a_crate, module_file, written_context,
+        Bound, DeclaredItems, Followed, Following, Found, ModuleLines, OwnFile, Question, Sure,
+        Taken, Told, UsedName, Way, asks_the_caller, bounds, is_one_word, module_file,
+        written_context,
     },
     syntax_reading::Opens,
 };
@@ -36,12 +36,12 @@ use std::{
 use syntax::{SyntaxKind, SyntaxNode, SyntaxToken, TextRange};
 
 pub struct Asker<'d, 'a> {
-    db: &'d RootDatabase,
-    semantics: Semantics<'d, RootDatabase>,
-    scopes: Scopes<'d>,
-    module_lines: ModuleLines,
-    sources: Sources<'d, 'a>,
-    records: Records<'a>,
+    pub(super) db: &'d RootDatabase,
+    pub(super) semantics: Semantics<'d, RootDatabase>,
+    pub(super) scopes: Scopes<'d>,
+    pub(super) module_lines: ModuleLines,
+    pub(super) sources: Sources<'d, 'a>,
+    pub(super) records: Records<'a>,
 }
 
 impl<'d, 'a> Asker<'d, 'a> {
@@ -162,7 +162,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             last_writers: &[],
             judge: None,
         };
-        let own = written.own_file(&self.sources);
+        let own = self.own_file(written);
         let mut heard = self.answers(&question, own);
         let lacking = heard.iter_mut().flat_map(|heard| take(&mut heard.lacking));
         self.records.lacking.extend(lacking);
@@ -171,7 +171,7 @@ impl<'d, 'a> Asker<'d, 'a> {
         Some(path.join("::"))
     }
 
-    fn hygiene(&self, written: &Written<'_>) -> HygieneId {
+    pub(super) fn hygiene(&self, written: &Written<'_>) -> HygieneId {
         let context = written_context(self.db, written.file, written.range);
         HygieneId::new(context.opaque_and_semiopaque(self.db))
     }
@@ -254,7 +254,7 @@ impl<'d, 'a> Asker<'d, 'a> {
             last_writers: &[],
             judge: None,
         };
-        let own = written.own_file(&self.sources);
+        let own = self.own_file(written);
         let mut heard = Vec::new();
         for space in written.spaces {
             question.space = *space;
@@ -278,7 +278,11 @@ impl<'d, 'a> Asker<'d, 'a> {
         if guesses_yield {
             heard.retain(|heard| !heard.is_a_guess());
         }
-        Hearing(heard)
+        Hearing::of(heard)
+    }
+
+    pub(super) fn declared(&mut self, module: ModuleId) -> Rc<DeclaredItems> {
+        self.module_lines.declared(self.db, module)
     }
 
     fn answers_by_bounds(&mut self, question: &Question<'_, '_>, own: OwnFile) -> Vec<Heard> {
@@ -434,7 +438,11 @@ impl<'d, 'a> Asker<'d, 'a> {
         let mut sources = Vec::new();
         for hearing in heard {
             match opens {
-                Opens::Everything => sources.extend(self.opened(written, &hearing)),
+                Opens::Everything => {
+                    self.learn_opened(written);
+                    sources.extend(self.named(written, &hearing.0));
+                }
+                Opens::ItsOwnName => sources.extend(self.named(written, hearing.held())),
                 Opens::NamedItems => {}
             }
             if let Reply::Found(found) = self.reply(written, hearing) {
@@ -444,10 +452,13 @@ impl<'d, 'a> Asker<'d, 'a> {
         sources
     }
 
-    fn opened(&mut self, written: &Written<'_>, hearing: &Hearing) -> Vec<Source<'a>> {
-        self.learn_opened(written);
-        let heard = hearing.0.iter();
+    fn named<'h>(
+        &mut self,
+        written: &Written<'_>,
+        heard: impl IntoIterator<Item = &'h Heard>,
+    ) -> Vec<Source<'a>> {
         heard
+            .into_iter()
             .filter_map(|heard| self.source_of(written, heard))
             .collect()
     }
@@ -470,7 +481,11 @@ impl<'d, 'a> Asker<'d, 'a> {
         };
         let own = written.file.original_file_respecting_includes(self.db);
         let expanded = written.file.macro_file().is_some();
-        let of_the_caller = expanded && asks_the_caller(&written.path) && file == own;
+        let asks_the_caller = match self.own_file(written) {
+            OwnFile::OfTheModule => asks_the_caller(&written.path),
+            OwnFile::Written(_) => false,
+        };
+        let of_the_caller = expanded && asks_the_caller && file == own;
         if of_the_caller {
             return None;
         }
@@ -480,48 +495,5 @@ impl<'d, 'a> Asker<'d, 'a> {
             file: self.file(file)?,
             sure: heard.answer.sure,
         })
-    }
-
-    fn counted_at(&mut self, written: &Written<'_>, heard: &Heard) -> Option<Place<'a>> {
-        let place = self.place(written.file, written.range)?;
-        let caller = written.file.original_file_respecting_includes(self.db);
-        let in_its_own_file = self.file(caller) == Some(place.file);
-        if in_its_own_file {
-            return Some(place);
-        }
-        let resolver = self.resolver(written)?;
-        let first = first_name(
-            self.db,
-            &Question {
-                resolver: &resolver,
-                path: written.path.clone(),
-                space: heard.space,
-                hygiene: self.hygiene(written),
-                line: written.line,
-                last_writers: &[],
-                judge: None,
-            },
-            &mut self.module_lines,
-        );
-        let call = self.call_place(written.file).unwrap_or(place);
-        match first {
-            FirstName::Local => None,
-            FirstName::InScope => Some(call),
-            FirstName::ByALine(line) => {
-                let given = self.given_in_a_body(line);
-                Some(given.map_or(call, |given| match given.file == place.file {
-                    true => place,
-                    false => given,
-                }))
-            }
-            FirstName::OfACrate => Some(place),
-            FirstName::Unseen if heard.answer.lines.is_empty() => Some(place),
-            FirstName::Unseen => Some(call),
-        }
-    }
-
-    fn given_in_a_body(&mut self, line: Rc<ImportLine>) -> Option<Place<'a>> {
-        let LinePlace { file, range } = line_by_a_crate(self.db, line, &mut self.module_lines)?;
-        self.place(file, range)
     }
 }

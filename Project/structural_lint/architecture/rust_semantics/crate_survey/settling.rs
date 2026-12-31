@@ -4,7 +4,7 @@ use super::{
     survey_notes::SurveyNotes,
 };
 use crate::structural_lint::architecture::rust_semantics::{
-    crate_database::{Known, Loaded, NamedFiles, WrittenNames, each_copy, load},
+    crate_database::{CrateMentions, Known, Loaded, NamedFiles, WrittenNames, each_copy, load},
     meaning::{LineTable, Noted, Project},
 };
 use anyhow::Result;
@@ -17,6 +17,7 @@ pub struct Settled<'a> {
 pub struct Settling<'l, 'a> {
     project: Project<'a>,
     lines: &'l LineTable<'a>,
+    mentions: CrateMentions<'a>,
     conditions: Conditions<'a>,
     files: NamedFiles<'a>,
 }
@@ -26,6 +27,7 @@ impl<'l, 'a> Settling<'l, 'a> {
         Self {
             project,
             lines,
+            mentions: CrateMentions::of(project),
             conditions: Conditions::mentioned_in(project),
             files: NamedFiles::default(),
         }
@@ -36,6 +38,7 @@ impl<'l, 'a> Settling<'l, 'a> {
         loop {
             let known = Known {
                 names: written,
+                mentions: &self.mentions,
                 files: &self.files,
             };
             let loaded = load(self.project, known, &builds)?;

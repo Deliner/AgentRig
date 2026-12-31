@@ -23,6 +23,16 @@ struct Opened {
     taker: ModuleId,
 }
 
+impl Opened {
+    fn by(stand: Stand<'_, '_>, start: ModuleId) -> Self {
+        Self {
+            module: start,
+            giver: stand.module.unwrap_or(start),
+            taker: start,
+        }
+    }
+}
+
 enum Answering {
     OwnImport,
     Facade,
@@ -134,17 +144,26 @@ impl Following<'_, '_> {
     }
 
     pub(super) fn given(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> Option<Answer> {
-        let db = self.db;
         let silent = self.is_silent(stand, module);
         if silent {
             return None;
         }
-        let giver = stand.module.unwrap_or(module);
-        let mut opened = vec![Opened {
-            module,
-            giver,
-            taker: module,
-        }];
+        let from = Opened::by(stand, module);
+        self.given_along(stand, vec![from])
+    }
+
+    pub(super) fn given_by_wildcards(
+        &mut self,
+        stand: Stand<'_, '_>,
+        module: ModuleId,
+    ) -> Option<Answer> {
+        let mut opened = Vec::new();
+        self.open_further(stand, Opened::by(stand, module), &mut opened);
+        self.given_along(stand, opened)
+    }
+
+    fn given_along(&mut self, stand: Stand<'_, '_>, mut opened: Vec<Opened>) -> Option<Answer> {
+        let db = self.db;
         let mut at = 0;
         while let Some(from) = opened.get(at).copied() {
             let module = from.module;

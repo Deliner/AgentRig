@@ -6,7 +6,7 @@ use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
     TextLine, applied_attributes, is_built, text_lines,
 };
 use base_db::Crate;
-use hir::{Adt, AssocItem, Impl, Type};
+use hir::{Adt, AssocItem, Impl, ModuleDef, Type};
 use hir_def::{
     ModuleId, UseId,
     item_scope::{GlobId, ImportId, ImportOrExternCrate},
@@ -78,7 +78,10 @@ pub struct ModuleLines {
     pub(super) silent: HashMap<Unheard, bool>,
     pub(super) without_prelude: HashMap<ModuleId, bool>,
     own_items: HashMap<Adt, Rc<OwnItems>>,
+    declared: HashMap<ModuleId, Rc<DeclaredItems>>,
 }
+
+pub type DeclaredItems = HashMap<Name, Vec<ModuleDef>>;
 
 type OwnItems = HashMap<Name, Vec<OwnItem>>;
 
@@ -133,6 +136,21 @@ impl ModuleLines {
         let made = self.made.entry(module);
         made.or_insert_with(|| Rc::new(MadeNames::of(db, module)))
             .clone()
+    }
+
+    pub fn declared(&mut self, db: &RootDatabase, module: ModuleId) -> Rc<DeclaredItems> {
+        let declared = self.declared.entry(module);
+        let declared = declared.or_insert_with(|| {
+            let mut named = DeclaredItems::new();
+            for item in module.def_map(db)[module].scope.declarations() {
+                let item = ModuleDef::from(item);
+                if let Some(name) = item.name(db) {
+                    named.entry(name).or_default().push(item);
+                }
+            }
+            Rc::new(named)
+        });
+        declared.clone()
     }
 
     pub(super) fn own_items(&mut self, db: &RootDatabase, subject: &Type<'_>) -> Rc<OwnItems> {

@@ -3,10 +3,10 @@ use super::{
     namesakes::{outgoing, outgoing_of, used_outside},
 };
 use crate::structural_lint::tests::architecture::{
-    Language, declared, dependency_rules::measured, disallowed::banned,
-    disallowed_crates::beside_two_crates,
+    Consumer, INCOMPLETE, Language, declared, dependency_rules::measured, disallowed::banned,
+    disallowed_crates::beside_two_crates, messages,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[test]
 fn a_crate_is_told_from_a_module_or_a_function_of_its_name() {
@@ -279,6 +279,33 @@ fn a_macro_behind_a_wildcard_hides_no_crate_of_its_name() {
 }
 
 #[test]
+fn a_crate_that_is_named_only_after_as_is_told_from_a_new_name_there() {
+    let library = "pub type Size = u32;\npub trait Go { fn go() -> u8; }\n\
+                   impl Go for u8 { fn go() -> u8 { 1 } }\npub fn size() -> u8 { 1 }\n";
+    for (source, expected) in [
+        (
+            "pub fn run(a: u8) -> u32 { a as peer::Size }\n",
+            &["1 peer::Size"][..],
+        ),
+        (
+            "pub fn run() -> u8 { <u8 as peer::Go>::go() }\n",
+            &["1 peer::Go::go"],
+        ),
+        (
+            "mod own { pub fn size() -> u8 { 1 } }\nuse own as peer;\npub fn run() -> u8 { peer::size() }\n",
+            &[],
+        ),
+    ] {
+        let consumer = peer(source);
+        consumer.target(library);
+        consumer.compiles("src/b/mod.rs", &["--crate-name", "peer"]);
+        consumer.compiles("src/lib.rs", &["--extern", "peer"]);
+        let found = banned(&consumer, &["peer::Size", "peer::Go", "peer::size"]);
+        assert_eq!(found, expected, "{source}");
+    }
+}
+
+#[test]
 fn a_crate_that_only_the_macro_of_another_crate_names_is_known_at_the_call() {
     for path in ["::low::go()", "low::go()", "{ use low::deep; deep::go() }"] {
         let tell = format!("#[macro_export] macro_rules! tell {{ () => {{ {path} }} }}\n");
@@ -316,29 +343,122 @@ fn a_path_from_the_crate_in_a_macro_counts_alike_whoever_calls_it() {
     let library = "extern crate self as own;\npub mod low;\npub mod part;\npub mod app;\n";
     let low = ("src/low/mod.rs", "pub fn go() -> u8 { 1 }\n");
     let used = json!({"src/part": ["src/app/mod.rs:1 uses src/part/mod.rs"]});
-    for (app, call) in [
-        (
-            "macro_rules! tell { () => { crate::part::go() } }\npub(crate) use tell;\n",
-            "crate::app::tell!()",
-        ),
-        (
-            "macro_rules! tell { () => { ::own::part::go() } }\npub(crate) use tell;\n",
-            "crate::app::tell!()",
-        ),
-        (
-            "#[macro_export] macro_rules! tell { () => { $crate::part::go() } }\n",
-            "crate::tell!()",
-        ),
+    let within = ["pub(crate) use tell;\n", "", "crate::app::tell!()"];
+    let exported = ["", "#[macro_export] ", "crate::tell!()"];
+    for (body, [offer, mark, call]) in [
+        ("crate::part::go()", within),
+        ("::own::part::go()", within),
+        ("$crate::part::go()", exported),
+        ("own::part::go()", within),
+        ("{ use crate::part; part::go() }", within),
+        ("{ use $crate::part as p; p::go() }", exported),
+        ("{ use own::part::{self}; part::go() }", within),
     ] {
+        let app = format!("{mark}macro_rules! tell {{ () => {{ {body} }} }}\n{offer}");
         let part = format!("pub(crate) use crate::low::go;\npub fn run() -> u8 {{ {call} }}\n");
         let files = [
             ("src/lib.rs", library),
             low,
             ("src/part/mod.rs", &part),
-            ("src/app/mod.rs", app),
+            ("src/app/mod.rs", &app),
         ];
         let consumer = measured(Language::Rust, "file-cycle", &files);
         consumer.compiles("src/lib.rs", &[]);
         assert_eq!(used_outside(&consumer, "src/app"), used, "{app}");
+    }
+}
+
+struct Lowest {
+    text: &'static str,
+    tests: &'static str,
+}
+
+const NAMING_THE_TOP: [Lowest; 5] = [
+    Lowest {
+        text: "#[cfg(test)] mod checks { pub fn run() -> u8 { TOP::go() } }",
+        tests: "",
+    },
+    Lowest {
+        text: "#[cfg(all(test, unix))] mod checks;",
+        tests: "pub fn run() -> u8 { TOP::go() }\n",
+    },
+    Lowest {
+        text: "#[cfg(test)] #[path = \"checks.rs\"] mod tested;",
+        tests: "pub fn run() -> u8 { TOP::go() }\n",
+    },
+    Lowest {
+        text: "pub fn own(TOP: u8) -> u8 { TOP }",
+        tests: "",
+    },
+    Lowest {
+        text: "pub mod TOP { pub fn own() -> u8 { 1 } } pub fn near() -> u8 { TOP::own() }",
+        tests: "",
+    },
+];
+const ORDERS: [[&str; 3]; 6] = [
+    ["one", "six", "two"],
+    ["one", "two", "six"],
+    ["six", "one", "two"],
+    ["six", "two", "one"],
+    ["two", "one", "six"],
+    ["two", "six", "one"],
+];
+
+fn file(name: &str) -> String {
+    format!("src/{name}/mod.rs")
+}
+
+fn three_crates(lowest: &Lowest, names: [&str; 3]) -> Consumer {
+    let [low, middle, top] = names;
+    let named = |text: &str| text.replace("TOP", top);
+    let low_text = named(lowest.text) + "\npub fn go() -> u8 { 1 }\n";
+    let middle_text = format!("pub use {low}::go;\n");
+    let top_text = format!("pub use {middle}::go;\npub fn own() -> u8 {{ {low}::go() }}\n");
+    let consumer = measured(Language::Rust, "file-cycle", &[("src/lib.rs", "")]);
+    for (name, text) in [(low, low_text), (middle, middle_text), (top, top_text)] {
+        consumer.write(&file(name), &text);
+    }
+    consumer.write(&format!("src/{low}/checks.rs"), &named(lowest.tests));
+    for name in names {
+        consumer.contract(&format!("src/{name}"));
+    }
+    consumer.contract("src");
+    let roots = names.map(file).join(", ");
+    let crates = names.map(|name| format!("\n        {name}: {}", file(name)));
+    let crates = crates.concat();
+    let roots = format!("rust_roots: [src/lib.rs, {roots}]\n      rust_crates:{crates}");
+    consumer.configure("rust_roots: [src/lib.rs]", &roots);
+    for (name, needs) in [
+        (low, &[][..]),
+        (middle, &["--extern", low]),
+        (top, &["--extern", low, "--extern", middle]),
+    ] {
+        consumer.compiles(&file(name), &[&["--crate-name", name], needs].concat());
+    }
+    let tested = ["--test", "--crate-name", "tested", "--extern", top];
+    consumer.compiles(&file(low), &tested);
+    consumer
+}
+
+fn uses_the_lower_crates(consumer: &Consumer, [low, middle, top]: [&str; 3]) {
+    let told = messages(&consumer.lint()).concat();
+    assert!(!told.contains(INCOMPLETE), "{told}");
+    let folder = |name: &str| format!("src/{name}");
+    for (user, uses) in [(top, &[(1, middle), (2, low)][..]), (middle, &[(1, low)])] {
+        let uses = uses.iter().map(|(line, used)| {
+            let edge = format!("{}:{line} uses {}", file(user), file(used));
+            (folder(used), json!([edge]))
+        });
+        let expected = Value::Object(uses.collect());
+        assert_eq!(used_outside(consumer, &folder(user)), expected);
+    }
+}
+
+#[test]
+fn a_circle_of_three_crates_opens_at_the_tests_whatever_the_crates_are_called() {
+    for lowest in &NAMING_THE_TOP {
+        for names in ORDERS {
+            uses_the_lower_crates(&three_crates(lowest, names), names);
+        }
     }
 }

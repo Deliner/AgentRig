@@ -6,6 +6,12 @@ use hir_def::per_ns::Namespace;
 use ide_db::RootDatabase;
 use std::collections::BTreeSet;
 
+#[derive(Clone, Copy)]
+enum Beginning {
+    ANamedLine,
+    AWildcard,
+}
+
 pub(super) struct Heard {
     pub space: Namespace,
     pub answer: Answer,
@@ -40,6 +46,15 @@ impl Heard {
         !self.is_missing() && !self.is_a_guess()
     }
 
+    fn begins_with(&self, beginning: Beginning) -> bool {
+        let first = self.answer.lines.last();
+        let own_name = first.map(|line| line.words.own_name());
+        match beginning {
+            Beginning::ANamedLine => own_name.is_some_and(|name| name.is_some()),
+            Beginning::AWildcard => own_name.is_some_and(|name| name.is_none()),
+        }
+    }
+
     pub fn outside_names(&self) -> Vec<OutsideName> {
         let Answer {
             outside,
@@ -60,6 +75,30 @@ impl Heard {
 pub struct Hearing(pub(super) Vec<Heard>);
 
 impl Hearing {
+    pub(super) fn of(mut heard: Vec<Heard>) -> Self {
+        let is_named = |heard: &Heard| heard.is_own() && heard.begins_with(Beginning::ANamedLine);
+        let named = heard.iter().any(is_named);
+        if named {
+            heard.retain(|heard| !heard.begins_with(Beginning::AWildcard));
+        }
+        Self(heard)
+    }
+
+    pub fn names_another_crate(&self) -> bool {
+        self.0.iter().any(|heard| !heard.answer.outside.is_empty())
+    }
+
+    pub fn other_crates_names(&self, space: Namespace) -> impl Iterator<Item = &Vec<String>> {
+        let heard = self.0.iter().filter(move |heard| heard.space == space);
+        heard.flat_map(|heard| &heard.answer.outside)
+    }
+
+    pub(super) fn held(&self) -> impl Iterator<Item = &Heard> {
+        let certain = self.is_certain();
+        let heard = self.0.iter();
+        heard.filter(move |heard| !certain || heard.is_certain())
+    }
+
     pub fn is_missing(&self) -> bool {
         self.0.iter().all(Heard::is_missing)
     }

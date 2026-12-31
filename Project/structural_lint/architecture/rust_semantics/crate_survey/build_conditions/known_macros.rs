@@ -94,8 +94,9 @@ impl<'a> KnownMacros<'a> {
         }
     }
 
-    pub fn of_the_definition(&self, place: Place<'a>) -> Given {
+    pub fn of_the_definition(&self, place: Place<'a>, build: &CfgOptions) -> Given {
         let ways = self.written.get(&place).into_iter().flatten();
+        let ways = ways.filter(|given| given.holds_in(build));
         let fullest = ways.max_by_key(|given| given.conditions().len());
         fullest.cloned().unwrap_or_default()
     }

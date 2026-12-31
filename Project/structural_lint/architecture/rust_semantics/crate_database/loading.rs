@@ -1,5 +1,6 @@
 use super::{
     crate_graph::{Dependency, Described, Graph, Joined, Names, SourceText},
+    crate_mentions::CrateMentions,
     named_files::{AskedFile, NamedFile, NamedFiles},
     outside_crates::outside_crates,
     outside_names::WrittenNames,
@@ -43,10 +44,17 @@ struct Root<'l, 'a> {
     functions: Vec<SyntaxNode>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Reach {
+    Named = 0,
+    ThroughAnother = 1,
+}
+
 #[derive(Clone, Copy)]
 struct Need<'a> {
     name: &'a str,
     root: &'a Path,
+    reach: Reach,
 }
 
 impl<'a> Need<'a> {
@@ -62,14 +70,12 @@ struct Made {
     file: FileId,
 }
 
-#[derive(Clone, Copy)]
-enum Twin {
-    StillOpen,
-    Ready(CrateBuilderId),
+struct Wanted<'a> {
+    user: CrateBuilderId,
+    need: Need<'a>,
 }
 
-type Twins<'a> = BTreeMap<&'a Path, Twin>;
-type Crates<'a> = BTreeMap<&'a Path, CrateBuilderId>;
+type Crates<'a> = BTreeMap<&'a Path, Made>;
 
 struct Loading<'l, 'a> {
     project: Project<'a>,
@@ -83,6 +89,7 @@ struct Loading<'l, 'a> {
 #[derive(Clone, Copy)]
 pub struct Known<'l, 'a> {
     pub names: &'l WrittenNames,
+    pub mentions: &'l CrateMentions<'a>,
     pub files: &'l NamedFiles<'a>,
 }
 
@@ -141,8 +148,11 @@ fn needs_through<'a>(roots: &BTreeMap<&'a Path, Root<'_, 'a>>, file: &Path) -> V
         at += 1;
         for further in &roots[need.root].needs {
             let known = needs.iter().any(|need| need.name == further.name);
-            let fresh = !known && further.root != file;
-            needs.extend(fresh.then_some(*further));
+            let fresh = !known;
+            needs.extend(fresh.then_some(Need {
+                reach: Reach::ThroughAnother,
+                ..*further
+            }));
         }
     }
     needs
@@ -151,11 +161,15 @@ fn needs_through<'a>(roots: &BTreeMap<&'a Path, Root<'_, 'a>>, file: &Path) -> V
 impl<'l, 'a> Root<'l, 'a> {
     fn of(project: Project<'a>, known: Known<'l, 'a>, file: &'a Path) -> Self {
         let reached = known.files.reached(project, file);
-        let others = project.crates.iter().filter(|(name, root)| {
-            let another = *root != file && project.roots.contains(root);
-            another && reached.iter().any(|file| known.names.mentions(file, name))
+        let others = project.crates.iter();
+        let others = others.filter(|(_, root)| *root != file && project.roots.contains(root));
+        let named = others.filter(|(name, _)| known.mentions.mention(&reached, name));
+        let needs = named.map(|(name, root)| Need {
+            name,
+            root,
+            reach: Reach::Named,
         });
-        let needs = Vec::from_iter(others.map(|(name, root)| Need { name, root }));
+        let needs = Vec::from_iter(needs);
         let written = SourceFile::parse(&project.texts[file], EDITION).syntax_node();
         let marked =
             |item: &SyntaxNode| ast::Fn::can_cast(item.kind()) && !attributes_of(item).is_empty();
@@ -185,56 +199,67 @@ fn name<'a>(project: Project<'a>, root: &Path) -> &'a str {
 
 impl<'a> Loading<'_, 'a> {
     fn build(&mut self, cfg: &CfgOptions) -> Result<()> {
-        let mut read = Crates::new();
-        for root in self.roots.values() {
-            let Made { id, file } = self.made(root, cfg)?;
-            read.insert(root.file, id);
+        let read = self.all_made(self.roots.keys().copied(), cfg)?;
+        for (home, made) in &read {
             self.copies.push(CrateCopy {
-                home: root.file,
-                root: file,
+                home,
+                root: made.file,
                 cfg: cfg.clone(),
             });
         }
-        for root in self.roots.values() {
-            let mut twins = Twins::new();
-            for need in &root.needs {
-                let user = read[root.file];
-                match self.graph.depend(user, &need.met_by(read[need.root]))? {
-                    Joined::Linked => {}
-                    Joined::ACircle => {
-                        let twin = self.twin(need.root, cfg, &mut twins)?;
-                        self.join_twin(user, need, twin)?;
-                    }
-                }
-            }
+        let circles = self.join(&read)?;
+        let twins = self.all_made(self.behind(&circles).into_iter(), cfg)?;
+        self.join(&twins)?;
+        for Wanted { user, need } in circles {
+            self.graph.depend(user, &need.met_by(twins[need.root].id))?;
         }
         Ok(())
     }
 
-    fn twin(&mut self, file: &'a Path, cfg: &CfgOptions, twins: &mut Twins<'a>) -> Result<Twin> {
-        if let Some(twin) = twins.get(file) {
-            return Ok(*twin);
-        }
-        twins.insert(file, Twin::StillOpen);
-        let root = &self.roots[file];
-        let id = self.made(root, cfg)?.id;
-        for need in &root.needs {
-            let inner = self.twin(need.root, cfg, twins)?;
-            self.join_twin(id, need, inner)?;
-        }
-        let twin = Twin::Ready(id);
-        twins.insert(file, twin);
-        Ok(twin)
+    fn all_made(
+        &mut self,
+        files: impl Iterator<Item = &'a Path>,
+        cfg: &CfgOptions,
+    ) -> Result<Crates<'a>> {
+        let roots = self.roots;
+        files
+            .map(|file| Ok((file, self.made(&roots[file], cfg)?)))
+            .collect()
     }
 
-    fn join_twin(&mut self, user: CrateBuilderId, need: &Need<'_>, twin: Twin) -> Result<()> {
-        match twin {
-            Twin::StillOpen => {}
-            Twin::Ready(id) => {
-                self.graph.depend(user, &need.met_by(id))?;
+    fn join(&mut self, crates: &Crates<'a>) -> Result<Vec<Wanted<'a>>> {
+        let wanted = crates.iter().flat_map(|(file, made)| {
+            let needs = self.roots[file].needs.iter();
+            needs.map(|need| Wanted {
+                user: made.id,
+                need: *need,
+            })
+        });
+        let mut wanted = Vec::from_iter(wanted);
+        wanted.sort_by_key(|wanted| wanted.need.reach);
+        let mut circles = Vec::new();
+        for Wanted { user, need } in wanted {
+            match self
+                .graph
+                .depend(user, &need.met_by(crates[need.root].id))?
+            {
+                Joined::Linked => {}
+                Joined::ACircle => circles.push(Wanted { user, need }),
             }
         }
-        Ok(())
+        Ok(circles)
+    }
+
+    fn behind(&self, circles: &[Wanted<'a>]) -> BTreeSet<&'a Path> {
+        let mut waiting = Vec::from_iter(circles.iter().map(|circle| circle.need.root));
+        let mut behind = BTreeSet::new();
+        while let Some(file) = waiting.pop() {
+            let fresh = behind.insert(file);
+            if fresh {
+                waiting.extend(self.roots[file].needs.iter().map(|need| need.root));
+            }
+        }
+        behind
     }
 
     fn made(&mut self, root: &Root<'_, 'a>, cfg: &CfgOptions) -> Result<Made> {

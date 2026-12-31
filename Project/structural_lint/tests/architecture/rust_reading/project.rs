@@ -8,6 +8,7 @@ const FOREIGN: &str = "#[macro_export] macro_rules! json { ($($text:tt)*) => { (
 #[macro_export] macro_rules! none { ($($text:tt)*) => {} }
 #[macro_export] macro_rules! same { ($($one:item)*) => { $($one)* } }
 #[macro_export] macro_rules! pass { ($($text:tt)*) => { $($text)* } }
+#[macro_export] macro_rules! fore { ($($text:tt)*) => { () } }
 pub fn lone() {}
 pub fn pair() {}
 pub mod pair { pub fn go() {} }

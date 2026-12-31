@@ -22,25 +22,25 @@ impl<'a> Walk<'_, 'a> {
                 continue;
             };
             let wildcard = tree.star_token().is_some();
-            let names_a_place = wildcard || names_itself(&tree);
             let range = tree.syntax().text_range();
             let written = Written {
                 file,
                 node,
                 range: shown_range(file, &tree),
                 path,
-                spaces: match names_a_place {
-                    true => &[Namespace::Types],
-                    false => &SPACES,
-                },
+                spaces: given_spaces(&tree),
                 line: Some(LinePlace { file, range }),
             };
             if wildcard {
                 self.asker.learn_opened(&written);
             }
-            let reply = match (self.asker.ask(&written), wildcard) {
+            let words = LineWords::of(&tree, &written.path);
+            let hearing = self.asker.hear(&written);
+            if let Some(name) = words.own_name() {
+                self.asker.learn_rivals(&written, name, &hearing);
+            }
+            let reply = match (self.asker.reply(&written, hearing), wildcard) {
                 (Reply::Found(sources), false) => {
-                    let words = LineWords::of(&tree, &written.path);
                     if let Some(place) = self.asker.place(file, range) {
                         let call = self.asker.call_place(file);
                         self.offered(&WrittenLine { place, words, call }, sources);
@@ -93,6 +93,14 @@ impl<'a> Walk<'_, 'a> {
             Reply::Found(_) => Reply::Found(Vec::new()),
         };
         self.asker.conclude(&written, reply, WhenMissing::Report);
+    }
+}
+
+fn given_spaces(tree: &ast::UseTree) -> &'static [Namespace] {
+    let names_a_place = tree.star_token().is_some() || names_itself(tree);
+    match names_a_place {
+        true => &[Namespace::Types],
+        false => &SPACES,
     }
 }
 

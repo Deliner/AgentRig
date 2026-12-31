@@ -7,7 +7,7 @@ files:
   called_names.rs: Which import of a module and a function of one name a file uses, by its calls and by the names it gives again
   circles.rs: Imports that wait for each other, through an entry, in a circle, in a wide directory or named as their crate
   conditions.rs: Names of which each stands under its own condition of the build
-  crate_names.rs: A crate known by another name, and told from a module or a function of its name
+  crate_names.rs: A crate known by another name, told from a module or a function of its name, or named in a circle of crates
   crates.rs: Edges and bans across local and renamed crates, and crate settings that cannot hide incomplete analysis
   disputes.rs: Names that two `*` lines bring into one file from different modules
   macros.rs: Macro arguments, names in macro bodies, external macro imports and unknown macro provenance

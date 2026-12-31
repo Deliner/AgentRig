@@ -2,24 +2,24 @@
 
 ## Focus
 
-RIG-252 (Plan): a closed name hides no open one. Thirty-first VAC, by the user's word: what the four agents of review
-round 31 proved is repaired in this branch, old errors too. Last card of the set; the other six are merged.
+RIG-252 (Plan): a closed name hides no open one. Thirty-second VAC, by the user's word: what the four agents of review
+round 32 proved is repaired in this branch, old errors too. Last card of the set; the other six are merged.
 
 ## Workspace
 
 - Branch: feature/RIG-252-resolve-private-namesakes
-- Revision: ccdb017cfdf28941e05d28668eb6f2215ca137f9
+- Revision: 7d180b5a5e3bbe0d7bdb95618954c41d5dbccdb7
 - Branch point: 77a3e03f77325d330a95e72a781b309ee8ee9cd6
 
 ## Progress
 
-- The findings of the four agents are repaired with tests; one older error is saved as draft RIG-297.
-- A list, a wildcard and a chain of wildcards in the text of a foreign macro count on the files the same line of code
-  counts on, and a facade there leads where it leads in code.
-- A function that stands nearer in a text leaves the module of its name to the paths through it, so a ban is seen.
-- A macro of another crate is read under the condition it stands under there; a crate that only such a macro names is
-  known at the call; a path from the crate in a macro counts alike whoever calls it.
-- Three conditions that changed no answer are removed.
+- The findings of the four agents are repaired with tests; valid code called malformed source is in draft RIG-296.
+- Crates whose tests call each other in a circle of three are read whole in any order of their names.
+- A macro that one line makes several times is read under the condition of each; one that defines its own name ends.
+- A near wildcard that leads through the text of a foreign macro hides a further name as the same line of code does.
+- A path from the crate, a list and a new name in a macro count on the file where the name is written.
+- A question asked on trial leaves no name in a foreign crate, so a macro named as its crate stays no module.
+- Conditions that changed neither an answer nor the time are removed.
 - Builds, tests and runs go to the computer wrx-lab, by the user's word: `just run wrx`, `just run wrx-copy`. Both
   commands stay uncommitted in .agentrig/commands.yaml. The computer of the user is to be spared.
 - Commits 9f3263e and later are made on wrx-lab; the computer of the user gets them by the user's `! git fetch`.
@@ -27,12 +27,13 @@ round 31 proved is repaired in this branch, old errors too. Last card of the set
 
 ## Verification
 
-- The whole suite on wrx-lab: 1431 tests passed; own lint and config-check are clean.
-- Rules of this round were switched off one by one. Those that no test notices, with older ones of the kind, are named
-  in .tmp/RIG-252/make32.py for the reviewers.
-- 517 crates of the registry against ccdb017: no crash, 491 the same; the differences were read: false dependencies
-  and refusals gone, a macro path that counts on the root file as in code, another line of the same pair of files.
-- Random crates written in code and in texts: about 3 in 100 differ, all with a function and a module of one name.
+- The whole suite on wrx-lab: 1442 of 1443 tests passed. The failed one, retry_survives_running_binary_replacement
+  («Text file busy»), passed alone; it is older than this branch. After the last removal the 502 tests of the
+  architecture passed; own lint and config-check are clean.
+- Rules added in this round were switched off one by one, and a test noticed each of them.
+- 517 crates of the registry against 7d180b5: no crash, 511 the same; five differ only in the name of a temporary
+  folder, getrandom gained a true dependency. The time is the same.
+- Random crates written in code and in texts: 22 of 1339 differ, 25 before this round.
 
 ## Blockers
 
@@ -40,5 +41,5 @@ None.
 
 ## Next action
 
-A new review of the whole branch by four new agents (.tmp/RIG-252/review32/), by the user's word. Clean: acceptance,
+A new review of the whole branch by four new agents (.tmp/RIG-252/review33/), by the user's word. Clean: acceptance,
 archive with the drafts done, pin, merge. A finding: repair it with a test and review again.

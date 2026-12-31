@@ -41,8 +41,14 @@ pub fn understand(project: Project<'_>) -> Result<Meaning<'_>> {
 
 fn learnt(answers: &Answers<'_>, written: &mut WrittenNames) -> bool {
     let lacking = answers.values().flatten().flat_map(|copy| &copy.lacking);
-    let fresh = lacking.filter(|path| written.add(path));
-    fresh.count() > 0
+    let fresh = lacking.filter(|path| written.add(path)).count();
+    let rivals = answers.values().flatten().flat_map(|copy| &copy.rivals);
+    let mut rivals = Vec::from_iter(rivals);
+    rivals.sort_by(|one, other| one.path.cmp(&other.path));
+    let yielding = rivals
+        .into_iter()
+        .filter(|rival| written.yield_to_a_rival(&rival.path, rival.space));
+    fresh + yielding.count() > 0
 }
 
 fn answers<'a>(loaded: &Loaded<'a>, lines: &LineTable<'a>) -> Result<Answers<'a>> {

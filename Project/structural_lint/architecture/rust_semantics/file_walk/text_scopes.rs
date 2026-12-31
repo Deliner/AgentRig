@@ -8,7 +8,7 @@ use hir::{HirFileId, InFile};
 use hir_def::{ModuleId, per_ns::Namespace};
 use hir_expand::mod_path::{ModPath, PathKind};
 use std::collections::{HashMap, HashSet};
-use syntax::{AstNode, SyntaxNode, ast};
+use syntax::{AstNode, SyntaxNode, TextRange, ast};
 
 struct ReadGroup {
     node: SyntaxNode,
@@ -51,7 +51,7 @@ impl TextGroup {
         };
         self.lines.iter().filter(move |line| {
             let gives = |space: &Namespace| name.is_some_and(|name| line.may_give(name, *space));
-            let own = line.place().range.contains_range(written.range);
+            let own = line.is_written_by(written.range);
             let asked = own || passed.contains(&line.place());
             !asked && spaces.iter().any(gives)
         })
@@ -62,6 +62,20 @@ impl TextGroup {
 pub(super) struct TextScopes(HashMap<SyntaxNode, TextGroup>);
 
 impl TextScopes {
+    pub fn import(&self, word: TextRange) -> bool {
+        let mut lines = self.0.values().flat_map(|group| &group.lines);
+        lines.any(|line| line.is_written_by(word))
+    }
+
+    pub fn learn_rivals(&self, walk: &mut Walk<'_, '_>, text: InFile<&SyntaxNode>) {
+        for group in text.value.descendants() {
+            let own = self.0.get(&group);
+            let lines = own.map_or(&[][..], |own| &own.lines);
+            let file = text.file_id;
+            walk.asker.learn_rivals_in_a_text(file, &group, lines);
+        }
+    }
+
     fn own_names<'t>(
         &'t self,
         around: &'t Groups,

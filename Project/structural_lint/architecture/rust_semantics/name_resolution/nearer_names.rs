@@ -13,6 +13,7 @@ use hir_def::{
     per_ns::Namespace, resolver::HasResolver,
 };
 use hir_expand::mod_path::{ModPath, PathKind};
+use std::mem::take;
 
 impl Following<'_, '_> {
     pub(super) fn up_to(&self, stand: Stand<'_, '_>, last: ModuleId) -> Vec<ModuleId> {
@@ -66,6 +67,7 @@ impl Following<'_, '_> {
                 Some(_) => None,
                 None => self.hiding_text(stand, module),
             });
+            let hiding = hiding.or_else(|| self.hiding_facade(stand, module, further));
             let is_hidden = hiding.is_some();
             if is_hidden {
                 return hiding;
@@ -113,6 +115,47 @@ impl Following<'_, '_> {
         None
     }
 
+    fn hiding_facade(
+        &mut self,
+        stand: Stand<'_, '_>,
+        module: ModuleId,
+        further: &SeenName,
+    ) -> Option<Answer> {
+        let line = further.line.as_ref();
+        let beside = line.is_some_and(|line| line.module() == module);
+        if beside {
+            return None;
+        }
+        let asked_again = !self.passed_over.is_empty();
+        let closes = asked_again && self.closes_further(stand, module);
+        let known = take(&mut self.lacking);
+        let given = self.given_by_wildcards(stand, module);
+        let hiding = match given {
+            Some(given) => {
+                let hides = closes || self.comes_through_a_text(stand, &given);
+                hides.then_some(given)
+            }
+            None => closes.then(Answer::missing),
+        };
+        match hiding.is_some() {
+            true => self.lacking.extend(known),
+            false => self.lacking = known,
+        }
+        hiding
+    }
+
+    fn comes_through_a_text(&mut self, stand: Stand<'_, '_>, given: &Answer) -> bool {
+        let mut used = given.lines.iter();
+        let is_made_there = given.lines.is_empty();
+        is_made_there
+            || used.any(|used| {
+                let lines = self.lines.of(self.db, used.module);
+                let mut texts = lines.all().filter(|line| line.is_in_a_text());
+                let line = texts.find(|line| line.place() == used.line);
+                line.is_some_and(|line| !line.begins_with_its_own(stand.wanted.name))
+            })
+    }
+
     pub(super) fn closes_its_wildcards(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
         let Wanted { name, space, .. } = stand.wanted;
         let made = self.lines.made(self.db, module).close(name, space);
@@ -145,13 +188,12 @@ impl Following<'_, '_> {
     pub(super) fn closes_beyond(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
         let Wanted { name, space, .. } = stand.wanted;
         let lines = self.lines.of(self.db, module);
-        lines.giving(name, space).any(|line| {
-            let heard = self.passed_over.contains(&line.place());
-            let named = heard && !line.is_wildcard();
-            let may_give = heard || line.is_in_a_text();
-            let brought = may_give && self.brings(stand, line);
-            named || brought
-        })
+        lines
+            .giving(name, space)
+            .any(|line| match self.passed_over.contains(&line.place()) {
+                true => true,
+                false => line.is_in_a_text() && self.brings(stand, line),
+            })
     }
 
     fn hiding_text(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> Option<Answer> {
@@ -165,8 +207,7 @@ impl Following<'_, '_> {
                 gives && !stand.is_of_the_line(text)
             });
         let given = hides.then(|| self.given(stand, module))?;
-        let given = given.unwrap_or_else(|| stand.made_here());
-        (!given.gives_way).then_some(given)
+        Some(given.unwrap_or_else(|| stand.made_here()))
     }
 
     fn leads_unseen(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {

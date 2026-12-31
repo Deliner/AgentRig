@@ -25,23 +25,27 @@ fn lines(numbers: &[usize], file: &str) -> Value {
 
 #[test]
 fn a_word_given_to_a_foreign_macro_hides_no_module_that_a_wildcard_opens() {
-    let ask = "use crate::prelude::*;\n\
-               pub fn run() {\nlet config = config::load();\n\
-               let _ = fore::json!(config);\nconfig::save(config); }\n";
-    let files = [
-        (
-            "src/lib.rs",
-            "pub mod ask; pub mod config; pub mod prelude;\n",
-        ),
-        ("src/config/mod.rs", CONFIG),
-        ("src/prelude/mod.rs", "pub use crate::config;\n"),
-        (ASK, ask),
-    ];
     let expected = json!({
         "src/config": lines(&[3, 5], "src/config/mod.rs"),
         "src/prelude": lines(&[1], "src/prelude/mod.rs"),
     });
-    assert_eq!(used(&files), expected);
+    for text in ["config", "config as usize"] {
+        let ask = format!(
+            "use crate::prelude::*;\n\
+             pub fn run() {{\nlet config = config::load();\n\
+             let _ = fore::json!({text});\nconfig::save(config); }}\n"
+        );
+        let files = [
+            (
+                "src/lib.rs",
+                "pub mod ask; pub mod config; pub mod prelude;\n",
+            ),
+            ("src/config/mod.rs", CONFIG),
+            ("src/prelude/mod.rs", "pub use crate::config;\n"),
+            (ASK, &ask),
+        ];
+        assert_eq!(used(&files), expected, "{text}");
+    }
 }
 
 #[test]

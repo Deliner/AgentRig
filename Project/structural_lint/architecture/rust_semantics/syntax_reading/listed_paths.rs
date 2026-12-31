@@ -2,9 +2,12 @@ use super::macro_words::MacroWords;
 use std::collections::HashSet;
 use syntax::{SyntaxKind, SyntaxToken};
 
+const UNNAMED: [&str; 3] = ["crate", "$crate", "super"];
+
 #[derive(Clone, Copy)]
 pub enum Opens {
     Everything,
+    ItsOwnName,
     NamedItems,
 }
 
@@ -72,6 +75,7 @@ impl Reader<'_> {
                 let itself = self.words.kind(start) == Some(SyntaxKind::SELF_KW);
                 if itself {
                     self.only_lead.remove(&lead);
+                    self.paths[lead].opens = Opens::ItsOwnName;
                 }
                 return;
             }
@@ -79,10 +83,7 @@ impl Reader<'_> {
         };
         let end = last + 1;
         let path = WrittenPath {
-            opens: match self.words.opens_everything(end) {
-                true => Opens::Everything,
-                false => Opens::NamedItems,
-            },
+            opens: self.opens(places, end),
             before_list,
             words: self.words.words(places),
             end,
@@ -97,6 +98,16 @@ impl Reader<'_> {
             });
         }
         self.paths.push(path);
+    }
+
+    fn opens(&self, places: &[usize], end: usize) -> Opens {
+        let mut words = self.words.words(places).into_iter();
+        let names_nothing = words.all(|word| UNNAMED.contains(&word.text()));
+        match self.words.kind(end) {
+            _ if self.words.opens_everything(end) => Opens::Everything,
+            Some(SyntaxKind::AS_KW) if names_nothing => Opens::ItsOwnName,
+            _ => Opens::NamedItems,
+        }
     }
 
     fn pass(&mut self, at: usize) {

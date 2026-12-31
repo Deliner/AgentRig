@@ -1,14 +1,10 @@
 use crate::structural_lint::architecture::rust_semantics::{
-    crate_database::Sources,
     meaning::Place,
-    name_resolution::{LinePlace, OwnFile, Sure},
+    name_resolution::{LinePlace, Sure},
 };
 use hir::HirFileId;
 use hir_def::{ModuleId, per_ns::Namespace};
-use hir_expand::{
-    mod_path::{ModPath, PathKind},
-    name::Name,
-};
+use hir_expand::{mod_path::ModPath, name::Name};
 use std::path::Path;
 use syntax::{SyntaxNode, TextRange};
 
@@ -30,16 +26,6 @@ pub struct Written<'n> {
 }
 
 impl Written<'_> {
-    pub fn own_file(&self, sources: &Sources<'_, '_>) -> OwnFile {
-        match self.path.kind {
-            PathKind::Crate | PathKind::DollarCrate(_) | PathKind::Abs => {
-                let written = sources.written_at(self.file, self.range);
-                OwnFile::Written(written.file_id)
-            }
-            PathKind::Plain | PathKind::Super(_) => OwnFile::OfTheModule,
-        }
-    }
-
     pub fn asks_only_for_types(&self) -> bool {
         match self.spaces {
             [Namespace::Types] => true,

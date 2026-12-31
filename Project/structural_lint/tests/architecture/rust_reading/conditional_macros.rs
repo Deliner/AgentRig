@@ -286,3 +286,57 @@ fn a_macro_made_by_a_macro_of_a_third_crate_is_read_under_the_condition_of_that_
     compile_with_two_crates(&consumer);
     assert_eq!(banned(&consumer, &[ID]), [format!("3 {ID}")]);
 }
+
+#[test]
+fn a_macro_made_twice_by_one_line_is_read_under_the_condition_of_the_one_that_is_called() {
+    let near = "pub mod near { pub use std::process::id; }\n";
+    let make = |inner: &str| {
+        format!(
+            "macro_rules! make {{ ($name:ident) => {{ #[macro_export] macro_rules! $name {{ () => {{\n\
+             #[cfg({inner})] pub fn go() -> u32 {{ crate::a::near::id() }} }} }} }} }}\n"
+        )
+    };
+    let (on, off) = ("feature = \"a\"", "not(feature = \"a\")");
+    for (inner, made, called) in [
+        (
+            "not(feature = \"b\")",
+            under(on, "make!(one);\n") + &under(off, "make!(two);\n"),
+            under(on, "far::one!();\n"),
+        ),
+        (
+            "all(feature = \"b\", not(feature = \"c\"))",
+            under(on, "make!(one);\n") + &under(off, "make!(two);\n"),
+            under(on, "far::one!();\n"),
+        ),
+        (
+            "all(feature = \"b\", not(feature = \"c\"))",
+            under(off, "make!(one);\n") + &under(on, "make!(two);\n"),
+            under(off, "far::one!();\n"),
+        ),
+        (
+            "feature = \"b\"",
+            "make!(one);\n".to_owned() + &under(on, "make!(two);\n"),
+            under(off, "far::one!();\n"),
+        ),
+    ] {
+        let consumer = beside_two_crates(&(near.to_owned() + &called), "", &(make(inner) + &made));
+        consumer.external("rust: [std]");
+        compile_with_two_crates(&consumer);
+        let cycle = "2 directory dependency cycle: src/a -> src/far -> src/a; \
+                     src/a/mod.rs:3 uses src/far/mod.rs; src/far/mod.rs:2 uses src/a/mod.rs";
+        let expected = [format!("1 {ID}"), cycle.to_owned()];
+        assert_eq!(banned(&consumer, &[ID]), expected, "{made}{called}");
+    }
+}
+
+#[test]
+fn a_macro_that_defines_its_own_name_again_is_read_to_the_end() {
+    let again = "() => {{ macro_rules! put { () => { std::process::id() } } put!() }}";
+    let calls = under("feature = \"a\"", "pub fn one() -> u32 { put!() }\n")
+        + &under("feature = \"b\"", "pub fn two() -> u32 { put!() }\n");
+    let source = format!("macro_rules! put {{ {again} }}\n{calls}");
+    assert_eq!(
+        banned(&compiled(&[("src/lib.rs", &source)]), &[ID]),
+        [format!("1 {ID}")]
+    );
+}

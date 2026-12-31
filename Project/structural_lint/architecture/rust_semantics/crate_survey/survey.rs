@@ -220,7 +220,7 @@ impl<'a> Survey<'_, 'a> {
         let place = self
             .sources
             .place(definition.file_id, definition.to_range(db));
-        let given = place.map(|place| self.known.of_the_definition(place));
+        let given = place.map(|place| self.known.of_the_definition(place, self.build));
         given.unwrap_or_default()
     }
 
@@ -233,9 +233,9 @@ impl<'a> Survey<'_, 'a> {
     fn defined(&mut self, file: HirFileId, definition: &ast::Macro) {
         self.remember(file, definition.syntax());
         let place = self.sources.place(file, definition.syntax().text_range());
+        let given = self.given.as_written();
         if let Some(place) = place {
-            let given = self.given.clone();
-            self.notes.conditions.define_at(place, given);
+            self.notes.conditions.define_at(place, given.clone());
         }
         let name = match definition {
             ast::Macro::MacroRules(rules) => rules.name(),
@@ -247,7 +247,6 @@ impl<'a> Survey<'_, 'a> {
             let reach = self
                 .standing
                 .reach(&applied_attributes(self.build, attributes));
-            let given = self.given.clone();
             self.notes.conditions.define(name, reach, given);
         }
     }

@@ -2,6 +2,7 @@ purpose: "Load a Rust project into a rust-analyzer database without Cargo, build
 files:
   mod.rs: Offer the loaded database, its copies and the names written of other crates
   loading.rs: One copy of each crate root in each chosen build, joined with the crates it names
+  crate_mentions.rs: Which own crates each file names
   crate_graph.rs: The files and crates handed to the database
   outside_crates.rs: The crates that stand in for the language and the external crates
   named_files.rs: The files that lines of a crate ask for by a path of their own

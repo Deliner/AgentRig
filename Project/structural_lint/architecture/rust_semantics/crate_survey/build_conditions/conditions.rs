@@ -85,8 +85,8 @@ impl<'a> Conditions<'a> {
         self.macros.define_at(place, given);
     }
 
-    pub fn of_the_definition(&self, place: Place<'a>) -> Given {
-        self.macros.of_the_definition(place)
+    pub fn of_the_definition(&self, place: Place<'a>, build: &CfgOptions) -> Given {
+        self.macros.of_the_definition(place, build)
     }
 
     pub fn take(&mut self, name: String) {
@@ -114,10 +114,7 @@ impl<'a> Conditions<'a> {
         build: &CfgOptions,
     ) -> Given {
         let definitions = self.macros.reaching(name, standing);
-        let off = definitions.filter(|definition| {
-            let mut conditions = definition.when.conditions().iter();
-            conditions.any(|condition| !condition.holds_in(build))
-        });
+        let off = definitions.filter(|definition| !definition.when.holds_in(build));
         Given::all(off.map(|definition| definition.otherwise.clone()))
     }
 

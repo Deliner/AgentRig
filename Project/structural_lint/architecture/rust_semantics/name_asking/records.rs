@@ -2,6 +2,7 @@ use super::import_meanings::ImportMeanings;
 use crate::structural_lint::architecture::rust_semantics::meaning::{
     Embedded, Link, Meaning, Noted, Outside, Place, Unopened,
 };
+use hir_def::per_ns::Namespace;
 use std::{
     collections::{BTreeSet, HashSet},
     mem::take,
@@ -24,6 +25,12 @@ pub struct Called<'a> {
     pub places: HashSet<Place<'a>>,
 }
 
+#[derive(PartialEq, Eq, Hash)]
+pub struct Rival {
+    pub path: Vec<String>,
+    pub space: Namespace,
+}
+
 #[derive(Default)]
 pub struct Records<'a> {
     pub meaning: Meaning<'a>,
@@ -33,6 +40,7 @@ pub struct Records<'a> {
     pub prelude: BTreeSet<Outside<'a>>,
     pub wildcards: BTreeSet<Outside<'a>>,
     pub lacking: BTreeSet<Vec<String>>,
+    pub rivals: HashSet<Rival>,
     pub offered: BTreeSet<Unopened<'a>>,
     pub opened: BTreeSet<Unopened<'a>>,
     pub imports: ImportMeanings<'a>,
@@ -68,6 +76,7 @@ impl<'a> Records<'a> {
             prelude,
             wildcards,
             lacking,
+            rivals,
             offered,
             opened,
             imports,
@@ -82,6 +91,7 @@ impl<'a> Records<'a> {
         self.prelude.extend(prelude);
         self.wildcards.extend(wildcards);
         self.lacking.extend(lacking);
+        self.rivals.extend(rivals);
         self.offered.extend(offered);
         self.opened.extend(opened);
         self.imports.add(imports);

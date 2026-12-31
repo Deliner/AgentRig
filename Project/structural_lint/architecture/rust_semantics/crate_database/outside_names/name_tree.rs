@@ -18,9 +18,9 @@ pub(super) struct NameTree {
 }
 
 impl NameTree {
-    pub fn yield_to_a_rival(&mut self, path: &[String], spaces: &[Namespace]) {
+    pub fn yield_to_a_rival(&mut self, path: &[String], space: Namespace) -> bool {
         let named = path.iter().fold(self, |tree, name| tree.inner(name));
-        named.rivals.extend(spaces);
+        named.rivals.insert(space)
     }
 
     pub fn may_be_in(&self, space: Namespace) -> bool {

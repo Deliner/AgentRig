@@ -6,7 +6,14 @@ use std::{
 };
 use syntax::{AstNode, SyntaxNode, ast};
 
+#[derive(Clone, Copy)]
+enum Origin {
+    Written,
+    OtherDefinitionsOff,
+}
+
 struct Read {
+    origin: Origin,
     text: String,
     expression: CfgExpr,
     atoms: Vec<CfgAtom>,
@@ -17,7 +24,12 @@ pub struct Condition(Arc<Read>);
 
 impl Condition {
     pub fn read(expression: CfgExpr) -> Self {
+        Self::of(Origin::Written, expression)
+    }
+
+    fn of(origin: Origin, expression: CfgExpr) -> Self {
         Self(Arc::new(Read {
+            origin,
             text: expression.to_string(),
             atoms: atoms(&expression),
             expression,
@@ -30,6 +42,13 @@ impl Condition {
 
     pub fn holds_in(&self, build: &CfgOptions) -> bool {
         build.check(&self.0.expression) != Some(false)
+    }
+
+    fn is_written(&self) -> bool {
+        match self.0.origin {
+            Origin::Written => true,
+            Origin::OtherDefinitionsOff => false,
+        }
     }
 
     pub(super) fn expression(&self) -> &CfgExpr {
@@ -84,6 +103,15 @@ impl Given {
         Self(own.chain(&other.0).cloned().collect())
     }
 
+    pub fn as_written(&self) -> Self {
+        let written = self.0.iter().filter(|one| one.is_written());
+        Self(written.cloned().collect())
+    }
+
+    pub(super) fn holds_in(&self, build: &CfgOptions) -> bool {
+        self.0.iter().all(|one| one.holds_in(build))
+    }
+
     pub(super) fn all(conditions: impl Iterator<Item = Condition>) -> Self {
         Self(conditions.collect())
     }
@@ -94,7 +122,11 @@ impl Given {
 
     pub(super) fn opposite(&self) -> Condition {
         let parts = self.0.iter().map(|part| part.expression().clone());
-        Condition::read(CfgExpr::Not(Box::new(CfgExpr::All(parts.collect()))))
+        let all_hold = CfgExpr::All(parts.collect());
+        Condition::of(
+            Origin::OtherDefinitionsOff,
+            CfgExpr::Not(Box::new(all_hold)),
+        )
     }
 }
 

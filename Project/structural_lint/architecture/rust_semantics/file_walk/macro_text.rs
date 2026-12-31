@@ -63,6 +63,7 @@ impl Walk<'_, '_> {
             }
         }
         let scopes = self.text_scopes(file, tree);
+        scopes.learn_rivals(self, InFile::new(file, tree));
         for found in self.token_paths(file, tree) {
             let missing = missing(&found);
             let text = Text {
@@ -115,6 +116,10 @@ impl Walk<'_, '_> {
             }
             TextMeaning::OfTheText => Vec::new(),
             TextMeaning::Heard(heard) => heard,
+        };
+        let opens = match opens {
+            Opens::NamedItems if scopes.import(range) => Opens::ItsOwnName,
+            Opens::Everything | Opens::ItsOwnName | Opens::NamedItems => opens,
         };
         let sources = self.asker.sources(&written, heard, opens);
         self.asker
@@ -224,7 +229,7 @@ impl Walk<'_, '_> {
         let context = written_context(self.db, file, range);
         let path = ModPath::from_src(self.db, path, &mut |_| context)?;
         let asks = match written.opens {
-            Opens::Everything => true,
+            Opens::Everything | Opens::ItsOwnName => true,
             Opens::NamedItems => !path.segments().is_empty(),
         };
         let kind = self.crate_of_the_macro(file, written).unwrap_or(path.kind);

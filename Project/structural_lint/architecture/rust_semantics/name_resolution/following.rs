@@ -313,18 +313,15 @@ impl<'l, 'd> Following<'l, 'd> {
     fn given_around(&mut self, stand: Stand<'_, '_>, modules: &[ModuleId]) -> Option<Answer> {
         let mut doubtful = None;
         for module in modules {
-            if let Some(given) = self.given(stand, *module) {
-                let gives_way = given.gives_way;
-                let given = self.by_its_facade(stand, *module, given);
-                if gives_way {
-                    doubtful.get_or_insert(given);
-                    continue;
+            match self.given(stand, *module) {
+                Some(given) if given.gives_way => {
+                    doubtful.get_or_insert(self.by_its_facade(stand, *module, given));
                 }
-                return Some(given);
-            }
-            let closed = self.closes_further(stand, *module);
-            if closed {
-                return doubtful.or_else(|| Some(Answer::missing()));
+                Some(given) => return Some(self.by_its_facade(stand, *module, given)),
+                None if self.closes_further(stand, *module) => {
+                    return doubtful.or_else(|| Some(Answer::missing()));
+                }
+                None => {}
             }
         }
         doubtful
