@@ -8,14 +8,14 @@ use crate::structural_lint::architecture::rust_semantics::syntax_reading::{
     MacroWords, applied_attributes,
 };
 use hir_def::{
-    ExternCrateId, Lookup, ModuleDefId, ModuleId,
-    nameres::{crate_def_map, diagnostics::DefDiagnosticKind},
+    ExternCrateId, Lookup, MacroId, ModuleDefId, ModuleId,
+    nameres::{ModuleSource, crate_def_map, diagnostics::DefDiagnosticKind},
     per_ns::Namespace,
     resolver::{HasResolver, Resolver},
     src::HasSource,
 };
 use hir_expand::{
-    MacroCallKind,
+    MacroCallKind, MacroKind,
     mod_path::{ModPath, PathKind},
     name::Name,
 };
@@ -28,6 +28,22 @@ use syntax::{
     AstNode,
     ast::{self, HasAttrs},
 };
+
+const NOT_IN_CORE: [&str; 13] = [
+    "Box",
+    "String",
+    "ToOwned",
+    "ToString",
+    "Vec",
+    "dbg",
+    "eprint",
+    "eprintln",
+    "format",
+    "print",
+    "println",
+    "thread_local",
+    "vec",
+];
 
 pub(super) enum Brought {
     Nothing,
@@ -250,6 +266,58 @@ pub(super) fn from_used_crates(db: &RootDatabase, asked: &Asked) -> Brought {
         }
         (Some(_), Some(_)) => Brought::ByAMacro,
     }
+}
+
+pub(super) fn prelude_lacks(
+    db: &RootDatabase,
+    asking: ModuleId,
+    name: &Name,
+    given: ModuleDefId,
+) -> bool {
+    let of_the_prelude = match given {
+        ModuleDefId::ModuleId(_) => false,
+        ModuleDefId::MacroId(made) => !is_of_the_compiler(db, made),
+        ModuleDefId::FunctionId(_)
+        | ModuleDefId::AdtId(_)
+        | ModuleDefId::EnumVariantId(_)
+        | ModuleDefId::ConstId(_)
+        | ModuleDefId::StaticId(_)
+        | ModuleDefId::TraitId(_)
+        | ModuleDefId::TypeAliasId(_)
+        | ModuleDefId::BuiltinType(_) => true,
+    };
+    let needs_std = NOT_IN_CORE.contains(&name.as_str());
+    let without_std = needs_std && asking.def_map(db).is_no_std();
+    let is_unheard = || without_std || has_no_prelude(db, asking);
+    of_the_prelude && is_unheard()
+}
+
+fn is_of_the_compiler(db: &RootDatabase, made: MacroId) -> bool {
+    match hir::Macro::from(made).kind(db) {
+        MacroKind::AttrBuiltIn | MacroKind::DeclarativeBuiltIn | MacroKind::DeriveBuiltIn => true,
+        MacroKind::Attr | MacroKind::Declarative | MacroKind::Derive | MacroKind::ProcMacro => {
+            false
+        }
+    }
+}
+
+fn has_no_prelude(db: &RootDatabase, asking: ModuleId) -> bool {
+    let build = asking.krate(db).cfg_options(db);
+    let mut around = successors(Some(asking), |module| module.containing_module(db));
+    around.any(|module| {
+        let data = &module.def_map(db)[module];
+        let inside = match data.definition_source(db).value {
+            ModuleSource::SourceFile(file) => Vec::from_iter(file.attrs()),
+            ModuleSource::Module(module) => Vec::from_iter(module.attrs()),
+            ModuleSource::BlockExpr(_) => Vec::new(),
+        };
+        let declared = data.declaration_source(db);
+        let declared = declared.into_iter().flat_map(|module| module.value.attrs());
+        let applied = applied_attributes(build, inside.into_iter().chain(declared));
+        applied
+            .iter()
+            .any(|meta| meta.syntax().text() == "no_implicit_prelude")
+    })
 }
 
 fn gives_macro(db: &RootDatabase, line: ExternCrateId, name: &Name) -> bool {

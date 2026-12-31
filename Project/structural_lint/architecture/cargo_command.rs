@@ -3,6 +3,8 @@ use anyhow::{Context, Result};
 use globset::{Glob, GlobMatcher};
 use std::path::{Path, PathBuf};
 
+const WITHOUT_A_VALUE: [char; 3] = ['q', 'r', 'v'];
+
 pub(super) enum Tested {
     AllBut(Vec<GlobMatcher>),
     Named(Vec<GlobMatcher>),
@@ -25,8 +27,10 @@ impl Tested {
 
 pub(super) fn manifest(root: &Path, argv: &[String], cwd: &str) -> Result<Option<PathBuf>> {
     let written = given(argv, &["--manifest-path"]);
-    let written = written.first().copied().unwrap_or("Cargo.toml");
-    let named = root.join(cwd).join(written);
+    let named = match written.first() {
+        Some(written) => root.join(cwd).join(written),
+        None => manifest_around(root, cwd),
+    };
     let Some(manifest) = fs::present(fs::canonicalize(&named))? else {
         return Ok(None);
     };
@@ -39,6 +43,13 @@ pub(super) fn manifest(root: &Path, argv: &[String], cwd: &str) -> Result<Option
     Ok(Some(inside.to_path_buf()))
 }
 
+fn manifest_around(root: &Path, cwd: &str) -> PathBuf {
+    let around = Path::new(cwd).ancestors();
+    let mut manifests = around.map(|folder| root.join(folder).join("Cargo.toml"));
+    let nearest = manifests.find(|manifest| manifest.is_file());
+    nearest.unwrap_or_else(|| root.join("Cargo.toml"))
+}
+
 fn own_words(argv: &[String]) -> impl Iterator<Item = &str> {
     argv.iter()
         .map(String::as_str)
@@ -49,28 +60,38 @@ fn given<'a>(argv: &'a [String], flags: &[&str]) -> Vec<&'a str> {
     let mut found = Vec::new();
     let mut words = own_words(argv);
     while let Some(word) = words.next() {
-        let is_alone = flags.contains(&word);
-        let value = match is_alone {
-            true => words.next(),
-            false => flags.iter().find_map(|flag| joined(word, flag)),
-        };
-        found.extend(value);
+        let value = flags.iter().find_map(|flag| behind(word, flag));
+        found.extend(match value {
+            Some("") => words.next(),
+            Some(_) | None => value,
+        });
     }
     found
 }
 
-fn joined<'a>(word: &'a str, flag: &str) -> Option<&'a str> {
-    let value = word.strip_prefix(flag)?;
+fn behind<'a>(word: &'a str, flag: &str) -> Option<&'a str> {
     let is_long = flag.starts_with("--");
-    match is_long {
-        true => value.strip_prefix('='),
-        false => Some(value.trim_prefix('=')),
+    if is_long {
+        let value = word.strip_prefix(flag)?;
+        return match value {
+            "" => Some(value),
+            _ => value.strip_prefix('='),
+        };
     }
+    let letters = word.strip_prefix('-')?;
+    let letters = letters.trim_start_matches(WITHOUT_A_VALUE);
+    let value = letters.strip_prefix(flag.trim_start_matches('-'))?;
+    Some(value.trim_prefix('='))
 }
 
 fn names(written: &[&str]) -> Result<Vec<GlobMatcher>> {
     let names = written.iter().map(|written| {
-        let versioned = written.rsplit('#').next().unwrap_or_default();
+        let (place, fragment) = written.rsplit_once('#').unwrap_or((written, ""));
+        let named_by_place = !fragment.starts_with(char::is_alphabetic);
+        let versioned = match named_by_place {
+            true => place.rsplit('/').next().unwrap_or_default(),
+            false => fragment,
+        };
         let name = versioned.split(['@', ':']).next().unwrap_or_default();
         Ok(Glob::new(name)?.compile_matcher())
     });

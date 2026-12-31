@@ -384,6 +384,14 @@ fn a_foreign_attribute_may_give_its_words_a_meaning_of_their_own() {
 }
 
 #[test]
+fn an_attribute_of_another_crate_named_derive_applies_no_derive() {
+    let source = "#[custom::derive(custom::Debug)] pub struct Near;\n";
+    let consumer = written(&[("src/lib.rs", source)]);
+    consumer.external("rust: [std, custom]");
+    consumer.passes();
+}
+
+#[test]
 fn a_crate_outside_the_list_is_told_though_its_derive_is_imported() {
     let source = "use serde::{Deserialize, Serialize};\n\
                   #[derive(Serialize, Deserialize)] pub struct Near;\n";

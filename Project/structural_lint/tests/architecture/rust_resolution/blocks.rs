@@ -1,6 +1,6 @@
 use super::called_names::{BODY, ENTRY, PARSE_TWICE};
 use super::crates::peer;
-use super::namesakes::{outgoing, used_outside};
+use super::namesakes::{outgoing, outgoing_of, used_outside};
 use serde_json::{Value, json};
 
 const OPENED_INSIDE: [&str; 7] = [
@@ -464,5 +464,25 @@ fn a_nested_block_that_opens_its_own_module_sees_the_names_of_the_file_first() {
             format!("src/app/mod.rs:4 uses {NEAR}"),
         ] });
         assert_eq!(outgoing(&app, &files), used, "{app}");
+    }
+}
+
+#[test]
+fn an_import_counts_on_a_meaning_that_only_another_import_takes() {
+    let parser = "pub mod parse;\npub use crate::words::parse;\n";
+    let body = "pub mod deep { pub struct Low; }\n";
+    let words = ("src/words/mod.rs", "pub fn parse() -> u8 { 1 }\n");
+    let library = "pub mod app;\npub mod parser;\npub mod words;\n";
+    for taken in [
+        "use parse::deep::Low as _;",
+        "pub use parse::deep::*;",
+        "pub use parse::*;",
+    ] {
+        let app = format!("use crate::parser::parse;\n{taken}\npub fn run() -> u8 {{ parse() }}\n");
+        let own = [("src/parser/mod.rs", parser), (BODY, body), words];
+        let found = outgoing_of(library, &app, &own);
+        let used = [(1, ENTRY), (1, BODY), (2, BODY)];
+        let used = used.map(|(line, file)| format!("src/app/mod.rs:{line} uses {file}"));
+        assert_eq!(found, json!({ "src/parser": used }), "{taken}");
     }
 }

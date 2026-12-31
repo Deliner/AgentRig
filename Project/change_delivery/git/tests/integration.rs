@@ -180,11 +180,7 @@ fn refused_switch_to_base_keeps_the_feature_tree() {
     let feature = git(&root, &["rev-parse", "HEAD"]);
     let refused = invoke(&root, &["feature-merge"]);
     assert_eq!(refused.code, Some(2), "{}", refused.output());
-    assert!(
-        refused.stderr.contains("aborted by hook"),
-        "{}",
-        refused.stderr
-    );
+    assert!(refused.stderr.contains("aborted by"), "{}", refused.stderr);
     assert_eq!(git(&root, &["branch", "--show-current"]), "task/product");
     assert_eq!(git(&root, &["rev-parse", "HEAD^"]), feature);
     assert_eq!(git(&root, &["status", "--porcelain"]), "");

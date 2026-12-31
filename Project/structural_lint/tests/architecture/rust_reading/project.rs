@@ -14,6 +14,7 @@ pub mod pair { pub fn go() {} }
 #[macro_export] macro_rules! checked { ($($name:ty),*) => { $(const _: fn($name) = drop;)* } }
 pub mod tools { pub fn go() {} }
 pub mod format { pub fn go() {} }
+pub mod owned { pub struct String; pub use super::json as vec; }
 pub mod shown { pub trait Debug {} pub trait Hash {} }
 #[macro_export] macro_rules! cfg_if {
     (if #[cfg($on:meta)] { $($one:item)* } else { $($two:item)* }) => {

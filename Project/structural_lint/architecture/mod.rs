@@ -9,7 +9,7 @@ pub mod extraction;
 mod python_resolution;
 mod rust_semantics;
 
-pub use cargo_crates::{CargoModules, Programs, cargo_modules, programs as cargo_programs};
+pub use cargo_crates::{CargoModules, Programs, Unread, cargo_modules, programs as cargo_programs};
 pub use cargo_layout::{Layout as CargoLayout, layout as cargo_layout};
 pub use cargo_manifest::{PackageDirectory, package_around};
 pub use contract_check::{

@@ -75,6 +75,14 @@ pub struct ModuleLines {
     bringing: HashMap<ImportId, Option<Rc<ImportLine>>>,
     macros: HashMap<Crate, HashSet<String>>,
     pub(super) opened: HashMap<Opening, Option<ModuleId>>,
+    pub(super) silent: HashMap<Unheard, bool>,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+pub(super) struct Unheard {
+    pub module: ModuleId,
+    pub name: Name,
+    pub space: Namespace,
 }
 
 #[derive(PartialEq, Eq, Hash)]

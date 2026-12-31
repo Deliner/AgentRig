@@ -423,11 +423,11 @@ impl<'d, 'a> Asker<'d, 'a> {
             Way::Wildcard => self.records.wildcards.extend(outside),
             Way::Prelude => self.records.prelude.extend(outside),
         }
+        self.pass(written, place, answer.lines);
         let in_line = written.line.is_some();
         if in_line {
             return;
         }
-        self.pass(written, place, answer.lines);
         for name in answer.procedures {
             let text = format!("local crate macro expansion is not analyzed: {name}");
             self.note(place, text);
@@ -438,8 +438,12 @@ impl<'d, 'a> Asker<'d, 'a> {
         let asking = self.resolver(written).map(|resolver| resolver.module());
         let around = successors(asking, |module| module.containing_module(self.db));
         let around = Vec::from_iter(around);
-        let used = lines.into_iter();
-        for used in used.filter(|used| around.contains(&used.module)) {
+        let hands_on = written.line.is_some() && !only_types(written.spaces);
+        let used = lines.into_iter().filter(|used| {
+            let takes = !hands_on || used.names_behind > 0;
+            takes && around.contains(&used.module)
+        });
+        for used in used {
             let UsedName { line, space, .. } = used;
             if let Some(line) = self.place(line.file, line.range) {
                 let passed = Passed { line, space };

@@ -1,5 +1,5 @@
 use crate::settings_model::project_model::Command;
-use crate::structural_lint::architecture::{CargoModules, cargo_modules, package_around};
+use crate::structural_lint::architecture::{CargoModules, Unread, cargo_modules, package_around};
 use crate::structural_lint::languages::rust_tests;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
@@ -60,7 +60,7 @@ pub(super) struct CargoTests<'a> {
     modules: BTreeMap<PathBuf, Vec<Vec<String>>>,
     tests: BTreeMap<PathBuf, Vec<Test>>,
     packages: BTreeSet<PathBuf>,
-    gaps: Vec<String>,
+    gaps: Vec<Unread>,
 }
 
 // DECISION: D304
@@ -97,24 +97,32 @@ impl<'a> CargoTests<'a> {
     }
 
     pub fn unplaced(&self, path: &Path) -> Result<Option<&str>> {
-        let Some(gap) = self.gaps.first() else {
+        let placed = self.modules.contains_key(path) || self.is_in_a_crate_apart(path);
+        let gap = (!placed).then(|| self.gap_before(path)).flatten();
+        let Some(Unread { place, .. }) = gap else {
             return Ok(None);
         };
-        let placed = self.modules.contains_key(path) || self.is_in_a_crate_apart(path);
-        if placed {
-            return Ok(None);
-        }
         let source = fs::read_text(self.root.join(path))?;
         let tests = source.map(|source| rust_tests(path, &source)).transpose()?;
         let tested = tests.is_some_and(|tests| !tests.is_empty());
-        Ok(tested.then_some(gap))
+        Ok(tested.then_some(place))
     }
 
     fn is_in_a_crate_apart(&self, path: &Path) -> bool {
         package_around(self.root, path).is_some_and(|package| {
             let mut apart = CRATES_APART.iter().map(|folder| package.join(folder));
-            !self.packages.contains(package) || apart.any(|folder| path.starts_with(folder))
+            apart.any(|folder| path.starts_with(folder))
         })
+    }
+
+    fn gap_before(&self, path: &Path) -> Option<&Unread> {
+        let package = package_around(self.root, path);
+        let untested = package.filter(|package| !self.packages.contains(*package));
+        let mut gaps = self.gaps.iter();
+        match untested {
+            Some(_) => gaps.find(|gap| package_around(self.root, &gap.file) == untested),
+            None => gaps.next(),
+        }
     }
 
     pub fn unselected(&self, path: &Path, targets: &[&String]) -> Vec<&str> {

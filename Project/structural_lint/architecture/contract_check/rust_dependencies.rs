@@ -114,14 +114,13 @@ impl RustProject<'_> {
             found.incomplete.insert(gap);
         }
         // DECISION: D105
-        let judged = |path| {
-            let named = Named::Rust { owner, path };
-            self.rules.policy.check(place.file, place.line, named)
+        let named = Named::Rust {
+            owner,
+            path: &named.text,
+            told_before: &named.named,
         };
-        let speaks = judged(&named.named).is_none();
-        if speaks {
-            found.violations.extend(judged(&named.text));
-        }
+        let banned = self.rules.policy.check(place.file, place.line, named);
+        found.violations.extend(banned);
     }
 
     fn of_each_file(&self, meaning: &Meaning<'_>, found: &mut Dependencies) {

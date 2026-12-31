@@ -24,6 +24,7 @@ const LAZY: &str = "mod known;\npub fn run() { #[path = \"low.rs\"] mod low; low
 const FAR: &str =
     "mod known;\npub fn run() { #[path = \"../../far/low.rs\"] mod low; low::go(); }\n";
 const UNREAD: &str = "the reading is incomplete at two/src/lib.rs:2: file of a Rust module";
+const UNREAD_FAR: &str = "the reading is incomplete at one/src/shared.rs:1: file of a Rust module";
 const WHOLE: &[&str] = &["cargo", "test", "--workspace", "--lib", "--"];
 const PLAIN: Joined = Joined {
     argv: WHOLE,
@@ -34,7 +35,111 @@ const PLAIN: Joined = Joined {
     low: "two/src/low.rs",
     findings: &[("two/src/low.rs", UNSELECTED)],
 };
-const NAMED: [Joined; 17] = [
+const NAMED: [Joined; 29] = [
+    Joined {
+        argv: LIB,
+        top: "[workspace]\nmembers = [\"one\", \"two\"]\ndefault-members = [\"one\"]\n",
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "--lib",
+            "--",
+        ],
+        top: "[workspace]\nmembers = [\"one\", \"two\"]\ndefault-members = [\"two\"]\n",
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "-p",
+            "path+file:///far/any#two@0.1.0",
+            "--lib",
+            "--",
+        ],
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "-p", "one", "--lib", "--", "--workspace"],
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "-qp", "one", "--lib", "--"],
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "-vpone", "--lib", "--"],
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "-vqp=two", "--lib", "--"],
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "-p",
+            "path+file:///far/one#0.1.0",
+            "--lib",
+            "--",
+        ],
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "-p", "[to]*", "--lib", "--"],
+        top: "[workspace]\nmembers = [\"one\"]\nexclude = [\"two\"]\n",
+        one: "[dependencies]\ntwo = {path = \"../two\"}\n",
+        findings: &[],
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "--workspace",
+            "--lib",
+            "--",
+        ],
+        top: "",
+        one: "[workspace]\nexclude = [\".\"]\n[dependencies]\ntwo = {path = \"../two\"}\n",
+        two: "workspace = \"../one\"\n",
+        ..PLAIN
+    },
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "-p",
+            "two",
+            "--lib",
+            "--",
+        ],
+        top: "[package]\nname = \"top\"\nversion = \"0.1.0\"\n[workspace]\nexclude = [\"one\"]\n[workspace.dependencies]\ntwo = {path = \"two\"}\n[dependencies]\ntwo = {workspace = true}\n",
+        one: "[workspace]\n[dependencies]\ntop = {path = \"..\"}\n",
+        ..PLAIN
+    },
+    Joined {
+        argv: &["cargo", "test", "-p", "one", "--lib", "--"],
+        library: LAZY,
+        findings: &[],
+        ..PLAIN
+    },
     Joined {
         argv: &["cargo", "test", "-p", "two", "--lib", "--"],
         top: "[workspace]\nmembers = [\"one\"]\nexclude = [\"two\"]\n",
@@ -269,6 +374,58 @@ fn each(cases: &[Joined]) {
         let name = format!("{:?} {}{}", joined.argv, joined.top, joined.two);
         verify(&name, &sources, &case);
     }
+}
+
+#[test]
+fn config_check_tells_an_unread_place_that_a_tested_crate_reads_in_another_package() {
+    let shared = "one/src/shared.rs";
+    let lazy =
+        |path: &str| format!("pub fn run() {{ #[path = \"{path}\"] mod low; low::go(); }}\n");
+    let cases: [(&str, &[Finding]); 2] = [
+        ("low.rs", &[("one/src/low.rs", UNREAD_FAR)]),
+        ("../../two/src/low.rs", &[("two/src/low.rs", UNREAD_FAR)]),
+    ];
+    for (path, findings) in cases {
+        let low = findings[0].0;
+        let shown = lazy(path);
+        let sources = [
+            ("Cargo.toml", BOTH),
+            ("one/Cargo.toml", ONE),
+            ("one/src/lib.rs", "pub mod shared;\n"),
+            (shared, &shown),
+            ("two/Cargo.toml", TWO),
+            (
+                "two/src/lib.rs",
+                "mod known;\n#[path = \"../../one/src/shared.rs\"] pub mod shared;\n",
+            ),
+            ("two/src/known.rs", RUNS),
+            (low, LOW),
+        ];
+        let case = Case {
+            argv: &["cargo", "test", "-p", "two", "--lib", "--"],
+            groups: &[(&["**"], &["known::"])],
+            findings,
+            ..RUST
+        };
+        verify(low, &sources, &case);
+    }
+}
+
+#[test]
+fn config_check_looks_for_the_manifest_above_the_folder_of_the_command() {
+    let sources = [
+        ("one/Cargo.toml", ONE),
+        ("one/src/lib.rs", "mod known;\nmod low;\n"),
+        ("one/src/known.rs", RUNS),
+        ("one/src/low.rs", LOW),
+    ];
+    let case = Case {
+        groups: &[(&["**"], &["known::"])],
+        findings: &[("one/src/low.rs", UNSELECTED)],
+        cwd: "one/src",
+        ..RUST
+    };
+    verify("one/src", &sources, &case);
 }
 
 #[test]

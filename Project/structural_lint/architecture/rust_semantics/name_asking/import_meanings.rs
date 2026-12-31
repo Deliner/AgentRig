@@ -71,7 +71,7 @@ impl<'a> ImportMeanings<'a> {
         let counted = offers.into_iter().filter(|offer| {
             let line = &offer.passed.line;
             let is_surest = surest.get(line) == Some(&offer.sure);
-            let of_another_build = offer.sure < Sure::Likely && own.contains(&offer.passed);
+            let of_another_build = own.contains(&offer.passed);
             match used.contains(line) {
                 true => passed.contains(&offer.passed),
                 false => is_surest || of_another_build,

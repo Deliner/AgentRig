@@ -24,6 +24,7 @@ pub struct UsedName {
     pub module: ModuleId,
     pub line: LinePlace,
     pub space: Namespace,
+    pub names_behind: usize,
 }
 
 #[derive(Clone, Copy)]

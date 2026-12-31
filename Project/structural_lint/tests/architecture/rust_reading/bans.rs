@@ -8,7 +8,47 @@ struct Case {
     expected: &'static [&'static str],
 }
 
-const CASES: [Case; 46] = [
+const CASES: [Case; 54] = [
+    Case {
+        ban: "std::println",
+        source: "#![no_std]\n#[macro_use] extern crate std;\npub fn run() { println!(); }",
+        expected: &["3 std::println"],
+    },
+    Case {
+        ban: "std::assert",
+        source: "#![no_implicit_prelude]\npub fn run() { assert!(true); }\n#[test] fn go() {}",
+        expected: &["2 std::assert"],
+    },
+    Case {
+        ban: "std::clone::Clone",
+        source: "#![no_implicit_prelude]\n#[derive(Clone)] pub struct A;",
+        expected: &["2 std::clone::Clone"],
+    },
+    Case {
+        ban: "std::string::String",
+        source: "#![no_std]\nuse fore::owned::*;\npub fn run(_: String) {}",
+        expected: &[],
+    },
+    Case {
+        ban: "std::vec",
+        source: "#![no_std]\nuse fore::owned::*;\npub fn run() { vec![] }",
+        expected: &[],
+    },
+    Case {
+        ban: "std::option::Option",
+        source: "#![no_std]\nuse fore::owned::*;\npub fn run(_: Option<String>) {}",
+        expected: &["3 std::option::Option"],
+    },
+    Case {
+        ban: "std::string::String",
+        source: "#![no_implicit_prelude]\nuse ::fore::owned::*;\npub fn run(_: String) {}",
+        expected: &[],
+    },
+    Case {
+        ban: "std::string::String",
+        source: "#[no_implicit_prelude] pub mod near { pub mod low { use ::fore::owned::*;\npub fn run(_: String) {} } }\npub fn run(_: String) {}",
+        expected: &["3 std::string::String"],
+    },
     Case {
         ban: "std::fmt::Debug",
         source: "use fore::shown::*;\npub struct A;\nimpl Debug for A {}",
@@ -260,6 +300,15 @@ fn a_ban_speaks_where_the_name_is_written_and_nowhere_else() {
             "{ban}: {source}"
         );
     }
+}
+
+#[test]
+fn a_module_line_without_a_prelude_leaves_its_file_without_one() {
+    let near = "use ::fore::owned::*;\npub fn run(_: String) {}\n";
+    let library = "#[no_implicit_prelude] pub mod near;\npub fn run(_: String) {}\n";
+    let consumer = compiled(&[("src/lib.rs", library), ("src/near.rs", near)]);
+    let found = banned(&consumer, &["std::string::String"]);
+    assert_eq!(found, ["2 std::string::String"]);
 }
 
 #[test]

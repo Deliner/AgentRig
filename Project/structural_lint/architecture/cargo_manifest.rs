@@ -93,6 +93,11 @@ impl Manifest {
         toml::from_str(&text).with_context(|| format!("parse {}", path.display()))
     }
 
+    pub fn named_workspace(&self, directory: &Path) -> Option<PathBuf> {
+        let named = self.package.as_ref()?.workspace.as_ref()?;
+        within(&directory.join(named))
+    }
+
     pub fn needed(&self) -> impl Iterator<Item = (&String, &toml::Value)> {
         let tables = [&self.dependencies].into_iter().chain(self.target.values());
         tables.flat_map(|table| {

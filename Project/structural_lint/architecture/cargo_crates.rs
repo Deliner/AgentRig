@@ -17,7 +17,12 @@ use std::{
 pub struct CargoModules {
     pub files: BTreeMap<PathBuf, Vec<Vec<String>>>,
     pub packages: BTreeSet<PathBuf>,
-    pub gaps: Vec<String>,
+    pub gaps: Vec<Unread>,
+}
+
+pub struct Unread {
+    pub file: PathBuf,
+    pub place: String,
 }
 
 // DECISION: D238
@@ -52,14 +57,22 @@ pub fn cargo_modules(
         test_code: &TestCode::new(),
     };
     let ModulePaths { files, gaps } = module_paths(project, &tested)?;
-    let files = files.into_iter();
+    let gaps = gaps.into_iter().filter(|gap| {
+        let is_read = files.contains_key(gap.place.file);
+        is_read || is_tested(root, &layout.packages, gap)
+    });
     Ok(CargoModules {
-        files: files
-            .map(|(file, paths)| (file.to_path_buf(), Vec::from_iter(paths)))
-            .collect(),
-        gaps: gaps_in(root, &layout.packages, gaps),
+        gaps: gaps.map(unread).collect(),
+        files: owned(files),
         packages: layout.packages,
     })
+}
+
+fn owned(files: BTreeMap<&Path, BTreeSet<Vec<String>>>) -> BTreeMap<PathBuf, Vec<Vec<String>>> {
+    let files = files.into_iter();
+    files
+        .map(|(file, paths)| (file.to_path_buf(), Vec::from_iter(paths)))
+        .collect()
 }
 
 fn root_files(crates: BTreeMap<String, String>) -> BTreeMap<String, PathBuf> {
@@ -67,14 +80,6 @@ fn root_files(crates: BTreeMap<String, String>) -> BTreeMap<String, PathBuf> {
     crates
         .map(|(name, root)| (name, PathBuf::from(root)))
         .collect()
-}
-
-fn gaps_in(root: &Path, packages: &BTreeSet<PathBuf>, gaps: BTreeSet<Noted<'_>>) -> Vec<String> {
-    let gaps = gaps.into_iter().filter(|gap| {
-        let package = package_around(root, gap.place.file);
-        package.is_none_or(|package| packages.contains(package))
-    });
-    gaps.map(located).collect()
 }
 
 fn rust_texts(root: &Path, files: &[PathBuf]) -> Result<BTreeMap<PathBuf, String>> {
@@ -87,10 +92,18 @@ fn rust_texts(root: &Path, files: &[PathBuf]) -> Result<BTreeMap<PathBuf, String
     texts.filter_map(Result::transpose).collect()
 }
 
-fn located(gap: Noted<'_>) -> String {
+fn is_tested(root: &Path, packages: &BTreeSet<PathBuf>, gap: &Noted<'_>) -> bool {
+    let package = package_around(root, gap.place.file);
+    package.is_none_or(|package| packages.contains(package))
+}
+
+fn unread(gap: Noted<'_>) -> Unread {
     let Noted { place, text } = gap;
     let (file, line) = (place.file.display(), place.line);
-    format!("{file}:{line}: {text}")
+    Unread {
+        file: place.file.to_path_buf(),
+        place: format!("{file}:{line}: {text}"),
+    }
 }
 
 pub struct Programs {

@@ -108,6 +108,24 @@ fn an_allowed_name_is_not_taken_for_one_behind_a_farther_wildcard() {
 
 // DECISION: D105
 #[test]
+fn a_ban_speaks_though_another_one_allows_the_line_that_opens_the_name() {
+    let source = "pub mod facade;\npub fn run() { let _ = facade::File::open(\"a\"); }\n";
+    let consumer = rust(source);
+    consumer.write("src/a/facade.rs", "pub use std::fs::File;\n");
+    consumer.contract("src/a");
+    consumer.compiles("src/lib.rs", &[]);
+    let wide = POLICY.replace("src/b/**", "src/a/facade.rs");
+    let narrow = POLICY.trim_start_matches("      disallowed:\n");
+    let narrow = narrow.replace("path: std::fs", "path: std::fs::File::open");
+    let roots = "rust_roots: [src/lib.rs]\n";
+    consumer.configure(roots, &format!("{roots}{wide}{narrow}"));
+    let message = format!("`std::fs::File::open` {REASON}");
+    let expected = [("src/a/mod.rs".to_owned(), Some(2), message)];
+    assert_eq!(consumer.located(), expected);
+}
+
+// DECISION: D105
+#[test]
 fn a_disallowed_path_is_found_beside_an_import_named_as_its_crate() {
     let banned = POLICY.replace("std::fs", "log::Level");
     let settings = format!("rust_roots: [src/lib.rs]\n{banned}");

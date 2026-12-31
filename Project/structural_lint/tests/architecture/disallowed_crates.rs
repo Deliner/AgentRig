@@ -86,7 +86,43 @@ fn a_wildcard_of_a_crate_that_does_not_give_the_name_hides_no_disallowed_one() {
     }
 }
 
-const THROUGH_CRATES: [Judged; 33] = [
+const THROUGH_CRATES: [Judged; 39] = [
+    Judged {
+        source: "pub fn run() -> u8 { peer::one();\nfar::limit }\n",
+        peer: "pub fn one() {}\n",
+        far: "mod low { pub const limit: u8 = 3; }\npub use low::limit;\n",
+        found: &["2 far::limit"],
+    },
+    Judged {
+        source: "use far::*;\npub fn run() -> u8 { peer::one();\nlimit }\n",
+        peer: "pub fn one() {}\n",
+        far: "mod low { pub const limit: u8 = 3; }\npub use low::*;\n",
+        found: &["3 far::limit"],
+    },
+    Judged {
+        source: "pub fn run() -> u8 { peer::one();\nfar::limit::new() }\n",
+        peer: "pub fn one() {}\n",
+        far: "mod low { pub struct limit; impl limit { pub fn new() -> u8 { 1 } } }\npub use low::limit;\n",
+        found: &["2 far::limit::new"],
+    },
+    Judged {
+        source: "pub fn run() -> u8 { peer::one();\nfar::near }\n",
+        peer: "pub fn one() {}\n",
+        far: "pub mod own { pub const limit: u8 = 3; }\npub use own::limit as near;\n",
+        found: &[],
+    },
+    Judged {
+        source: "pub mod page { pub use far::limit; }\npub fn run() -> u8 { peer::one();\npage::limit }\n",
+        peer: "pub fn one() {}\n",
+        far: "mod low { pub const limit: u8 = 3; }\npub use low::limit;\n",
+        found: &["1 far::limit"],
+    },
+    Judged {
+        source: "pub fn run() -> u8 { peer::one() }\n",
+        peer: "pub fn one() -> u8 { far::one() }\n",
+        far: "mod low { pub const limit: u8 = 3; }\npub use low::limit;\npub fn one() -> u8 { crate::limit }\n",
+        found: &[],
+    },
     Judged {
         source: "use peer::*;\npub fn run(near: u8) { one();\n#[cfg(windows)] use std::ptr;\n#[cfg(windows)] let _ = ptr::addr_of!(near);\ndrop(near) }\n",
         peer: "pub fn one() {}\n",

@@ -1,4 +1,5 @@
 use super::disallowed::banned;
+use super::disallowed_crates::{beside_two_crates, compile_with_two_crates};
 use super::rust;
 
 const BEHIND_A_WILDCARD: [(&str, &str); 20] = [
@@ -478,4 +479,15 @@ fn a_name_behind_a_wildcard_is_no_part_of_a_disallowed_module() {
     consumer.compiles("src/lib.rs", &[]);
     let found = banned(&consumer, &["std::fs", "std::process::id"]);
     assert_eq!(found, ["1 std::fs", "3 std::process::id"]);
+}
+
+// DECISION: D105
+#[test]
+fn a_ban_of_a_whole_local_crate_tells_a_use_once() {
+    let source = "pub fn run() { far::go(); }\n";
+    let far = "mod low { pub fn go() {} }\npub use low::go;\n";
+    let consumer = beside_two_crates(source, "", far);
+    consumer.external("rust: [std, far]");
+    compile_with_two_crates(&consumer);
+    assert_eq!(banned(&consumer, &["far"]).len(), 1);
 }

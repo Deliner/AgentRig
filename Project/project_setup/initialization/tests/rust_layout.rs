@@ -243,9 +243,15 @@ fn rust_init_skips_excluded_workspace_members() {
     fs::write(root.join("Cargo.toml"), workspace).unwrap();
     package(&root.join("crates/a"), "a", "lib.rs");
     package(&root.join("crates/skip"), "skip", "lib.rs");
+    let manifest = root.join("crates/a/Cargo.toml");
+    let needs = "[dependencies]\nskip = {path = \"../skip\"}\n";
+    let text = fs::read_to_string(&manifest).unwrap() + needs;
+    fs::write(&manifest, text).unwrap();
     rust(&root, &[]);
     let crates = "{a: crates/a/src/lib.rs}";
     assert_layout(&root, "[crates/a/src/lib.rs]", crates, ROOT_TESTS);
+    let external = flow("{rust: [alloc, core, skip, std]}");
+    assert_eq!(architecture(&root)["external"], external);
 }
 
 #[test]

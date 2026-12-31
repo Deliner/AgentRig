@@ -1,8 +1,10 @@
 use super::{
+    answer::{Answer, Found, Sure},
     import_line::{ImportLine, LinePlace},
     module_lines::ModuleLines,
     outside_path::is_outside,
     question::Question,
+    unseen_names::prelude_lacks,
 };
 use hir::{Enum, HasVisibility as _};
 use hir_def::{
@@ -46,6 +48,13 @@ pub(super) struct Wanted<'n> {
     pub space: Namespace,
 }
 
+impl Wanted<'_> {
+    pub fn path(&self, kind: PathKind) -> ModPath {
+        let names = [self.name].into_iter().chain(self.rest);
+        ModPath::from_segments(kind, names.cloned())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Stand<'s, 'd> {
     pub question: &'s Question<'s, 'd>,
@@ -77,6 +86,14 @@ impl Stand<'_, '_> {
         self.left.or(Some(self.wanted.rest.len()))
     }
 
+    pub fn made_here(&self) -> Answer {
+        let found = self.module.map_or(Found::InPlace, Found::From);
+        Answer {
+            left: self.left(),
+            ..Answer::of(found, Sure::Supposed)
+        }
+    }
+
     pub fn seen(&self, db: &RootDatabase, lines: &mut ModuleLines) -> Option<SeenName> {
         let Wanted { name, space, .. } = self.wanted;
         let item = match self.module {
@@ -89,10 +106,22 @@ impl Stand<'_, '_> {
                 named(db, self.question.resolver, &path, space)
             }
         }?;
+        let by_a_crate = item.import.is_some_and(|import| match import {
+            ImportOrExternCrate::ExternCrate(_) => true,
+            ImportOrExternCrate::Glob(_) | ImportOrExternCrate::Import(_) => false,
+        });
         let line = item.import.and_then(|import| lines.bringing(db, import));
+        let line = line.filter(|line| !is_outside(db, line.module().krate(db)));
+        let is_unnamed = line.is_none() && !by_a_crate;
+        let by_the_prelude = is_unnamed && self.names_a_prelude(db, item.def);
+        let is_absent =
+            by_the_prelude && prelude_lacks(db, self.start(), self.wanted.name, item.def);
+        if is_absent {
+            return None;
+        }
         Some(SeenName {
             definition: item.def,
-            line: line.filter(|line| !is_outside(db, line.module().krate(db))),
+            line,
             visibility: item.vis,
         })
     }

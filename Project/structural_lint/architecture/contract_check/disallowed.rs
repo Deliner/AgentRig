@@ -24,6 +24,7 @@ pub(super) enum Named<'n> {
     Rust {
         owner: Option<&'n str>,
         path: &'n str,
+        told_before: &'n str,
     },
 }
 
@@ -84,17 +85,24 @@ impl<'a> Policy<'a> {
 
 fn banned_by(entry: &Disallowed, named: Named<'_>) -> Option<String> {
     let banned = entry.path.as_str();
-    let (named_by, path) = match named {
+    let (named_by, path, told_before) = match named {
         Named::Python(path) => return bans(entry, path).then(|| path.to_owned()),
-        Named::Rust { owner, path } => (owner, path),
+        Named::Rust {
+            owner,
+            path,
+            told_before,
+        } => (owner, path, told_before),
     };
     let owner = banned.split("::").next()?;
     let language = is_language(owner);
-    let below = path.strip_prefix(if language { STANDARD } else { owner })?;
-    let path = format!("{owner}{below}");
     let whole_crate = language && owner == banned;
     let named_by_owner = !whole_crate || named_by == Some(owner);
-    (named_by_owner && bans(entry, &path)).then_some(path)
+    let judged = |path: &str| {
+        let below = path.strip_prefix(if language { STANDARD } else { owner })?;
+        let path = format!("{owner}{below}");
+        (named_by_owner && bans(entry, &path)).then_some(path)
+    };
+    judged(path).filter(|_| judged(told_before).is_none())
 }
 
 fn bans(entry: &Disallowed, path: &str) -> bool {

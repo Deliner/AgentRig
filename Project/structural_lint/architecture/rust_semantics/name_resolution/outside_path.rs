@@ -113,6 +113,16 @@ pub(super) fn outside_path(
     Some(path)
 }
 
+pub(super) fn opened_path(
+    db: &RootDatabase,
+    facade: ModuleId,
+    names: impl Iterator<Item = Name>,
+) -> Option<Vec<String>> {
+    let mut path = whole_path(db, facade)?;
+    path.extend(names.map(shown));
+    Some(path)
+}
+
 pub fn named_by(db: &RootDatabase, line: &ImportLine, answer: &Answer, behind: usize) -> usize {
     let opened = line.is_wildcard().then(|| line.listed(db)).flatten();
     let opened = opened.and_then(|opened| outside_path(db, line.module(), opened, &[]));

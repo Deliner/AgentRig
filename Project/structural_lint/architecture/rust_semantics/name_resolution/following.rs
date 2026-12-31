@@ -4,7 +4,8 @@ use super::{
     module_file::{Route, macro_file, module_file},
     module_lines::ModuleLines,
     outside_path::{
-        certainty, entered_crate, is_outside, module_path, outside_path, own_procedure, shown,
+        certainty, entered_crate, is_outside, module_path, opened_path, outside_path,
+        own_procedure, shown,
     },
     question::{Question, Start, is_one_word},
     seen_name::{SeenName, Stand, Wanted},
@@ -200,6 +201,7 @@ impl<'l, 'd> Following<'l, 'd> {
         Next::Done(match (line, open, definition) {
             (Some(line), true, _) => {
                 let given = self.through(stand, &line);
+                let given = self.by_its_facade(stand, line.module(), given);
                 let names_itself = given.is_missing() && stand.is_of_the_line(&line);
                 let known = names_itself && stand.names_a_prelude(db, definition);
                 match (known, definition, stand.wanted.rest) {
@@ -214,6 +216,26 @@ impl<'l, 'd> Following<'l, 'd> {
             (None, true, _) if stand.asks_a_closed_variant(db, definition) => Answer::missing(),
             (None, true, _) => self.item(stand, definition),
         })
+    }
+
+    fn by_its_facade(&self, stand: Stand<'_, '_>, facade: ModuleId, given: Answer) -> Answer {
+        let Wanted { name, rest, .. } = stand.wanted;
+        let declaring = given.definition.and_then(|item| item.module(self.db));
+        let of_its_crate =
+            declaring.is_some_and(|module| module.krate(self.db) == facade.krate(self.db));
+        let asking = stand.question.resolver.krate();
+        let is_another = facade.krate(self.db) != asking;
+        let counts = of_its_crate && is_another;
+        let names = once(name).chain(rest).cloned();
+        let opened = counts.then(|| opened_path(self.db, facade, names));
+        let Some(opened) = opened.flatten() else {
+            return given;
+        };
+        Answer {
+            outside: BTreeSet::from([opened]),
+            named: 0,
+            ..given
+        }
     }
 
     fn item(&self, stand: Stand<'_, '_>, definition: ModuleDefId) -> Answer {

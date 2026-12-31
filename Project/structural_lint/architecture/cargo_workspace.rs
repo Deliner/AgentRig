@@ -48,15 +48,14 @@ impl<'r> Packages<'r> {
             directory: base,
         } = package;
         let own = Manifest::read(&root.join(base).join("Cargo.toml"))?;
-        let named = own.package.and_then(|package| package.workspace);
-        let named = named.and_then(|named| within(&base.join(named)));
+        let named = own.named_workspace(base);
         let start = named.unwrap_or_else(|| base.to_path_buf());
         for top in start.ancestors() {
             let packages = Self {
                 root,
                 base,
                 top: top.to_path_buf(),
-                workspace: workspace_in(&root.join(top))?,
+                workspace: manifest_in(&root.join(top))?.and_then(|manifest| manifest.workspace),
             };
             let is_around = top == base || !packages.excludes(base);
             let is_found = packages.workspace.is_some() && is_around;
@@ -79,7 +78,7 @@ impl<'r> Packages<'r> {
     }
 
     fn joined(&self) -> Result<Vec<Package>> {
-        let mut start = VecDeque::from([self.top.clone(), self.base.to_path_buf()]);
+        let mut start = VecDeque::from([self.top.clone()]);
         if let Some(workspace) = &self.workspace {
             start.extend(self.listed(&workspace.members)?);
         }
@@ -89,7 +88,7 @@ impl<'r> Packages<'r> {
     fn beside(&self, joined: &[Package]) -> Result<Vec<Package>> {
         let neighbours = joined.iter().flat_map(|package| &package.neighbours);
         let start = neighbours.map(|neighbour| neighbour.directory.clone());
-        self.reached(start.collect(), joined, |_| true)
+        self.reached(start.collect(), joined, |_| Ok(true))
     }
 
     pub fn tested<'p>(&self, tested: &Tested, found: &'p Found) -> Result<Vec<&'p Package>> {
@@ -100,8 +99,13 @@ impl<'r> Packages<'r> {
                 packages.filter(|each| !each.is_named_by(names)).collect()
             }
             Tested::Named(names) => {
-                let packages = joined.iter().chain(beside);
-                packages.filter(|each| each.is_named_by(names)).collect()
+                let exact = names
+                    .iter()
+                    .filter(|name| !is_a_pattern(name.glob().glob()));
+                let exact = Vec::from_iter(exact.cloned());
+                let beside = beside.iter().filter(|each| each.is_named_by(&exact));
+                let joined = joined.iter().filter(|each| each.is_named_by(names));
+                joined.chain(beside).collect()
             }
             Tested::Default => self.default(joined)?,
         })
@@ -126,7 +130,7 @@ impl<'r> Packages<'r> {
         &self,
         mut waiting: VecDeque<PathBuf>,
         known: &[Package],
-        follows: impl Fn(&Path) -> bool,
+        follows: impl Fn(&Path) -> Result<bool>,
     ) -> Result<Vec<Package>> {
         let known = known.iter().map(|package| package.directory.clone());
         let mut seen = BTreeSet::from_iter(known);
@@ -137,9 +141,11 @@ impl<'r> Packages<'r> {
             let unread = fresh && written.is_file();
             if unread {
                 let manifest = Manifest::read(&written)?;
-                let neighbours = self.neighbours(&directory, &manifest);
-                let next = neighbours.iter().map(|neighbour| &neighbour.directory);
-                waiting.extend(next.filter(|next| follows(next)).cloned());
+                let neighbours = self.neighbours(&directory, &manifest)?;
+                for neighbour in &neighbours {
+                    let next = follows(&neighbour.directory)?;
+                    waiting.extend(next.then(|| neighbour.directory.clone()));
+                }
                 found.push(Package {
                     directory,
                     manifest,
@@ -150,16 +156,19 @@ impl<'r> Packages<'r> {
         Ok(found)
     }
 
-    fn neighbours(&self, directory: &Path, manifest: &Manifest) -> Vec<Neighbour> {
+    fn neighbours(&self, directory: &Path, manifest: &Manifest) -> Result<Vec<Neighbour>> {
+        let root = self.root;
+        let inherits = manifest.needed().any(|(_, needed)| is_inherited(needed));
+        let around = inherits.then(|| Packages::around(PackageDirectory { root, directory }));
+        let around = around.transpose()?;
+        let around = around.as_ref().unwrap_or(self);
         let needed = manifest.needed();
-        needed
-            .filter_map(|(name, needed)| self.neighbour(directory, name, needed))
-            .collect()
+        let found = needed.filter_map(|(name, needed)| around.neighbour(directory, name, needed));
+        Ok(found.collect())
     }
 
     fn neighbour(&self, directory: &Path, name: &str, needed: &toml::Value) -> Option<Neighbour> {
-        let inherited = needed.get("workspace").is_some();
-        let (needed, directory) = match inherited {
+        let (needed, directory) = match is_inherited(needed) {
             true => (
                 self.workspace.as_ref()?.dependencies.get(name)?,
                 self.top.as_path(),
@@ -175,9 +184,17 @@ impl<'r> Packages<'r> {
         })
     }
 
-    fn joins(&self, member: &Path) -> bool {
-        let is_inside = self.workspace.is_some() && member.starts_with(&self.top);
-        is_inside && !self.excludes(member)
+    fn joins(&self, member: &Path) -> Result<bool> {
+        let Some(_) = &self.workspace else {
+            return Ok(false);
+        };
+        let is_inside = member.starts_with(&self.top);
+        if is_inside {
+            return Ok(!self.excludes(member));
+        }
+        let manifest = manifest_in(&self.root.join(member))?;
+        let named = manifest.and_then(|manifest| manifest.named_workspace(member));
+        Ok(named.is_some_and(|named| named == self.top))
     }
 
     fn excludes(&self, member: &Path) -> bool {
@@ -203,11 +220,18 @@ impl<'r> Packages<'r> {
     }
 }
 
-fn workspace_in(directory: &Path) -> Result<Option<Workspace>> {
+fn manifest_in(directory: &Path) -> Result<Option<Manifest>> {
     let manifest = directory.join("Cargo.toml");
     let is_there = manifest.is_file();
-    let read = is_there.then(|| Manifest::read(&manifest)).transpose()?;
-    Ok(read.and_then(|manifest| manifest.workspace))
+    is_there.then(|| Manifest::read(&manifest)).transpose()
+}
+
+fn is_inherited(needed: &toml::Value) -> bool {
+    needed.get("workspace").is_some()
+}
+
+fn is_a_pattern(written: &str) -> bool {
+    written.contains(['*', '?', '['])
 }
 
 fn expand(root: &Path, paths: &[PathBuf], segment: &str) -> Result<Vec<PathBuf>> {
@@ -215,7 +239,7 @@ fn expand(root: &Path, paths: &[PathBuf], segment: &str) -> Result<Vec<PathBuf>>
     if recursive {
         return descendants(root, paths);
     }
-    let literal = !segment.contains(['*', '?', '[']);
+    let literal = !is_a_pattern(segment);
     if literal {
         return Ok(paths.iter().map(|path| path.join(segment)).collect());
     }

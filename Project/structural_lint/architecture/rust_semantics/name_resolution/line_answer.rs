@@ -2,7 +2,7 @@ use super::{
     answer::{Answer, Found, Sure, UsedName, Way},
     following::{Following, Openings, stays_silent},
     import_line::ImportLine,
-    module_lines::{Opening, WrittenLines},
+    module_lines::{Opening, Unheard, WrittenLines},
     outside_path::{certainty, is_outside, named_by},
     question::Question,
     seen_name::{SeenName, Stand, Wanted, named},
@@ -13,7 +13,7 @@ use crate::structural_lint::architecture::rust_semantics::crate_database::STANDA
 use hir_def::{
     ModuleDefId, ModuleId, expr_store::HygieneId, per_ns::Namespace, resolver::HasResolver,
 };
-use hir_expand::mod_path::{ModPath, PathKind};
+use hir_expand::mod_path::PathKind;
 use std::iter::once;
 
 #[derive(Clone, Copy)]
@@ -63,11 +63,10 @@ impl Following<'_, '_> {
         let goes_on = !rest.is_empty() && !stand.is_of_the_line(line);
         let ends = missing && goes_on && !line.begins_with_its_own(name);
         let lines = ends.then(|| self.lines.of(self.db, line.module()));
-        let alone = lines.is_some_and(|lines| {
+        lines.is_some_and(|lines| {
             let givers = other_lines(stand, &lines);
             givers.filter(|line| self.gives_a_module(line)).count() == 1
-        });
-        alone && self.gives_a_module(line)
+        })
     }
 
     fn gives_a_module(&self, line: &ImportLine) -> bool {
@@ -137,7 +136,7 @@ impl Following<'_, '_> {
         let mut around = self.up_to(stand, line.module()).into_iter();
         let module = around.find(|module| self.is_hidden_in(stand, line, *module))?;
         let given = self.given(stand, module);
-        Some(given.unwrap_or_else(|| made_here(stand)))
+        Some(given.unwrap_or_else(|| stand.made_here()))
     }
 
     fn is_hidden_in(&mut self, stand: Stand<'_, '_>, line: &ImportLine, module: ModuleId) -> bool {
@@ -184,7 +183,7 @@ impl Following<'_, '_> {
             ways.extend(self.around(stand, line));
             let kind = PathKind::Abs;
             ways.push(self.follow(&Question {
-                path: whole(kind, stand.wanted),
+                path: stand.wanted.path(kind),
                 ..*stand.question
             }));
         }
@@ -215,6 +214,10 @@ impl Following<'_, '_> {
 
     pub(super) fn given(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> Option<Answer> {
         let db = self.db;
+        let silent = self.is_silent(stand, module);
+        if silent {
+            return None;
+        }
         let giver = stand.module.unwrap_or(module);
         let mut opened = vec![Opened { module, giver }];
         let mut at = 0;
@@ -229,7 +232,7 @@ impl Following<'_, '_> {
             let Wanted { name, space, .. } = stand.wanted;
             let closed = self.lines.made(db, module).close(name, space);
             if closed {
-                return Some(made_here(stand));
+                return Some(stand.made_here());
             }
             for line in self.lines.of(db, module).wildcards() {
                 let inner = self.opened_by(line);
@@ -248,6 +251,75 @@ impl Following<'_, '_> {
             at += 1;
         }
         None
+    }
+
+    fn is_silent(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> bool {
+        match self.openings {
+            Openings::AsListed => return false,
+            Openings::Followed => {}
+        }
+        let Wanted { name, space, .. } = stand.wanted;
+        let unheard = |module| Unheard {
+            module,
+            name: name.clone(),
+            space,
+        };
+        if let Some(known) = self.lines.silent.get(&unheard(module)) {
+            return *known;
+        }
+        let mut around = vec![module];
+        let mut at = 0;
+        while let Some(next) = around.get(at).copied() {
+            at += 1;
+            let known = self.lines.silent.get(&unheard(next)) == Some(&true);
+            if known {
+                continue;
+            }
+            let Some(opened) = self.opened_in_silence(stand, next) else {
+                self.lines.silent.insert(unheard(module), false);
+                return false;
+            };
+            let fresh = opened.into_iter().filter(|inner| !around.contains(inner));
+            let fresh = Vec::from_iter(fresh);
+            around.extend(fresh);
+        }
+        let silent = around.into_iter().map(|module| (unheard(module), true));
+        self.lines.silent.extend(silent);
+        true
+    }
+
+    fn opened_in_silence(
+        &mut self,
+        stand: Stand<'_, '_>,
+        module: ModuleId,
+    ) -> Option<Vec<ModuleId>> {
+        let db = self.db;
+        let Wanted { name, space, .. } = stand.wanted;
+        let closed = self.lines.made(db, module).close(name, space);
+        if closed {
+            return None;
+        }
+        let mut opened = Vec::new();
+        for line in self.lines.of(db, module).giving(name, space) {
+            let may_speak = !line.is_wildcard() || line.is_in_a_text();
+            if may_speak {
+                return None;
+            }
+            let Some(inner) = self.opened_by(line) else {
+                continue;
+            };
+            let inside = Stand {
+                module: Some(inner),
+                ..stand
+            };
+            let speaks = inside.seen(db, self.lines).is_some();
+            if speaks {
+                return None;
+            }
+            let own = !is_outside(db, inner.krate(db));
+            opened.extend(own.then_some(inner));
+        }
+        Some(opened)
     }
 
     fn given_in(&mut self, stand: Stand<'_, '_>, module: ModuleId) -> Option<Answer> {
@@ -347,7 +419,7 @@ impl Following<'_, '_> {
         let outer = line.module().def_map(self.db).parent()?;
         Some(self.follow(&Question {
             resolver: &outer.resolver(self.db),
-            path: whole(PathKind::Plain, stand.wanted),
+            path: stand.wanted.path(PathKind::Plain),
             ..*stand.question
         }))
     }
@@ -394,6 +466,7 @@ impl Following<'_, '_> {
             module: line.module(),
             line: line.place(),
             space: stand.wanted.space,
+            names_behind: stand.wanted.rest.len(),
         };
         answer.lines.retain(|line| *line != used);
         answer.lines.push(used);
@@ -449,21 +522,8 @@ fn module_in(named: Option<ModuleDefId>) -> Option<ModuleId> {
     Some(module)
 }
 
-fn made_here(stand: Stand<'_, '_>) -> Answer {
-    let found = stand.module.map_or(Found::InPlace, Found::From);
-    Answer {
-        left: stand.left(),
-        ..Answer::of(found, Sure::Supposed)
-    }
-}
-
 fn begins_elsewhere(stand: Stand<'_, '_>, first: &Answer) -> bool {
     let mut owners = first.outside.iter().filter_map(|path| path.first());
     let of_a_crate = owners.any(|owner| owner != STANDARD);
     of_a_crate && !stand.wanted.rest.is_empty()
-}
-
-fn whole(kind: PathKind, wanted: Wanted<'_>) -> ModPath {
-    let names = [wanted.name].into_iter().chain(wanted.rest);
-    ModPath::from_segments(kind, names.cloned())
 }
