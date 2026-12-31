@@ -18,6 +18,7 @@ mod recipes;
 mod runtime;
 mod rustflags;
 mod test_forms;
+mod tested_targets;
 mod toolchain;
 mod visibility;
 

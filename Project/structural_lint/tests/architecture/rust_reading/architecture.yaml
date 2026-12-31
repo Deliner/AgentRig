@@ -8,6 +8,7 @@ files:
   lines_of_use.rs: "Which lines count as a use of the module beside: names below a type, namesakes, conditions and macros"
   macro_paths.rs: Where a path begins and ends in the text of a macro that is not expanded
   project.rs: Projects whose code calls macros of a foreign crate, compiled before they are linted
+  reopened_bans.rs: Bans on names under which a local crate opens what another crate or a macro declares
   same_names.rs: Names that hide each other behind `*` lines, in circles and in the bodies of macros
   shared_names.rs: Names that an own item or module shares with another crate, a macro of one or the standard library
   source_files.rs: Files that are cut off, include each other or stand behind a function body

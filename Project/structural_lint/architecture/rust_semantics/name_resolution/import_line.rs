@@ -12,6 +12,7 @@ use hir_expand::{
 };
 use ide_db::RootDatabase;
 use span::SyntaxContext;
+use std::sync::Arc;
 use syntax::{
     AstNode, TextRange,
     ast::{self, HasName, HasVisibility},
@@ -21,6 +22,22 @@ use syntax::{
 pub struct LinePlace {
     pub file: HirFileId,
     pub range: TextRange,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct LineWords {
+    path: Arc<[Name]>,
+    own_name: Option<Name>,
+}
+
+impl LineWords {
+    pub fn of(tree: &ast::UseTree, path: &ModPath) -> Self {
+        let own_name = Brings::of(tree, path).and_then(|brings| brings.own_name().cloned());
+        Self {
+            path: path.segments().into(),
+            own_name,
+        }
+    }
 }
 
 enum Brings {
@@ -46,6 +63,13 @@ impl Brings {
             false => Self::OneName(name),
         })
     }
+
+    fn own_name(&self) -> Option<&Name> {
+        match self {
+            Self::OneName(own) | Self::ItsOwn(own) => Some(own),
+            Self::Unnamed | Self::Everything => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -67,6 +91,7 @@ pub struct ImportLine {
     path: ModPath,
     module: ModuleId,
     place: LinePlace,
+    words: LineWords,
     brings: Brings,
 }
 
@@ -89,6 +114,7 @@ impl ImportLine {
         Some(Self {
             origin,
             visibility: visibility_from_ast(db, module, visibility),
+            words: LineWords::of(tree, &path),
             brings: Brings::of(tree, &path)?,
             path,
             module,
@@ -112,6 +138,10 @@ impl ImportLine {
 
     pub fn place(&self) -> LinePlace {
         self.place
+    }
+
+    pub fn words(&self) -> &LineWords {
+        &self.words
     }
 
     pub fn begins_with(&self, name: &Name) -> bool {
@@ -153,10 +183,7 @@ impl ImportLine {
     }
 
     pub fn own_name(&self) -> Option<&Name> {
-        match &self.brings {
-            Brings::OneName(own) | Brings::ItsOwn(own) => Some(own),
-            Brings::Unnamed | Brings::Everything => None,
-        }
+        self.brings.own_name()
     }
 
     pub fn may_give(&self, name: &Name, space: Namespace) -> bool {

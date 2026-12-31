@@ -281,6 +281,31 @@ fn an_invariant_keeps_the_title_it_was_committed_with() {
 }
 
 #[test]
+fn cargo_oracle_accepts_a_test_of_any_member_and_target_when_a_script_calls_cargo() {
+    let member = MANIFEST.replace("sample", "one");
+    let joining = format!("{MANIFEST}[workspace]\nmembers = [\"one\"]\n");
+    let script = "test:\n  purpose: Run the tests\n  argv: [sh, tooling/test.sh, Project/Cargo.toml]\n  cwd: Project\n  accepts_args: true\n";
+    for file in ["Project/one/src/lib.rs", "Project/one/benches/speed.rs"] {
+        let of_a_member = Runner {
+            file,
+            target: "doubles",
+            ..CARGO
+        };
+        let (_temp, root) = project(&of_a_member, CARGO.valid);
+        crate::tests::write(&root, "Project/Cargo.toml", &joining);
+        crate::tests::write(&root, "Project/one/Cargo.toml", &member);
+        crate::tests::write(&root, "Project/tooling/test.sh", "echo 'doubles: test'\n");
+        rejected(
+            &root,
+            "no crate root of the manifest that command test names",
+        );
+        configure(&root, "commands", script);
+        let checked = ledger_check(&root);
+        assert_eq!(checked.code, Some(0), "{file}: {}", checked.output());
+    }
+}
+
+#[test]
 fn cargo_oracle_rejects_a_marked_test_in_a_file_its_target_does_not_reach() {
     let elsewhere = Runner {
         file: "Project/src/other.rs",

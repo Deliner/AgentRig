@@ -99,6 +99,22 @@ fn a_name_below_a_type_that_another_bound_or_the_type_may_give_counts_on_no_trai
 }
 
 #[test]
+fn an_item_of_the_type_itself_is_not_counted_on_the_foreign_trait_of_its_block() {
+    let low = "pub use fore::shown::Hash;\n";
+    let own = "use crate::low::Hash;\npub struct Own;\nimpl Own { fn count() {} }\nimpl Hash for Own { fn run(&self) {\nSelf::count() } }\n";
+    let generic = "use crate::low::Hash;\npub struct Own<T>(T);\nimpl<T: Copy> Own<T> { fn count() {} }\nimpl<T: Copy> Hash for Own<T> { fn run(&self) {\nSelf::count() } }\n";
+    let choice = "use crate::low::Hash;\npub enum Own { One }\nimpl Hash for Own { fn run(&self) {\nlet _ = Self::One; } }\n";
+    let foreign = "use crate::low::Hash;\npub struct Own;\nimpl Hash for Own { fn run(&self) {\nSelf::given() } }\n";
+    for top in [own, generic, choice] {
+        Lines::of_low(low, top, &[1]).hold();
+    }
+    let opened = "use crate::low::Kind;\nimpl fore::shown::Hash for Kind { fn run(&self) {\nSelf::count() } }\n";
+    let kind = "pub struct Kind;\nimpl Kind { pub fn count() {} }\n";
+    Lines::of_low(kind, opened, &[1, 3]).hold();
+    Lines::of_low(low, foreign, &[1, 4]).hold();
+}
+
+#[test]
 fn an_outside_function_hides_no_module_though_a_file_opens_both_by_one_name() {
     let top = "use fore::lone;\nuse crate::low::*;\npub fn run() {\nlone::go(); lone() }\n";
     for far in [
@@ -152,6 +168,76 @@ fn a_name_in_the_text_of_a_foreign_macro_stands_as_near_as_the_text() {
             &[1],
         ),
     ]);
+}
+
+#[test]
+fn a_wildcard_opens_a_name_made_in_a_text_before_a_line_further_out() {
+    let far = "fore::pass! { pub mod deep { pub fn go() {} } }\npub fn read() {}\n";
+    let top = "fore::pass! { use crate::low::deep; }\npub fn run() {\nuse crate::far::*;\nread(); deep::go() }\n";
+    let case = Lines::of_low(LOW, top, &[1]);
+    let of_far = &[3];
+    Lines {
+        far,
+        of_far,
+        ..case
+    }
+    .hold();
+}
+
+#[test]
+fn a_line_in_the_text_of_a_foreign_macro_hides_what_stands_further_out() {
+    let fore = "pub mod fore { pub fn go() {} }\n";
+    all_hold(&[
+        Lines::of_low(
+            LOW,
+            "pub mod deep { pub fn go() {} }\npub fn run() {\nfore::pass! { use crate::low::deep; }\ndeep::go() }\n",
+            &[3, 4],
+        ),
+        Lines::of_low(
+            LOW,
+            "pub mod deep { pub fn go() {} }\npub fn run() {\nfore::pass! { use crate::low::*; }\ndeep::go() }\n",
+            &[3, 4],
+        ),
+        Lines::of_low(
+            fore,
+            "::fore::pass! { use crate::low::fore; }\npub fn run() {\nfore::go() }\n",
+            &[1, 3],
+        ),
+        Lines::of_low(
+            LOW,
+            "extern crate self as deep;\npub fn run() {\nfore::pass! { use crate::low::deep; }\ndeep::go() }\n",
+            &[3, 4],
+        ),
+        Lines::of_low(
+            LOW,
+            "extern crate self as deep;\nfore::pass! { use crate::low::*; }\npub fn run() { go();\ndeep::low::go() }\n",
+            &[2, 4],
+        ),
+    ]);
+}
+
+#[test]
+fn each_line_that_one_macro_body_makes_counts_for_its_own_name() {
+    let body = "macro_rules! open { ($($at:ident $name:ident),*) => { $(pub use crate::$at::$name;)* } }\n";
+    for (call, kind) in [
+        ("open!(low go, far Kind);\n", "Kind"),
+        ("open!(low go);\nopen!(far Kind);\n", "Kind"),
+        ("open!(low go, far go);\n", "go"),
+    ] {
+        let far = format!("pub struct {kind} {{ pub size: u8 }}\n");
+        let top = format!("{body}{call}pub fn run() {{ go() }}\n");
+        let files = [
+            LIB,
+            ("src/low/mod.rs", LOW),
+            ("src/far/mod.rs", &*far),
+            ("src/top/mod.rs", &*top),
+        ];
+        let expected = json!({
+            "src/low": ["src/top/mod.rs:1 uses src/low/mod.rs"],
+            "src/far": ["src/top/mod.rs:1 uses src/far/mod.rs"],
+        });
+        assert_eq!(used(&files, "src/top"), expected, "{call}");
+    }
 }
 
 #[test]
@@ -246,6 +332,7 @@ fn a_line_of_two_meanings_counts_by_no_code_of_another_module_or_a_test() {
         #[cfg(test)] mod tests { #[test] fn run() { super::count::deep() } }\n";
     let of_a_file =
         "pub use crate::mid::count;\npub fn run() { count() }\n#[cfg(test)] mod tests;\n";
+    let renamed = "macro_rules! open { ($($name:ident),*) => { $(pub use crate::mid::count as $name;)* } } open!(one, two);\npub fn run() { one() }\n";
     let both: &[&str] = &["count.rs", "mod.rs"];
     for (hub, ask, targets) in [
         (facade, "", both),
@@ -259,6 +346,7 @@ fn a_line_of_two_meanings_counts_by_no_code_of_another_module_or_a_test() {
         (own_test, "", &["mod.rs"]),
         (of_a_test, "", both),
         (of_a_file, "", &["mod.rs"]),
+        (renamed, "", both),
     ] {
         let found = used_by_the_hub(hub, ask);
         let lines = targets

@@ -169,6 +169,24 @@ fn rust_init_adds_target_roots_build_script_and_dependency_externals() {
 }
 
 #[test]
+fn rust_init_reads_the_build_script_that_the_manifest_leaves() {
+    for (build, roots) in [
+        ("build = false\n", "[src/lib.rs]"),
+        ("build = \"make.rs\"\n", "[src/lib.rs, make.rs]"),
+        ("build = true\n", "[src/lib.rs, build.rs]"),
+    ] {
+        let (_temp, root) = consumer();
+        package(&root, "tool", "lib.rs");
+        let manifest = root.join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + build;
+        fs::write(&manifest, text).unwrap();
+        touch(&root, &["build.rs", "make.rs"]);
+        rust(&root, &[]);
+        assert_eq!(architecture(&root)["rust_roots"], flow(roots), "{build}");
+    }
+}
+
+#[test]
 fn rust_init_keeps_the_agentrig_layout() {
     let (_temp, root) = consumer();
     let roots = [

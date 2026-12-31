@@ -2,6 +2,7 @@ use super::{
     answer::Sure, following::Following, module_file::module_file, module_lines::ModuleLines,
     outside_path::certainty, question::Question,
 };
+use hir::{Adt, Impl};
 use hir_def::{
     GenericDefId, HasModule, ImplId, ModuleDefId, ModuleId, TraitId,
     expr_store::HygieneId,
@@ -126,7 +127,7 @@ impl Givers<'_, '_> {
                 return Vec::new();
             }
             for owner in &owners {
-                written.extend(self.of_the_header(*owner));
+                written.extend(self.of_the_header(*owner, asked.item));
             }
         }
         for owner in owners {
@@ -153,7 +154,7 @@ impl Givers<'_, '_> {
         self.perhaps.iter().cloned().chain(outside).collect()
     }
 
-    fn of_the_header(&mut self, owner: GenericDefId) -> Vec<Bound> {
+    fn of_the_header(&mut self, owner: GenericDefId, item: &Name) -> Vec<Bound> {
         let GenericDefId::ImplId(written) = owner else {
             return Vec::new();
         };
@@ -161,6 +162,8 @@ impl Givers<'_, '_> {
             subject,
             implemented,
         } = Header::of(self.db, written);
+        let by_the_type = its_type_gives(self.db, written, item);
+        let implemented = implemented.filter(|_| !by_the_type);
         let implemented = implemented.map(|path| Bound {
             owner,
             path,
@@ -291,6 +294,21 @@ impl Header {
 
 fn itself() -> Name {
     Name::new_symbol_root(sym::Self_)
+}
+
+fn its_type_gives(db: &RootDatabase, written: ImplId, item: &Name) -> bool {
+    let subject = Impl::from(written).self_ty(db);
+    let is_a_variant = match subject.as_adt() {
+        Some(Adt::Enum(subject)) => {
+            let mut variants = subject.variants(db).into_iter();
+            variants.any(|variant| variant.name(db) == *item)
+        }
+        Some(Adt::Struct(_) | Adt::Union(_)) | None => false,
+    };
+    let blocks = Impl::all_for_type(db, subject).into_iter();
+    let own = blocks.filter(|block| block.trait_(db).is_none());
+    let mut names = own.flat_map(|block| block.items(db));
+    is_a_variant || names.any(|given| given.name(db).as_ref() == Some(item))
 }
 
 fn declares(db: &RootDatabase, owner: GenericDefId, item: &Name) -> Declares {

@@ -1,10 +1,11 @@
 use super::{
     cargo_command::Tested,
-    cargo_manifest::{Manifest, PackageDirectory, Workspace, within},
+    cargo_manifest::{Manifest, PackageDirectory, Workspace, is_inherited, within},
 };
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
 use globset::{Glob, GlobMatcher};
+use span::Edition;
 use std::{
     collections::{BTreeSet, VecDeque},
     path::{Path, PathBuf},
@@ -13,6 +14,7 @@ use std::{
 pub(super) struct Package {
     pub directory: PathBuf,
     pub manifest: Manifest,
+    pub edition: Edition,
     pub neighbours: Vec<Neighbour>,
 }
 
@@ -47,19 +49,23 @@ impl<'r> Packages<'r> {
             root,
             directory: base,
         } = package;
-        let own = Manifest::read(&root.join(base).join("Cargo.toml"))?;
-        let named = own.named_workspace(base);
-        let start = named.unwrap_or_else(|| base.to_path_buf());
-        for top in start.ancestors() {
+        for folder in base.ancestors() {
+            let Some(manifest) = manifest_in(&root.join(folder))? else {
+                continue;
+            };
+            let named = manifest.named_workspace(folder);
             let packages = Self {
                 root,
                 base,
-                top: top.to_path_buf(),
-                workspace: manifest_in(&root.join(top))?.and_then(|manifest| manifest.workspace),
+                workspace: match &named {
+                    Some(top) => manifest_in(&root.join(top))?.and_then(|it| it.workspace),
+                    None => manifest.workspace,
+                },
+                top: named.unwrap_or_else(|| folder.to_path_buf()),
             };
-            let is_around = top == base || !packages.excludes(base);
-            let is_found = packages.workspace.is_some() && is_around;
-            if is_found {
+            let is_around = packages.top == base || !packages.excludes(base);
+            let is_inside = packages.workspace.is_some() && is_around;
+            if is_inside {
                 return Ok(packages);
             }
         }
@@ -141,7 +147,16 @@ impl<'r> Packages<'r> {
             let unread = fresh && written.is_file();
             if unread {
                 let manifest = Manifest::read(&written)?;
-                let neighbours = self.neighbours(&directory, &manifest)?;
+                let own = manifest.inherits().then(|| {
+                    Packages::around(PackageDirectory {
+                        root: self.root,
+                        directory: &directory,
+                    })
+                });
+                let own = own.transpose()?;
+                let around = own.as_ref().unwrap_or(self);
+                let neighbours = around.neighbours(&directory, &manifest);
+                let edition = around.edition(&manifest);
                 for neighbour in &neighbours {
                     let next = follows(&neighbour.directory)?;
                     waiting.extend(next.then(|| neighbour.directory.clone()));
@@ -149,6 +164,7 @@ impl<'r> Packages<'r> {
                 found.push(Package {
                     directory,
                     manifest,
+                    edition,
                     neighbours,
                 });
             }
@@ -156,15 +172,21 @@ impl<'r> Packages<'r> {
         Ok(found)
     }
 
-    fn neighbours(&self, directory: &Path, manifest: &Manifest) -> Result<Vec<Neighbour>> {
-        let root = self.root;
-        let inherits = manifest.needed().any(|(_, needed)| is_inherited(needed));
-        let around = inherits.then(|| Packages::around(PackageDirectory { root, directory }));
-        let around = around.transpose()?;
-        let around = around.as_ref().unwrap_or(self);
+    fn neighbours(&self, directory: &Path, manifest: &Manifest) -> Vec<Neighbour> {
         let needed = manifest.needed();
-        let found = needed.filter_map(|(name, needed)| around.neighbour(directory, name, needed));
-        Ok(found.collect())
+        let found = needed.filter_map(|(name, needed)| self.neighbour(directory, name, needed));
+        found.collect()
+    }
+
+    fn edition(&self, manifest: &Manifest) -> Edition {
+        let package = manifest.package.as_ref();
+        let written = package.and_then(|package| package.edition.as_ref());
+        let shared = self.workspace.as_ref();
+        let shared = shared.and_then(|workspace| workspace.package.edition.as_deref());
+        let written = written.and_then(|written| written.as_str().or(shared));
+        written.map_or(Edition::Edition2015, |written| {
+            written.parse().unwrap_or(Edition::LATEST)
+        })
     }
 
     fn neighbour(&self, directory: &Path, name: &str, needed: &toml::Value) -> Option<Neighbour> {
@@ -192,9 +214,11 @@ impl<'r> Packages<'r> {
         if is_inside {
             return Ok(!self.excludes(member));
         }
-        let manifest = manifest_in(&self.root.join(member))?;
-        let named = manifest.and_then(|manifest| manifest.named_workspace(member));
-        Ok(named.is_some_and(|named| named == self.top))
+        let around = Packages::around(PackageDirectory {
+            root: self.root,
+            directory: member,
+        })?;
+        Ok(around.workspace.is_some() && around.top == self.top)
     }
 
     fn excludes(&self, member: &Path) -> bool {
@@ -224,10 +248,6 @@ fn manifest_in(directory: &Path) -> Result<Option<Manifest>> {
     let manifest = directory.join("Cargo.toml");
     let is_there = manifest.is_file();
     is_there.then(|| Manifest::read(&manifest)).transpose()
-}
-
-fn is_inherited(needed: &toml::Value) -> bool {
-    needed.get("workspace").is_some()
 }
 
 fn is_a_pattern(written: &str) -> bool {

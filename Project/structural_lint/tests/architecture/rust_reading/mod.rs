@@ -5,6 +5,7 @@ mod conditional_macros;
 mod lines_of_use;
 mod macro_paths;
 mod project;
+mod reopened_bans;
 mod same_names;
 mod shared_names;
 mod source_files;

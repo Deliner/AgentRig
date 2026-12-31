@@ -31,7 +31,7 @@ fn a_crate_that_builds_a_program_without_lib_rs_is_reported_at_its_manifest() {
 
 #[test]
 fn every_module_a_program_root_declares_is_reported_at_its_line() {
-    let manifest = "[package]\nname = \"tool\"\n[[bin]]\nname = \"extra\"\npath = \"extra.rs\"\n";
+    let manifest = "[package]\nname = \"tool\"\nedition = \"2024\"\n[[bin]]\nname = \"extra\"\npath = \"extra.rs\"\n";
     let files = [
         ("Cargo.toml", manifest),
         ("src/lib.rs", "mod kept;"),

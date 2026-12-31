@@ -15,7 +15,7 @@ pub mod pair { pub fn go() {} }
 pub mod tools { pub fn go() {} }
 pub mod format { pub fn go() {} }
 pub mod owned { pub struct String; pub use super::json as vec; }
-pub mod shown { pub trait Debug {} pub trait Hash {} }
+pub mod shown { pub trait Debug {} pub trait Hash { fn run(&self) {} fn given() {} } }
 #[macro_export] macro_rules! cfg_if {
     (if #[cfg($on:meta)] { $($one:item)* } else { $($two:item)* }) => {
         $(#[cfg($on)] $one)* $(#[cfg(not($on))] $two)*

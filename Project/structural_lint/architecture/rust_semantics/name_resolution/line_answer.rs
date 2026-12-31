@@ -3,11 +3,10 @@ use super::{
     following::{Following, Openings, stays_silent},
     import_line::ImportLine,
     module_lines::{Opening, Unheard, WrittenLines},
-    outside_path::{certainty, is_outside, named_by},
+    outside_path::{certainty, is_outside, named_by, named_within},
     question::Question,
-    seen_name::{SeenName, Stand, Wanted, named},
+    seen_name::{SeenName, Stand, Wanted},
     steps::Step,
-    unseen_names::{leads_inside, scopes},
 };
 use crate::structural_lint::architecture::rust_semantics::crate_database::STANDARD;
 use hir_def::{
@@ -101,70 +100,6 @@ impl Following<'_, '_> {
         }
     }
 
-    pub(super) fn up_to(&self, stand: Stand<'_, '_>, last: ModuleId) -> Vec<ModuleId> {
-        let mut around = scopes(self.db, stand.start());
-        let last = around.iter().position(|module| *module == last);
-        around.truncate(last.unwrap_or(0) + 1);
-        around
-    }
-
-    pub(super) fn before(&self, stand: Stand<'_, '_>, last: ModuleId) -> Vec<ModuleId> {
-        let mut around = self.up_to(stand, last);
-        around.pop();
-        around
-    }
-
-    pub(super) fn hiding(&mut self, stand: Stand<'_, '_>, nearer: Vec<ModuleId>) -> Option<Answer> {
-        let db = self.db;
-        let Wanted { name, space, .. } = stand.wanted;
-        for module in nearer {
-            for line in self.lines.of(db, module).giving(name, space) {
-                let written = !line.is_wildcard() && !line.is_in_a_text();
-                let gives = written && line.is_unresolved(db);
-                let asked = gives && !stand.is_of_the_line(line);
-                let hides = asked && leads_inside(db, line, name);
-                let given = hides.then(|| self.behind(stand, line));
-                if let Some(given) = given.filter(|given| !given.is_missing()) {
-                    return Some(given);
-                }
-            }
-        }
-        None
-    }
-
-    fn made(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> Option<Answer> {
-        let mut around = self.up_to(stand, line.module()).into_iter();
-        let module = around.find(|module| self.is_hidden_in(stand, line, *module))?;
-        let given = self.given(stand, module);
-        Some(given.unwrap_or_else(|| stand.made_here()))
-    }
-
-    fn is_hidden_in(&mut self, stand: Stand<'_, '_>, line: &ImportLine, module: ModuleId) -> bool {
-        let Wanted { name, rest, space } = stand.wanted;
-        let nearer = module != line.module();
-        let made = self.lines.made(self.db, module);
-        let by_an_item = match line.is_wildcard() {
-            true => made.hide(name, rest, space),
-            false => nearer && made.close(name, space),
-        };
-        let lines = self.lines.of(self.db, module);
-        let mut texts = lines.giving(name, space).filter(|line| line.is_in_a_text());
-        by_an_item
-            || texts.any(|text| {
-                let wins = match text.is_wildcard() {
-                    true => nearer && self.brings(stand, text),
-                    false => nearer || line.is_wildcard(),
-                };
-                wins && !stand.is_of_the_line(text)
-            })
-    }
-
-    fn brings(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
-        let Wanted { name, space, .. } = stand.wanted;
-        let resolver = line.module().resolver(self.db);
-        named(self.db, &resolver, &line.path_to(name, &[]), space).is_some()
-    }
-
     fn is_asked(&self, stand: Stand<'_, '_>, line: &ImportLine) -> bool {
         stand.is_of_the_line(line) || self.passed_over.contains(&line.place())
     }
@@ -192,8 +127,13 @@ impl Following<'_, '_> {
             return self.missing(stand);
         };
         let same = ways.into_iter();
-        let same = same.filter(|way| way.sure == best.sure && way.outside == best.outside);
-        best.named = same.map(|way| way.named).min().unwrap_or(best.named);
+        for way in same.filter(|way| way.sure == best.sure && way.outside == best.outside) {
+            best.named = best.named.min(way.named);
+            for (path, named) in way.opened {
+                let least = best.opened.entry(path).or_insert(named);
+                *least = named.min(*least);
+            }
+        }
         best
     }
 
@@ -424,7 +364,7 @@ impl Following<'_, '_> {
         }))
     }
 
-    fn behind(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> Answer {
+    pub(super) fn behind(&mut self, stand: Stand<'_, '_>, line: &ImportLine) -> Answer {
         let Wanted {
             name,
             rest,
@@ -465,6 +405,7 @@ impl Following<'_, '_> {
         let used = UsedName {
             module: line.module(),
             line: line.place(),
+            words: line.words().clone(),
             space: stand.wanted.space,
             names_behind: stand.wanted.rest.len(),
         };
@@ -489,10 +430,22 @@ impl Following<'_, '_> {
             Answering::OwnImport | Answering::OwnWildcard | Answering::Wildcard => answer.named,
         };
         answer.named = named;
+        for (path, named) in &mut answer.opened {
+            *named = self.names_told(line, path, names).max(*named);
+        }
         let elsewhere = stand.module.filter(|module| !self.is_own(*module));
         let counts_here = taken_here;
         if let (Some(module), true) = (elsewhere, counts_here) {
             answer.found = Found::From(module);
+        }
+    }
+
+    fn names_told(&self, line: &ImportLine, path: &[String], names_behind: usize) -> usize {
+        match self.answering(line) {
+            Answering::OwnImport if names_behind == 0 => path.len(),
+            Answering::Facade => path.len().saturating_sub(names_behind),
+            Answering::OwnWildcard => named_within(self.db, line, path).unwrap_or(0),
+            Answering::OwnImport | Answering::Wildcard => 0,
         }
     }
 

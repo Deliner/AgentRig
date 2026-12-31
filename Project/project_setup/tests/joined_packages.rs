@@ -35,7 +35,23 @@ const PLAIN: Joined = Joined {
     low: "two/src/low.rs",
     findings: &[("two/src/low.rs", UNSELECTED)],
 };
-const NAMED: [Joined; 29] = [
+const NAMED: [Joined; 30] = [
+    Joined {
+        argv: &[
+            "cargo",
+            "test",
+            "--manifest-path",
+            "one/Cargo.toml",
+            "--workspace",
+            "--lib",
+            "--",
+        ],
+        top: "[workspace]\nmembers = [\"two\"]\nexclude = [\"one\"]\n",
+        one: "[workspace]\n[dependencies]\ntwo = {path = \"../two\"}\n",
+        two: "workspace = \"..\"\n",
+        findings: &[],
+        ..PLAIN
+    },
     Joined {
         argv: LIB,
         top: "[workspace]\nmembers = [\"one\", \"two\"]\ndefault-members = [\"one\"]\n",
@@ -276,7 +292,12 @@ const NAMED: [Joined; 29] = [
     },
 ];
 const LIB: &[&str] = &["cargo", "test", "--lib", "--"];
-const JOINED: [Joined; 11] = [
+const JOINED: [Joined; 12] = [
+    Joined {
+        top: "[workspace]\nmembers = [\"one\"]\n",
+        one: "[dev-dependencies]\ntwo = {path = \"../two\"}\n[dev_dependencies]\nabsent = \"1\"\n",
+        ..PLAIN
+    },
     Joined {
         top: "[workspace]\nmembers = [\"one\"]\n",
         one: "[dev_dependencies]\ntwo = {path = \"../two\"}\n",
@@ -376,23 +397,41 @@ fn each(cases: &[Joined]) {
     }
 }
 
+const OPEN: &str = "pub mod shared;\nmod other;\n";
+const HIDING: &str = "pub mod shared;\nmod other;\npub fn run() { mod low; low::go(); }\n";
+const APART: [(&str, &str, &str, &[Finding]); 5] = [
+    (
+        OPEN,
+        "low.rs",
+        "one/src/low.rs",
+        &[("one/src/low.rs", UNREAD_FAR)],
+    ),
+    (
+        OPEN,
+        "../../two/src/low.rs",
+        "two/src/low.rs",
+        &[("two/src/low.rs", UNREAD_FAR)],
+    ),
+    (
+        OPEN,
+        "../../far/low.rs",
+        "far/low.rs",
+        &[("far/low.rs", UNREAD_FAR)],
+    ),
+    (OPEN, "low.rs", "one/src/other.rs", &[]),
+    (HIDING, "other.rs", "one/src/run/low.rs", &[]),
+];
+
 #[test]
 fn config_check_tells_an_unread_place_that_a_tested_crate_reads_in_another_package() {
-    let shared = "one/src/shared.rs";
-    let lazy =
-        |path: &str| format!("pub fn run() {{ #[path = \"{path}\"] mod low; low::go(); }}\n");
-    let cases: [(&str, &[Finding]); 2] = [
-        ("low.rs", &[("one/src/low.rs", UNREAD_FAR)]),
-        ("../../two/src/low.rs", &[("two/src/low.rs", UNREAD_FAR)]),
-    ];
-    for (path, findings) in cases {
-        let low = findings[0].0;
-        let shown = lazy(path);
+    for (library, path, low, findings) in APART {
+        let shared = format!("pub fn run() {{ #[path = \"{path}\"] mod low; low::go(); }}\n");
         let sources = [
             ("Cargo.toml", BOTH),
             ("one/Cargo.toml", ONE),
-            ("one/src/lib.rs", "pub mod shared;\n"),
-            (shared, &shown),
+            ("one/src/lib.rs", library),
+            ("one/src/other.rs", RUNS),
+            ("one/src/shared.rs", &shared),
             ("two/Cargo.toml", TWO),
             (
                 "two/src/lib.rs",

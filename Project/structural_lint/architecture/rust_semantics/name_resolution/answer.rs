@@ -1,7 +1,7 @@
-use super::import_line::LinePlace;
+use super::import_line::{LinePlace, LineWords};
 use base_db::EditionedFileId;
 use hir_def::{ModuleDefId, ModuleId, per_ns::Namespace};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
 pub enum Found {
@@ -19,10 +19,11 @@ pub enum Sure {
     Supposed = 3,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct UsedName {
     pub module: ModuleId,
     pub line: LinePlace,
+    pub words: LineWords,
     pub space: Namespace,
     pub names_behind: usize,
 }
@@ -42,6 +43,7 @@ pub struct Answer {
     pub left: Option<usize>,
     pub owner: Option<String>,
     pub outside: BTreeSet<Vec<String>>,
+    pub opened: BTreeMap<Vec<String>, usize>,
     pub procedures: BTreeSet<String>,
     pub lines: Vec<UsedName>,
     pub definition: Option<ModuleDefId>,
@@ -57,6 +59,7 @@ impl Answer {
             left: None,
             owner: None,
             outside: BTreeSet::new(),
+            opened: BTreeMap::new(),
             procedures: BTreeSet::new(),
             lines: Vec::new(),
             definition: None,

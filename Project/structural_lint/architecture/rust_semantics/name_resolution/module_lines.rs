@@ -76,6 +76,7 @@ pub struct ModuleLines {
     macros: HashMap<Crate, HashSet<String>>,
     pub(super) opened: HashMap<Opening, Option<ModuleId>>,
     pub(super) silent: HashMap<Unheard, bool>,
+    pub(super) without_prelude: HashMap<ModuleId, bool>,
 }
 
 #[derive(PartialEq, Eq, Hash)]

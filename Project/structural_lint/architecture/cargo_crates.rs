@@ -1,6 +1,6 @@
 use super::{
-    cargo_command::{Tested, manifest},
-    cargo_layout::{Asked, Code, manifest_layout},
+    cargo_command::manifest,
+    cargo_layout::{Asked, every_root, tested_code},
     cargo_manifest::{Manifest, PackageDirectory, package_around},
 };
 use crate::structural_lint::architecture::rust_semantics::{
@@ -8,6 +8,7 @@ use crate::structural_lint::architecture::rust_semantics::{
 };
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
+use span::Edition;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -16,13 +17,24 @@ use std::{
 #[derive(Default)]
 pub struct CargoModules {
     pub files: BTreeMap<PathBuf, Vec<Vec<String>>>,
-    pub packages: BTreeSet<PathBuf>,
     pub gaps: Vec<Unread>,
+    pub elsewhere: Elsewhere,
 }
 
 pub struct Unread {
-    pub file: PathBuf,
     pub place: String,
+}
+
+#[derive(Default)]
+pub struct Elsewhere {
+    files: BTreeSet<PathBuf>,
+    unread: BTreeSet<PathBuf>,
+}
+
+impl Elsewhere {
+    pub fn explains(&self, file: &Path, package: Option<&Path>) -> bool {
+        self.files.contains(file) || package.is_some_and(|package| self.unread.contains(package))
+    }
 }
 
 // DECISION: D238
@@ -37,35 +49,85 @@ pub fn cargo_modules(
         return Ok(CargoModules::default());
     };
     let sources = rust_texts(root, files)?;
-    let asked = Asked {
-        tested: Tested::of(argv)?,
-        code: Code::Reached,
-    };
-    let layout = manifest_layout(root, &manifest.to_string_lossy(), &asked)?;
-    let tested = BTreeSet::from_iter(layout.roots.iter().map(PathBuf::from));
-    let crates = root_files(layout.crates);
-    let roots = BTreeSet::from_iter(tested.iter().chain(crates.values()));
-    let roots = roots.into_iter().filter(|root| sources.contains_key(*root));
-    let roots = Vec::from_iter(roots.cloned());
-    let named = BTreeSet::new();
+    let code = tested_code(root, &manifest.to_string_lossy(), &Asked::by(argv)?)?;
+    let crates = root_files(code.names.crates);
+    let roots = BTreeSet::from_iter(code.roots.keys().chain(crates.values()));
+    let roots = present(roots, &sources);
     let project = Project {
         texts: &sources,
         roots: &roots,
         crates: &crates,
-        external: &layout.externals,
-        named: &named,
+        external: &code.names.externals,
+        named: &BTreeSet::new(),
         test_code: &TestCode::new(),
     };
-    let ModulePaths { files, gaps } = module_paths(project, &tested)?;
-    let gaps = gaps.into_iter().filter(|gap| {
-        let is_read = files.contains_key(gap.place.file);
-        is_read || is_tested(root, &layout.packages, gap)
-    });
-    Ok(CargoModules {
-        gaps: gaps.map(unread).collect(),
-        files: owned(files),
-        packages: layout.packages,
-    })
+    let tested = module_paths(project, &code.roots)?;
+    let is_whole = tested.gaps.is_empty();
+    if is_whole {
+        return Ok(CargoModules {
+            files: owned(tested.files),
+            ..CargoModules::default()
+        });
+    }
+    let every = roots_around(root, &sources)?;
+    let roots = present(every.keys().collect(), &sources);
+    let project = Project {
+        roots: &roots,
+        ..project
+    };
+    let whole = module_paths(project, &every)?;
+    Ok(Readings { tested, whole }.compared(root, &code.packages))
+}
+
+struct Readings<'a> {
+    tested: ModulePaths<'a>,
+    whole: ModulePaths<'a>,
+}
+
+impl Readings<'_> {
+    fn compared(self, root: &Path, packages: &BTreeSet<PathBuf>) -> CargoModules {
+        let Self { tested, whole } = self;
+        let is_tested = |file: &Path| {
+            let package = package_around(root, file);
+            package.is_none_or(|package| packages.contains(package))
+        };
+        let gaps = BTreeSet::from_iter(tested.gaps.into_iter().chain(whole.gaps));
+        let (gaps, others): (Vec<_>, Vec<_>) = gaps.into_iter().partition(|gap| {
+            let file = gap.place.file;
+            let is_left = is_tested(file) && !whole.files.contains_key(file);
+            tested.files.contains_key(file) || is_left
+        });
+        let others = others.iter().map(|gap| gap.place.file);
+        let others = others.filter(|file| !is_tested(file));
+        let unread = others.filter_map(|file| package_around(root, file));
+        CargoModules {
+            gaps: gaps.into_iter().map(unread_place).collect(),
+            elsewhere: Elsewhere {
+                unread: unread.map(Path::to_path_buf).collect(),
+                files: whole.files.into_keys().map(Path::to_path_buf).collect(),
+            },
+            files: owned(tested.files),
+        }
+    }
+}
+
+fn present(roots: BTreeSet<&PathBuf>, sources: &BTreeMap<PathBuf, String>) -> Vec<PathBuf> {
+    let roots = roots.into_iter();
+    let roots = roots.filter(|root| sources.contains_key(*root));
+    roots.cloned().collect()
+}
+
+fn roots_around(
+    root: &Path,
+    sources: &BTreeMap<PathBuf, String>,
+) -> Result<BTreeMap<PathBuf, Edition>> {
+    let packages = sources.keys().filter_map(|file| package_around(root, file));
+    let mut every = BTreeMap::new();
+    for directory in BTreeSet::from_iter(packages) {
+        let roots = every_root(PackageDirectory { root, directory })?;
+        every.extend(roots.into_iter().map(|root| (root, Edition::LATEST)));
+    }
+    Ok(every)
 }
 
 fn owned(files: BTreeMap<&Path, BTreeSet<Vec<String>>>) -> BTreeMap<PathBuf, Vec<Vec<String>>> {
@@ -92,16 +154,10 @@ fn rust_texts(root: &Path, files: &[PathBuf]) -> Result<BTreeMap<PathBuf, String
     texts.filter_map(Result::transpose).collect()
 }
 
-fn is_tested(root: &Path, packages: &BTreeSet<PathBuf>, gap: &Noted<'_>) -> bool {
-    let package = package_around(root, gap.place.file);
-    package.is_none_or(|package| packages.contains(package))
-}
-
-fn unread(gap: Noted<'_>) -> Unread {
+fn unread_place(gap: Noted<'_>) -> Unread {
     let Noted { place, text } = gap;
     let (file, line) = (place.file.display(), place.line);
     Unread {
-        file: place.file.to_path_buf(),
         place: format!("{file}:{line}: {text}"),
     }
 }
@@ -115,15 +171,9 @@ pub fn programs(package: PackageDirectory<'_>) -> Result<Programs> {
     let directory = package.root.join(package.directory);
     let manifest = Manifest::read(&directory.join("Cargo.toml"))?;
     let library = package.library(&manifest);
-    let built = manifest.package.as_ref();
-    let roots = built.map(|built| package.programs(&manifest, built));
+    let roots = package.programs(&manifest)?.into_iter();
     Ok(Programs {
         library: library.is_some_and(|path| Path::new(&path).ends_with("lib.rs")),
-        roots: roots
-            .transpose()?
-            .into_iter()
-            .flatten()
-            .map(PathBuf::from)
-            .collect(),
+        roots: roots.map(|built| PathBuf::from(built.file)).collect(),
     })
 }

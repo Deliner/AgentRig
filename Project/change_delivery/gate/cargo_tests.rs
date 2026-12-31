@@ -1,9 +1,11 @@
 use crate::settings_model::project_model::Command;
-use crate::structural_lint::architecture::{CargoModules, Unread, cargo_modules, package_around};
+use crate::structural_lint::architecture::{
+    CargoModules, Elsewhere, Unread, cargo_modules, package_around,
+};
 use crate::structural_lint::languages::rust_tests;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(super) const EVERYTHING: &str = "::";
@@ -59,8 +61,8 @@ pub(super) struct CargoTests<'a> {
     files: &'a [PathBuf],
     modules: BTreeMap<PathBuf, Vec<Vec<String>>>,
     tests: BTreeMap<PathBuf, Vec<Test>>,
-    packages: BTreeSet<PathBuf>,
     gaps: Vec<Unread>,
+    elsewhere: Elsewhere,
 }
 
 // DECISION: D304
@@ -68,8 +70,8 @@ impl<'a> CargoTests<'a> {
     pub fn collect(root: &'a Path, files: &'a [PathBuf], command: &Command) -> Result<Self> {
         let CargoModules {
             files: modules,
-            packages,
             gaps,
+            elsewhere,
         } = cargo_modules(root, files, &command.argv, &command.cwd)?;
         let mut tests = BTreeMap::new();
         for (path, bases) in modules.iter().filter(|(path, _)| rust_source(path)) {
@@ -91,15 +93,19 @@ impl<'a> CargoTests<'a> {
             files,
             modules,
             tests,
-            packages,
             gaps,
+            elsewhere,
         })
     }
 
     pub fn unplaced(&self, path: &Path) -> Result<Option<&str>> {
         let placed = self.modules.contains_key(path) || self.is_in_a_crate_apart(path);
-        let gap = (!placed).then(|| self.gap_before(path)).flatten();
-        let Some(Unread { place, .. }) = gap else {
+        let package = package_around(self.root, path);
+        let explained = placed || self.elsewhere.explains(path, package);
+        if explained {
+            return Ok(None);
+        }
+        let Some(Unread { place }) = self.gaps.first() else {
             return Ok(None);
         };
         let source = fs::read_text(self.root.join(path))?;
@@ -113,16 +119,6 @@ impl<'a> CargoTests<'a> {
             let mut apart = CRATES_APART.iter().map(|folder| package.join(folder));
             apart.any(|folder| path.starts_with(folder))
         })
-    }
-
-    fn gap_before(&self, path: &Path) -> Option<&Unread> {
-        let package = package_around(self.root, path);
-        let untested = package.filter(|package| !self.packages.contains(*package));
-        let mut gaps = self.gaps.iter();
-        match untested {
-            Some(_) => gaps.find(|gap| package_around(self.root, &gap.file) == untested),
-            None => gaps.next(),
-        }
     }
 
     pub fn unselected(&self, path: &Path, targets: &[&String]) -> Vec<&str> {

@@ -1,9 +1,10 @@
 use super::{
-    cargo_command::Tested,
-    cargo_manifest::PackageDirectory,
+    cargo_command::{Targets, Tested},
+    cargo_manifest::{Manifest, PackageDirectory},
     cargo_workspace::{Found, Package, Packages},
 };
 use anyhow::Result;
+use span::Edition;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -14,7 +15,6 @@ pub struct Layout {
     pub roots: Vec<String>,
     pub crates: BTreeMap<String, String>,
     pub externals: BTreeSet<String>,
-    pub packages: BTreeSet<PathBuf>,
 }
 
 impl Layout {
@@ -31,7 +31,6 @@ impl Layout {
             roots: Vec::new(),
             crates: BTreeMap::new(),
             externals: BTreeSet::new(),
-            packages: BTreeSet::new(),
         }
     }
 }
@@ -43,64 +42,88 @@ pub fn layout(root: &Path, source: &str) -> Result<Layout> {
     let Some(manifest) = found else {
         return Ok(Layout::fallback(source));
     };
-    let asked = Asked {
-        tested: Tested::AllBut(Vec::new()),
-        code: Code::Joined,
-    };
-    manifest_layout(root, &manifest, &asked)
-}
-
-pub(super) enum Code {
-    Joined,
-    Reached,
-}
-
-pub(super) struct Asked {
-    pub tested: Tested,
-    pub code: Code,
-}
-
-pub(super) fn manifest_layout(root: &Path, manifest: &str, asked: &Asked) -> Result<Layout> {
-    let directory = Path::new(manifest).parent().unwrap_or(Path::new(""));
-    let packages = Packages::around(PackageDirectory { root, directory })?;
+    let packages = Packages::around(package_of(root, &manifest))?;
     let found = packages.found()?;
-    let mut layout = Layout::of(manifest.to_owned());
-    for package in packages.tested(&asked.tested, &found)? {
-        layout.add(root, package)?;
-    }
-    let Found { joined, beside } = found;
-    let code = match asked.code {
-        Code::Joined => Vec::from_iter(&joined),
-        Code::Reached => Vec::from_iter(joined.iter().chain(&beside)),
+    let code = Vec::from_iter(&found.joined);
+    let Names { crates, externals } = Names::of(&code, &libraries(root, &found));
+    let mut layout = Layout {
+        crates,
+        externals,
+        ..Layout::of(manifest)
     };
-    let all = Vec::from_iter(joined.iter().chain(&beside));
-    let Names { crates, externals } = Names::of(&code, &libraries(root, &all));
-    layout.crates = crates;
-    layout.externals = externals;
+    for package in &found.joined {
+        layout.add(place(root, package), &package.manifest)?;
+    }
     Ok(layout)
 }
 
+pub(super) struct Asked {
+    packages: Tested,
+    targets: Targets,
+}
+
+impl Asked {
+    pub fn by(argv: &[String]) -> Result<Self> {
+        Ok(Self {
+            packages: Tested::of(argv)?,
+            targets: Targets::of(argv)?,
+        })
+    }
+}
+
+pub(super) struct TestedCode {
+    pub roots: BTreeMap<PathBuf, Edition>,
+    pub packages: BTreeSet<PathBuf>,
+    pub names: Names,
+}
+
+pub(super) fn tested_code(root: &Path, manifest: &str, asked: &Asked) -> Result<TestedCode> {
+    let packages = Packages::around(package_of(root, manifest))?;
+    let found = packages.found()?;
+    let mut roots = BTreeMap::new();
+    let mut tested = BTreeSet::new();
+    for package in packages.tested(&asked.packages, &found)? {
+        tested.insert(package.directory.clone());
+        let built = place(root, package).built(&package.manifest)?;
+        let run = built.into_iter().filter(|built| asked.targets.run(built));
+        roots.extend(run.map(|built| (PathBuf::from(built.file), package.edition)));
+    }
+    let code = Vec::from_iter(found.joined.iter().chain(&found.beside));
+    Ok(TestedCode {
+        roots,
+        packages: tested,
+        names: Names::of(&code, &libraries(root, &found)),
+    })
+}
+
+pub(super) fn every_root(package: PackageDirectory<'_>) -> Result<Vec<PathBuf>> {
+    let written = package.root.join(package.directory).join("Cargo.toml");
+    let manifest = Manifest::read(&written)?;
+    let built = package.built(&manifest)?;
+    let files = built.into_iter().map(|built| built.file);
+    let files = files.chain(package.build_script(&manifest));
+    Ok(files.map(PathBuf::from).collect())
+}
+
+fn package_of<'p>(root: &'p Path, manifest: &'p str) -> PackageDirectory<'p> {
+    let directory = Path::new(manifest).parent().unwrap_or(Path::new(""));
+    PackageDirectory { root, directory }
+}
+
 impl Layout {
-    fn add(&mut self, root: &Path, package: &Package) -> Result<()> {
-        let manifest = &package.manifest;
-        let Some(built) = &manifest.package else {
+    fn add(&mut self, package: PackageDirectory<'_>, manifest: &Manifest) -> Result<()> {
+        let only_a_workspace = manifest.package.is_none();
+        if only_a_workspace {
             return Ok(());
-        };
-        let directory = place(root, package);
-        self.packages.insert(package.directory.clone());
-        let build = match &built.build {
-            None | Some(toml::Value::Boolean(true)) => Some("build.rs"),
-            Some(toml::Value::String(path)) => Some(path.as_str()),
-            Some(_) => None,
-        };
-        let library = directory.library(manifest);
-        let programs = directory.programs(manifest, built)?;
+        }
+        let library = package.library(manifest);
+        let programs = package.programs(manifest)?;
+        let programs = programs.into_iter().map(|built| built.file);
         let others = [&manifest.example, &manifest.test, &manifest.bench]
             .into_iter()
             .flatten()
-            .filter_map(|target| target.path.as_deref())
-            .chain(build)
-            .filter_map(|path| directory.existing(path));
+            .filter_map(|target| package.existing(target.path.as_deref()?))
+            .chain(package.build_script(manifest));
         for path in library.into_iter().chain(programs).chain(others) {
             let fresh = !self.roots.contains(&path);
             if fresh {
@@ -111,9 +134,9 @@ impl Layout {
     }
 }
 
-struct Names {
-    crates: BTreeMap<String, String>,
-    externals: BTreeSet<String>,
+pub(super) struct Names {
+    pub crates: BTreeMap<String, String>,
+    pub externals: BTreeSet<String>,
 }
 
 struct Library {
@@ -123,8 +146,9 @@ struct Library {
 
 type Libraries<'p> = BTreeMap<&'p Path, Library>;
 
-fn libraries<'p>(root: &Path, packages: &[&'p Package]) -> Libraries<'p> {
-    let built = packages.iter().filter_map(|package| {
+fn libraries<'p>(root: &Path, found: &'p Found) -> Libraries<'p> {
+    let packages = found.joined.iter().chain(&found.beside);
+    let built = packages.filter_map(|package| {
         let manifest = &package.manifest;
         let lib = manifest.lib.as_ref();
         let named = lib.and_then(|lib| lib.name.as_ref());

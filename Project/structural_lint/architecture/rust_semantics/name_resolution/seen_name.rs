@@ -4,7 +4,7 @@ use super::{
     module_lines::ModuleLines,
     outside_path::is_outside,
     question::Question,
-    unseen_names::prelude_lacks,
+    unseen_names::{needs_a_prelude, prelude_lacks},
 };
 use hir::{Enum, HasVisibility as _};
 use hir_def::{
@@ -82,6 +82,16 @@ impl Stand<'_, '_> {
         in_its_path && *asked == Some(line.place())
     }
 
+    pub fn surely_names_a_crate(&self) -> bool {
+        let begins_with_colons = match self.question.path.kind {
+            PathKind::Abs => true,
+            PathKind::Plain | PathKind::Super(_) | PathKind::Crate | PathKind::DollarCrate(_) => {
+                false
+            }
+        };
+        begins_with_colons && self.module.is_none()
+    }
+
     pub fn left(&self) -> Option<usize> {
         self.left.or(Some(self.wanted.rest.len()))
     }
@@ -114,8 +124,9 @@ impl Stand<'_, '_> {
         let line = line.filter(|line| !is_outside(db, line.module().krate(db)));
         let is_unnamed = line.is_none() && !by_a_crate;
         let by_the_prelude = is_unnamed && self.names_a_prelude(db, item.def);
-        let is_absent =
-            by_the_prelude && prelude_lacks(db, self.start(), self.wanted.name, item.def);
+        let is_absent = by_the_prelude
+            && needs_a_prelude(db, item.def)
+            && prelude_lacks(db, lines, self.start(), self.wanted.name);
         if is_absent {
             return None;
         }

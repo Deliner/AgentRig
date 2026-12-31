@@ -1,15 +1,16 @@
 use super::settling::Settling;
 use crate::structural_lint::architecture::rust_semantics::{
     crate_database::{Loaded, WrittenNames},
-    meaning::{EDITION, LineTable, Noted, Project},
+    meaning::{LineTable, Noted, Project},
 };
 use anyhow::Result;
 use base_db::{Crate, all_crates};
 use hir_def::{ModuleId, nameres::crate_def_map};
 use hir_expand::Lookup;
 use ide_db::RootDatabase;
+use span::Edition;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
 };
 
@@ -23,27 +24,26 @@ pub struct ModulePaths<'a> {
 // DECISION: D304
 pub fn module_paths<'a>(
     project: Project<'a>,
-    tested: &BTreeSet<PathBuf>,
+    tested: &BTreeMap<PathBuf, Edition>,
 ) -> Result<ModulePaths<'a>> {
     let lines = LineTable::of(project);
     let settled = Settling::of(project, &lines).settled(&WrittenNames::of(project))?;
     let loaded = &settled.loaded;
     let database = &loaded.database;
     let own = loaded.copies.iter();
-    let own = own.filter(|copy| tested.contains(copy.home));
-    let own = BTreeSet::from_iter(own.map(|copy| copy.root));
+    let own = own.filter_map(|copy| Some((copy.root, *tested.get(copy.home)?)));
+    let own = HashMap::<_, _>::from_iter(own);
     let mut files = Paths::new();
     for krate in all_crates(database).iter() {
-        let ours = own.contains(&krate.root_file_id(database).file_id(database));
-        if ours {
-            paths_of(loaded, *krate, &mut files);
+        if let Some(edition) = own.get(&krate.root_file_id(database).file_id(database)) {
+            paths_of(loaded, *krate, *edition, &mut files);
         }
     }
     let gaps = settled.notes.unread();
     Ok(ModulePaths { files, gaps })
 }
 
-fn paths_of<'a>(loaded: &Loaded<'a>, own: Crate, paths: &mut Paths<'a>) {
+fn paths_of<'a>(loaded: &Loaded<'a>, own: Crate, edition: Edition, paths: &mut Paths<'a>) {
     let db = &loaded.database;
     for (module, data) in crate_def_map(db, own).modules() {
         let calls = data.scope.all_macro_calls();
@@ -51,16 +51,19 @@ fn paths_of<'a>(loaded: &Loaded<'a>, own: Crate, paths: &mut Paths<'a>) {
         let files = data.origin.file_id().into_iter().chain(included);
         let files = files.filter_map(|file| loaded.files.get(&file.file_id(db)));
         for file in files {
-            paths.entry(file).or_default().insert(printed(db, module));
+            paths
+                .entry(file)
+                .or_default()
+                .insert(printed(db, module, edition));
         }
     }
 }
 
-fn printed(db: &RootDatabase, module: ModuleId) -> Vec<String> {
+fn printed(db: &RootDatabase, module: ModuleId, edition: Edition) -> Vec<String> {
     let mut around = hir::Module::from(module).path_to_root(db);
     around.reverse();
     let names = around.into_iter().filter_map(|module| module.name(db));
     names
-        .map(|name| name.display(db, EDITION).to_string())
+        .map(|name| name.display(db, edition).to_string())
         .collect()
 }

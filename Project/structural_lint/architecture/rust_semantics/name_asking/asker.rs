@@ -1,5 +1,5 @@
 use super::{
-    import_meanings::{Passed, Used},
+    import_meanings::{Passed, Used, WrittenLine},
     records::{Arm, OfAnArm, Records},
     scopes::Scopes,
     unlisted_items::unlisted,
@@ -10,7 +10,7 @@ use crate::structural_lint::architecture::rust_semantics::{
     name_resolution::{
         Answer, Bound, FirstName, Followed, Following, Found, ImportLine, LinePlace, ModuleLines,
         Question, Sure, Taken, Told, UsedName, Way, asks_the_caller, bounds, first_name,
-        is_one_word, line_by_a_crate, module_file, named_by, written_context,
+        is_one_word, line_by_a_crate, module_file, named_by, named_within, written_context,
     },
 };
 use base_db::EditionedFileId;
@@ -113,6 +113,10 @@ impl Hearing {
     pub fn behind(mut self, db: &RootDatabase, wildcard: &ImportLine, names: usize) -> Self {
         for Heard { answer, .. } in &mut self.0 {
             answer.named = named_by(db, wildcard, answer, names);
+            for (path, named) in &mut answer.opened {
+                let told = named_within(db, wildcard, path).unwrap_or(0);
+                *named = told.max(*named);
+            }
         }
         self
     }
@@ -243,7 +247,12 @@ impl<'d, 'a> Asker<'d, 'a> {
         let mut heard = self.answers(&question);
         let lacking = heard.iter_mut().flat_map(|heard| take(&mut heard.lacking));
         self.records.lacking.extend(lacking);
-        let mut paths = heard.into_iter().flat_map(|heard| heard.answer.outside);
+        let mut paths = heard.into_iter().flat_map(|heard| {
+            let Answer {
+                outside, opened, ..
+            } = heard.answer;
+            outside.into_iter().chain(opened.into_keys())
+        });
         let path = paths.next()?;
         Some(path.join("::"))
     }
@@ -346,6 +355,9 @@ impl<'d, 'a> Asker<'d, 'a> {
             for Heard { answer, .. } in &mut given {
                 let bound = answer.outside_length().saturating_sub(below);
                 answer.named = answer.named.max(bound);
+                for (path, named) in &mut answer.opened {
+                    *named = path.len().saturating_sub(below).max(*named);
+                }
                 if let Some(taken) = taken {
                     answer.take_at(taken);
                 }
@@ -412,11 +424,12 @@ impl<'d, 'a> Asker<'d, 'a> {
         if guessed {
             self.records.lacking.extend(answer.outside.iter().cloned());
         }
-        let outside = answer.outside.into_iter().map(|path| Outside {
+        let outside = answer.outside.into_iter().map(|path| (path, answer.named));
+        let outside = outside.chain(answer.opened).map(|(path, named)| Outside {
             place,
             owner: answer.owner.clone(),
             text: path.join("::"),
-            named: path.get(..answer.named).unwrap_or_default().join("::"),
+            named: path.get(..named).unwrap_or_default().join("::"),
         });
         match answer.way {
             Way::Name => self.records.meaning.outside.extend(outside),
@@ -444,8 +457,14 @@ impl<'d, 'a> Asker<'d, 'a> {
             takes && around.contains(&used.module)
         });
         for used in used {
-            let UsedName { line, space, .. } = used;
-            if let Some(line) = self.place(line.file, line.range) {
+            let UsedName {
+                line, words, space, ..
+            } = used;
+            if let Some(place_of_the_line) = self.place(line.file, line.range) {
+                let line = WrittenLine {
+                    place: place_of_the_line,
+                    words,
+                };
                 let passed = Passed { line, space };
                 self.records.imports.pass(Used { passed, at: place });
             }

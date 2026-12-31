@@ -182,16 +182,7 @@ impl<'l, 'd> Following<'l, 'd> {
         let Some(seen) = stand.seen(db, self.lines) else {
             return Next::Done(self.missing(stand));
         };
-        let nearer = match &seen.line {
-            Some(line) if line.is_wildcard() => self.up_to(stand, line.module()),
-            _ if stand.names_a_prelude(db, seen.definition) => scopes(db, stand.start()),
-            Some(line) => self.before(stand, line.module()),
-            None => match around(db, seen.definition) {
-                Some(module) => self.before(stand, module),
-                None => Vec::new(),
-            },
-        };
-        if let Some(hiding) = self.hiding(stand, nearer) {
+        if let Some(hiding) = self.hiding(stand, &seen) {
             return Next::Done(hiding);
         }
         let open = seen.is_open_to(db, stand.asking());
@@ -220,22 +211,18 @@ impl<'l, 'd> Following<'l, 'd> {
 
     fn by_its_facade(&self, stand: Stand<'_, '_>, facade: ModuleId, given: Answer) -> Answer {
         let Wanted { name, rest, .. } = stand.wanted;
-        let declaring = given.definition.and_then(|item| item.module(self.db));
-        let of_its_crate =
-            declaring.is_some_and(|module| module.krate(self.db) == facade.krate(self.db));
-        let asking = stand.question.resolver.krate();
-        let is_another = facade.krate(self.db) != asking;
-        let counts = of_its_crate && is_another;
+        let krate = facade.krate(self.db);
+        let is_another = krate != stand.question.resolver.krate();
+        let is_known = given.definition.is_some() || !given.outside.is_empty();
+        let counts = is_another && is_known;
         let names = once(name).chain(rest).cloned();
         let opened = counts.then(|| opened_path(self.db, facade, names));
         let Some(opened) = opened.flatten() else {
             return given;
         };
-        Answer {
-            outside: BTreeSet::from([opened]),
-            named: 0,
-            ..given
-        }
+        let mut given = given;
+        given.opened.insert(opened, 0);
+        given
     }
 
     fn item(&self, stand: Stand<'_, '_>, definition: ModuleDefId) -> Answer {
@@ -282,7 +269,7 @@ impl<'l, 'd> Following<'l, 'd> {
         };
         for module in &modules {
             if let Some(given) = self.given(stand, *module) {
-                return given;
+                return self.by_its_facade(stand, *module, given);
             }
         }
         match standard(stand) {
@@ -357,7 +344,7 @@ impl<'l, 'd> Following<'l, 'd> {
     }
 }
 
-fn around(db: &RootDatabase, definition: ModuleDefId) -> Option<ModuleId> {
+pub(super) fn around(db: &RootDatabase, definition: ModuleDefId) -> Option<ModuleId> {
     match definition {
         ModuleDefId::ModuleId(module) => module.def_map(db)[module].parent,
         ModuleDefId::FunctionId(_)

@@ -9,6 +9,7 @@ use std::{
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub(super) struct Manifest {
+    #[serde(alias = "project")]
     pub package: Option<Package>,
     pub lib: Option<Target>,
     pub bin: Vec<Target>,
@@ -25,35 +26,52 @@ pub(super) struct Manifest {
 pub(super) struct Package {
     pub name: String,
     pub build: Option<toml::Value>,
+    pub edition: Option<toml::Value>,
     #[serde(default)]
-    pub autobins: Discovery,
-    #[serde(default)]
-    pub autolib: Discovery,
+    pub autolib: Switch,
+    pub autobins: Option<Switch>,
+    pub autoexamples: Option<Switch>,
+    pub autotests: Option<Switch>,
+    pub autobenches: Option<Switch>,
     pub workspace: Option<String>,
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) enum Discovery {
-    #[default]
-    OfFiles,
-    OnlyDeclared,
-}
-
-impl<'de> Deserialize<'de> for Discovery {
-    fn deserialize<D: Deserializer<'de>>(written: D) -> Result<Self, D::Error> {
-        let finds_files = bool::deserialize(written)?;
-        Ok(match finds_files {
-            true => Self::OfFiles,
-            false => Self::OnlyDeclared,
+impl Package {
+    pub fn finds_files(&self, asked: Option<Switch>, written: &[Target]) -> Switch {
+        let is_first_edition = match &self.edition {
+            None => true,
+            Some(edition) => edition.as_str() == Some("2015"),
+        };
+        let leaves_files = is_first_edition && !written.is_empty();
+        asked.unwrap_or(match leaves_files {
+            true => Switch::Off,
+            false => Switch::On,
         })
     }
 }
 
-impl Discovery {
-    fn finds_files(self) -> bool {
+#[derive(Clone, Copy, Default)]
+pub(super) enum Switch {
+    #[default]
+    On,
+    Off,
+}
+
+impl<'de> Deserialize<'de> for Switch {
+    fn deserialize<D: Deserializer<'de>>(written: D) -> Result<Self, D::Error> {
+        let is_on = bool::deserialize(written)?;
+        Ok(match is_on {
+            true => Self::On,
+            false => Self::Off,
+        })
+    }
+}
+
+impl Switch {
+    pub fn is_on(self) -> bool {
         match self {
-            Self::OfFiles => true,
-            Self::OnlyDeclared => false,
+            Self::On => true,
+            Self::Off => false,
         }
     }
 }
@@ -64,17 +82,24 @@ type Needed = BTreeMap<String, toml::Value>;
 #[serde(default)]
 pub(super) struct Dependencies {
     pub dependencies: Needed,
-    #[serde(rename = "dev-dependencies", alias = "dev_dependencies")]
-    pub development: Needed,
-    #[serde(rename = "build-dependencies", alias = "build_dependencies")]
-    pub build: Needed,
+    #[serde(rename = "dev-dependencies")]
+    pub development: Option<Needed>,
+    #[serde(rename = "dev_dependencies")]
+    pub old_development: Option<Needed>,
+    #[serde(rename = "build-dependencies")]
+    pub build: Option<Needed>,
+    #[serde(rename = "build_dependencies")]
+    pub old_build: Option<Needed>,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub(super) struct Target {
     pub name: Option<String>,
     pub path: Option<String>,
+    pub test: Option<Switch>,
+    pub bench: Option<Switch>,
+    pub harness: Option<Switch>,
 }
 
 #[derive(Default, Deserialize)]
@@ -85,6 +110,13 @@ pub(super) struct Workspace {
     #[serde(rename = "default-members")]
     pub default_members: Option<Vec<String>>,
     pub dependencies: Needed,
+    pub package: Shared,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub(super) struct Shared {
+    pub edition: Option<String>,
 }
 
 impl Manifest {
@@ -98,14 +130,27 @@ impl Manifest {
         within(&directory.join(named))
     }
 
+    pub fn inherits(&self) -> bool {
+        let package = self.package.as_ref();
+        let edition = package.and_then(|package| package.edition.as_ref());
+        let needed = self.needed().map(|(_, needed)| needed);
+        edition.into_iter().chain(needed).any(is_inherited)
+    }
+
     pub fn needed(&self) -> impl Iterator<Item = (&String, &toml::Value)> {
         let tables = [&self.dependencies].into_iter().chain(self.target.values());
         tables.flat_map(|table| {
-            let development = table.development.iter();
-            let others = development.chain(&table.build);
+            let development = table.development.as_ref();
+            let development = development.or(table.old_development.as_ref());
+            let build = table.build.as_ref().or(table.old_build.as_ref());
+            let others = development.into_iter().chain(build).flatten();
             table.dependencies.iter().chain(others)
         })
     }
+}
+
+pub(super) fn is_inherited(written: &toml::Value) -> bool {
+    written.get("workspace").is_some()
 }
 
 #[derive(Clone, Copy)]
@@ -118,56 +163,19 @@ impl PackageDirectory<'_> {
     pub(super) fn library(self, manifest: &Manifest) -> Option<String> {
         let written = manifest.lib.as_ref();
         let package = manifest.package.as_ref();
-        let is_built =
-            written.is_some() || package.is_none_or(|package| package.autolib.finds_files());
+        let is_built = written.is_some() || package.is_none_or(|package| package.autolib.is_on());
         let path = written.and_then(|written| written.path.as_deref());
         let path = is_built.then_some(path.unwrap_or("src/lib.rs"));
         path.and_then(|path| self.existing(path))
     }
 
-    pub(super) fn programs(self, manifest: &Manifest, package: &Package) -> Result<Vec<String>> {
-        let declared = manifest.bin.iter();
-        let mut found: Vec<String> = declared
-            .filter_map(|target| self.declared_program(target, package))
-            .collect();
-        let finds_files = package.autobins.finds_files();
-        if finds_files {
-            found.extend(self.discovered_programs()?);
-        }
-        Ok(found)
-    }
-
-    fn declared_program(self, target: &Target, package: &Package) -> Option<String> {
-        if let Some(path) = &target.path {
-            return self.existing(path);
-        }
-        let name = target.name.as_deref()?;
-        let main = (name == package.name).then(|| "src/main.rs".to_owned());
-        [
-            format!("src/bin/{name}.rs"),
-            format!("src/bin/{name}/main.rs"),
-        ]
-        .into_iter()
-        .chain(main)
-        .find_map(|path| self.existing(&path))
-    }
-
-    fn discovered_programs(self) -> Result<Vec<String>> {
-        let mut found: Vec<String> = self.existing("src/main.rs").into_iter().collect();
-        let directory = self.root.join(self.directory).join("src/bin");
-        let Some(entries) = fs::present(fs::read_dir(&directory))? else {
-            return Ok(found);
+    pub(super) fn build_script(self, manifest: &Manifest) -> Option<String> {
+        let path = match &manifest.package.as_ref()?.build {
+            None | Some(toml::Value::Boolean(true)) => "build.rs",
+            Some(toml::Value::String(path)) => path,
+            Some(_) => return None,
         };
-        let mut names = Vec::new();
-        for entry in entries {
-            names.push(entry?.file_name().to_string_lossy().into_owned());
-        }
-        names.sort();
-        found.extend(names.iter().filter_map(|name| {
-            let file = name.ends_with(".rs").then(|| format!("src/bin/{name}"));
-            self.existing(&file.unwrap_or_else(|| format!("src/bin/{name}/main.rs")))
-        }));
-        Ok(found)
+        self.existing(path)
     }
 
     pub(super) fn existing(self, path: &str) -> Option<String> {

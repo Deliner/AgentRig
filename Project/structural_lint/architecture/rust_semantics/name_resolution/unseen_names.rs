@@ -268,13 +268,8 @@ pub(super) fn from_used_crates(db: &RootDatabase, asked: &Asked) -> Brought {
     }
 }
 
-pub(super) fn prelude_lacks(
-    db: &RootDatabase,
-    asking: ModuleId,
-    name: &Name,
-    given: ModuleDefId,
-) -> bool {
-    let of_the_prelude = match given {
+pub(super) fn needs_a_prelude(db: &RootDatabase, given: ModuleDefId) -> bool {
+    match given {
         ModuleDefId::ModuleId(_) => false,
         ModuleDefId::MacroId(made) => !is_of_the_compiler(db, made),
         ModuleDefId::FunctionId(_)
@@ -285,11 +280,18 @@ pub(super) fn prelude_lacks(
         | ModuleDefId::TraitId(_)
         | ModuleDefId::TypeAliasId(_)
         | ModuleDefId::BuiltinType(_) => true,
-    };
+    }
+}
+
+pub(super) fn prelude_lacks(
+    db: &RootDatabase,
+    lines: &mut ModuleLines,
+    asking: ModuleId,
+    name: &Name,
+) -> bool {
     let needs_std = NOT_IN_CORE.contains(&name.as_str());
     let without_std = needs_std && asking.def_map(db).is_no_std();
-    let is_unheard = || without_std || has_no_prelude(db, asking);
-    of_the_prelude && is_unheard()
+    without_std || has_no_prelude(db, lines, asking)
 }
 
 fn is_of_the_compiler(db: &RootDatabase, made: MacroId) -> bool {
@@ -301,23 +303,31 @@ fn is_of_the_compiler(db: &RootDatabase, made: MacroId) -> bool {
     }
 }
 
-fn has_no_prelude(db: &RootDatabase, asking: ModuleId) -> bool {
-    let build = asking.krate(db).cfg_options(db);
-    let mut around = successors(Some(asking), |module| module.containing_module(db));
-    around.any(|module| {
-        let data = &module.def_map(db)[module];
-        let inside = match data.definition_source(db).value {
-            ModuleSource::SourceFile(file) => Vec::from_iter(file.attrs()),
-            ModuleSource::Module(module) => Vec::from_iter(module.attrs()),
-            ModuleSource::BlockExpr(_) => Vec::new(),
-        };
-        let declared = data.declaration_source(db);
-        let declared = declared.into_iter().flat_map(|module| module.value.attrs());
-        let applied = applied_attributes(build, inside.into_iter().chain(declared));
-        applied
-            .iter()
-            .any(|meta| meta.syntax().text() == "no_implicit_prelude")
-    })
+fn has_no_prelude(db: &RootDatabase, lines: &mut ModuleLines, asking: ModuleId) -> bool {
+    if let Some(known) = lines.without_prelude.get(&asking) {
+        return *known;
+    }
+    let around = asking.def_map(db).containing_module(asking);
+    let refused = refuses_the_prelude(db, asking)
+        || around.is_some_and(|around| has_no_prelude(db, lines, around));
+    lines.without_prelude.insert(asking, refused);
+    refused
+}
+
+fn refuses_the_prelude(db: &RootDatabase, module: ModuleId) -> bool {
+    let build = module.krate(db).cfg_options(db);
+    let data = &module.def_map(db)[module];
+    let inside = match data.definition_source(db).value {
+        ModuleSource::SourceFile(file) => Vec::from_iter(file.attrs()),
+        ModuleSource::Module(module) => Vec::from_iter(module.attrs()),
+        ModuleSource::BlockExpr(_) => Vec::new(),
+    };
+    let declared = data.declaration_source(db);
+    let declared = declared.into_iter().flat_map(|module| module.value.attrs());
+    let applied = applied_attributes(build, inside.into_iter().chain(declared));
+    applied
+        .iter()
+        .any(|meta| meta.syntax().text() == "no_implicit_prelude")
 }
 
 fn gives_macro(db: &RootDatabase, line: ExternCrateId, name: &Name) -> bool {

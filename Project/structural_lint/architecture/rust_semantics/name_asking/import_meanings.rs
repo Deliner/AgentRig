@@ -1,17 +1,23 @@
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::{Link, Place, TestCode},
-    name_resolution::Sure,
+    name_resolution::{LineWords, Sure},
 };
 use hir_def::per_ns::Namespace;
 use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct WrittenLine<'a> {
+    pub place: Place<'a>,
+    pub words: LineWords,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Passed<'a> {
-    pub line: Place<'a>,
+    pub line: WrittenLine<'a>,
     pub space: Namespace,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Used<'a> {
     pub passed: Passed<'a>,
     pub at: Place<'a>,
@@ -24,11 +30,11 @@ impl Used<'_> {
             let mut tests = test_code.get(place.file).into_iter().flatten();
             tests.any(|range| range.contains(&place.offset))
         };
-        !is_a_test(at) || is_a_test(&passed.line)
+        !is_a_test(at) || is_a_test(&passed.line.place)
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Offer<'a> {
     pub passed: Passed<'a>,
     pub link: Link<'a>,
@@ -59,16 +65,16 @@ impl<'a> ImportMeanings<'a> {
     pub fn links(self, test_code: &TestCode) -> Vec<Link<'a>> {
         let Self { offers, used } = self;
         let counted = used.iter().filter(|used| used.counts(test_code));
-        let passed: HashSet<_> = counted.map(|used| used.passed).collect();
-        let used: HashSet<_> = passed.iter().map(|passed| passed.line).collect();
+        let passed: HashSet<_> = counted.map(|used| &used.passed).collect();
+        let used: HashSet<_> = passed.iter().map(|passed| &passed.line).collect();
         let own = offers.iter().filter(|offer| offer.sure < Sure::Outside);
-        let own: HashSet<_> = own.map(|offer| offer.passed).collect();
+        let own: HashSet<_> = own.map(|offer| &offer.passed).collect();
         let mut surest = HashMap::new();
         for offer in &offers {
-            let surest = surest.entry(offer.passed.line).or_insert(offer.sure);
+            let surest = surest.entry(&offer.passed.line).or_insert(offer.sure);
             *surest = offer.sure.min(*surest);
         }
-        let counted = offers.into_iter().filter(|offer| {
+        let counted = offers.iter().filter(|offer| {
             let line = &offer.passed.line;
             let is_surest = surest.get(line) == Some(&offer.sure);
             let of_another_build = own.contains(&offer.passed);

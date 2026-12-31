@@ -99,7 +99,7 @@ pub(super) fn outside_path(
 ) -> Option<Vec<String>> {
     let module = definition.module(db);
     let module = module.filter(|module| module.krate(db) != asking.krate(db))?;
-    let mut path = whole_path(db, module)?;
+    let mut path = whole_path(db, naming(db, definition, module))?;
     if let ModuleDefId::EnumVariantId(variant) = definition {
         let around = hir::Enum::from(variant.lookup(db).parent);
         path.push(shown(around.name(db)));
@@ -113,6 +113,20 @@ pub(super) fn outside_path(
     Some(path)
 }
 
+fn naming(db: &RootDatabase, definition: ModuleDefId, declaring: ModuleId) -> ModuleId {
+    let ModuleDefId::MacroId(made) = definition else {
+        return declaring;
+    };
+    let exported = match made {
+        MacroId::MacroRulesId(_) => !is_outside(db, declaring.krate(db)),
+        MacroId::Macro2Id(_) | MacroId::ProcMacroId(_) => false,
+    };
+    match exported {
+        true => hir::Module::from(declaring).crate_root(db).into(),
+        false => declaring,
+    }
+}
+
 pub(super) fn opened_path(
     db: &RootDatabase,
     facade: ModuleId,
@@ -124,13 +138,16 @@ pub(super) fn opened_path(
 }
 
 pub fn named_by(db: &RootDatabase, line: &ImportLine, answer: &Answer, behind: usize) -> usize {
-    let opened = line.is_wildcard().then(|| line.listed(db)).flatten();
-    let opened = opened.and_then(|opened| outside_path(db, line.module(), opened, &[]));
-    let (Some(opened), Some(path)) = (opened, answer.outside.first()) else {
-        return answer.outside_length().saturating_sub(behind);
-    };
+    let path = answer.outside.first();
+    let named = path.and_then(|path| named_within(db, line, path));
+    named.unwrap_or_else(|| answer.outside_length().saturating_sub(behind))
+}
+
+pub fn named_within(db: &RootDatabase, line: &ImportLine, path: &[String]) -> Option<usize> {
+    let opened = line.is_wildcard().then(|| line.listed(db)).flatten()?;
+    let opened = outside_path(db, line.module(), opened, &[])?;
     let pairs = opened.iter().zip(path);
-    pairs.take_while(|(opened, named)| opened == named).count()
+    Some(pairs.take_while(|(opened, named)| opened == named).count())
 }
 
 pub(super) fn own_procedure(db: &RootDatabase, definition: ModuleDefId) -> Option<String> {

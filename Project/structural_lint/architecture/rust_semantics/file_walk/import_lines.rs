@@ -1,8 +1,8 @@
 use super::walk::Walk;
 use crate::structural_lint::architecture::rust_semantics::{
     meaning::Link,
-    name_asking::{Offer, Passed, Reply, SPACES, Source, WhenMissing, Written},
-    name_resolution::{LinePlace, names_itself, use_path, written_context},
+    name_asking::{Offer, Passed, Reply, SPACES, Source, WhenMissing, Written, WrittenLine},
+    name_resolution::{LinePlace, LineWords, names_itself, use_path, written_context},
 };
 use hir::HirFileId;
 use hir_def::per_ns::Namespace;
@@ -38,7 +38,10 @@ impl<'a> Walk<'_, 'a> {
             };
             let reply = match (self.asker.ask(&written), wildcard) {
                 (Reply::Found(sources), false) => {
-                    self.offered(&written, range, sources);
+                    let words = LineWords::of(&tree, &written.path);
+                    if let Some(place) = self.asker.place(file, range) {
+                        self.offered(&WrittenLine { place, words }, sources);
+                    }
                     Reply::Found(Vec::new())
                 }
                 (Reply::Found(sources), true) => Reply::Found(sources),
@@ -48,10 +51,7 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    fn offered(&mut self, written: &Written<'_>, line: TextRange, sources: Vec<Source<'a>>) {
-        let Some(line) = self.asker.place(written.file, line) else {
-            return;
-        };
+    fn offered(&mut self, line: &WrittenLine<'a>, sources: Vec<Source<'a>>) {
         for source in sources {
             let Source {
                 space,
@@ -63,7 +63,10 @@ impl<'a> Walk<'_, 'a> {
                 place,
                 target: file,
             };
-            let passed = Passed { line, space };
+            let passed = Passed {
+                line: line.clone(),
+                space,
+            };
             let offer = Offer { passed, link, sure };
             self.asker.records().imports.offer(offer);
         }
