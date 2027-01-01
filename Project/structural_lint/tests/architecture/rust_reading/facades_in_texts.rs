@@ -17,7 +17,17 @@ struct Twin {
     ask: &'static str,
 }
 
-const TWINS: [Twin; 29] = [
+const TWINS: [Twin; 31] = [
+    Twin {
+        one: "pub mod n;\n",
+        two: FUNCTION,
+        ask: "use crate::one::*;\n[[pub use n::{self};]]\n",
+    },
+    Twin {
+        one: "pub mod n;\n",
+        two: FUNCTION,
+        ask: "[[use crate::one::*;]]\n[[pub use n::{self, Kind};]]\n",
+    },
     Twin {
         one: "[[pub use crate::two::*;]]\n",
         two: "pub mod n { pub mod k { pub fn go() -> u8 { 1 } } } [[pub use crate::two::n::*;]]\n",
@@ -232,6 +242,15 @@ fn a_near_function_of_a_facade_in_a_text_leaves_a_disallowed_call_through_the_mo
             let found = banned(&library(&source), &[ID]);
             assert_eq!(found, [format!("4 {ID}")], "{source}");
         }
+    }
+}
+
+#[test]
+fn a_disallowed_module_that_a_list_in_a_text_takes_by_itself_is_told() {
+    let source = "pub mod ask { use std::*;\n[[pub use process::{self};]] }\n";
+    for given in [in_code, in_texts] {
+        let found = banned(&library(&given(source)), &["std::process"]);
+        assert_eq!(found, ["2 std::process"]);
     }
 }
 

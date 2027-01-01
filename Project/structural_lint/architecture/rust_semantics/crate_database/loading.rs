@@ -163,8 +163,12 @@ impl<'l, 'a> Root<'l, 'a> {
         let others = project.crates.iter();
         let others = others.filter(|(_, root)| *root != file && project.roots.contains(root));
         let needs = others.filter_map(|(name, root)| {
+            let mentioned = known.mentions.mention(&reached, name)?;
             Some(Need {
-                mentioned: known.mentions.mention(&reached, name)?,
+                mentioned: match project.is_a_test(file) {
+                    true => Mentioned::InWork,
+                    false => mentioned,
+                },
                 name,
                 root,
             })

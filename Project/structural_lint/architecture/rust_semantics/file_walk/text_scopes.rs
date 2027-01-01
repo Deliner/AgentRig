@@ -62,6 +62,12 @@ impl TextGroup {
 pub(super) struct TextScopes(HashMap<SyntaxNode, TextGroup>);
 
 impl TextScopes {
+    pub fn line_of_the_item(&self, word: TextRange, path: &ModPath) -> Option<LinePlace> {
+        let lines = self.0.values().flat_map(|group| &group.lines);
+        let mut own = lines.filter(|line| line.is_written_by(word) && line.takes_the_item());
+        own.find(|line| line.path() == path).map(ImportLine::place)
+    }
+
     pub fn import(&self, word: TextRange) -> bool {
         let mut lines = self.0.values().flat_map(|group| &group.lines);
         lines.any(|line| line.is_written_by(word))

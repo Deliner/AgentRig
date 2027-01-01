@@ -255,6 +255,8 @@ fn an_own_item_of_another_meaning_leaves_the_disallowed_function_of_its_name() {
     let function = "pub mod low { pub fn id() -> u32 { 1 } }\n";
     let facade = "pub mod face { pub use crate::low::id; pub use std::process::*; }\n\
                   use face::id;\npub fn run() -> u32 { id() }\n";
+    let half_in_a_text = "pub mod face { pub use crate::low::id; fore::pass! { pub use std::process::*; } }\n\
+                          pub fn run() -> u32 { face::id() }\n";
     let in_code = "use std::process::*;\nuse crate::low::id;\npub fn run() -> u32 { id() }\n";
     let nearer = "pub mod low { pub mod process { pub mod id {} } }\nuse low::process;\n\
                   pub fn run() -> u32 {\nuse std::*;\nfore::pass! { process::id() } }\n";
@@ -263,6 +265,8 @@ fn an_own_item_of_another_meaning_leaves_the_disallowed_function_of_its_name() {
     for (own, uses, expected) in [
         ("", nearer, vec!["5 std::process::id"]),
         (module, facade, vec!["3 std::process::id"]),
+        (module, half_in_a_text, vec!["3 std::process::id"]),
+        (structure, half_in_a_text, vec!["3 std::process::id"]),
         (module, in_code, vec!["4 std::process::id"]),
         (module, in_a_text, vec!["4 std::process::id"]),
         (structure, in_a_text, vec!["4 std::process::id"]),

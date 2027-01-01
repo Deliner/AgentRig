@@ -101,9 +101,9 @@ impl Walk<'_, '_> {
             file,
             node,
             range,
+            line: scopes.line_of_the_item(range, &path),
             path,
             spaces,
-            line: None,
         };
         let at = InText {
             scopes,

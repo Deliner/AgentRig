@@ -414,41 +414,51 @@ fn file(name: &str) -> String {
     format!("src/{name}/mod.rs")
 }
 
-fn three_crates(lowest: &Lowest, beside: &str, names: [&str; 3]) -> Consumer {
+fn called(folder: &str) -> &str {
+    folder.rsplit('/').next().unwrap()
+}
+
+fn three_crates(lowest: &Lowest, beside: &str, folders: [&str; 3]) -> Consumer {
+    let names = folders.map(called);
     let [low, middle, top] = names;
     let named = |text: &str| text.replace("TOP", top);
     let low_text = named(lowest.text) + "\npub fn go() -> u8 { 1 }\n";
     let middle_text = format!("pub use {low}::go;\n{}\n", named(beside));
     let top_text = format!("pub use {middle}::go;\npub fn own() -> u8 {{ {low}::go() }}\n");
     let consumer = measured(Language::Rust, "file-cycle", &[("src/lib.rs", "")]);
-    for (name, text) in [(low, low_text), (middle, middle_text), (top, top_text)] {
-        consumer.write(&file(name), &text);
+    for (folder, text) in folders.iter().zip([low_text, middle_text, top_text]) {
+        consumer.write(&file(folder), &text);
+        consumer.contract(&format!("src/{folder}"));
     }
-    consumer.write(&format!("src/{low}/checks.rs"), &named(lowest.tests));
-    for name in names {
-        consumer.contract(&format!("src/{name}"));
-    }
+    let checks = format!("src/{}/checks.rs", folders[0]);
+    consumer.write(&checks, &named(lowest.tests));
     consumer.contract("src");
-    let roots = names.map(file).join(", ");
-    let crates = names.map(|name| format!("\n        {name}: {}", file(name)));
+    let roots = folders.map(file).join(", ");
+    let crates = folders.map(|folder| format!("\n        {}: {}", called(folder), file(folder)));
     let crates = crates.concat();
     let roots = format!("rust_roots: [src/lib.rs, {roots}]\n      rust_crates:{crates}");
     consumer.configure("rust_roots: [src/lib.rs]", &roots);
-    for (name, needs) in [
-        (low, &[][..]),
-        (middle, &["--extern", low]),
-        (top, &["--extern", low, "--extern", middle]),
-    ] {
-        consumer.compiles(&file(name), &[&["--crate-name", name], needs].concat());
+    let needs = [
+        &[][..],
+        &["--extern", low],
+        &["--extern", low, "--extern", middle],
+    ];
+    for (folder, needs) in folders.iter().zip(needs) {
+        let named = ["--crate-name", called(folder)];
+        consumer.compiles(&file(folder), &[&named, needs].concat());
     }
     let tested = ["--test", "--crate-name", "tested", "--extern", top];
-    consumer.compiles(&file(low), &tested);
+    consumer.compiles(&file(folders[0]), &tested);
     consumer
 }
 
-fn uses_the_lower_crates(consumer: &Consumer, [low, middle, top]: [&str; 3]) {
+fn is_read_whole(consumer: &Consumer) {
     let told = messages(&consumer.lint()).concat();
     assert!(!told.contains(INCOMPLETE), "{told}");
+}
+
+fn uses_the_lower_crates(consumer: &Consumer, [low, middle, top]: [&str; 3]) {
+    is_read_whole(consumer);
     let folder = |name: &str| format!("src/{name}");
     for (user, uses) in [(top, &[(1, middle), (2, low)][..]), (middle, &[(1, low)])] {
         let uses = uses.iter().map(|(line, used)| {
@@ -467,6 +477,17 @@ fn a_circle_of_three_crates_opens_at_the_tests_whatever_the_crates_are_called() 
             for names in ORDERS {
                 uses_the_lower_crates(&three_crates(lowest, beside, names), names);
             }
+        }
+    }
+}
+
+#[test]
+fn crates_kept_among_tests_are_read_whole_in_a_circle_whatever_they_are_called() {
+    let [named_in_a_test, ..] = &NAMING_THE_TOP;
+    for [low, middle, top] in ORDERS {
+        let [middle, among_tests] = [middle, top].map(|name| format!("tests/{name}"));
+        for top in [&among_tests, top] {
+            is_read_whole(&three_crates(named_in_a_test, "", [low, &middle, top]));
         }
     }
 }
