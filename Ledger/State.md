@@ -2,26 +2,24 @@
 
 ## Focus
 
-RIG-264: delete the fifteen drafts that RIG-252 fulfilled, on the word of the user.
+Not recorded.
 
 ## Workspace
 
-Branch: feature/RIG-264-delete-fulfilled-drafts
-Revision: 16ca112b
+Not recorded.
 
 ## Progress
 
-Deleted RIG-264, 267, 269, 270, 271, 273, 275, 276, 278, 279, 280, 282, 283, 285 and 286.
-RIG-274, 277 and 284 name RIG-252 where they named a deleted draft.
+Not recorded.
 
 ## Verification
 
-The scenarios of every deleted draft were run again on f57598d2 and agree with rustc.
+Not recorded.
 
 ## Blockers
 
-None.
+Not recorded.
 
 ## Next action
 
-Merge with `just feature-merge`; the user then moves master on the Mac and pushes.
+Not recorded.
