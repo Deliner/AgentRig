@@ -1,0 +1,12 @@
+purpose: "Choose the builds in which every condition met in a project holds once and fails once"
+files:
+  mod.rs: "Offer the conditions, the builds chosen for them and the lines no build read"
+  conditions.rs: "The conditional lines met on the way through the code: wanted, read or left out"
+  condition_parts.rs: "A condition read once, those given at a line and whether every part is understood"
+  condition_texts.rs: "The settings a text names in any condition, and one condition read from text"
+  known_macros.rs: The conditions under which macros are defined and the modules their names reach
+  recalled_conditions.rs: "The conditions under which macros and modules are written, told again until all are known"
+  choices.rs: The settings decided so far and whether they fit together
+  condition_search.rs: The settings that make a condition true
+  chosen_builds.rs: "The usual build, the empty one and those that cover the remaining conditions"
+directories: {}

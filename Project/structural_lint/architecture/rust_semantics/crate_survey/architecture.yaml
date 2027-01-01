@@ -1,0 +1,12 @@
+purpose: "Load the crates of a project with every file and in every build that their own lines ask for"
+files:
+  mod.rs: "Offer the settled crates, their module paths and what a macro call opens into"
+  shared_files.rs: Files that one build reads as more than one module
+  settling.rs: "Load, survey and load again until no copy tells of a new condition or file"
+  survey.rs: "The way through the files of one copy: the modules, the conditions and what lies under them"
+  survey_notes.rs: "What the survey of a copy tells, joined over the copies"
+  opening.rs: What a macro call opens into
+  select_arms.rs: The conditions of the arms of cfg_select
+  module_paths.rs: The module paths under which the files of a project stand in its crates
+directories:
+  build_conditions: "Choose the builds in which every condition met in a project holds once and fails once"

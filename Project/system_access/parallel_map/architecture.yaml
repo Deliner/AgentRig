@@ -1,4 +1,6 @@
 purpose: Apply one function to every item on the available threads and return the results in item order
 files:
   mod.rs: Table of contents of the directory
-  ordered.rs: Ordered parallel application of a function to a slice of items
+  ordered.rs: Ordered parallel application of a function to a slice of items, on threads whose stack holds a long chain of names
+directories:
+  tests: Verify what the caller learns when the function stops the threads

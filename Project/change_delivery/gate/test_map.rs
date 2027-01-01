@@ -214,10 +214,12 @@ fn mapped<'a>(
 fn gaps(mapped: &Mapped<'_>) -> Result<Vec<Gap>> {
     let mut gaps = Vec::new();
     for path in included(mapped.check, mapped.files)?.filter(|path| mapped.runner.reads(path)) {
-        if let Some(message) = finding(mapped, path) {
-            let location = path.display().to_string();
-            gaps.push(Gap { location, message });
-        }
+        let location = path.display().to_string();
+        let message = match finding(mapped, path) {
+            Some(message) => Some(message),
+            None => unplaced(mapped, path)?,
+        };
+        gaps.extend(message.map(|message| Gap { location, message }));
     }
     let groups = mapped.check.affected.iter();
     let targets: BTreeSet<&String> = groups.flat_map(|group| &group.targets).collect();
@@ -233,6 +235,23 @@ fn gaps(mapped: &Mapped<'_>) -> Result<Vec<Gap>> {
         }
     }
     Ok(gaps)
+}
+
+fn unplaced(mapped: &Mapped<'_>, path: &Path) -> Result<Option<String>> {
+    let everything = mapped.runner.everything();
+    let Some(targets) = mapped.map.targets(path) else {
+        return Ok(None);
+    };
+    let selected = targets.iter().any(|target| *target == everything);
+    let gap = match &mapped.runner {
+        Runner::Cargo(tests) if !selected => tests.unplaced(path)?,
+        Runner::Cargo(_) | Runner::Pytest => None,
+    };
+    Ok(gap.map(|gap| {
+        format!(
+            "no module of the crates that were read holds the tests of this file, and the reading is incomplete at {gap}; repair that place so that the tests can be matched with the affected groups"
+        )
+    }))
 }
 
 fn finding(mapped: &Mapped<'_>, path: &Path) -> Option<String> {

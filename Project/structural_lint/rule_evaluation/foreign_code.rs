@@ -32,7 +32,7 @@ impl<'a> Declared<'a> {
         let Ok(resolved) = python.resolve(from, target) else {
             return Imported::Unknown;
         };
-        let outside = resolved.external.is_some();
+        let outside = !resolved.external.is_empty();
         if outside {
             return Imported::Outside;
         }

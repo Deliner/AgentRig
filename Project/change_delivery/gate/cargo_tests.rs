@@ -1,5 +1,7 @@
 use crate::settings_model::project_model::Command;
-use crate::structural_lint::architecture;
+use crate::structural_lint::architecture::{
+    CargoModules, Elsewhere, Unread, cargo_modules, package_around,
+};
 use crate::structural_lint::languages::rust_tests;
 use crate::system_access::fs_with_context as fs;
 use anyhow::Result;
@@ -7,6 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(super) const EVERYTHING: &str = "::";
+const CRATES_APART: [&str; 3] = ["benches", "examples", "tests"];
 
 struct Test {
     name: String,
@@ -58,12 +61,18 @@ pub(super) struct CargoTests<'a> {
     files: &'a [PathBuf],
     modules: BTreeMap<PathBuf, Vec<Vec<String>>>,
     tests: BTreeMap<PathBuf, Vec<Test>>,
+    gaps: Vec<Unread>,
+    elsewhere: Elsewhere,
 }
 
-// DECISION: D144
+// DECISION: D304
 impl<'a> CargoTests<'a> {
     pub fn collect(root: &'a Path, files: &'a [PathBuf], command: &Command) -> Result<Self> {
-        let modules = architecture::cargo_modules(root, files, &command.argv, &command.cwd)?;
+        let CargoModules {
+            files: modules,
+            gaps,
+            elsewhere,
+        } = cargo_modules(root, files, &command.argv, &command.cwd)?;
         let mut tests = BTreeMap::new();
         for (path, bases) in modules.iter().filter(|(path, _)| rust_source(path)) {
             let source = fs::read_to_string(root.join(path))?;
@@ -84,6 +93,31 @@ impl<'a> CargoTests<'a> {
             files,
             modules,
             tests,
+            gaps,
+            elsewhere,
+        })
+    }
+
+    pub fn unplaced(&self, path: &Path) -> Result<Option<&str>> {
+        let placed = self.modules.contains_key(path) || self.is_in_a_crate_apart(path);
+        let package = package_around(self.root, path);
+        let explained = placed || self.elsewhere.explains(path, package);
+        if explained {
+            return Ok(None);
+        }
+        let Some(Unread { place }) = self.gaps.first() else {
+            return Ok(None);
+        };
+        let source = fs::read_text(self.root.join(path))?;
+        let tests = source.map(|source| rust_tests(path, &source)).transpose()?;
+        let tested = tests.is_some_and(|tests| !tests.is_empty());
+        Ok(tested.then_some(place))
+    }
+
+    fn is_in_a_crate_apart(&self, path: &Path) -> bool {
+        package_around(self.root, path).is_some_and(|package| {
+            let mut apart = CRATES_APART.iter().map(|folder| package.join(folder));
+            apart.any(|folder| path.starts_with(folder))
         })
     }
 
@@ -122,7 +156,7 @@ impl<'a> CargoTests<'a> {
             return Ok(self.continues_a_module(target)? || self.names_an_unreached_file(target)?);
         }
         for path in self.files.iter().filter(|path| rust_source(path)) {
-            let text = fs::read_to_string(self.root.join(path))?;
+            let text = fs::read_text(self.root.join(path))?.unwrap_or_default();
             let named = names(&text).any(|name| name.contains(target));
             if named {
                 return Ok(true);
@@ -179,7 +213,7 @@ impl<'a> CargoTests<'a> {
     fn names_an_unreached_file(&self, target: &str) -> Result<bool> {
         let files = self.files.iter();
         for path in files.filter(|path| rust_source(path) && !self.modules.contains_key(*path)) {
-            let source = fs::read_to_string(self.root.join(path))?;
+            let source = fs::read_text(self.root.join(path))?.unwrap_or_default();
             let text = format!("{}\n{source}", path.display());
             let mut segments = target.split("::").filter(|segment| !segment.is_empty());
             let named = segments.all(|segment| names(&text).any(|name| name.starts_with(segment)));

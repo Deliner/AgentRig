@@ -1,13 +1,17 @@
-use super::analysis;
+use super::dependencies::{self, Dependencies, Externals};
+use super::disallowed::{Policy, Rules};
+use super::python_dependencies::PythonSources;
+use super::read_sources::{RustTexts, python_references};
+use super::rust_dependencies::RustProject;
 use super::scope::Scope;
 use super::visibility::visibility_issues;
+use crate::settings_model::paths::globs;
 use crate::structural_lint::architecture::contract_rules::{self, Dependency, Issue};
-use crate::structural_lint::architecture::extraction::References;
-use crate::structural_lint::rule_identities::Settings;
+use crate::structural_lint::rule_identities::{Settings, TEST_CODE};
 use crate::structural_lint::{rule_set::lint_config::Rule, targeting::inventory::Inventory};
 use anyhow::Result;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     path::{Path, PathBuf},
 };
 
@@ -22,82 +26,97 @@ pub(super) struct Measured<'r> {
     pub(super) root: PathBuf,
     pub(super) scope: Scope,
     pub(super) settings: &'r Settings,
-    pub(super) issues: Vec<Issue>,
     pub(super) analyzed: Analysis,
     pub(super) open: BTreeSet<PathBuf>,
     pub(super) visibility: Vec<Issue>,
 }
 
 pub(super) fn measure<'r>(sources: Sources<'_>, rule: &'r Rule) -> Result<Option<Measured<'r>>> {
-    let Sources {
-        root,
-        files,
-        inventory,
-    } = sources;
-    let scope = Scope::new(rule, inventory)?;
+    let files = sources.files;
+    let scope = Scope::new(rule, sources.inventory)?;
     let empty = scope.directories.is_empty();
     if empty {
         return Ok(None);
     }
-    let root = crate::system_access::fs_with_context::canonicalize(root)?;
+    let root = crate::system_access::fs_with_context::canonicalize(sources.root)?;
     let settings = rule
         .architecture
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("architecture rule without settings"))?;
-    let parsed = analysis::Parsed::new(&root, files, &scope)?;
-    let (resolvers, issues) = analysis::Resolvers::new(&root, files, parsed.rust(), settings)?;
-    let analyzed = dependencies(&resolvers, &parsed.scope())?;
-    let declarations = parsed.rust().iter();
-    let sources = declarations.filter(|(_, references)| references.declares_only);
+    let asked = dependencies::Sources {
+        root: &root,
+        files,
+        scope: &scope.files,
+    };
+    let read = RustTexts::of(asked)?;
+    let found = Found::of(asked, &read, settings)?;
+    let declaring = read.sources.iter();
+    let declaring = declaring.filter(|(_, source)| source.declares_only);
     let declaring = contract_rules::Declaring {
         root: &root,
         files,
-        sources: sources.map(|(path, _)| path.as_path()).collect(),
+        sources: declaring.map(|(path, _)| path.as_path()).collect(),
     };
     let open = declaring.open_directories()?;
-    let visibility = visibility_issues(&resolvers, parsed.rust());
     Ok(Some(Measured {
         root,
         scope,
         settings,
-        issues,
-        analyzed,
+        analyzed: Analysis::of(found.dependencies),
         open,
-        visibility,
+        visibility: found.visibility,
     }))
+}
+
+struct Found {
+    dependencies: Dependencies,
+    visibility: Vec<Issue>,
+}
+
+impl Found {
+    fn of(asked: dependencies::Sources<'_>, read: &RustTexts, settings: &Settings) -> Result<Self> {
+        let policy = Policy::new(&settings.disallowed)?;
+        let test_code = globs(&Vec::from_iter(
+            TEST_CODE.iter().map(|&path| path.to_owned()),
+        ))?;
+        let rules = Rules {
+            policy: &policy,
+            test_code: &test_code,
+        };
+        let python = PythonSources::new(asked, settings, rules)?;
+        let mut dependencies = python.dependencies(&python_references(asked)?)?;
+        let rust = RustProject {
+            asked,
+            read,
+            settings,
+            rules,
+        };
+        let visibility = rust.measure(|meaning, found| {
+            dependencies.add(found);
+            visibility_issues(&meaning.unopened, read)
+        })?;
+        Ok(Self {
+            dependencies,
+            visibility,
+        })
+    }
 }
 
 pub(super) struct Analysis {
     pub(super) edges: Vec<Dependency>,
     pub(super) issues: Vec<Issue>,
-    pub(super) used: Option<analysis::Externals>,
+    pub(super) used: Option<Externals>,
 }
 
-pub(super) fn dependencies(
-    resolvers: &analysis::Resolvers<'_>,
-    sources: &BTreeMap<&PathBuf, &References>,
-) -> Result<Analysis> {
-    let mut edges = Vec::new();
-    let mut issues = Vec::new();
-    let mut used = analysis::Externals::default();
-    let mut complete = true;
-    for dependencies in resolvers.dependencies(sources)?.into_values() {
-        let analysis::Dependencies {
-            edges: resolved,
-            incomplete,
-            violations,
-            used: references_used,
-        } = dependencies;
-        edges.extend(resolved);
-        complete &= incomplete.is_empty();
-        issues.extend(incomplete);
-        issues.extend(violations);
-        used.rust.extend(references_used.rust);
-        used.python.extend(references_used.python);
+impl Analysis {
+    // DECISION: D141
+    fn of(found: Dependencies) -> Self {
+        let complete = found.incomplete.is_empty();
+        let issues = found.incomplete.into_iter().chain(found.violations);
+        Self {
+            edges: found.edges,
+            issues: issues.collect(),
+            used: complete.then_some(found.used),
+        }
     }
-    Ok(Analysis {
-        edges,
-        issues,
-        used: complete.then_some(used),
-    })
 }

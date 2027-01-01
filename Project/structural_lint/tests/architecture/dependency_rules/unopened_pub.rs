@@ -2,11 +2,11 @@
 use super::measured::measured;
 use crate::structural_lint::tests::architecture::{Consumer, Language};
 
-const RULE: &str = "unopened-pub";
-const LIB: &str = "pub mod parser;\n";
-const PUBLIC: &str = "pub fn next_token() {}\n";
-const PARSER: &str = "src/parser/mod.rs";
-const LEXER: &str = "src/parser/lexer.rs";
+pub(super) const RULE: &str = "unopened-pub";
+pub(super) const LIB: &str = "pub mod parser;\n";
+pub(super) const PUBLIC: &str = "pub fn next_token() {}\n";
+pub(super) const PARSER: &str = "src/parser/mod.rs";
+pub(super) const LEXER: &str = "src/parser/lexer.rs";
 const CLOSED: &str = "mod lexer;\n";
 const OPENING: &str = "mod lexer;\npub use lexer::next_token;\n";
 const ITEMS: &str = "pub struct S;
@@ -32,7 +32,7 @@ impl Tree {
 }
 ";
 
-fn project(files: &[(&str, &str)]) -> Consumer {
+pub(super) fn project(files: &[(&str, &str)]) -> Consumer {
     let consumer = measured(Language::Rust, RULE, files);
     consumer.configure(
         "target: directory\n    include: [src, 'src/**']\n",
@@ -41,11 +41,11 @@ fn project(files: &[(&str, &str)]) -> Consumer {
     consumer
 }
 
-fn found(files: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn found(files: &[(&str, &str)]) -> Vec<String> {
     listed(&project(files))
 }
 
-fn listed(consumer: &Consumer) -> Vec<String> {
+pub(super) fn listed(consumer: &Consumer) -> Vec<String> {
     let findings = consumer.lint().into_iter();
     let mut found: Vec<String> = findings
         .map(|item| {
@@ -64,7 +64,7 @@ fn parser(entry: &str, lexer: &str) -> Vec<String> {
     found(&[("src/lib.rs", LIB), (PARSER, entry), (LEXER, lexer)])
 }
 
-fn unopened(line: usize, name: &str) -> String {
+pub(super) fn unopened(line: usize, name: &str) -> String {
     format!("{LEXER}:{line} {name} is pub, but the entry {PARSER} does not open it with pub use")
 }
 
@@ -156,10 +156,50 @@ fn every_form_of_pub_use_opens_an_item_and_a_narrower_use_does_not() {
         let entry = [CLOSED, opening].concat();
         assert!(parser(&entry, PUBLIC).is_empty(), "{opening}");
     }
+    let library = format!("extern crate self as own;\n{LIB}");
+    for opening in [
+        "pub use own::parser::lexer::next_token;\n",
+        "pub use crate::own::parser::lexer::next_token;\n",
+        "use own::parser::lexer as inner;\npub use inner::next_token;\n",
+    ] {
+        let entry = [CLOSED, opening].concat();
+        let files = [
+            ("src/lib.rs", library.as_str()),
+            (PARSER, &entry),
+            (LEXER, PUBLIC),
+        ];
+        assert!(found(&files).is_empty(), "{opening}");
+    }
     for narrow in ["pub(super) use", "pub(crate) use", "use"] {
         let entry = format!("mod lexer;\n{narrow} lexer::next_token;\n");
         assert_eq!(parser(&entry, PUBLIC), [unopened(1, "next_token")]);
     }
+}
+
+#[test]
+fn a_trait_opened_without_a_name_is_open() {
+    let walk = "pub trait Walk {}\n";
+    for opening in [
+        "pub use lexer::Walk as _;\n",
+        "pub mod prelude { pub use super::lexer::Walk as _; }\n",
+    ] {
+        assert!(parser(&[CLOSED, opening].concat(), walk).is_empty());
+    }
+    let kept = [CLOSED, "use lexer::Walk as _;\n"].concat();
+    assert_eq!(parser(&kept, walk), [unopened(1, "Walk")]);
+}
+
+#[test]
+fn an_item_opened_in_the_text_of_a_foreign_macro_is_open() {
+    let found = |line: &str| {
+        let entry = format!("{CLOSED}fore::same! {{ {line} }}\n");
+        let consumer = project(&[("src/lib.rs", LIB), (PARSER, &entry), (LEXER, PUBLIC)]);
+        consumer.external("rust: [std, fore]");
+        listed(&consumer)
+    };
+    assert!(found("pub use lexer::next_token;").is_empty());
+    assert!(found("pub use lexer::*;").is_empty());
+    assert_eq!(found("use lexer::next_token;"), [unopened(1, "next_token")]);
 }
 
 #[test]
@@ -210,85 +250,74 @@ fn an_item_reexported_by_a_file_the_entry_opens_is_open() {
     }
 }
 
-#[test]
-fn a_visible_module_does_not_hide_an_opened_item_of_the_same_name() {
-    let files = [
-        ("src/lib.rs", LIB),
-        (
-            PARSER,
-            "mod facade;\nmod lexer;\npub use facade::next_token;\n",
-        ),
-        (
-            "src/parser/facade.rs",
-            "pub mod next_token {}\npub use super::lexer::next_token;\n",
-        ),
-        (LEXER, PUBLIC),
-    ];
-    assert!(found(&files).is_empty());
-}
+const INSIDE_THE_ENTRY: [&str; 7] = [
+    "pub mod prelude { pub use super::lexer::next_token; }",
+    "pub mod prelude { pub use crate::parser::lexer::*; }",
+    "pub mod prelude { pub mod words { pub use crate::parser::lexer::next_token; } }",
+    "#[cfg(unix)] pub mod prelude { pub use super::lexer::next_token; }",
+    "mod inner { pub mod words { pub use crate::parser::lexer::next_token; } } pub use inner::words;",
+    "mod inner { pub mod words { pub use crate::parser::lexer::next_token; } } pub use inner::*;",
+    "mod inner { pub use super::lexer::next_token; } pub use inner::next_token;",
+];
+const CLOSED_IN_THE_ENTRY: [&str; 4] = [
+    "mod prelude { pub use super::lexer::next_token; }",
+    "pub(crate) mod prelude { pub use super::lexer::next_token; }",
+    "mod prelude { pub mod words { pub use crate::parser::lexer::next_token; } }",
+    "pub mod prelude { pub(crate) use super::lexer::next_token; }",
+];
 
 #[test]
-fn a_namesake_behind_another_glob_does_not_hide_an_opened_item() {
-    let globs = ["pub use super::words::*;\n", "pub use super::lexer::*;\n"];
-    for words in [
-        "fn next_token() {}\n",
-        "use std::mem::drop as next_token;\n",
-        "pub struct next_token {}\n",
+fn an_item_an_open_module_inside_the_entry_opens_is_open() {
+    for opening in INSIDE_THE_ENTRY {
+        let entry = [CLOSED, opening].concat();
+        assert!(parser(&entry, PUBLIC).is_empty(), "{opening}");
+    }
+    for narrow in CLOSED_IN_THE_ENTRY {
+        let entry = [CLOSED, narrow].concat();
+        let refused = [unopened(1, "next_token")];
+        assert_eq!(parser(&entry, PUBLIC), refused, "{narrow}");
+    }
+    for opening in [
+        "pub mod words;",
+        "mod words;\npub use self::words as opened;",
     ] {
-        for facade in [globs.concat(), [globs[1], globs[0]].concat()] {
-            let files = [
-                ("src/lib.rs", LIB),
-                (
-                    PARSER,
-                    "mod facade;\nmod lexer;\nmod words;\npub use facade::next_token;\n",
-                ),
-                ("src/parser/facade.rs", &facade),
-                ("src/parser/words.rs", words),
-                (LEXER, PUBLIC),
-            ];
-            assert!(found(&files).is_empty(), "{words}{facade}");
-        }
+        let in_its_own_file = [
+            ("src/lib.rs", LIB),
+            (PARSER, &format!("mod lexer;\n{opening}\n")),
+            ("src/parser/words.rs", "pub use super::lexer::next_token;\n"),
+            (LEXER, PUBLIC),
+        ];
+        let refused = [unopened(1, "next_token")];
+        assert_eq!(found(&in_its_own_file), refused, "{opening}");
+    }
+}
+
+const BESIDE_A_CRATE: [&str; 10] = [
+    "mod std { pub use super::lexer::*; }\npub use ::std as other;\n",
+    "pub use ::std::io;\n",
+    "pub use ::std::io as other;\n",
+    "pub use ::std::io::*;\n",
+    "pub use std::io;\npub use self::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\npub use std::io;\npub use self::io::Read;\n",
+    "#[cfg(unix)] pub use std::io;\n#[cfg(unix)] pub use self::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\n#[cfg(unix)] pub use std::io;\n#[cfg(unix)] pub use self::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\npub use std::io::Read;\n",
+    "thread_local! { static LEVEL: u8 = const { 1 }; }\nuse lexer as words;\npub use words::next_token as other;\n",
+];
+
+#[test]
+fn a_crate_that_the_entry_opens_opens_no_item_of_its_files() {
+    let lexer = [PUBLIC, "pub fn unseen() {}\n"].concat();
+    let opened = |beside: &str| parser(&[OPENING, beside].concat(), &lexer);
+    for beside in BESIDE_A_CRATE {
+        assert_eq!(opened(beside), [unopened(2, "unseen")], "{beside}");
     }
 }
 
 #[test]
-fn a_namesake_of_the_module_in_a_path_does_not_hide_an_opened_item() {
-    let words = "use super::words::*;\n";
-    let group = "use super::group::*;\n";
-    let named = "use super::words::lexer;\n";
-    let external = "use std::mem::drop as lexer;\n";
-    let orders = [
-        [words, group],
-        [group, words],
-        [named, group],
-        [external, group],
-    ];
-    let function = "pub(super) fn lexer() {}\n";
-    let module = "use super::other as lexer;\npub(super) fn word() {}\n";
-    for (imports, namesake) in orders
-        .iter()
-        .map(|order| (order, function))
-        .chain(orders[..2].iter().map(|order| (order, module)))
-    {
-        for opening in ["pub use lexer::next_token;\n", "pub use lexer::*;\n"] {
-            let facade = [imports.concat().as_str(), opening].concat();
-            let entry = "mod facade;\nmod group;\nmod lexer;\nmod other;\nmod words;\n";
-            let files = [
-                ("src/lib.rs", LIB),
-                (PARSER, &[entry, "pub use facade::next_token;\n"].concat()),
-                ("src/parser/facade.rs", &facade),
-                ("src/parser/group.rs", "pub(super) use super::lexer;\n"),
-                ("src/parser/other.rs", "pub(super) fn next_token() {}\n"),
-                ("src/parser/words.rs", namesake),
-                (LEXER, PUBLIC),
-            ];
-            let findings = project(&files).lint();
-            assert!(
-                findings.iter().all(|item| item.rule != RULE),
-                "{facade}{namesake}"
-            );
-        }
-    }
+fn a_constant_without_a_name_has_nothing_to_open() {
+    let lexer = ["pub const _: () = ();\n", PUBLIC].concat();
+    assert_eq!(parser(CLOSED, &lexer), [unopened(2, "next_token")]);
 }
 
 #[test]
@@ -299,6 +328,20 @@ fn a_module_elsewhere_in_the_crate_does_not_silence_the_rule() {
         (LEXER, PUBLIC),
     ];
     assert_eq!(found(&files), [unopened(1, "next_token")]);
+}
+
+#[test]
+fn an_import_that_leads_back_to_itself_is_followed_once() {
+    let entry = "mod lexer;\npub use log::log;\n";
+    let consumer = project(&[("src/lib.rs", LIB), (PARSER, entry), (LEXER, PUBLIC)]);
+    consumer.external("rust: [std, log]");
+    assert_eq!(listed(&consumer), [unopened(1, "next_token")]);
+    let generated = "std::thread_local! { static C: u8 = 0; }\n";
+    for beside in ["", generated] {
+        let entry = format!("mod lexer;\npub use std::*;\n{beside}pub use pin::pin;\n");
+        let refused = [unopened(1, "next_token")];
+        assert_eq!(parser(&entry, PUBLIC), refused, "{beside}");
+    }
 }
 
 #[test]

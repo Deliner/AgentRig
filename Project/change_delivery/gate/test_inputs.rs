@@ -22,7 +22,7 @@ pub(super) fn test_inputs(
     let real = fs::canonicalize(root)?;
     let mut inputs = Vec::new();
     for source in included.iter().filter(|path| rust_source(path)) {
-        let Ok(code) = String::from_utf8(fs::read(root.join(source))?) else {
+        let Some(code) = fs::read_text(root.join(source))? else {
             continue;
         };
         let written = written_paths(source, &code)?;

@@ -63,8 +63,8 @@
     targets: ['grammar_names_']
   - include: ['Project/system_access/fs_with_context/**']
     targets: ['system_access::fs_with_context::', 'system_access::atomic_files::', 'system_access::vcs::','settings_model::strict_yaml::', 'settings_model::diagnostics::', 'structural_lint::', 'cli_dispatch::', 'command_runner::', 'change_delivery::', 'project_config::', 'project_memory::', 'project_setup::', 'agent_hooks::']
-  - include: ['Project/system_access/parallel_map/**']
-    targets: ['project_memory::', 'change_delivery::', 'structural_lint::', 'project_setup::']
+  - include: ['Project/system_access/{parallel_map,panic_text}/**']
+    targets: ['system_access::parallel_map::', 'command_runner::', 'project_memory::', 'change_delivery::', 'structural_lint::', 'project_setup::']
   - include: ['tooling/worker/**', 'tooling/distribution/bootstrap.sh','Project/cli_dispatch/mod.rs', 'Project/cli_dispatch/commands.rs', 'Project/cli_dispatch/dispatch.rs', 'Project/cli_dispatch/loaded_commands.rs', 'Project/cli_dispatch/catalog_run.rs','Project/project_config/**', 'Project/settings_model/project_model/**', 'Project/settings_model/paths/**', 'Project/system_access/program_options/**', 'Project/settings_model/diagnostics/**', 'Project/command_runner/jobs/**', 'Project/system_access/{atomic_files,content_digest}/**', 'Project/system_access/vcs/**', 'Project/settings_model/strict_yaml/**', 'Project/tests/**', 'Project/system_access/fs_with_context/**', 'Project/clippy.toml', 'Project/project_setup/*', 'Project/project_setup/{bundle,initialization,inspection,mods,rust,synchronization,tests}/**', 'Project/project_setup/skills/**']
     targets: ['tests::launchers::']
 - id: ruff-format

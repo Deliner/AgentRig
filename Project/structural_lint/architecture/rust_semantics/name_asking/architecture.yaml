@@ -1,0 +1,14 @@
+purpose: "Ask what a written name means at its place and record the answer"
+files:
+  mod.rs: Offer the asker with the names it is asked about and the records it keeps
+  asked_names.rs: "A written name with its place, and the files that answer it"
+  asker.rs: "The question about one written name, its place in the project and the files the name comes from"
+  counted_places.rs: "The file a name in the body of a macro belongs to and the place its use is counted at"
+  hearing.rs: "What was heard about one name in each namespace, how sure it is and the names of other crates in it"
+  earlier_lets.rs: "The scope of the last variable a block declares before a call that nothing expands"
+  scopes.rs: "What a place in a body, a block or an expansion sees"
+  import_meanings.rs: The meanings each import line offers and which of them the code uses in any build
+  unlisted_items.rs: The items a module opens by lines that the analyzer lists under no name
+  opened_places.rs: A name of another crate that a line opens with a wildcard and that is therefore a place
+  rival_names.rs: The names of other crates that an own item beside their import line rules out
+  records.rs: "What one copy of a crate answered, and how the answers of several builds join"

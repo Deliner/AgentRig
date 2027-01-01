@@ -2,7 +2,10 @@ purpose: Execute architecture analysis over configured scope and convert measure
 files:
   mod.rs: Table of contents of the directory
   scope.rs: Select directories and source files while preserving complete responsibility inventories
-  analysis.rs: Read and parse sources and resolve their dependencies on the available threads, build language resolvers and link local crate dependencies
+  dependencies.rs: "What the files of a rule depend on: edges, gaps in the evidence, violations and the external names used"
+  read_sources.rs: Read and parse the sources of a rule on the available threads
+  python_dependencies.rs: Resolve the references of the Python files into dependencies
+  rust_dependencies.rs: Turn the meaning of the names of the Rust files into dependencies
   disallowed.rs: Apply the configured disallowed-path policy with allow globs to resolved external references
   dependency_rules.rs: Measured dependencies, open directories and visibility faults that the file-cycle, entry-use, entry-bypass and unopened-pub rules read
   diagnostic.rs: Conversion of a contract issue into a diagnostic at the rule's level and skill

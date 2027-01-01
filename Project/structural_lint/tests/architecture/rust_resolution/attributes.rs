@@ -1,9 +1,10 @@
+use super::namesakes::used_outside;
 use crate::structural_lint::tests::architecture::dependency_rules::measured;
 use crate::structural_lint::tests::architecture::{
     Consumer, INCOMPLETE, Language, declared, messages, rust,
 };
+use serde_json::json;
 
-// DECISION: D136
 #[test]
 fn attributes_keep_the_dependencies_they_name_or_guard() {
     let checks = "mod checks { pub fn run() -> i32 { crate::b::value() } }";
@@ -57,11 +58,70 @@ fn attribute_string_labels_are_not_dependencies() {
     consumer.passes();
 }
 
+const KEYS: [&str; 10] = [
+    "pub struct Value { #[serde(skip)] x: i32, #[serde(flatten)] y: u8 }",
+    "pub enum Value { One, #[serde(other)] Other }",
+    "pub struct Value<'a> { #[serde(borrow)] x: &'a str }",
+    "#[serde(crate = \"serde\", transparent)] pub struct Value { x: i32 }",
+    "#[serde(deny_unknown_fields, rename_all = \"camelCase\")] pub struct Value { x: i32 }",
+    "#[serde(tag = \"kind\", content = \"body\")] pub enum Value { One { x: i32 } }",
+    "#[serde(untagged, rename_all_fields = \"camelCase\")] pub enum Value { One(i32) }",
+    "pub struct Value { #[serde(rename(serialize = \"a\", deserialize = \"b\"), alias = \"c\")] x: i32 }",
+    "#[serde(bound(serialize = \"T: Clone\", deserialize = \"T: Copy\"))] pub struct Value<T> { x: T }",
+    "#[serde(bound = \"T: std::fmt::Debug\")] pub struct Value<T> { x: T }",
+];
+
+#[test]
+fn every_word_that_serde_takes_is_known() {
+    for item in KEYS {
+        let source = format!("#[derive(serde::Serialize, serde::Deserialize)] {item}\n");
+        declared("[std, serde]", &source).passes();
+    }
+}
+
+#[test]
+fn a_path_in_a_serde_attribute_is_a_dependency() {
+    for attribute in [
+        "with = \"crate::b\"",
+        "bound(serialize = \"i32: crate::b::Bound\")",
+        "from = \"crate::b::Bound\"",
+        "default = \"crate::b::made::<u8>\"",
+        "default = \"<crate::b::Held>::made\"",
+        "default = \"<u8 as crate::b::Bound>::made\"",
+        "with = \"std::vec::Vec::<crate::b::Held>\"",
+    ] {
+        let source = format!(
+            "#[derive(serde::Serialize)]\n#[serde({attribute})] pub struct Value {{ x: i32 }}\n"
+        );
+        let consumer = declared("[std, serde]", &source);
+        consumer
+            .target("pub trait Bound { fn made() {} }\npub struct Held;\npub fn made<T>() {}\n");
+        let expected = json!({"src/b": ["src/a/mod.rs:2 uses src/b/mod.rs"]});
+        assert_eq!(used_outside(&consumer, "src/a"), expected, "{attribute}");
+    }
+}
+
+#[test]
+fn a_serde_callback_of_the_type_itself_is_no_dependency() {
+    let consumer = declared(
+        "[std, serde]",
+        "#[derive(serde::Serialize)] pub struct Value { \
+         #[serde(skip_serializing_if = \"Self::empty\")] x: i32 } \
+         impl Value { fn empty(_: &i32) -> bool { true } }",
+    );
+    consumer.passes();
+}
+
 #[test]
 fn unanalyzed_attributes_are_incomplete() {
     for source in [
         "#[derive(serde::Deserialize)] #[serde(unknown = \"value\")] pub struct Value;",
+        "#[derive(serde::Serialize)] pub struct Value { #[serde(rename(any = \"x\"))] x: i32 }",
+        "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"crate::b::lost::<u8>\")] x: i32 }",
+        "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"<crate::b::Lost>::made\")] x: i32 }",
+        "#[derive(serde::Deserialize)] pub struct Value { #[serde(default = \"1\")] x: i32 }",
         "#[derive(custom::Debug)] pub struct Value;",
+        "#[std::prelude::v1::derive(custom::Debug)] pub struct Value;",
         "use custom::Debug; #[derive(Debug)] pub struct Value;",
         "#[crate::b::attribute] pub fn run() {}",
     ] {
@@ -168,6 +228,21 @@ fn only_reports(consumer: &Consumer, expected: &str) {
     assert!(only.contains(expected), "{only}");
 }
 
+#[test]
+fn a_foreign_derive_knows_the_helper_attribute_beside_it() {
+    for attributes in [
+        "#[derive(custom::Error)] #[error(\"x\")]",
+        "#[error(\"x\")] #[derive(custom::Error)]",
+        "#[cfg_attr(unix, derive(custom::Error))] #[cfg_attr(unix, error(\"x\"))]",
+    ] {
+        let consumer = declared("[std, custom]", &format!("{attributes} pub struct Own;"));
+        only_reports(
+            &consumer,
+            "Rust derive expansion is not analyzed: custom::Error",
+        );
+    }
+}
+
 // INVARIANT: I057
 #[test]
 fn a_standard_attribute_is_not_a_name_of_the_project() {
@@ -198,22 +273,22 @@ fn a_standard_attribute_is_not_a_name_of_the_project() {
         "#[unsafe(strange)] pub fn a() {}",
         "pub struct Value { #[strange] x: u8 }",
     ] {
-        rust(unknown).fails("unresolved Rust name a::strange;");
+        rust(unknown).fails("unresolved Rust name strange;");
     }
-    rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name a::rustfmt;");
+    rust("#[rustfmt] pub fn a() {}").fails("unresolved Rust name rustfmt;");
     let consumer = Consumer::new(Language::Rust);
     consumer.write("src/lib.rs", "#![strange]\npub mod a; pub mod b;\n");
     consumer.fails("unresolved Rust name strange;");
 }
 
-const CHECKED: [&str; 2] = [
+const CHECKED: [&str; 3] = [
     "use crate::MODULE;\nmacro_rules! marked { () => { \
      #[tool::checked(MODULE::tree::tree)] pub fn made() {} }; }\n",
     "pub fn made() { use crate::MODULE; \
      tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n",
+    "pub fn made() { use crate::*; \
+     tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n",
 ];
-const UNSEEN: &str = "pub fn made() { use crate::*; \
-     tool::marked!(#[tool::checked(MODULE::tree::tree)] struct Value;); }\n";
 const TOOLS: [&str; 5] = ["arm", "clippy", "diagnostic", "rustdoc", "rustfmt"];
 
 fn with_a_closed_tree(module: &str, caller: String) -> Consumer {
@@ -227,7 +302,6 @@ fn with_a_closed_tree(module: &str, caller: String) -> Consumer {
     measured(Language::Rust, "entry-bypass", &files)
 }
 
-// DECISION: D136
 #[test]
 fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_tool() {
     for module in TOOLS.into_iter().chain(["reports"]) {
@@ -236,13 +310,9 @@ fn an_argument_of_a_foreign_attribute_in_a_macro_names_a_module_called_like_a_to
             consumer.external("rust: [std, tool]");
             only_reports(&consumer, "past its entry");
         }
-        let unseen = with_a_closed_tree(module, UNSEEN.replace("MODULE", module));
-        unseen.external("rust: [std, tool]");
-        unseen.fails(&format!("unresolved Rust name cli::{module};"));
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_standard_name_in_a_macro_is_no_module_of_the_project_called_the_same() {
     for (module, attribute) in [
@@ -264,7 +334,6 @@ fn a_standard_name_in_a_macro_is_no_module_of_the_project_called_the_same() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_standard_name_in_tokens_given_to_a_macro_is_no_name_of_the_project() {
     for attribute in [
@@ -279,7 +348,6 @@ fn a_standard_name_in_tokens_given_to_a_macro_is_no_name_of_the_project() {
     }
 }
 
-// DECISION: D136
 #[test]
 fn a_name_like_a_tool_elsewhere_in_a_macro_is_a_name_of_the_project() {
     for tokens in [
@@ -297,7 +365,7 @@ fn a_name_like_a_tool_elsewhere_in_a_macro_is_a_name_of_the_project() {
         "#[doc = clippy::run] struct Value;",
     ] {
         let source = format!("pub fn made() {{ tool::marked!({tokens}); }}");
-        declared("[std, tool]", &source).fails("unresolved Rust name a::clippy;");
+        declared("[std, tool]", &source).fails("unresolved Rust name clippy::run;");
     }
 }
 
@@ -327,7 +395,6 @@ const CALLED: [&str; 3] = [
      #[cfg_attr(unix #(, custom::checked(crate::b::value, #text))*)] struct Value; ); }",
 ];
 
-// DECISION: D136
 #[test]
 fn no_place_in_an_attribute_of_a_macro_hides_a_dependency() {
     let bodies = MARKED.map(|(matched, attribute)| {
@@ -344,16 +411,18 @@ fn no_place_in_an_attribute_of_a_macro_hides_a_dependency() {
     }
 }
 
-// INVARIANT: I058
+const STANDARD_UNDER_A_CONDITION: [&str; 5] = [
+    "#[cfg_attr(test, derive(Debug))] pub struct Value;",
+    "#[cfg_attr(all(unix, docsrs), inline, must_use)] pub fn a() -> u8 { 1 }",
+    "#[cfg_attr(unix, unsafe(no_mangle))] pub extern \"C\" fn a() {}",
+    "#[cfg_attr(unix, cfg(test))] pub struct Value;",
+    "#[cfg_attr(unix, cfg_attr(test, derive(Debug), rustfmt::skip))] pub struct Value;",
+];
+
+// INVARIANT: I069
 #[test]
 fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
-    for kept in [
-        "#[cfg_attr(test, derive(Debug))] pub struct Value;",
-        "#[cfg_attr(all(unix, docsrs), inline, must_use)] pub fn a() -> u8 { 1 }",
-        "#[cfg_attr(unix, unsafe(no_mangle))] pub extern \"C\" fn a() {}",
-        "#[cfg_attr(unix, cfg(test))] pub struct Value;",
-        "#[cfg_attr(unix, cfg_attr(test, derive(Debug), rustfmt::skip))] pub struct Value;",
-    ] {
+    for kept in STANDARD_UNDER_A_CONDITION {
         let consumer = rust(kept);
         consumer.compiles("src/lib.rs", &[]);
         consumer.passes();
@@ -370,21 +439,89 @@ fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
         "#[cfg_attr(test, strange)] pub struct Value;",
         "#[cfg_attr(unix, cfg_attr(test, inline, strange))] pub struct Value;",
     ] {
-        rust(unknown).fails("unresolved Rust name a::strange;");
+        rust(unknown).fails("unresolved Rust name strange;");
     }
     declared(
         "[std, custom]",
         "#[cfg_attr(test, derive(custom::Debug))] pub struct Value;",
     )
     .fails("custom::Debug");
-    rust("#[cfg_attr(unix, cfg(docsrs))] pub struct Value;")
-        .fails("Rust conditional expansion is not analyzed");
+    rust("#[cfg_attr(all(unix, windows), strange, derive(custom::Debug))] pub struct Value;")
+        .passes();
+    for conditional in [&PLAIN, &NESTED] {
+        code_is_read_in_its_builds(conditional);
+        each_build_reads_its_file(conditional);
+    }
+}
 
-    for path in ["path = \"a.rs\"", "cfg_attr(test, path = \"a.rs\")"] {
-        let consumer = rust(&format!("#[cfg_attr(unix, {path})] mod system;"));
-        consumer.write("src/a/a.rs", "");
-        consumer.write("src/a/system.rs", "");
-        consumer.contract("src/a");
-        consumer.fails("the path of a Rust module file is set under a condition");
+struct Conditional {
+    written: &'static str,
+    met: &'static str,
+    unmet: &'static [&'static str],
+}
+
+const PLAIN: Conditional = Conditional {
+    written: "cfg_attr(unix, INNER)",
+    met: "unix",
+    unmet: &["not(any(unix, windows))"],
+};
+const NESTED: Conditional = Conditional {
+    written: "cfg_attr(unix, cfg_attr(test, INNER))",
+    met: "all(unix, test)",
+    unmet: &["all(unix, not(test))", "all(test, not(any(unix, windows)))"],
+};
+const READ_AWAY: &str = "pub fn checked() { crate::missing::run() }\n";
+const MISSING: &str = "unresolved Rust name crate::missing::run;";
+
+fn code_is_read_in_its_builds(conditional: &Conditional) {
+    let read = |builds: &str, inner: &str| {
+        let attribute = conditional.written.replace("INNER", inner);
+        rust(&format!("#[cfg({builds})] #[{attribute}] {READ_AWAY}"))
+    };
+    read(conditional.met, "cfg(feature = \"extra\")").fails(MISSING);
+    read(conditional.met, "cfg(windows)").passes();
+    for unmet in conditional.unmet {
+        read(unmet, "cfg(windows)").fails(MISSING);
+    }
+}
+
+fn each_build_reads_its_file(conditional: &Conditional) {
+    let Conditional { written, met, .. } = conditional;
+    let elsewhere = format!("not({met})");
+    let attribute = written.replace("INNER", "path = \"a.rs\"");
+    let consumer = rust(&format!("#[{attribute}] mod system;"));
+    let write = |file: &str, checked_in: &str| {
+        let used = "pub fn run() -> i32 { crate::b::value() }";
+        let text = format!("{used}\n#[cfg({checked_in})] {READ_AWAY}");
+        consumer.write(&format!("src/a/{file}.rs"), &text);
+    };
+    write("a", &elsewhere);
+    write("system", met);
+    consumer.contract("src/a");
+    consumer.passes();
+    let used = ["a", "system"].map(|name| format!("src/a/{name}.rs:1 uses src/b/mod.rs"));
+    assert_eq!(used_outside(&consumer, "src/a"), json!({ "src/b": used }));
+    write("a", met);
+    consumer.fails(MISSING);
+    write("a", &elsewhere);
+    write("system", &elsewhere);
+    consumer.fails(MISSING);
+}
+
+#[test]
+fn an_attribute_is_named_in_the_scope_around_its_item() {
+    for item in [
+        "extern \"C\" { fn now(); }",
+        "mod inner {}",
+        "use crate::b::value as other;",
+        "struct Value;",
+        "fn other() {}",
+    ] {
+        for source in [
+            format!("use custom::*; #[made] {item}"),
+            format!("pub fn run() {{ use custom::*; #[made] {item} }}"),
+        ] {
+            declared("[std, custom]", &source).passes();
+        }
     }
 }

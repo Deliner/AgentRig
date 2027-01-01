@@ -262,3 +262,17 @@ fn entry_bypass_needs_an_enabled_directory_architecture_rule() {
     );
     consumer.invalid();
 }
+
+#[test]
+fn a_line_of_test_code_that_only_tests_use_goes_through_the_entry_that_opens_the_function() {
+    let hub = "#[cfg(test)]\n\
+        mod tests { use crate::mid::count; #[test] fn run() { count() } }\n";
+    let files = [
+        ("src/lib.rs", "pub mod mid;\npub mod hub;\n"),
+        ("src/mid/mod.rs", "pub mod count;\npub use count::count;\n"),
+        ("src/mid/count.rs", "pub fn count() {}\n"),
+        ("src/hub/mod.rs", hub),
+    ];
+    let found = found(&measured(Language::Rust, RULE, &files));
+    assert_eq!(found, Vec::<String>::new());
+}

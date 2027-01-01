@@ -1,4 +1,4 @@
-purpose: Verify dependency reference extraction across supported source languages
+purpose: Verify dependency reference extraction from Python sources
 files:
-  mod.rs: Cross-language extraction behavior and source location tests
+  mod.rs: Extracted references of Python imports and loaders and the places of what stays unread
 directories: {}

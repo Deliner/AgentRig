@@ -1,5 +1,0 @@
-purpose: The project files, initialized packages and external module a reference resolves to
-files:
-  mod.rs: Table of contents of the directory
-  outcome.rs: The resolution result that both language resolvers fill
-directories: {}

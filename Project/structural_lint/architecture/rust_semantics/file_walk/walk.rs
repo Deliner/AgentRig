@@ -1,0 +1,90 @@
+use super::attribute_words::ItemMacro;
+use crate::structural_lint::architecture::rust_semantics::{
+    crate_database::{CrateCopy, Sources},
+    name_asking::{Asker, Records},
+    opened_names::openings,
+    syntax_reading::{applied_attributes, attributes_of, is_built},
+};
+use base_db::{EditionedFileId, all_crates};
+use cfg::CfgOptions;
+use hir::{HirFileId, InFile};
+use hir_def::nameres::crate_def_map;
+use ide_db::RootDatabase;
+use std::collections::HashSet;
+use syntax::{AstNode, SyntaxNode, ast, match_ast};
+
+pub(super) struct Walk<'d, 'a> {
+    pub db: &'d RootDatabase,
+    pub cfg: &'d CfgOptions,
+    pub asker: Asker<'d, 'a>,
+    pub item_macros: Vec<ItemMacro>,
+}
+
+pub fn walk<'a>(copy: &CrateCopy<'a>, sources: &Sources<'_, 'a>) -> Records<'a> {
+    let db = sources.database;
+    let mut walk = Walk {
+        db,
+        cfg: &copy.cfg,
+        asker: Asker::new(sources),
+        item_macros: Vec::new(),
+    };
+    let crates = all_crates(db);
+    let mut crates = crates.iter();
+    let own = crates.find(|krate| krate.root_file_id(db).file_id(db) == copy.root);
+    if let Some(own) = own {
+        let modules = crate_def_map(db, *own).modules();
+        let files = modules.filter_map(|(_, data)| data.origin.file_id());
+        let mut seen = HashSet::new();
+        for file in files.filter(|file| seen.insert(*file)) {
+            walk.file(file);
+        }
+        openings(db, *own, &mut walk.asker);
+    }
+    walk.asker.into_records()
+}
+
+impl Walk<'_, '_> {
+    fn file(&mut self, file: EditionedFileId) {
+        let read = self.asker.file(file);
+        self.asker.records().meaning.read.extend(read);
+        let tree = self.asker.semantics().parse(file);
+        self.visit(file.into(), tree.syntax());
+    }
+
+    pub fn inside(&mut self, file: HirFileId, node: &SyntaxNode) {
+        for child in node.children() {
+            self.visit(file, &child);
+        }
+    }
+
+    pub fn visit(&mut self, file: HirFileId, node: &SyntaxNode) {
+        let metas = applied_attributes(self.cfg, attributes_of(node).into_iter());
+        let left_out = !is_built(self.cfg, &metas);
+        if left_out {
+            return;
+        }
+        let macros_around = self.item_macros.len();
+        self.attributes(InFile::new(file, node), &metas);
+        self.go_into(file, node);
+        self.item_macros.truncate(macros_around);
+    }
+
+    fn go_into(&mut self, file: HirFileId, node: &SyntaxNode) {
+        match_ast! {
+            match node {
+                ast::Attr(_) => {},
+                ast::Visibility(_) => {},
+                ast::MacroCall(call) => self.called(file, &call),
+                ast::MacroRules(rules) => self.rules(file, &rules),
+                ast::Use(line) => self.use_line(file, &line),
+                ast::ExternCrate(line) => self.named_crate(file, &line),
+                ast::Path(path) => self.path(file, &path),
+                ast::IdentPat(pattern) => {
+                    self.pattern(file, &pattern);
+                    self.inside(file, node);
+                },
+                _ => self.inside(file, node),
+            }
+        }
+    }
+}

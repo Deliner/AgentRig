@@ -412,7 +412,8 @@ fn init_applies_the_personal_git_rules_only_where_the_repository_does() {
     write(&home, "ignore", "README.md\n");
     write(&home, "template/info/exclude", "README.md\n");
     let personal = format!(
-        "[core]\nexcludesFile = {home}/ignore\n[init]\ntemplateDir = {home}/template\n",
+        "[user]\nname = Rig\nemail = rig@example.invalid\n\
+         [core]\nexcludesFile = {home}/ignore\n[init]\ntemplateDir = {home}/template\n",
         home = home.display()
     );
     write(&home, "config", &personal);

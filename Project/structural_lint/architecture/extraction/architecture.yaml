@@ -1,9 +1,11 @@
-purpose: Extract located dependency references from supported source languages before module resolution
+purpose: Read what one source says by itself, the imports of a Python source and the facts of a Rust source
 files:
   mod.rs: Table of contents of the directory
+  parsed_text.rs: The syntax tree of a source and the place of its first malformed syntax
   python.rs: Python import and static loader extraction
-  source_walk.rs: Walk the syntax tree of a source, collect its references by language and name malformed syntax
+  source_walk.rs: Walk the syntax tree of a Python source and collect its references
+  rust_source.rs: The facts of a Rust source or the place of its malformed syntax
 directories:
   references: Represent extracted dependency references and collect located findings without invoking language handlers
-  rust: Extract Rust module and item dependencies with language-specific path normalization
-  tests: Verify dependency reference extraction across supported source languages
+  rust: "Tell what the text of one Rust source shows by itself, without the meaning of its names"
+  tests: Verify dependency reference extraction from Python sources

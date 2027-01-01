@@ -4,10 +4,15 @@ files:
   cli.rs: Findings of both lint binaries, warning level without mutation, rule discovery, explanation and escaping links
   coupling.rs: Dependents budgets with their edges, lint-edges, test-only uses and file fan-out budgets
   disallowed.rs: Disallowed paths and propagated method calls outside allowed files, and invalid policy entries
+  disallowed_beside_own.rs: Disallowed names beside own ones that a condition, a constant parameter or another scope declares
+  disallowed_crates.rs: Disallowed names behind `*` lines of local crates, and what those crates give under such a name
+  disallowed_in_macros.rs: Disallowed names beside macros whose text declares or calls a name
+  disallowed_names.rs: Disallowed names that a `*` brings, beside what else declares, makes or only takes such a name
   externals.rs: Declared external dependencies that the selected sources never name
   incomplete.rs: Unresolved imports, unanalyzed loaders and attributes, and incomplete analysis beside declared externals
   settings.rs: Invalid architecture settings and crate roots required by enabled Rust rules
 directories:
   dependency_rules: Verify the rules that read the dependencies a directory-architecture rule measures, in Rust and Python projects
   inventory: Verify the file and directory inventories that directory contracts must match, read from the file system or a Git working directory
+  rust_reading: Verify which Rust text is read, in which builds, and whose names stand in the text of macros
   rust_resolution: Verify how Rust attributes, bindings, macros, module wiring, local crates and embedded resources become directory edges or incomplete analysis

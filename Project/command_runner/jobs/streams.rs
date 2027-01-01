@@ -1,7 +1,6 @@
-use crate::system_access::fs_with_context::File;
+use crate::system_access::{fs_with_context::File, panic_text::panic_text};
 use anyhow::Result;
 use std::{
-    any::Any,
     io::{Read, Write},
     os::unix::io::{AsRawFd, RawFd},
     sync::{
@@ -169,14 +168,5 @@ fn join(thread: Option<JoinHandle<Result<Vec<u8>>>>) -> Result<Vec<u8>> {
             anyhow::anyhow!("output reader panicked: {}", panic_text(payload.as_ref()))
         })?,
         None => Ok(Vec::new()),
-    }
-}
-pub(super) fn panic_text(payload: &(dyn Any + Send)) -> &str {
-    match payload.downcast_ref::<String>() {
-        Some(text) => text,
-        None => payload
-            .downcast_ref::<&str>()
-            .copied()
-            .unwrap_or("panic without a text payload"),
     }
 }

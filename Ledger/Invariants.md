@@ -2,7 +2,7 @@
 
 Every row links observable behavior to its exact pytest or cargo oracle.
 
-Next: I066
+Next: I070
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
@@ -52,6 +52,8 @@ Next: I066
 | [I050](Invariants/050.md) | `init` leaves the root `.gitignore` with the line `.tmp/` and every rule it already held. | [init_hides_the_temporary_files_of_cards_and_keeps_the_rules_of_the_ignore_file](../Project/project_setup/initialization/tests/mod.rs) |
 | [I053](Invariants/053.md) | The comparison of `init` with the rig names every changed file and path the difference list does not allow, byte for byte outside the settings modules. | [the_comparison_names_each_changed_file_and_passes_an_allowed_change](../Project/project_setup/initialization/tests/rig.rs) |
 | [I057](Invariants/057.md) | The architecture analysis never takes the name of a standard Rust attribute for a name of the project, and outside macro tokens still reports an unknown attribute. | [a_standard_attribute_is_not_a_name_of_the_project](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |
-| [I058](Invariants/058.md) | The architecture analysis takes from an attribute inside `cfg_attr` the names it would take without the condition, and refuses a module `path` there with its cause. | [an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |
 | [I063](Invariants/063.md) | `lint` does not report a message of `clippy::redundant_pub_crate` when the visibility it offers to replace is written `pub(super)`, at the item or in a macro call, and reports it when that visibility is written `pub(crate)`. | [pub_super_given_to_a_macro_beside_the_crate_root_is_accepted_and_pub_crate_is_reported](../Project/structural_lint/tests/clippy.rs) |
 | [I065](Invariants/065.md) | `AGENTS.md` and `CLAUDE.md` of a project that `init` created say who decides what an agreed card leaves open in each mode and where the project's own skills lie. | [init_tells_both_agents_who_decides_what_a_card_leaves_open_and_where_project_skills_lie](../Project/project_setup/initialization/tests/agents.rs) |
+| [I066](Invariants/066.md) | The architecture analysis takes the open Rust item that `pub use …::*` brings, not an item of the same name without `pub` in a neighbouring file, and reports a name that only a closed module has. | [a_closed_item_does_not_hide_an_open_one_of_its_name](../Project/structural_lint/tests/architecture/rust_resolution/namesakes.rs) |
+| [I068](Invariants/068.md) | Where an open Rust module and a function have one name, the architecture analysis takes the function in a call whose path ends with the name and the module where the path goes on through it. | [an_open_module_does_not_hide_a_function_of_its_name](../Project/structural_lint/tests/architecture/rust_resolution/namesakes.rs) |
+| [I069](Invariants/069.md) | The architecture analysis takes from an attribute inside `cfg_attr` what it would take without the condition, and reads each file that a module `path` there gives the module. | [an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it](../Project/structural_lint/tests/architecture/rust_resolution/attributes.rs) |

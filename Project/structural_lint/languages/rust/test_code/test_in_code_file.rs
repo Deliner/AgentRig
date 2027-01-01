@@ -1,6 +1,8 @@
 use crate::structural_lint::rule_identities::Measurement;
 use crate::structural_lint::rule_identities::{Kind, Structure};
-use crate::structural_lint::source_reading::{Code, ENTRY_FILES, attributed, test_marker, text};
+use crate::structural_lint::source_reading::{
+    Code, ENTRY_FILES, attributed, decorated, test_marker, text,
+};
 use grammar_names::{Syntax, field, node};
 use tree_sitter::Node;
 
@@ -35,12 +37,4 @@ pub(super) fn inspect(attribute: Node<'_>, source: Code<'_>, output: &mut Vec<Me
         symbol,
         actual: 1,
     });
-}
-fn decorated(attribute: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(attribute.next_named_sibling(), Node::next_named_sibling).find(|node| {
-        !matches!(
-            node.node_name(),
-            node!(rust "attribute_item") | node!(rust "line_comment") | node!(rust "block_comment")
-        )
-    })
 }

@@ -12,7 +12,7 @@ mod test_code;
 mod trait_members;
 
 pub use async_code::{in_async_context, scope_boundary};
-pub use attributes::{attribute_path, attributed, derives, listed};
+pub use attributes::{attribute_path, attributed, decorated, derives, listed};
 pub use cfg_flags::cfg_excludes;
 pub use code::{Code, descendants, sole, text, values};
 pub use debug_code::in_debug_only_context;

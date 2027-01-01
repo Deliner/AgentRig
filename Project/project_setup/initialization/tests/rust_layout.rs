@@ -123,7 +123,35 @@ fn rust_init_derives_workspace_member_roots() {
     }
 }
 
-// DECISION: D136
+#[test]
+fn rust_init_names_the_library_of_each_joined_package_as_code_names_it() {
+    let (_temp, root) = consumer();
+    package(&root, "tool", "main.rs");
+    let parts = [
+        (
+            "",
+            "[workspace]\n[dependencies]\nother-a = {path = \"parts/a\", package = \"a\"}\n",
+        ),
+        (
+            "parts/a",
+            "[lib]\nname = \"own\"\n[dependencies]\nb = {path = \"../b\"}\n",
+        ),
+        ("parts/b", ""),
+    ];
+    package(&root.join("parts/a"), "a", "lib.rs");
+    package(&root.join("parts/b"), "b", "lib.rs");
+    for (directory, more) in parts {
+        let manifest = root.join(directory).join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + more;
+        fs::write(&manifest, text).unwrap();
+    }
+    rust(&root, &[]);
+    let roots = "[src/main.rs, parts/a/src/lib.rs, parts/b/src/lib.rs]";
+    let own = "own: parts/a/src/lib.rs, other_a: parts/a/src/lib.rs";
+    let crates = format!("{{b: parts/b/src/lib.rs, {own}}}");
+    assert_layout(&root, roots, &crates, ROOT_TESTS);
+}
+
 #[test]
 fn rust_init_adds_target_roots_build_script_and_dependency_externals() {
     let (_temp, root) = consumer();
@@ -138,6 +166,24 @@ fn rust_init_adds_target_roots_build_script_and_dependency_externals() {
     assert_eq!(settings["rust_roots"], roots);
     let external = "{rust: [alloc, core, libc, proptest, prost_build, serde_json, std]}";
     assert_eq!(settings["external"], flow(external));
+}
+
+#[test]
+fn rust_init_reads_the_build_script_that_the_manifest_leaves() {
+    for (build, roots) in [
+        ("build = false\n", "[src/lib.rs]"),
+        ("build = \"make.rs\"\n", "[src/lib.rs, make.rs]"),
+        ("build = true\n", "[src/lib.rs, build.rs]"),
+    ] {
+        let (_temp, root) = consumer();
+        package(&root, "tool", "lib.rs");
+        let manifest = root.join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + build;
+        fs::write(&manifest, text).unwrap();
+        touch(&root, &["build.rs", "make.rs"]);
+        rust(&root, &[]);
+        assert_eq!(architecture(&root)["rust_roots"], flow(roots), "{build}");
+    }
 }
 
 #[test]
@@ -215,7 +261,45 @@ fn rust_init_skips_excluded_workspace_members() {
     fs::write(root.join("Cargo.toml"), workspace).unwrap();
     package(&root.join("crates/a"), "a", "lib.rs");
     package(&root.join("crates/skip"), "skip", "lib.rs");
+    let manifest = root.join("crates/a/Cargo.toml");
+    let needs = "[dependencies]\nskip = {path = \"../skip\"}\n";
+    let text = fs::read_to_string(&manifest).unwrap() + needs;
+    fs::write(&manifest, text).unwrap();
     rust(&root, &[]);
     let crates = "{a: crates/a/src/lib.rs}";
     assert_layout(&root, "[crates/a/src/lib.rs]", crates, ROOT_TESTS);
+    let external = flow("{rust: [alloc, core, skip, std]}");
+    assert_eq!(architecture(&root)["external"], external);
+}
+
+#[test]
+fn rust_init_leaves_a_name_that_two_packages_give_a_different_meaning_external() {
+    let (_temp, root) = consumer();
+    package(&root, "tool", "main.rs");
+    package(&root.join("two"), "two", "main.rs");
+    package(&root.join("parts/a"), "a", "lib.rs");
+    package(&root.join("parts/b"), "b", "lib.rs");
+    let parts = [
+        (
+            "",
+            "[workspace]\nmembers = [\"two\"]\n[dependencies]\na = {path = \"parts/a\"}\n\
+             short = {path = \"parts/a\", package = \"a\"}\nlog = {path = \"parts/a\", package = \"a\"}\n",
+        ),
+        (
+            "two",
+            "[dependencies]\nlog = \"1\"\nown = \"1\"\nshort = {path = \"../parts/b\", package = \"b\"}\n",
+        ),
+        ("parts/a", "[lib]\nname = \"own\"\n"),
+    ];
+    for (directory, more) in parts {
+        let manifest = root.join(directory).join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).unwrap() + more;
+        fs::write(&manifest, text).unwrap();
+    }
+    rust(&root, &[]);
+    let settings = architecture(&root);
+    let crates = flow("{b: parts/b/src/lib.rs, own: parts/a/src/lib.rs}");
+    assert_eq!(settings["rust_crates"], crates);
+    let external = flow("{rust: [alloc, core, log, short, std]}");
+    assert_eq!(settings["external"], external);
 }

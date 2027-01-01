@@ -1,0 +1,26 @@
+mod answer;
+mod following;
+mod hidden_names;
+mod import_line;
+mod line_answer;
+mod module_file;
+mod module_lines;
+mod nearer_names;
+mod outside_path;
+mod question;
+mod seen_name;
+mod steps;
+mod type_bounds;
+mod unseen_names;
+
+pub use answer::{Answer, Found, OpenedName, OpenedPath, Sure, UsedName, Way};
+pub use following::{Followed, Following, OwnFile, Told};
+pub use hidden_names::made_up;
+pub use import_line::{ImportLine, LinePlace, LineWords, names_itself, use_path, written_context};
+pub use module_file::module_file;
+pub use module_lines::{DeclaredItems, ModuleLines, WrittenLines, lines_of_text};
+pub use outside_path::{guessed_place, is_written_by_the_language, named_by, told_by_a_wildcard};
+pub use question::{Question, asks_the_caller, is_one_word};
+pub use seen_name::{FirstName, first_name, line_by_a_crate};
+pub use type_bounds::{Bound, Taken, bounds};
+pub use unseen_names::scopes;

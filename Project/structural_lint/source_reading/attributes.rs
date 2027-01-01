@@ -1,5 +1,6 @@
 use super::code::{Code, descendants, text};
 use grammar_names::{Syntax, node};
+use std::iter::successors;
 use tree_sitter::Node;
 
 pub fn attributed(
@@ -13,17 +14,23 @@ pub fn attributed(
         if marker {
             return true;
         }
-        let decoration = matches!(
-            node.node_name(),
-            node!(rust "attribute_item") | node!(rust "line_comment") | node!(rust "block_comment")
-        );
-        let stop = !decoration;
+        let stop = !is_decoration(node);
         if stop {
             return false;
         }
         sibling = node.prev_named_sibling();
     }
     false
+}
+pub fn decorated(attribute: Node<'_>) -> Option<Node<'_>> {
+    successors(attribute.next_named_sibling(), Node::next_named_sibling)
+        .find(|node| !is_decoration(*node))
+}
+fn is_decoration(node: Node<'_>) -> bool {
+    matches!(
+        node.node_name(),
+        node!(rust "attribute_item") | node!(rust "line_comment") | node!(rust "block_comment")
+    )
 }
 pub fn listed(attribute_item: Node<'_>, source: Code<'_>, head: &str, wanted: &[&str]) -> bool {
     descendants(attribute_item).into_iter().any(|node| {

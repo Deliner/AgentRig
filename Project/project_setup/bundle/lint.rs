@@ -222,7 +222,6 @@ fn architecture(skills: &str, rust: &CargoLayout) -> Value {
     if crates {
         rule["architecture"]["rust_crates"] = json!(rust.crates);
     }
-    // DECISION: D136
     let externals = !rust.externals.is_empty();
     if externals {
         let seed = RUST_SEED.map(str::to_owned);

@@ -1,0 +1,6 @@
+purpose: "Tell which pub items of the files beside an entry the entry opens"
+files:
+  mod.rs: Offer the check of one crate
+  entry_openings.rs: What each entry brings into the open and the pub items beside it that it leaves out
+  offered_items.rs: The items of a module written with a plain pub
+directories: {}

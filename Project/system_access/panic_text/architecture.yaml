@@ -1,0 +1,4 @@
+purpose: Tell what a panic that stopped a thread said
+files:
+  mod.rs: Table of contents of the directory
+  payload.rs: Text of the payload of a panic

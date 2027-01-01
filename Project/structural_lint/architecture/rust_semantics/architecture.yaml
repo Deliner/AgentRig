@@ -1,0 +1,13 @@
+purpose: "Tell what the names in the Rust files of a project mean: the files they lead to and the outside paths they name"
+files:
+  mod.rs: Offer the question and the answer
+  understanding.rs: Load the project, walk every copy of its crates and repeat until no outside name is lacking
+directories:
+  crate_database: "Load a Rust project into a rust-analyzer database without Cargo, build scripts or sources of other crates"
+  crate_survey: "Load the crates of a project with every file and in every build that their own lines ask for"
+  file_walk: "Go through the files of one copy of a crate and ask about every name they write"
+  meaning: "Define what the module is asked about a Rust project and what it answers"
+  name_asking: "Ask what a written name means at its place and record the answer"
+  opened_names: "Tell which pub items of the files beside an entry the entry opens"
+  name_resolution: "Tell which module a written path takes its name from and which names of other crates it means"
+  syntax_reading: Read the words of the text of a macro and the attributes that hold in one build

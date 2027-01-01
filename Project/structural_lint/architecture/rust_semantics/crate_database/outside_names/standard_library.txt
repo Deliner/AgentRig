@@ -1,0 +1,318 @@
+pub mod alloc {}
+pub mod any {}
+pub mod array {}
+pub mod ascii {}
+pub mod backtrace {}
+pub mod cell {}
+pub mod char {}
+pub mod collections {
+    pub mod binary_heap {}
+    pub mod btree_map {}
+    pub mod btree_set {}
+    pub mod hash_map {}
+    pub mod hash_set {}
+    pub mod linked_list {}
+    pub mod vec_deque {}
+}
+pub mod env {}
+pub mod error {}
+pub mod f32 { pub mod consts {} }
+pub mod f64 { pub mod consts {} }
+pub mod ffi {
+    pub mod c_str {}
+    pub mod os_str {}
+}
+pub mod fs {}
+pub mod hint {}
+pub mod i8 {}
+pub mod i16 {}
+pub mod i32 {}
+pub mod i64 {}
+pub mod i128 {}
+pub mod isize {}
+pub mod io { pub mod prelude {} }
+pub mod net {}
+pub mod os {
+    pub mod android {}
+    pub mod fd {}
+    pub mod linux {
+        pub mod fs {}
+        pub mod net {}
+        pub mod process {}
+        pub mod raw {}
+    }
+    pub mod macos {
+        pub mod fs {}
+        pub mod raw {}
+    }
+    pub mod raw {}
+    pub mod unix {
+        pub mod ffi {}
+        pub mod fs {}
+        pub mod io {}
+        pub mod net {}
+        pub mod prelude {}
+        pub mod process {}
+        pub mod thread {}
+    }
+    pub mod wasi {}
+    pub mod windows {
+        pub mod ffi {}
+        pub mod fs {}
+        pub mod io {}
+        pub mod prelude {}
+        pub mod process {}
+        pub mod raw {}
+        pub mod thread {}
+    }
+}
+pub mod path {}
+pub mod primitive {}
+pub mod process {}
+pub mod rc {}
+pub mod slice {}
+pub mod str {}
+pub mod sync {
+    pub mod atomic {}
+    pub mod mpsc {}
+}
+pub mod thread {}
+pub mod time {}
+pub mod u8 {}
+pub mod u16 {}
+pub mod u32 {}
+pub mod u64 {}
+pub mod u128 {}
+pub mod usize {}
+pub mod borrow { pub trait ToOwned {} }
+pub mod boxed { pub struct Box {} }
+pub mod clone {
+    pub trait Clone {}
+    #[rustc_builtin_macro] pub macro Clone($item:item) {}
+}
+pub mod cmp {
+    pub trait Eq {}
+    pub trait Ord {}
+    pub trait PartialEq {}
+    pub trait PartialOrd {}
+    pub struct Reverse(pub ());
+    #[rustc_builtin_macro] pub macro Eq($item:item) {}
+    #[rustc_builtin_macro] pub macro Ord($item:item) {}
+    #[rustc_builtin_macro] pub macro PartialEq($item:item) {}
+    #[rustc_builtin_macro] pub macro PartialOrd($item:item) {}
+}
+pub mod convert {
+    pub trait AsMut {}
+    pub trait AsRef {}
+    pub trait From {}
+    pub trait Into {}
+    pub trait TryFrom {}
+    pub trait TryInto {}
+}
+pub mod default {
+    pub trait Default {}
+    #[rustc_builtin_macro(Default, attributes(default))] pub macro Default($item:item) {}
+}
+pub mod fmt {
+    pub struct Error;
+    #[rustc_builtin_macro] pub macro Debug($item:item) {}
+}
+pub mod future {
+    pub trait Future {}
+    pub trait IntoFuture {}
+}
+pub mod hash { #[rustc_builtin_macro] pub macro Hash($item:item) {} }
+pub mod iter {
+    pub trait DoubleEndedIterator {}
+    pub trait ExactSizeIterator {}
+    pub trait Extend {}
+    pub trait FromIterator {}
+    pub trait IntoIterator { #[lang = "into_iter"] fn into_iter(self); }
+    pub trait Iterator { #[lang = "next"] fn next(&mut self); }
+}
+pub mod marker {
+    pub trait Copy {}
+    pub struct PhantomData;
+    pub trait Send {}
+    pub trait Sized {}
+    pub trait Sync {}
+    pub trait Unpin {}
+    #[rustc_builtin_macro] pub macro Copy($item:item) {}
+}
+pub mod mem {
+    pub fn align_of() {}
+    pub fn align_of_val() {}
+    pub fn drop() {}
+    pub fn size_of() {}
+    pub fn size_of_val() {}
+}
+pub mod num {
+    pub struct Saturating(pub ());
+    pub struct Wrapping(pub ());
+}
+pub mod ops {
+    pub trait AsyncFn {}
+    pub trait AsyncFnMut {}
+    pub trait AsyncFnOnce {}
+    pub trait Drop {}
+    pub enum ControlFlow { #[lang = "Continue"] Continue(), #[lang = "Break"] Break() }
+    pub trait FromResidual { #[lang = "from_residual"] fn from_residual(); }
+    pub trait Try {
+        #[lang = "from_output"] fn from_output();
+        #[lang = "branch"] fn branch(self);
+    }
+    #[lang = "Range"] pub struct Range {}
+    #[lang = "RangeFrom"] pub struct RangeFrom {}
+    #[lang = "RangeFull"] pub struct RangeFull;
+    #[lang = "RangeTo"] pub struct RangeTo {}
+    #[lang = "RangeToInclusive"] pub struct RangeToInclusive {}
+    #[lang = "RangeInclusive"] pub struct RangeInclusive {}
+    impl RangeInclusive { #[lang = "range_inclusive_new"] pub fn new() {} }
+    pub trait Fn {}
+    pub trait FnMut {}
+    pub trait FnOnce {}
+}
+pub mod option { pub enum Option { #[lang = "None"] None, #[lang = "Some"] Some() } }
+pub mod panic {
+    pub macro panic_2015($($told:tt)*) { $crate::format_args!($($told)*) }
+    pub macro panic_2021($($told:tt)*) { $crate::format_args!($($told)*) }
+}
+pub mod pin { pub macro pin($value:expr $(,)?) { $value } }
+pub mod prelude {
+    pub mod v1 {
+        pub use crate::borrow::ToOwned;
+        pub use crate::boxed::Box;
+        pub use crate::clone::Clone;
+        pub use crate::cmp::{Eq, Ord, PartialEq, PartialOrd};
+        pub use crate::convert::{AsMut, AsRef, From, Into};
+        pub use crate::default::Default;
+        pub use self::derives::{Debug, Hash};
+        mod derives {
+            mod Debug {}
+            mod Hash {}
+            pub use crate::{fmt::*, hash::*};
+        }
+        pub use crate::iter::{DoubleEndedIterator, ExactSizeIterator, Extend, IntoIterator, Iterator};
+        pub use crate::marker::{Copy, Send, Sized, Sync, Unpin};
+        pub use crate::mem::{align_of, align_of_val, drop, size_of, size_of_val};
+        pub use crate::ops::{AsyncFn, AsyncFnMut, AsyncFnOnce, Drop, Fn, FnMut, FnOnce};
+        pub use crate::option::Option::{self, None, Some};
+        pub use crate::result::Result::{self, Err, Ok};
+        pub use crate::string::{String, ToString};
+        pub use crate::vec::Vec;
+        pub use self::macros::{
+            assert, assert_eq, assert_ne, cfg, cfg_select, column, compile_error, concat, dbg, debug_assert, debug_assert_eq,
+            debug_assert_ne, env, eprint, eprintln, file, format, format_args, include, include_bytes, include_str,
+            is_x86_feature_detected, line, matches, module_path, option_env, panic, print, println, stringify, thread_local,
+            todo, r#try, unimplemented, unreachable, vec, write, writeln,
+        };
+        mod macros {
+            mod env {}
+            mod panic {}
+            mod vec {}
+            pub use crate::*;
+        }
+        #[rustc_builtin_macro] pub macro bench($item:item) {}
+        #[rustc_builtin_macro] pub macro cfg_eval($item:item) {}
+        #[rustc_builtin_macro] pub macro derive($item:item) {}
+        #[rustc_builtin_macro] pub macro global_allocator($item:item) {}
+        #[rustc_builtin_macro] pub macro test($item:item) {}
+    }
+    pub mod rust_2015 { pub use super::v1::*; }
+    pub mod rust_2018 { pub use super::v1::*; }
+    pub mod rust_2021 {
+        pub use super::v1::*;
+        pub use crate::convert::{TryFrom, TryInto};
+        pub use crate::future::{Future, IntoFuture};
+        pub use crate::iter::FromIterator;
+    }
+    pub mod rust_2024 { pub use super::rust_2021::*; }
+}
+pub mod ptr {
+    pub macro addr_of($place:expr) { &raw const $place }
+    pub macro addr_of_mut($place:expr) { &raw mut $place }
+}
+pub mod range {
+    #[lang = "RangeCopy"] pub struct Range {}
+    #[lang = "RangeFromCopy"] pub struct RangeFrom {}
+    #[lang = "RangeInclusiveCopy"] pub struct RangeInclusive {}
+    #[lang = "RangeToInclusiveCopy"] pub struct RangeToInclusive {}
+}
+pub mod result { pub enum Result { Ok(), Err() } }
+pub mod string {
+    pub struct String {}
+    pub trait ToString {}
+}
+pub mod task { pub macro ready($value:expr $(,)?) { $value } }
+pub mod vec { pub struct Vec {} }
+pub mod arch {
+    #[rustc_builtin_macro] pub macro asm() {}
+    #[rustc_builtin_macro] pub macro global_asm() {}
+    #[rustc_builtin_macro] pub macro naked_asm() {}
+}
+#[rustc_builtin_macro] #[macro_export] macro_rules! assert { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! cfg { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! cfg_select { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! column { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! compile_error { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! concat { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! env { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! file { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! format_args { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! include { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! include_bytes { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! include_str { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! line { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! module_path { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! option_env { () => {}; }
+#[rustc_builtin_macro] #[macro_export] macro_rules! stringify { () => {}; }
+#[macro_export] macro_rules! assert_eq {
+    ($left:expr, $right:expr $(,)?) => { ($left, $right) };
+    ($left:expr, $right:expr, $($told:tt)+) => { ($left, $right, $crate::format_args!($($told)+)) };
+}
+#[macro_export] macro_rules! assert_ne {
+    ($left:expr, $right:expr $(,)?) => { ($left, $right) };
+    ($left:expr, $right:expr, $($told:tt)+) => { ($left, $right, $crate::format_args!($($told)+)) };
+}
+#[macro_export] macro_rules! dbg { ($($value:expr),* $(,)?) => { ($($value,)*) }; }
+#[macro_export] macro_rules! debug_assert { ($($told:tt)*) => { $crate::assert!($($told)*) }; }
+#[macro_export] macro_rules! debug_assert_eq { ($($told:tt)*) => { $crate::assert_eq!($($told)*) }; }
+#[macro_export] macro_rules! debug_assert_ne { ($($told:tt)*) => { $crate::assert_ne!($($told)*) }; }
+#[macro_export] macro_rules! assert_matches {
+    ($value:expr, $pattern:pat $(if $guard:expr)? $(, $($told:tt)*)?) => {
+        match $value { $pattern $(if $guard)? => {} _ => { $($crate::format_args!($($told)*))? } }
+    };
+}
+#[macro_export] macro_rules! eprint { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! eprintln { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! format { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! is_x86_feature_detected { ($name:tt $(,)?) => { $name }; }
+#[macro_export] macro_rules! matches {
+    ($value:expr, $pattern:pat $(if $guard:expr)? $(,)?) => {
+        match $value { $pattern $(if $guard)? => true, _ => false }
+    };
+}
+#[macro_export] macro_rules! panic { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! print { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! println { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! thread_local {
+    () => {};
+    ($(#[$mark:meta])* $seen:vis static $name:ident: $kind:ty = const $made:block $(; $($rest:tt)*)?) => {
+        $(#[$mark])* $seen const $name: $kind = $made; $($crate::thread_local! { $($rest)* })?
+    };
+    ($(#[$mark:meta])* $seen:vis static $name:ident: $kind:ty = $made:expr $(; $($rest:tt)*)?) => {
+        $(#[$mark])* $seen const $name: $kind = $made; $($crate::thread_local! { $($rest)* })?
+    };
+}
+#[macro_export] macro_rules! todo { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! r#try { ($value:expr $(,)?) => { $value }; }
+#[macro_export] macro_rules! unimplemented { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! unreachable { ($($told:tt)*) => { $crate::format_args!($($told)*) }; }
+#[macro_export] macro_rules! vec { ($($text:tt)*) => { [$($text)*] }; }
+#[macro_export] macro_rules! write {
+    ($to:expr, $($told:tt)*) => { ($to, $crate::format_args!($($told)*)) };
+}
+#[macro_export] macro_rules! writeln {
+    ($to:expr $(,)?) => { $to };
+    ($to:expr, $($told:tt)*) => { ($to, $crate::format_args!($($told)*)) };
+}

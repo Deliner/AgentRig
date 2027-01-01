@@ -1,4 +1,4 @@
-use super::analysis;
+use super::dependencies::Externals;
 use super::scope::Scope;
 use crate::structural_lint::architecture::contract_rules::Issue;
 use crate::structural_lint::rule_identities::{PYTHON_SEED, RUST_SEED, Settings};
@@ -11,7 +11,7 @@ use std::{
 pub(super) fn unused_externals(
     settings: &Settings,
     scope: &Scope,
-    used: Option<&analysis::Externals>,
+    used: Option<&Externals>,
 ) -> Vec<Issue> {
     let Some(used) = used else {
         return Vec::new();
@@ -42,7 +42,7 @@ fn unused(owner: &Path, searched: &str, dependencies: impl Iterator<Item = Strin
             path: owner.into(),
             line: None,
             message: format!(
-                "declared external {dependency} is not named in the {searched}; \
+                "declared external {dependency} is not named in the analyzed code of the {searched}; \
                  add the file that uses it to this rule's selection, or remove the declaration"
             ),
         })
