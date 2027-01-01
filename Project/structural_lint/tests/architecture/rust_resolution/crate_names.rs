@@ -438,6 +438,12 @@ fn three_crates(lowest: &Lowest, beside: &str, folders: [&str; 3]) -> Consumer {
     let crates = crates.concat();
     let roots = format!("rust_roots: [src/lib.rs, {roots}]\n      rust_crates:{crates}");
     consumer.configure("rust_roots: [src/lib.rs]", &roots);
+    compile_with_tests(&consumer, folders);
+    consumer
+}
+
+fn compile_with_tests(consumer: &Consumer, folders: [&str; 3]) {
+    let [low, middle, top] = folders.map(called);
     let needs = [
         &[][..],
         &["--extern", low],
@@ -449,7 +455,6 @@ fn three_crates(lowest: &Lowest, beside: &str, folders: [&str; 3]) -> Consumer {
     }
     let tested = ["--test", "--crate-name", "tested", "--extern", top];
     consumer.compiles(&file(folders[0]), &tested);
-    consumer
 }
 
 fn is_read_whole(consumer: &Consumer) {
@@ -489,5 +494,21 @@ fn crates_kept_among_tests_are_read_whole_in_a_circle_whatever_they_are_called()
         for top in [&among_tests, top] {
             is_read_whole(&three_crates(named_in_a_test, "", [low, &middle, top]));
         }
+    }
+}
+
+#[test]
+fn working_code_kept_in_a_folder_of_tests_is_read_in_a_circle_whatever_the_crates_are_called() {
+    let [named_in_a_test, ..] = &NAMING_THE_TOP;
+    for names in ORDERS {
+        let [low, middle, top] = names;
+        let consumer = three_crates(named_in_a_test, "", names);
+        for (user, used) in [(middle, low), (top, middle)] {
+            consumer.write(&file(user), "pub mod tests;\npub use tests::go;\n");
+            let part = format!("src/{user}/tests/mod.rs");
+            consumer.write(&part, &format!("pub use {used}::go;\n"));
+        }
+        compile_with_tests(&consumer, names);
+        is_read_whole(&consumer);
     }
 }

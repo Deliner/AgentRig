@@ -2,33 +2,33 @@
 
 ## Focus
 
-RIG-252 (Plan): a closed name hides no open one. Thirty-fifth VAC: the test of I069 checks in which builds an attribute
-inside `cfg_attr` counts, as the comparison of the scenarios with the tests asked. Last card of the set.
+RIG-252 (Plan): a closed name hides no open one. Thirty-sixth VAC: working code kept under `tests/` links own crates in
+a circle, and the acceptance of the card is written. Last card of the set.
 
 ## Workspace
 
 - Branch: feature/RIG-252-resolve-private-namesakes
-- Revision: f3b19fb518f27ea5fdaea138037da0819ae9132c
+- Revision: 879410795c3cf45257fb76e1db6801e8c83cf94a
 - Branch point: 77a3e03f77325d330a95e72a781b309ee8ee9cd6
 
 ## Progress
 
-- A new agent compared the eight scenarios of the card and the changed tests of invariants with their rules. Every
-  scenario is checked with its values; six places were named as weak.
-- Three, all on I069, were right and the test is repaired: code under a `cfg` and both files of a module path are asked
-  in the builds that have them and in those that do not, in a nested `cfg_attr` too.
-- Three, on I066 and I068, are dropped by runs. A use counted on a second file, or on the entry too, makes the tests
-  fail. A call after a `use` line of its function is not counted apart from that line, so none can be lost.
-- The repeated comparison named three smaller gaps of the same test; they are closed too.
-- One test moved from attributes.rs to namesakes.rs and one to builds.rs, for the first file had no room.
+- A new agent read 8794107 above all in what changed after 4c56fcf. It proved two errors.
+- A correct circle of three own crates was refused when a link lay in a file under `tests/` that working code opens;
+  before the branch it passed. Repaired: only a mark in the code makes a mention of a crate a test one, not the folder.
+- `use n::{self}` is counted on a function of the same name behind a foreign macro: draft RIG-301, by the word of the
+  user that only errors of real code, of the card or worse than before the branch are repaired here.
+- A skill read right after a compaction is forgotten by the hook: draft RIG-300.
+- The card has its invariants and the section Defect; results/acceptance.md is written.
 - Commits are made on wrx-lab and come here by `just run wrx-fetch`; the commands `wrx`, `wrx-copy` and `wrx-fetch` stay
   uncommitted in .agentrig/commands.yaml.
 - Notes for a continuation: .tmp/RIG-252/HANDOFF.md and HANDOFF-summary.md.
 
 ## Verification
 
-- The tests of attributes.rs, namesakes.rs and builds.rs pass on wrx-lab.
-- The product code is that of f3b19fb, whose gate passed.
+- All tests of the architecture pass on wrx-lab, 509; the new one fails without the repair.
+- 300 circles of three crates checked by rustc: no wrong answer. The rig's own lint is clean.
+- Cost: a ring of 20 crates closed by tests under `tests/` takes 33.5 s and 4.5 GB, before 8.5 s and 1.3 GB.
 
 ## Blockers
 
@@ -36,5 +36,5 @@ None.
 
 ## Next action
 
-Repeat the comparison of the changed test. One agent reads what came after 4c56fcf, for the merge needs an answer on the
-last content. Then acceptance, archive with the drafts done, pin and merge.
+The same agent reads this repair, for the merge needs an answer on the last content. Then results/review.md, archive,
+pin and merge.

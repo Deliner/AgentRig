@@ -1,5 +1,5 @@
 use super::outside_names::Tokens;
-use crate::structural_lint::architecture::rust_semantics::meaning::Project;
+use crate::structural_lint::architecture::rust_semantics::meaning::{Project, WHOLE_FILE};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -18,7 +18,8 @@ impl<'a> CrateMentions<'a> {
         let files = project.texts.iter().map(|(file, text)| {
             let tokens = Tokens::of(text);
             let tests = project.test_code.get(file).map_or(&[][..], Vec::as_slice);
-            let mentioned = |place: usize| match tests.iter().any(|range| range.contains(&place)) {
+            let marked = Vec::from_iter(tests.iter().filter(|range| **range != WHOLE_FILE));
+            let mentioned = |place: usize| match marked.iter().any(|range| range.contains(&place)) {
                 true => Mentioned::InTestsOnly,
                 false => Mentioned::InWork,
             };
