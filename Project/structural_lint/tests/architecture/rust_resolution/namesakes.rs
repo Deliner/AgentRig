@@ -395,3 +395,39 @@ fn a_closed_type_does_not_hide_a_function_behind_a_wildcard() {
     let used = json!({"src/parser": ["src/app/mod.rs:1 uses src/parser/facade.rs"]});
     assert_eq!(outgoing(app, &directory), used);
 }
+
+const OPENED_IN_ITS_BUILDS: &str = "pub mod low { pub mod swap { pub fn run() -> u8 { 2 } } }\n\
+                                    pub mod far { pub mod swap { pub fn run() -> u8 { 3 } } }\n";
+const ASKED_IN_THE_BUILDS_OF_ITS_LINE: [(&str, &str); 3] = [
+    (
+        "#[cfg(not(unix))] pub use crate::parser::swap;\npub use self::low::*;\n",
+        "#[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\npub fn run() -> u8 {\nswap::run() }\n",
+    ),
+    (
+        "#[cfg(not(unix))] pub use crate::parser::swap;\npub use self::low::*;\n",
+        "use crate::parser::*;\npub fn run() -> u8 { #[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\nswap::run() }\n",
+    ),
+    (
+        "#[cfg(not(unix))] pub use std::mem::*;\n#[cfg(unix)] pub use self::low::*;\n",
+        "use crate::parser::*;\npub fn run() -> u8 { #[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\nswap::run() }\n",
+    ),
+];
+
+#[test]
+fn a_facade_is_asked_in_the_builds_of_the_line_that_opens_it() {
+    let library = "pub mod app;\npub mod own;\npub mod parser;\n";
+    let parser = "pub mod swap { pub fn run() -> u8 { 1 } }\n";
+    for (facade, app) in ASKED_IN_THE_BUILDS_OF_ITS_LINE {
+        let own = format!("{facade}{OPENED_IN_ITS_BUILDS}");
+        let directories = [("src/own/mod.rs", &*own), ("src/parser/mod.rs", parser)];
+        let found = outgoing_of(library, app, &directories);
+        let called = json!("src/app/mod.rs:4 uses src/own/mod.rs");
+        assert_eq!(
+            found["src/own"].as_array().unwrap().last(),
+            Some(&called),
+            "{app}"
+        );
+        let found = found["src/parser"].to_string();
+        assert!(!found.contains("mod.rs:4"), "{app}{found}");
+    }
+}

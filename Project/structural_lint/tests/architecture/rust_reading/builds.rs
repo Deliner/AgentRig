@@ -1,5 +1,6 @@
 use super::project::{compiled, library, written};
 use crate::structural_lint::tests::architecture::disallowed::banned;
+use crate::structural_lint::tests::architecture::rust;
 
 const ID: &str = "std::process::id";
 const UNIX: &str = "#[cfg(unix)] pub fn run() -> u32 { std::process::id() }\n";
@@ -291,4 +292,17 @@ fn an_attribute_under_a_condition_asks_for_no_build_of_the_item_below_it() {
         )
     });
     library(&String::from_iter(items)).passes();
+}
+
+#[test]
+fn a_test_beside_the_code_is_read_as_the_test_build_has_it() {
+    for inside in [
+        "struct Level; impl Level { fn one() -> i32 { 1 } } Level::one();",
+        "#[derive(Clone)] enum Level { One } let _ = Level::One;",
+        "use crate::b as other; other::value();",
+    ] {
+        rust(&format!("#[test] fn run() {{ {inside} }}")).passes();
+    }
+    rust("#[test] fn run() { crate::b::absent::value(); }")
+        .rejects("unresolved Rust name crate::b::absent::value");
 }

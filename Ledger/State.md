@@ -2,36 +2,33 @@
 
 ## Focus
 
-RIG-252 (Plan): a closed name hides no open one. Thirty-fourth VAC: what review round 34 proved to be worse than before
-the branch is repaired. The user made this round the last one. Last card of the set; the other six are merged.
+RIG-252 (Plan): a closed name hides no open one. Thirty-fifth VAC: the test of I069 checks in which builds an attribute
+inside `cfg_attr` counts, as the comparison of the scenarios with the tests asked. Last card of the set.
 
 ## Workspace
 
 - Branch: feature/RIG-252-resolve-private-namesakes
-- Revision: 4c56fcf7a850aa8ac40019940e72dc650c7c17ef
+- Revision: f3b19fb518f27ea5fdaea138037da0819ae9132c
 - Branch point: 77a3e03f77325d330a95e72a781b309ee8ee9cd6
 
 ## Progress
 
-- By the user's word only errors that occur in real code, break the card or are worse than before the branch are
-  repaired now; the others become drafts, and the branch is merged.
-- A crate whose root is test code keeps its links to the other crates of the project in a circle.
-- A line `use c::{self}` in the text of a foreign macro no longer answers for the name it asks about, so the dependency
-  and the ban are told as in code.
-- A condition that no test held, on a named line beside a wildcard in a text, has a test.
-- Drafts: RIG-298 (`use k::k` in the body of an own macro), RIG-299 (a long list in a macro call takes quadratic time;
-  the cause lies in rust-analyzer, and fearless_simd has such a call), more forms in RIG-296 and RIG-297.
-- Builds, tests and runs go to the computer wrx-lab, by the user's word: `just run wrx`, `just run wrx-copy`. The
-  commits made there come here by `just run wrx-fetch`. The three commands stay uncommitted in .agentrig/commands.yaml.
+- A new agent compared the eight scenarios of the card and the changed tests of invariants with their rules. Every
+  scenario is checked with its values; six places were named as weak.
+- Three, all on I069, were right and the test is repaired: code under a `cfg` and both files of a module path are asked
+  in the builds that have them and in those that do not, in a nested `cfg_attr` too.
+- Three, on I066 and I068, are dropped by runs. A use counted on a second file, or on the entry too, makes the tests
+  fail. A call after a `use` line of its function is not counted apart from that line, so none can be lost.
+- The repeated comparison named three smaller gaps of the same test; they are closed too.
+- One test moved from attributes.rs to namesakes.rs and one to builds.rs, for the first file had no room.
+- Commits are made on wrx-lab and come here by `just run wrx-fetch`; the commands `wrx`, `wrx-copy` and `wrx-fetch` stay
+  uncommitted in .agentrig/commands.yaml.
 - Notes for a continuation: .tmp/RIG-252/HANDOFF.md and HANDOFF-summary.md.
 
 ## Verification
 
-- The whole suite on wrx-lab passed, 1449 tests; own lint and config-check are clean.
-- Each of the two repairs and the condition was switched off, and a test noticed it.
-- 517 crates of the registry against fd20ca8: no crash and the same answers; five differ only in the name of a
-  temporary folder. ash, glam and wasmtime take the time they took at 4c56fcf.
-- 60 random projects with crates under tests/: no wrong answer, 8 at 4c56fcf. 673 random crates: the same as there.
+- The tests of attributes.rs, namesakes.rs and builds.rs pass on wrx-lab.
+- The product code is that of f3b19fb, whose gate passed.
 
 ## Blockers
 
@@ -39,5 +36,5 @@ None.
 
 ## Next action
 
-One agent reads this repair, for the merge needs an answer on the last content. Then acceptance, archive with the drafts
-done, pin and merge.
+Repeat the comparison of the changed test. One agent reads what came after 4c56fcf, for the merge needs an answer on the
+last content. Then acceptance, archive with the drafts done, pin and merge.

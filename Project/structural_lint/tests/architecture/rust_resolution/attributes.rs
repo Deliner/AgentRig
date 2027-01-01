@@ -1,4 +1,4 @@
-use super::namesakes::{outgoing_of, used_outside};
+use super::namesakes::used_outside;
 use crate::structural_lint::tests::architecture::dependency_rules::measured;
 use crate::structural_lint::tests::architecture::{
     Consumer, INCOMPLETE, Language, declared, messages, rust,
@@ -446,56 +446,66 @@ fn an_attribute_inside_cfg_attr_is_analyzed_as_written_without_it() {
         "#[cfg_attr(test, derive(custom::Debug))] pub struct Value;",
     )
     .fails("custom::Debug");
-    let checked = "#[cfg_attr(unix, cfg(windows))] pub fn run() { crate::missing::run() }";
-    rust(checked).fails("unresolved Rust name crate::missing::run;");
-    rust(&format!("#[cfg(unix)] {checked}")).passes();
-
-    for path in ["path = \"a.rs\"", "cfg_attr(test, path = \"a.rs\")"] {
-        let consumer = rust(&format!("#[cfg_attr(unix, {path})] mod system;"));
-        for file in ["src/a/a.rs", "src/a/system.rs"] {
-            consumer.write(file, "pub fn run() -> i32 { crate::b::value() }\n");
-        }
-        consumer.contract("src/a");
-        consumer.passes();
-        let used = ["a", "system"].map(|name| format!("src/a/{name}.rs:1 uses src/b/mod.rs"));
-        assert_eq!(used_outside(&consumer, "src/a"), json!({ "src/b": used }));
+    rust("#[cfg_attr(all(unix, windows), strange, derive(custom::Debug))] pub struct Value;")
+        .passes();
+    for conditional in [&PLAIN, &NESTED] {
+        code_is_read_in_its_builds(conditional);
+        each_build_reads_its_file(conditional);
     }
 }
 
-const OPENED_IN_ITS_BUILDS: &str = "pub mod low { pub mod swap { pub fn run() -> u8 { 2 } } }\n\
-                                    pub mod far { pub mod swap { pub fn run() -> u8 { 3 } } }\n";
-const ASKED_IN_THE_BUILDS_OF_ITS_LINE: [(&str, &str); 3] = [
-    (
-        "#[cfg(not(unix))] pub use crate::parser::swap;\npub use self::low::*;\n",
-        "#[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\npub fn run() -> u8 {\nswap::run() }\n",
-    ),
-    (
-        "#[cfg(not(unix))] pub use crate::parser::swap;\npub use self::low::*;\n",
-        "use crate::parser::*;\npub fn run() -> u8 { #[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\nswap::run() }\n",
-    ),
-    (
-        "#[cfg(not(unix))] pub use std::mem::*;\n#[cfg(unix)] pub use self::low::*;\n",
-        "use crate::parser::*;\npub fn run() -> u8 { #[cfg(unix)] use crate::own::*;\n#[cfg(not(unix))] use crate::own::far::*;\nswap::run() }\n",
-    ),
-];
+struct Conditional {
+    written: &'static str,
+    met: &'static str,
+    unmet: &'static [&'static str],
+}
 
-#[test]
-fn a_facade_is_asked_in_the_builds_of_the_line_that_opens_it() {
-    let library = "pub mod app;\npub mod own;\npub mod parser;\n";
-    let parser = "pub mod swap { pub fn run() -> u8 { 1 } }\n";
-    for (facade, app) in ASKED_IN_THE_BUILDS_OF_ITS_LINE {
-        let own = format!("{facade}{OPENED_IN_ITS_BUILDS}");
-        let directories = [("src/own/mod.rs", &*own), ("src/parser/mod.rs", parser)];
-        let found = outgoing_of(library, app, &directories);
-        let called = json!("src/app/mod.rs:4 uses src/own/mod.rs");
-        assert_eq!(
-            found["src/own"].as_array().unwrap().last(),
-            Some(&called),
-            "{app}"
-        );
-        let found = found["src/parser"].to_string();
-        assert!(!found.contains("mod.rs:4"), "{app}{found}");
+const PLAIN: Conditional = Conditional {
+    written: "cfg_attr(unix, INNER)",
+    met: "unix",
+    unmet: &["not(any(unix, windows))"],
+};
+const NESTED: Conditional = Conditional {
+    written: "cfg_attr(unix, cfg_attr(test, INNER))",
+    met: "all(unix, test)",
+    unmet: &["all(unix, not(test))", "all(test, not(any(unix, windows)))"],
+};
+const READ_AWAY: &str = "pub fn checked() { crate::missing::run() }\n";
+const MISSING: &str = "unresolved Rust name crate::missing::run;";
+
+fn code_is_read_in_its_builds(conditional: &Conditional) {
+    let read = |builds: &str, inner: &str| {
+        let attribute = conditional.written.replace("INNER", inner);
+        rust(&format!("#[cfg({builds})] #[{attribute}] {READ_AWAY}"))
+    };
+    read(conditional.met, "cfg(feature = \"extra\")").fails(MISSING);
+    read(conditional.met, "cfg(windows)").passes();
+    for unmet in conditional.unmet {
+        read(unmet, "cfg(windows)").fails(MISSING);
     }
+}
+
+fn each_build_reads_its_file(conditional: &Conditional) {
+    let Conditional { written, met, .. } = conditional;
+    let elsewhere = format!("not({met})");
+    let attribute = written.replace("INNER", "path = \"a.rs\"");
+    let consumer = rust(&format!("#[{attribute}] mod system;"));
+    let write = |file: &str, checked_in: &str| {
+        let used = "pub fn run() -> i32 { crate::b::value() }";
+        let text = format!("{used}\n#[cfg({checked_in})] {READ_AWAY}");
+        consumer.write(&format!("src/a/{file}.rs"), &text);
+    };
+    write("a", &elsewhere);
+    write("system", met);
+    consumer.contract("src/a");
+    consumer.passes();
+    let used = ["a", "system"].map(|name| format!("src/a/{name}.rs:1 uses src/b/mod.rs"));
+    assert_eq!(used_outside(&consumer, "src/a"), json!({ "src/b": used }));
+    write("a", met);
+    consumer.fails(MISSING);
+    write("a", &elsewhere);
+    write("system", &elsewhere);
+    consumer.fails(MISSING);
 }
 
 #[test]
@@ -514,17 +524,4 @@ fn an_attribute_is_named_in_the_scope_around_its_item() {
             declared("[std, custom]", &source).passes();
         }
     }
-}
-
-#[test]
-fn a_test_beside_the_code_is_read_as_the_test_build_has_it() {
-    for inside in [
-        "struct Level; impl Level { fn one() -> i32 { 1 } } Level::one();",
-        "#[derive(Clone)] enum Level { One } let _ = Level::One;",
-        "use crate::b as other; other::value();",
-    ] {
-        rust(&format!("#[test] fn run() {{ {inside} }}")).passes();
-    }
-    rust("#[test] fn run() { crate::b::absent::value(); }")
-        .rejects("unresolved Rust name crate::b::absent::value");
 }
